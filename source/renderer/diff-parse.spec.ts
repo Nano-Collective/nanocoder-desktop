@@ -1,5 +1,10 @@
 import test from 'ava';
-import {diffKey, parseDiff, selectLines} from '@/renderer/diff-parse';
+import {
+	diffKey,
+	diffRowForLine,
+	parseDiff,
+	selectLines,
+} from '@/renderer/diff-parse';
 
 const diff = [
 	'diff --git a/a.ts b/a.ts',
@@ -186,4 +191,22 @@ test('GIT-07 Shift extends a range from its anchor in either direction', t => {
 	});
 	t.is(diffKey(rows, state, 'x', false), null);
 	t.is(diffKey(parseDiff('--- a\n+++ b\n'), null, 'ArrowDown', false), null);
+});
+
+test('FILE-03 diffRowForLine prefers new-file lines and falls back to removed old-file lines', t => {
+	const rows = parseDiff(diff);
+	const added = diffRowForLine(rows, 3);
+	t.is(rows[added]?.kind, 'add');
+	t.is(rows[added]?.newLine, 3);
+	const secondHunk = diffRowForLine(rows, 22);
+	t.is(rows[secondHunk]?.kind, 'add');
+	t.is(rows[secondHunk]?.newLine, 22);
+	// Old line 20 exists as context (new line 21), old line 21 was removed while new line 21 is context.
+	const oldOnly = diffRowForLine(
+		parseDiff('@@ -10,2 +10,1 @@\n keep\n-removed\n'),
+		11,
+	);
+	t.is(oldOnly, 2);
+	t.is(diffRowForLine(rows, 999), -1);
+	t.is(diffRowForLine(rows, 0), -1);
 });

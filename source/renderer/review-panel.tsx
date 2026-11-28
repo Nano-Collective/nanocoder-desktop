@@ -9,6 +9,7 @@ import {
 import {
 	type DiffRow,
 	diffKey,
+	diffRowForLine,
 	parseDiff,
 	selectLines,
 } from '@/renderer/diff-parse';
@@ -115,6 +116,7 @@ function DiffView({
 	onComment,
 	onOpenEditor,
 	findRef,
+	targetLine,
 }: {
 	diff: Extract<ReviewDiff, {kind: 'text'}>;
 	agent: boolean;
@@ -124,6 +126,7 @@ function DiffView({
 	onComment(comment: CommentAttachment): void;
 	onOpenEditor(path: string, line?: number): void;
 	findRef: React.Ref<DiffFindHandle>;
+	targetLine?: {line: number; revision: number} | null;
 }): React.ReactElement {
 	const rows = React.useMemo(() => parseDiff(diff.diff), [diff.diff]);
 	const shown = React.useMemo(() => rows.slice(0, MAX_DIFF_ROWS), [rows]);
@@ -262,6 +265,16 @@ function DiffView({
 		pending.current = index;
 		scrollToRow(index);
 	};
+	const navigatedRevision = React.useRef<number | null>(null);
+	React.useLayoutEffect(() => {
+		if (!targetLine || targetLine.revision === navigatedRevision.current)
+			return;
+		navigatedRevision.current = targetLine.revision;
+		const rowIndex = diffRowForLine(shown, targetLine.line);
+		if (rowIndex < 0) return;
+		setFocusedIndex(rowIndex);
+		scrollToRow(rowIndex);
+	}, [targetLine, shown, scrollToRow]);
 	const showFind = React.useCallback(
 		(opener: HTMLElement | null) => {
 			if (!find.open) {
@@ -854,6 +867,7 @@ export function ReviewPanel({
 							onInteraction={next => onInteraction(interactionIdentity, next)}
 							onComment={onComment}
 							onOpenEditor={onOpenEditor}
+							targetLine={state.targetLine}
 						/>
 					)}
 					{state.diff?.value && state.diff.value.kind !== 'text' && (

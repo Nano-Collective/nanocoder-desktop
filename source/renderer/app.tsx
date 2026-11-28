@@ -25,6 +25,7 @@ import {BrowserPanel} from '@/renderer/browser-panel';
 import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
 import {copyContent} from '@/renderer/copy-content';
+import {canTriggerFilePicker} from '@/renderer/file-picker-controller';
 import {FindBar} from '@/renderer/find-bar';
 import {
 	closeFind,
@@ -65,6 +66,7 @@ import {
 	retentionHint,
 } from '@/renderer/retention-notice';
 import {stepRetryFocus} from '@/renderer/retry-focus';
+import {defaultSide, visibleEntries} from '@/renderer/review-controller';
 import {type ReviewPanelHandle} from '@/renderer/review-panel';
 import {SessionImportList} from '@/renderer/session-import-list';
 import {type FooterAcpState, SidebarFooter} from '@/renderer/sidebar-footer';
@@ -122,6 +124,7 @@ import type {
 	ConnectResult,
 	IpcResult,
 	NanocoderRuntime,
+	ProjectFileLocation,
 	PromptAttachment,
 } from '@/shared/ipc';
 import {REPLAY_FAILURE_REASON, REPLAY_REASON} from '@/shared/thread-replay';
@@ -391,6 +394,22 @@ export function App() {
 		if (route === 'transcript') openTranscriptFind(focusedElement());
 		return route !== 'ignore';
 	};
+	const fileOpenToken = useRef(0);
+	const onQuickOpen = (event: KeyboardEvent, dialogOpen: boolean) => {
+		const allowed = canTriggerFilePicker({
+			modalOpen: modalOpen || dialogOpen,
+			inTerminal: detectFindFocusContext(event.target).inTerminal,
+			hasTrustedProject: Boolean(projectId && currentProject?.trusted),
+		});
+		if (!allowed) return false;
+		openDialog('file-picker', focusedElement());
+		return true;
+	};
+	useEffect(() => {
+		void projectId;
+		++fileOpenToken.current;
+		overlays.current?.closeIf('file-picker');
+	}, [projectId]);
 	// What is happening in other projects, kept apart from the one in view (CHAT-22).
 	const activity = useProjectActivity(id => {
 		if (id !== selectedProject.current) projectControls.onOpen(id);
@@ -635,6 +654,46 @@ export function App() {
 	const openInBrowser = (url: string) => {
 		showPanel('browser');
 		void browser.open(url);
+	};
+	const openProjectFile = (location: ProjectFileLocation) => {
+		if (!projectId || !currentProject?.trusted) return;
+		const targetProject = projectId;
+		const token = ++fileOpenToken.current;
+		void window.desktop.review
+			.status({projectId: targetProject})
+			.catch(() => null)
+			.then(result => {
+				if (
+					selectedProject.current !== targetProject ||
+					fileOpenToken.current !== token
+				)
+					return;
+				const changed =
+					result?.ok && result.value.available
+						? visibleEntries(result.value, 'all').find(
+								entry => entry.path === location.path,
+							)
+						: undefined;
+				if (changed) {
+					reviewPanel.openInProject(
+						targetProject,
+						changed.path,
+						defaultSide(changed, 'all'),
+						location.line,
+					);
+					showPanel('review');
+					return;
+				}
+				files.openInProject(targetProject, location.path, location.line);
+				showPanel('files');
+			});
+	};
+	const openFromFilePicker = (filePath: string) => {
+		overlays.current?.closeIf('file-picker');
+		if (!projectId || !currentProject?.trusted) return;
+		++fileOpenToken.current;
+		files.openInProject(projectId, filePath);
+		showPanel('files');
 	};
 	const editorFailure = async (
 		work: Promise<{ok: boolean; error?: {message: string}}>,
@@ -887,6 +946,10 @@ export function App() {
 					onExport: review.exportSnapshot,
 				}
 			: null,
+		filePicker: {
+			projectId: currentProject?.trusted ? projectId : null,
+			onSelect: openFromFilePicker,
+		},
 	};
 
 	return (
@@ -899,6 +962,7 @@ export function App() {
 			}}
 			onOpenChange={setOverlayOpen}
 			onFind={onFind}
+			onQuickOpen={onQuickOpen}
 			renderDialog={(request, api) =>
 				typeof request === 'string' ? (
 					<WorkspaceDialogs
@@ -936,6 +1000,19 @@ export function App() {
 					ready: sessionImports.ready,
 					onImport: openImportPage,
 				}),
+				{
+					id: 'file-picker',
+					label: 'go to file',
+					glyph: '▤',
+					shortcut: `${commandModifier(navigator.platform)}P`,
+					keywords: 'open quick file search path preview',
+					opensDialog: true,
+					disabledReason:
+						projectId && currentProject?.trusted
+							? undefined
+							: 'open a trusted project first',
+					run: () => openDialog('file-picker'),
+				},
 				...(['files', 'review'] as const).map(tab => ({
 					id: `panel-${tab}`,
 					label:
@@ -1393,6 +1470,9 @@ export function App() {
 						}
 						running={sending}
 						onOpenLocalUrl={openInBrowser}
+						onOpenFile={
+							projectId && currentProject?.trusted ? openProjectFile : undefined
+						}
 						onCopy={copy}
 						find={
 							findShown

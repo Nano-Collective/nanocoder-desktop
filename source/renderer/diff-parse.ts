@@ -185,3 +185,14 @@ export function diffKey(
 	}
 	return {anchor: shift && state ? state.anchor : target, cursor: target};
 }
+
+// Finds the diff row matching a requested line number: prefers the new-file
+// side and falls back to the old-file side (for removed lines).
+export function diffRowForLine(rows: readonly DiffRow[], line: number): number {
+	if (!Number.isSafeInteger(line) || line < 1) return -1;
+	const newMatch = rows.findIndex(
+		row => row.selectable && row.newLine === line,
+	);
+	if (newMatch >= 0) return newMatch;
+	return rows.findIndex(row => row.selectable && row.oldLine === line);
+}

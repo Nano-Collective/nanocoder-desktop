@@ -20,6 +20,7 @@ export interface ReviewState {
 	filter: ReviewFilter;
 	view: ReviewView;
 	selected: {path: string; staged: boolean} | null;
+	targetLine?: {line: number; revision: number} | null;
 	diff: {
 		status: 'loading' | 'ready' | 'error';
 		value: ReviewDiff | null;
@@ -160,7 +161,7 @@ export class ReviewController {
 		if (open === this.open) return;
 		this.open = open;
 		if (!open) return;
-		this.selectOnRead = true;
+		if (!this.state.selected) this.selectOnRead = true;
 		void this.refresh();
 	}
 
@@ -249,18 +250,42 @@ export class ReviewController {
 		}
 	}
 
-	async show(path: string, staged: boolean): Promise<void> {
+	openInProject(
+		projectId: string,
+		path: string,
+		staged: boolean,
+		line?: number,
+	): Promise<void> {
+		if (this.state.projectId !== projectId) this.select(projectId);
+		this.selectOnRead = false;
+		if (this.state.filter !== 'all' || this.state.view !== 'all')
+			this.update({...this.state, filter: 'all', view: 'all'});
+		return this.show(path, staged, line);
+	}
+
+	async show(path: string, staged: boolean, line?: number): Promise<void> {
 		const projectId = this.state.projectId;
 		if (!projectId) return;
 		const epoch = this.epoch;
 		const token = ++this.diffToken;
+		const safeLine =
+			typeof line === 'number' && Number.isSafeInteger(line) && line >= 1
+				? line
+				: undefined;
 		const reload =
 			this.state.selected?.path === path &&
 			this.state.selected.staged === staged;
 		const previous = reload ? this.state.diff : null;
+		const targetLine =
+			safeLine !== undefined
+				? {line: safeLine, revision: token}
+				: reload
+					? (this.state.targetLine ?? null)
+					: null;
 		this.update({
 			...this.state,
 			selected: {path, staged},
+			targetLine,
 			diff: {
 				status: 'loading',
 				value: previous?.value ?? null,
@@ -328,7 +353,7 @@ export class ReviewController {
 
 	clearSelection(): void {
 		++this.diffToken;
-		this.update({...this.state, selected: null, diff: null});
+		this.update({...this.state, selected: null, targetLine: null, diff: null});
 	}
 
 	dispose(): void {

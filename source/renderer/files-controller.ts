@@ -18,6 +18,9 @@ export interface PreviewState {
 	status: 'loading' | 'ready' | 'error';
 	value: FilePreview | null;
 	error: string | null;
+	line?: number;
+	// Bumped on each explicit open so navigating to a line in an open file scrolls again.
+	openRevision?: number;
 }
 
 export interface FilesState {
@@ -52,6 +55,7 @@ export class FilesController {
 	private state: FilesState = emptyFilesState(null);
 	private epoch = 0;
 	private readonly sequence = new Map<string, number>();
+	private readonly stale = new Set<string>();
 	private previews = 0;
 	private disposed = false;
 	private readonly unsubscribe: () => void;
@@ -71,6 +75,7 @@ export class FilesController {
 		if (projectId === this.state.projectId) return;
 		++this.epoch;
 		this.sequence.clear();
+		this.stale.clear();
 		this.update(emptyFilesState(projectId));
 		if (projectId) void this.load('');
 	}
@@ -84,8 +89,8 @@ export class FilesController {
 				: [...this.state.expanded, path],
 			selected: path,
 		});
-		if (!open && this.state.directories[path]?.status !== 'ready')
-			void this.load(path);
+		const ready = this.state.directories[path]?.status === 'ready';
+		if (!open && (!ready || this.stale.has(path))) void this.load(path, ready);
 	}
 
 	focus(path: string | null): void {
@@ -93,15 +98,31 @@ export class FilesController {
 			this.update({...this.state, selected: path});
 	}
 
-	async open(path: string): Promise<void> {
+	openInProject(projectId: string, path: string, line?: number): Promise<void> {
+		if (this.state.projectId !== projectId) this.select(projectId);
+		return this.open(path, line);
+	}
+
+	async open(path: string, line?: number): Promise<void> {
 		const projectId = this.state.projectId;
 		if (!projectId) return;
+		const safeLine =
+			typeof line === 'number' && Number.isSafeInteger(line) && line >= 1
+				? line
+				: undefined;
 		const epoch = this.epoch;
 		const token = ++this.previews;
 		this.update({
 			...this.state,
 			selected: path,
-			preview: {path, status: 'loading', value: null, error: null},
+			preview: {
+				path,
+				status: 'loading',
+				value: null,
+				error: null,
+				...(safeLine !== undefined ? {line: safeLine} : {}),
+				openRevision: token,
+			},
 		});
 		const result = await this.bridge
 			.preview({projectId, path})
@@ -111,12 +132,21 @@ export class FilesController {
 		this.update({
 			...this.state,
 			preview: result?.ok
-				? {path, status: 'ready', value: result.value, error: null}
+				? {
+						path,
+						status: 'ready',
+						value: result.value,
+						error: null,
+						...(safeLine !== undefined ? {line: safeLine} : {}),
+						openRevision: token,
+					}
 				: {
 						path,
 						status: 'error',
 						value: null,
 						error: result ? result.error.message : 'The file could not be read',
+						...(safeLine !== undefined ? {line: safeLine} : {}),
+						openRevision: token,
 					},
 		});
 	}
@@ -129,9 +159,12 @@ export class FilesController {
 	// Lists the root and every open folder again; folders that vanished close.
 	async refresh(): Promise<void> {
 		const open = [...this.state.expanded];
+		const visible = new Set(['', ...open]);
+		for (const directory of Object.keys(this.state.directories))
+			if (!visible.has(directory)) this.stale.add(directory);
 		await Promise.all(['', ...open].map(path => this.load(path, true)));
 		if (this.state.preview?.status === 'ready')
-			void this.open(this.state.preview.path);
+			void this.open(this.state.preview.path, this.state.preview.line);
 	}
 
 	dispose(): void {
@@ -143,6 +176,7 @@ export class FilesController {
 	private async load(path: string, keep = false): Promise<void> {
 		const projectId = this.state.projectId;
 		if (!projectId) return;
+		this.stale.delete(path);
 		const epoch = this.epoch;
 		const token = (this.sequence.get(path) ?? 0) + 1;
 		this.sequence.set(path, token);
@@ -173,7 +207,10 @@ export class FilesController {
 			// The folder is gone: close it and drop what was shown inside it.
 			const directories = {...this.state.directories};
 			for (const key of Object.keys(directories))
-				if (key === path || key.startsWith(`${path}/`)) delete directories[key];
+				if (key === path || key.startsWith(`${path}/`)) {
+					delete directories[key];
+					this.stale.delete(key);
+				}
 			this.update({
 				...this.state,
 				directories,
@@ -211,12 +248,13 @@ export class FilesController {
 		const open = new Set(['', ...this.state.expanded]);
 		for (const directory of event.directories)
 			if (open.has(directory)) void this.load(directory, true);
+			else if (directory in this.state.directories) this.stale.add(directory);
 		const preview = this.state.preview;
 		if (
 			preview?.status === 'ready' &&
 			event.directories.includes(parentPath(preview.path))
 		)
-			void this.open(preview.path);
+			void this.open(preview.path, preview.line);
 	}
 
 	private update(next: FilesState): void {

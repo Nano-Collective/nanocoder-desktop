@@ -399,3 +399,119 @@ test('FILE-04 SEC-04 a folder or file the account may not read is refused with i
 	if (preview.kind === 'metadata') t.is(preview.reason, 'unreadable');
 	t.false(JSON.stringify(preview).includes('shh'));
 });
+
+test('FILE-01 SEC-03 search matches paths case-insensitively, skips .git and outside links, and never searches file contents', async t => {
+	const f = fixture(t);
+	mkdirSync(path.join(f.root, 'src', 'Nested'), {recursive: true});
+	mkdirSync(path.join(f.root, '.git'), {recursive: true});
+	writeFileSync(path.join(f.root, 'README.md'), 'needle-only-in-contents');
+	writeFileSync(path.join(f.root, 'src', 'App.tsx'), 'export {}');
+	writeFileSync(path.join(f.root, 'src', 'Nested', 'app-shell.tsx'), 'x');
+	writeFileSync(path.join(f.root, '.git', 'app-config'), '[core]');
+	const hasLinks =
+		f.link(f.outside, 'escape-dir', 'junction') &&
+		f.link(path.join(f.outside, 'secret.txt'), 'escape-app.txt', 'file') &&
+		f.link(path.join(f.root, 'src'), 'src/loop', 'junction');
+
+	const found = await f.service.search({projectId: 'project', query: 'APP'});
+	t.false(found.truncated);
+	t.deepEqual(found.reasons, []);
+	t.deepEqual(
+		found.entries.map(entry => entry.path),
+		['src/App.tsx', 'src/Nested/app-shell.tsx'],
+	);
+	if (hasLinks) {
+		const outside = await f.service.search({
+			projectId: 'project',
+			query: 'secret',
+		});
+		t.deepEqual(outside.entries, []);
+	}
+	const byContent = await f.service.search({
+		projectId: 'project',
+		query: 'needle-only-in-contents',
+	});
+	t.deepEqual(byContent.entries, []);
+
+	// Untrusted project and oversized/NUL queries are refused.
+	await t.throwsAsync(
+		f.service.search({
+			projectId: 'project',
+			query: 'a'.repeat(FILE_LIMITS.searchQueryChars + 1),
+		}),
+		{code: 'LIMIT'},
+	);
+	await t.throwsAsync(
+		f.service.search({projectId: 'project', query: 'a\u0000b'}),
+		{code: 'VALIDATION'},
+	);
+	f.project.trusted = false;
+	await t.throwsAsync(f.service.search({projectId: 'project', query: 'app'}), {
+		code: 'DENIED',
+	});
+});
+
+test('FILE-01 SEC-04 search reports truncation honestly for result, directory, entry, depth and time caps', async t => {
+	const f = fixture(t);
+	mkdirSync(path.join(f.root, 'a', 'b', 'c'), {recursive: true});
+	writeFileSync(path.join(f.root, 'f1.ts'), '');
+	writeFileSync(path.join(f.root, 'f2.ts'), '');
+	writeFileSync(path.join(f.root, 'f3.ts'), '');
+	writeFileSync(path.join(f.root, 'a', 'b', 'c', 'deep.ts'), '');
+
+	const limitedResults = new FileService({
+		project: id => (id === f.project.id ? f.project : undefined),
+		searchLimits: {results: 2},
+	});
+	const resLimit = await limitedResults.search({
+		projectId: 'project',
+		query: 'f',
+	});
+	t.is(resLimit.entries.length, 2);
+	t.true(resLimit.truncated);
+	t.true(resLimit.reasons.includes('result-limit'));
+
+	const limitedDir = new FileService({
+		project: id => (id === f.project.id ? f.project : undefined),
+		searchLimits: {directoryEntries: 2},
+	});
+	const dirCap = await limitedDir.search({
+		projectId: 'project',
+		query: 'deep',
+	});
+	t.true(dirCap.truncated);
+	t.true(dirCap.reasons.includes('directory-cap'));
+
+	const limitedDepth = new FileService({
+		project: id => (id === f.project.id ? f.project : undefined),
+		searchLimits: {maxDepth: 1},
+	});
+	const depthCap = await limitedDepth.search({
+		projectId: 'project',
+		query: 'deep',
+	});
+	t.deepEqual(depthCap.entries, []);
+	t.true(depthCap.truncated);
+	t.true(depthCap.reasons.includes('depth-limit'));
+
+	const limitedEntries = new FileService({
+		project: id => (id === f.project.id ? f.project : undefined),
+		searchLimits: {visitedEntries: 2},
+	});
+	const entryCap = await limitedEntries.search({
+		projectId: 'project',
+		query: 'deep',
+	});
+	t.true(entryCap.truncated);
+	t.true(entryCap.reasons.includes('entry-limit'));
+
+	let ticks = 0;
+	const limitedTime = new FileService({
+		project: id => (id === f.project.id ? f.project : undefined),
+		now: () => (ticks++ === 0 ? 0 : 10_000),
+		searchLimits: {milliseconds: 5},
+	});
+	const timeCap = await limitedTime.search({projectId: 'project', query: ''});
+	t.true(timeCap.truncated);
+	t.true(timeCap.reasons.includes('time-limit'));
+});
