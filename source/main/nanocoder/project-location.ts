@@ -57,6 +57,13 @@ function canonicalRoot(
 	}
 }
 
+function hasDotSegment(raw: string, platform: NodeJS.Platform): boolean {
+	const splitter = platform === 'win32' ? /[\\/]/u : /\//u;
+	return raw
+		.split(splitter)
+		.some(segment => segment === '.' || segment === '..');
+}
+
 function resolveCandidate(
 	root: string,
 	reported: string,
@@ -69,7 +76,8 @@ function resolveCandidate(
 		typeof reported !== 'string' ||
 		!reported ||
 		reported.includes('\u0000') ||
-		Buffer.byteLength(reported, 'utf8') > FILE_LIMITS.pathBytes
+		Buffer.byteLength(reported, 'utf8') > FILE_LIMITS.pathBytes ||
+		hasDotSegment(reported, platform)
 	)
 		return undefined;
 
@@ -137,8 +145,28 @@ export function resolveProjectPlanUri(
 	uri: string,
 	options: LocationResolverOptions = {},
 ): ProjectFileLocation | undefined {
-	if (!projectRoot || typeof uri !== 'string' || !uri || uri.includes('\u0000'))
+	if (
+		!projectRoot ||
+		typeof uri !== 'string' ||
+		!uri ||
+		uri.includes('\u0000') ||
+		!/^file:\/\//iu.test(uri)
+	)
 		return undefined;
+	const withoutScheme = uri.slice('file://'.length);
+	const rawBeforeQueryOrHash = withoutScheme.split(/[?#]/u, 1)[0] ?? '';
+	const firstSlash = rawBeforeQueryOrHash.indexOf('/');
+	if (firstSlash < 0) return undefined;
+	for (const segment of rawBeforeQueryOrHash.slice(firstSlash).split('/')) {
+		let decoded: string;
+		try {
+			decoded = decodeURIComponent(segment);
+		} catch {
+			return undefined;
+		}
+		if (decoded === '.' || decoded === '..' || decoded.includes('\u0000'))
+			return undefined;
+	}
 	const platform = options.platform ?? process.platform;
 	const root = canonicalRoot(projectRoot, platform);
 	if (!root) return undefined;

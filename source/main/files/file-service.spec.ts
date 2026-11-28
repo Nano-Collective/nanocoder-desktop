@@ -414,7 +414,6 @@ test('FILE-01 SEC-03 search matches paths case-insensitively, skips .git and out
 		f.link(path.join(f.root, 'src'), 'src/loop', 'junction');
 
 	const found = await f.service.search({projectId: 'project', query: 'APP'});
-	t.false(found.truncated);
 	t.deepEqual(found.reasons, []);
 	t.deepEqual(
 		found.entries.map(entry => entry.path),
@@ -426,6 +425,19 @@ test('FILE-01 SEC-03 search matches paths case-insensitively, skips .git and out
 			query: 'secret',
 		});
 		t.deepEqual(outside.entries, []);
+	}
+	// An in-project directory symlink sorting before its real folder never hides the real canonical path.
+	mkdirSync(path.join(f.root, 'z-real'), {recursive: true});
+	writeFileSync(path.join(f.root, 'z-real', 'target.ts'), 'export {};');
+	if (f.link(path.join(f.root, 'z-real'), 'a-alias', 'junction')) {
+		const byReal = await f.service.search({
+			projectId: 'project',
+			query: 'z-real/target',
+		});
+		t.deepEqual(
+			byReal.entries.map(entry => entry.path),
+			['z-real/target.ts'],
+		);
 	}
 	const byContent = await f.service.search({
 		projectId: 'project',
@@ -468,7 +480,6 @@ test('FILE-01 SEC-04 search reports truncation honestly for result, directory, e
 		query: 'f',
 	});
 	t.is(resLimit.entries.length, 2);
-	t.true(resLimit.truncated);
 	t.true(resLimit.reasons.includes('result-limit'));
 
 	const limitedDir = new FileService({
@@ -479,7 +490,6 @@ test('FILE-01 SEC-04 search reports truncation honestly for result, directory, e
 		projectId: 'project',
 		query: 'deep',
 	});
-	t.true(dirCap.truncated);
 	t.true(dirCap.reasons.includes('directory-cap'));
 
 	const limitedDepth = new FileService({
@@ -491,18 +501,17 @@ test('FILE-01 SEC-04 search reports truncation honestly for result, directory, e
 		query: 'deep',
 	});
 	t.deepEqual(depthCap.entries, []);
-	t.true(depthCap.truncated);
 	t.true(depthCap.reasons.includes('depth-limit'));
 
+	// Entry cap counts entries yielded by the iterator even before per-directory slicing.
 	const limitedEntries = new FileService({
 		project: id => (id === f.project.id ? f.project : undefined),
-		searchLimits: {visitedEntries: 2},
+		searchLimits: {directoryEntries: 1, visitedEntries: 2},
 	});
 	const entryCap = await limitedEntries.search({
 		projectId: 'project',
 		query: 'deep',
 	});
-	t.true(entryCap.truncated);
 	t.true(entryCap.reasons.includes('entry-limit'));
 
 	let ticks = 0;
@@ -512,6 +521,5 @@ test('FILE-01 SEC-04 search reports truncation honestly for result, directory, e
 		searchLimits: {milliseconds: 5},
 	});
 	const timeCap = await limitedTime.search({projectId: 'project', query: ''});
-	t.true(timeCap.truncated);
 	t.true(timeCap.reasons.includes('time-limit'));
 });

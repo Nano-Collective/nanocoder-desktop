@@ -154,6 +154,8 @@ export function App() {
 	);
 	const selectedProject = useRef<string | null>(null);
 	const projectId = attemptedProjectId ?? projectControls.activeProjectId;
+	const activeProjectRef = useRef<string | null>(projectId);
+	activeProjectRef.current = projectId;
 	const terminal = useTerminal(projectId);
 	const [terminalOpen, setTerminalOpen] = useState(false);
 	const terminalTrigger = useRef<HTMLButtonElement>(null);
@@ -664,7 +666,7 @@ export function App() {
 			.catch(() => null)
 			.then(result => {
 				if (
-					selectedProject.current !== targetProject ||
+					activeProjectRef.current !== targetProject ||
 					fileOpenToken.current !== token
 				)
 					return;

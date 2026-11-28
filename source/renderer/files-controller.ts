@@ -234,6 +234,20 @@ export class FilesController {
 		});
 	}
 
+	private isAliasedDirectory(path: string): boolean {
+		if (!path) return false;
+		const parts = path.split('/');
+		let parent = '';
+		for (const part of parts) {
+			const entry = this.state.directories[parent]?.listing?.entries.find(
+				item => item.name === part,
+			);
+			if (entry?.link === 'inside') return true;
+			parent = parent ? `${parent}/${part}` : part;
+		}
+		return false;
+	}
+
 	private receive(event: FilesEvent): void {
 		if (this.disposed || event.projectId !== this.state.projectId) return;
 		if (event.type === 'watch-limit') {
@@ -249,6 +263,10 @@ export class FilesController {
 		for (const directory of event.directories)
 			if (open.has(directory)) void this.load(directory, true);
 			else if (directory in this.state.directories) this.stale.add(directory);
+		if (event.directories.length > 0)
+			for (const cached of Object.keys(this.state.directories))
+				if (!open.has(cached) && this.isAliasedDirectory(cached))
+					this.stale.add(cached);
 		const preview = this.state.preview;
 		if (
 			preview?.status === 'ready' &&

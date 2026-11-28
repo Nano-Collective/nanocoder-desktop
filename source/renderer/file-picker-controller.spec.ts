@@ -29,7 +29,6 @@ function fixture() {
 	const states: FilePickerState[] = [];
 	let answer: IpcResult<FileSearchResult> = ok({
 		entries: [],
-		truncated: false,
 		reasons: [],
 	});
 	const controller = new FilePickerController(
@@ -76,7 +75,6 @@ test('FILE-01 file picker searches current project, moves selection and drops st
 				{path: 'src/app.tsx', name: 'app.tsx'},
 				{path: 'src/app-shell.tsx', name: 'app-shell.tsx'},
 			],
-			truncated: false,
 			reasons: [],
 		}),
 	);
@@ -90,7 +88,6 @@ test('FILE-01 file picker searches current project, moves selection and drops st
 	slow.resolve(
 		ok({
 			entries: [{path: 'stale.ts', name: 'stale.ts'}],
-			truncated: false,
 			reasons: [],
 		}),
 	);
@@ -122,7 +119,6 @@ test('FILE-01 switching projects or closing invalidates in-flight searches', asy
 	pending.resolve(
 		ok({
 			entries: [{path: 'old-project.ts', name: 'old-project.ts'}],
-			truncated: false,
 			reasons: [],
 		}),
 	);
@@ -140,6 +136,70 @@ test('FILE-01 switching projects or closing invalidates in-flight searches', asy
 	await f.flush();
 	t.is(f.controller.getState().error, null);
 	t.false(f.controller.getState().open);
+});
+
+test('FILE-01 changing query immediately clears stale selection and invalidates in-flight results during debounce', async t => {
+	const scheduled: Array<() => void> = [];
+	const gates: Array<ReturnType<typeof deferred<IpcResult<FileSearchResult>>>> =
+		[];
+	const controller = new FilePickerController(
+		{
+			search: async () => {
+				const gate = gates.shift();
+				return gate ? gate.promise : ok({entries: [], reasons: []});
+			},
+		},
+		() => {},
+		(callback, delayMs) => {
+			if (delayMs === 0) {
+				callback();
+				return () => {};
+			}
+			scheduled.push(callback);
+			return () => {
+				const idx = scheduled.indexOf(callback);
+				if (idx >= 0) scheduled.splice(idx, 1);
+			};
+		},
+	);
+	const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+
+	controller.setProject('p1');
+	const initial = deferred<IpcResult<FileSearchResult>>();
+	gates.push(initial);
+	controller.open();
+	initial.resolve(
+		ok({entries: [{path: 'first.ts', name: 'first.ts'}], reasons: []}),
+	);
+	await flush();
+	t.is(controller.selectedEntry()?.path, 'first.ts');
+
+	// Start a debounced query while an earlier search is still pending.
+	const staleInFlight = deferred<IpcResult<FileSearchResult>>();
+	gates.push(staleInFlight);
+	controller.setQuery('');
+	controller.setQuery('second');
+	// Immediately after typing, stale results are cleared so Enter cannot open 'first.ts'.
+	t.is(controller.selectedEntry(), null);
+	t.deepEqual(controller.getState().entries, []);
+
+	// Even during the debounce window, the earlier in-flight response is dropped.
+	staleInFlight.resolve(
+		ok({entries: [{path: 'stale.ts', name: 'stale.ts'}], reasons: []}),
+	);
+	await flush();
+	t.is(controller.selectedEntry(), null);
+	t.deepEqual(controller.getState().entries, []);
+
+	// Once the debounce fires, the new query's results populate cleanly.
+	const fresh = deferred<IpcResult<FileSearchResult>>();
+	gates.push(fresh);
+	scheduled.shift()?.();
+	fresh.resolve(
+		ok({entries: [{path: 'second.ts', name: 'second.ts'}], reasons: []}),
+	);
+	await flush();
+	t.is(controller.selectedEntry()?.path, 'second.ts');
 });
 
 test('FILE-01 truncation notice names directory caps and other bounds honestly', t => {

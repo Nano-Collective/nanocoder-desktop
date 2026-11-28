@@ -237,6 +237,26 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 	await expect(dialog).toBeHidden();
 });
 
+test('FILE-01 SEC-04 Cmd/Ctrl+P displays an honest truncation notice when results hit the cap', async () => {
+	await start();
+	for (let i = 0; i < 205; i++)
+		put(
+			`many/file-${String(i).padStart(3, '0')}.ts`,
+			`export const n = ${i};\n`,
+		);
+
+	await page.getByRole('textbox', {name: 'message'}).focus();
+	await page.keyboard.press(shortcut);
+	const dialog = page.getByRole('dialog', {name: 'go to file'});
+	await expect(dialog).toBeVisible();
+	await dialog
+		.getByRole('combobox', {name: 'find a file in this project'})
+		.fill('many/file-');
+	await expect(dialog.locator('.file-picker-notice')).toContainText(
+		'results are truncated: showing the first 200 matches',
+	);
+});
+
 test('FILE-05 collapsed folders refresh when re-expanded after on-disk changes', async () => {
 	await start();
 	await page.getByRole('button', {name: 'open project files'}).click();

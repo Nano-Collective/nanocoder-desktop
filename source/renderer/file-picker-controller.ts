@@ -11,7 +11,6 @@ export interface FilePickerState {
 	query: string;
 	status: 'idle' | 'loading' | 'ready' | 'error';
 	entries: FileSearchEntry[];
-	truncated: boolean;
 	reasons: FileSearchTruncationReason[];
 	error: string | null;
 	selectedIndex: number;
@@ -41,7 +40,6 @@ export const emptyFilePickerState = (
 	query: '',
 	status: 'idle',
 	entries: [],
-	truncated: false,
 	reasons: [],
 	error: null,
 	selectedIndex: -1,
@@ -118,13 +116,16 @@ export class FilePickerController {
 
 	setQuery(query: string): void {
 		if (!this.state.open || !this.state.projectId) return;
+		++this.token;
 		this.clearScheduled();
 		this.update({
 			...this.state,
 			query,
 			status: 'loading',
+			entries: [],
+			reasons: [],
 			error: null,
-			selectedIndex: this.state.entries.length > 0 ? 0 : -1,
+			selectedIndex: -1,
 		});
 		const delay = query.trim() === '' ? 0 : DEBOUNCE_MS;
 		this.cancelScheduled = this.schedule(() => {
@@ -189,7 +190,6 @@ export class FilePickerController {
 				...this.state,
 				status: 'ready',
 				entries,
-				truncated: result.value.truncated,
 				reasons: result.value.reasons,
 				error: null,
 				selectedIndex: entries.length > 0 ? 0 : -1,
@@ -200,7 +200,6 @@ export class FilePickerController {
 			...this.state,
 			status: 'error',
 			entries: [],
-			truncated: false,
 			reasons: [],
 			error: result
 				? result.error.message

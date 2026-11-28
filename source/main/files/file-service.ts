@@ -227,11 +227,12 @@ export class FileService {
 			return false;
 		};
 
-		const enqueueDirectory = (
-			real: string,
-			rel: string,
-			depth: number,
-		): void => {
+		const enqueueDirectory = (real: string, depth: number): void => {
+			if (!contains(root, real)) return;
+			const parts = path.relative(root, real).split(path.sep).filter(Boolean);
+			if (parts.some(part => part.toLowerCase() === '.git')) return;
+			const rel = parts.join('/');
+			if (Buffer.byteLength(rel, 'utf8') > FILE_LIMITS.pathBytes) return;
 			if (visitedDirs.has(real)) return;
 			if (depth > limits.maxDepth) {
 				reasons.add('depth-limit');
@@ -256,9 +257,37 @@ export class FileService {
 				relative: string;
 				depth: number;
 			};
+			// Revalidate at descent so a directory swapped to an outside symlink is never listed.
+			const candidate = current.relative
+				? path.join(root, ...current.relative.split('/'))
+				: root;
+			let verifiedReal: string;
+			try {
+				verifiedReal = await canonicalPath(candidate);
+			} catch {
+				continue;
+			}
+			if (!contains(root, verifiedReal)) continue;
+			const verifiedParts = path
+				.relative(root, verifiedReal)
+				.split(path.sep)
+				.filter(Boolean);
+			if (verifiedParts.some(part => part.toLowerCase() === '.git')) continue;
+			if (verifiedReal !== current.real && visitedDirs.has(verifiedReal))
+				continue;
+			visitedDirs.add(verifiedReal);
+			let dirInfo: Awaited<ReturnType<typeof stat>>;
+			try {
+				dirInfo = await stat(verifiedReal);
+			} catch {
+				continue;
+			}
+			if (!dirInfo.isDirectory()) continue;
+			const verifiedRel = verifiedParts.join('/');
+
 			let directory: Awaited<ReturnType<typeof opendir>>;
 			try {
-				directory = await opendir(current.real);
+				directory = await opendir(verifiedReal);
 			} catch {
 				continue;
 			}
@@ -270,6 +299,12 @@ export class FileService {
 					if (item.name.toLowerCase() === '.git') continue;
 					if (now() - started > limits.milliseconds) {
 						reasons.add('time-limit');
+						stopAll = true;
+						closedEarly = true;
+						break;
+					}
+					if (++visitedEntries > limits.visitedEntries) {
+						reasons.add('entry-limit');
 						stopAll = true;
 						closedEarly = true;
 						break;
@@ -301,19 +336,12 @@ export class FileService {
 					stopAll = true;
 					break;
 				}
-				if (++visitedEntries > limits.visitedEntries) {
-					reasons.add('entry-limit');
-					stopAll = true;
-					break;
-				}
 				if (platform === 'win32' && windowsRefusesName(item.name)) continue;
 				if (Buffer.byteLength(item.name, 'utf8') > FILE_LIMITS.segmentBytes)
 					continue;
-				const rel = current.relative
-					? `${current.relative}/${item.name}`
-					: item.name;
+				const rel = verifiedRel ? `${verifiedRel}/${item.name}` : item.name;
 				if (Buffer.byteLength(rel, 'utf8') > FILE_LIMITS.pathBytes) continue;
-				const full = path.join(current.real, item.name);
+				const full = path.join(verifiedReal, item.name);
 
 				let kind: 'file' | 'directory' | 'symlink' | 'other' = 'other';
 				if (item.isSymbolicLink()) kind = 'symlink';
@@ -351,13 +379,13 @@ export class FileService {
 						continue;
 					}
 					if (targetInfo.isDirectory()) {
-						enqueueDirectory(realTarget, rel, current.depth + 1);
+						enqueueDirectory(realTarget, current.depth + 1);
 					} else if (targetInfo.isFile() && recordFile(rel, item.name)) {
 						stopAll = true;
 						break;
 					}
 				} else if (kind === 'directory') {
-					enqueueDirectory(full, rel, current.depth + 1);
+					enqueueDirectory(full, current.depth + 1);
 				} else if (kind === 'file' && recordFile(rel, item.name)) {
 					stopAll = true;
 					break;
@@ -378,7 +406,6 @@ export class FileService {
 
 		return {
 			entries,
-			truncated: reasons.size > 0,
 			reasons: [...reasons],
 		};
 	}

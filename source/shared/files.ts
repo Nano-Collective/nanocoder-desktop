@@ -25,7 +25,6 @@ export interface FileSearchEntry {
 
 export interface FileSearchResult {
 	entries: FileSearchEntry[];
-	truncated: boolean;
 	reasons: FileSearchTruncationReason[];
 }
 

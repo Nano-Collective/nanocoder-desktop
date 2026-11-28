@@ -21,9 +21,7 @@ function fixture(withRuntime = true) {
 	const runtime = {
 		files: {
 			list: async () => (calls.push('list'), {entries: []}),
-			search: async () => (
-				calls.push('search'), {entries: [], truncated: false, reasons: []}
-			),
+			search: async () => (calls.push('search'), {entries: [], reasons: []}),
 			preview: async () => (calls.push('preview'), {kind: 'text'}),
 			locate: async (_project: string, path: string) => {
 				calls.push(`locate:${path}`);

@@ -793,6 +793,9 @@ test('annotates recognised file:// plan URIs inside the project and refuses all 
 		'http://127.0.0.1:3000/plan.md',
 		'javascript:alert(1)',
 		'data:text/plain,hello',
+		`file:${planFile}`,
+		`${okUri.replace('/docs/plan.md', '/docs/../docs/plan.md')}`,
+		`${okUri.replace('/docs/plan.md', '/docs/%2e%2e/docs/plan.md')}`,
 		'file://evil.example/share/plan.md',
 		'file://user@localhost/plan.md',
 		`${okUri}?raw=1`,
@@ -806,6 +809,22 @@ test('annotates recognised file:// plan URIs inside the project and refuses all 
 			? [pathToFileURL(path.join(root, 'docs', 'escape.md')).href]
 			: []),
 	];
+	// Absolute tool locations with dot segments are refused before normalization.
+	const dotAbsolute = toTurnEvent(
+		{
+			sessionUpdate: 'tool_call',
+			toolCallId: 'dot-abs',
+			title: 'read',
+			locations: [{path: `${root}/docs/../docs/plan.md`, line: 1}],
+		},
+		{projectRoot: root},
+	);
+	t.is(
+		dotAbsolute?.type === 'tool'
+			? dotAbsolute.details?.locations?.[0]?.projectFile
+			: 'wrong',
+		undefined,
+	);
 	for (const uri of refused) {
 		const mapped = mapPlan(uri);
 		t.is(mapped?.type, 'plan', uri);

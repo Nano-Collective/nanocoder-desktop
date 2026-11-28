@@ -498,6 +498,53 @@ test('FILE-05 collapsed folders stay unloaded on change events and reload when r
 	);
 });
 
+test('FILE-05 a collapsed in-project symlink folder reloads on expand after a change to its target', async t => {
+	const aliasEntry = {
+		...entry('alias', 'directory'),
+		link: 'inside' as const,
+	};
+	const f = fixture({
+		'': listing('', [
+			aliasEntry,
+			entry('real', 'directory'),
+			entry('lib', 'directory'),
+		]),
+		alias: listing('alias', [entry('a.ts')]),
+		lib: listing('lib', [entry('b.ts')]),
+	});
+	f.controller.select('p');
+	await f.flush();
+	f.controller.toggle('alias');
+	f.controller.toggle('lib');
+	await f.flush();
+	f.controller.toggle('alias');
+	f.controller.toggle('lib');
+	f.calls.length = 0;
+
+	// Watcher reports the real directory name rather than the symlink alias.
+	f.tree.alias = listing('alias', [entry('a.ts'), entry('new.ts')]);
+	f.emit({
+		type: 'changed',
+		projectId: 'p',
+		directories: ['real'],
+		overflow: false,
+	});
+	await f.flush();
+	t.deepEqual(f.calls, []);
+
+	// Unrelated real collapsed folder stays cached; collapsed alias reloads.
+	f.controller.toggle('lib');
+	await f.flush();
+	t.deepEqual(f.calls, []);
+	f.controller.toggle('alias');
+	await f.flush();
+	t.deepEqual(f.calls, ['list:alias']);
+	t.deepEqual(
+		f.controller.getState().directories.alias.listing?.entries.map(e => e.name),
+		['a.ts', 'new.ts'],
+	);
+});
+
 test('FILE-09 disposing stops listening and ignores late answers', async t => {
 	const f = fixture({'': listing('', [entry('a.ts')])});
 	const gate = deferred<IpcResult<FileListing>>();
