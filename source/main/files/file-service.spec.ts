@@ -404,13 +404,19 @@ test('FILE-01 SEC-03 search matches paths case-insensitively, skips .git and out
 	const f = fixture(t);
 	mkdirSync(path.join(f.root, 'src', 'Nested'), {recursive: true});
 	mkdirSync(path.join(f.root, '.git'), {recursive: true});
+	mkdirSync(path.join(f.root, 'node_modules', 'pkg'), {recursive: true});
 	writeFileSync(path.join(f.root, 'README.md'), 'needle-only-in-contents');
 	writeFileSync(path.join(f.root, 'src', 'App.tsx'), 'export {}');
 	writeFileSync(path.join(f.root, 'src', 'Nested', 'app-shell.tsx'), 'x');
 	writeFileSync(path.join(f.root, '.git', 'app-config'), '[core]');
+	writeFileSync(
+		path.join(f.root, 'node_modules', 'pkg', 'app-dep.js'),
+		'export {}',
+	);
 	const hasLinks =
 		f.link(f.outside, 'escape-dir', 'junction') &&
 		f.link(path.join(f.outside, 'secret.txt'), 'escape-app.txt', 'file') &&
+		f.link(path.join(f.root, 'node_modules', 'pkg'), 'pkg-alias', 'junction') &&
 		f.link(path.join(f.root, 'src'), 'src/loop', 'junction');
 
 	const found = await f.service.search({projectId: 'project', query: 'APP'});
@@ -492,6 +498,31 @@ test('FILE-01 SEC-04 search reports truncation honestly for result, directory, e
 	});
 	t.true(dirCap.reasons.includes('directory-cap'));
 
+	const limitedVisitedDirs = new FileService({
+		project: id => (id === f.project.id ? f.project : undefined),
+		searchLimits: {visitedDirectories: 1},
+	});
+	const visitedDirCap = await limitedVisitedDirs.search({
+		projectId: 'project',
+		query: 'deep',
+	});
+	t.deepEqual(visitedDirCap.entries, []);
+	t.true(visitedDirCap.reasons.includes('directory-cap'));
+
+	// A shallow symlink pointing to a directory beyond maxDepth cannot bypass the depth cap.
+	if (f.link(path.join(f.root, 'a', 'b', 'c'), 'short-to-deep', 'junction')) {
+		const shallowLinkDepth = new FileService({
+			project: id => (id === f.project.id ? f.project : undefined),
+			searchLimits: {maxDepth: 2},
+		});
+		const deepViaLink = await shallowLinkDepth.search({
+			projectId: 'project',
+			query: 'deep',
+		});
+		t.deepEqual(deepViaLink.entries, []);
+		t.true(deepViaLink.reasons.includes('depth-limit'));
+	}
+
 	const limitedDepth = new FileService({
 		project: id => (id === f.project.id ? f.project : undefined),
 		searchLimits: {maxDepth: 1},
@@ -503,16 +534,22 @@ test('FILE-01 SEC-04 search reports truncation honestly for result, directory, e
 	t.deepEqual(depthCap.entries, []);
 	t.true(depthCap.reasons.includes('depth-limit'));
 
-	// Entry cap counts entries yielded by the iterator even before per-directory slicing.
+	// Entry cap counts entries yielded by the iterator and preserves matches buffered before the cap.
+	const entryFixture = fixture(t);
+	writeFileSync(path.join(entryFixture.root, 'match-1.ts'), '');
+	writeFileSync(path.join(entryFixture.root, 'match-2.ts'), '');
+	writeFileSync(path.join(entryFixture.root, 'match-3.ts'), '');
 	const limitedEntries = new FileService({
-		project: id => (id === f.project.id ? f.project : undefined),
-		searchLimits: {directoryEntries: 1, visitedEntries: 2},
+		project: id =>
+			id === entryFixture.project.id ? entryFixture.project : undefined,
+		searchLimits: {visitedEntries: 2},
 	});
 	const entryCap = await limitedEntries.search({
 		projectId: 'project',
-		query: 'deep',
+		query: 'match',
 	});
 	t.true(entryCap.reasons.includes('entry-limit'));
+	t.is(entryCap.entries.length, 2);
 
 	let ticks = 0;
 	const limitedTime = new FileService({

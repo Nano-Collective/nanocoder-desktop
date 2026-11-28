@@ -545,6 +545,51 @@ test('FILE-05 a collapsed in-project symlink folder reloads on expand after a ch
 	);
 });
 
+test('FILE-05 expanded descendants hidden under a collapsed symlink folder reload when the parent re-expands', async t => {
+	const aliasEntry = {
+		...entry('alias', 'directory'),
+		link: 'inside' as const,
+	};
+	const f = fixture({
+		'': listing('', [aliasEntry, entry('real', 'directory')]),
+		alias: listing('alias', [entry('nested', 'directory')]),
+		'alias/nested': listing('alias/nested', [entry('old.ts')]),
+	});
+	f.controller.select('p');
+	await f.flush();
+	f.controller.toggle('alias');
+	await f.flush();
+	f.controller.toggle('alias/nested');
+	await f.flush();
+	// Collapse only the parent symlink folder; nested remains in expanded[].
+	f.controller.toggle('alias');
+	f.calls.length = 0;
+
+	f.tree['alias/nested'] = listing('alias/nested', [
+		entry('old.ts'),
+		entry('fresh.ts'),
+	]);
+	f.emit({
+		type: 'changed',
+		projectId: 'p',
+		directories: ['real/nested'],
+		overflow: false,
+	});
+	await f.flush();
+	t.deepEqual(f.calls, []);
+
+	// Re-expanding the parent reloads both the parent and its now-visible stale descendant.
+	f.controller.toggle('alias');
+	await f.flush();
+	t.deepEqual([...f.calls].sort(), ['list:alias', 'list:alias/nested']);
+	t.deepEqual(
+		f.controller
+			.getState()
+			.directories['alias/nested'].listing?.entries.map(e => e.name),
+		['old.ts', 'fresh.ts'],
+	);
+});
+
 test('FILE-09 disposing stops listening and ignores late answers', async t => {
 	const f = fixture({'': listing('', [entry('a.ts')])});
 	const gate = deferred<IpcResult<FileListing>>();

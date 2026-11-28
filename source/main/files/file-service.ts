@@ -1,5 +1,5 @@
-import type {Dirent} from 'node:fs';
-import {lstat, opendir, stat} from 'node:fs/promises';
+import {constants, type Dirent, type Stats} from 'node:fs';
+import {type FileHandle, lstat, open, opendir, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {decodeText} from '@/main/files/encoding';
 import {FILE_LIMITS} from '@/main/files/limits';
@@ -33,6 +33,14 @@ const collator = new Intl.Collator('en', {
 });
 const compare = (a: string, b: string) =>
 	collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+const isSkippedSearchSegment = (segment: string): boolean => {
+	const lower = segment.toLowerCase();
+	return lower === '.git' || lower === 'node_modules';
+};
+const sameIdentity = (a: Stats, b: Stats): boolean => {
+	if (!a.ino || !b.ino) return true;
+	return a.dev === b.dev && a.ino === b.ino;
+};
 
 export interface SearchLimits {
 	queryChars: number;
@@ -230,16 +238,17 @@ export class FileService {
 		const enqueueDirectory = (real: string, depth: number): void => {
 			if (!contains(root, real)) return;
 			const parts = path.relative(root, real).split(path.sep).filter(Boolean);
-			if (parts.some(part => part.toLowerCase() === '.git')) return;
+			if (parts.some(isSkippedSearchSegment)) return;
 			const rel = parts.join('/');
 			if (Buffer.byteLength(rel, 'utf8') > FILE_LIMITS.pathBytes) return;
-			if (visitedDirs.has(real)) return;
-			if (depth > limits.maxDepth) {
+			const effectiveDepth = Math.max(depth, parts.length);
+			if (effectiveDepth > limits.maxDepth) {
 				reasons.add('depth-limit');
 				return;
 			}
+			if (visitedDirs.has(real)) return;
 			visitedDirs.add(real);
-			queue.push({real, relative: rel, depth});
+			queue.push({real, relative: rel, depth: effectiveDepth});
 		};
 
 		while (queue.length > 0 && !stopAll) {
@@ -248,7 +257,7 @@ export class FileService {
 				break;
 			}
 			if (visitedDirectories >= limits.visitedDirectories) {
-				reasons.add('entry-limit');
+				reasons.add('directory-cap');
 				break;
 			}
 			visitedDirectories++;
@@ -272,55 +281,110 @@ export class FileService {
 				.relative(root, verifiedReal)
 				.split(path.sep)
 				.filter(Boolean);
-			if (verifiedParts.some(part => part.toLowerCase() === '.git')) continue;
+			if (verifiedParts.some(isSkippedSearchSegment)) continue;
+			const verifiedDepth = Math.max(current.depth, verifiedParts.length);
+			if (verifiedDepth > limits.maxDepth) {
+				reasons.add('depth-limit');
+				continue;
+			}
 			if (verifiedReal !== current.real && visitedDirs.has(verifiedReal))
 				continue;
 			visitedDirs.add(verifiedReal);
-			let dirInfo: Awaited<ReturnType<typeof stat>>;
+			let before: Stats;
 			try {
-				dirInfo = await stat(verifiedReal);
+				before = await lstat(verifiedReal);
 			} catch {
 				continue;
 			}
-			if (!dirInfo.isDirectory()) continue;
+			if (before.isSymbolicLink() || !before.isDirectory()) continue;
 			const verifiedRel = verifiedParts.join('/');
 
-			let directory: Awaited<ReturnType<typeof opendir>>;
-			try {
-				directory = await opendir(verifiedReal);
-			} catch {
-				continue;
-			}
 			const raw: Dirent[] = [];
-			let scanned = 0;
-			let closedEarly = false;
+			let dirHandle: FileHandle | null = null;
+			let directory: Awaited<ReturnType<typeof opendir>> | null = null;
+			let timedOut = false;
+			let valid = true;
 			try {
-				for await (const item of directory) {
-					if (item.name.toLowerCase() === '.git') continue;
-					if (now() - started > limits.milliseconds) {
-						reasons.add('time-limit');
-						stopAll = true;
-						closedEarly = true;
-						break;
+				if (process.platform === 'linux') {
+					// Bind opendir to the verified O_NOFOLLOW + O_DIRECTORY handle on Linux.
+					dirHandle = await open(
+						verifiedReal,
+						constants.O_RDONLY |
+							(constants.O_NOFOLLOW ?? 0) |
+							(constants.O_DIRECTORY ?? 0),
+					);
+					const openedStat = await dirHandle.stat();
+					if (!openedStat.isDirectory() || !sameIdentity(before, openedStat)) {
+						valid = false;
+					} else {
+						directory = await opendir(`/proc/self/fd/${dirHandle.fd}`);
 					}
-					if (++visitedEntries > limits.visitedEntries) {
-						reasons.add('entry-limit');
-						stopAll = true;
-						closedEarly = true;
-						break;
+				} else {
+					directory = await opendir(verifiedReal);
+					const postOpenReal = await canonicalPath(candidate);
+					const postOpenStat = await lstat(verifiedReal);
+					if (
+						postOpenReal !== verifiedReal ||
+						!contains(root, postOpenReal) ||
+						postOpenStat.isSymbolicLink() ||
+						!postOpenStat.isDirectory() ||
+						!sameIdentity(before, postOpenStat)
+					) {
+						valid = false;
 					}
-					if (++scanned > limits.directoryScanEntries) {
-						reasons.add('directory-cap');
+				}
+				if (valid && directory) {
+					let scanned = 0;
+					let closedEarly = false;
+					try {
+						for await (const item of directory) {
+							if (isSkippedSearchSegment(item.name)) continue;
+							if (now() - started > limits.milliseconds) {
+								reasons.add('time-limit');
+								timedOut = true;
+								stopAll = true;
+								closedEarly = true;
+								break;
+							}
+							if (++visitedEntries > limits.visitedEntries) {
+								reasons.add('entry-limit');
+								stopAll = true;
+								closedEarly = true;
+								break;
+							}
+							if (++scanned > limits.directoryScanEntries) {
+								reasons.add('directory-cap');
+								closedEarly = true;
+								break;
+							}
+							raw.push(item);
+						}
+					} catch {
 						closedEarly = true;
-						break;
 					}
-					raw.push(item);
+					if (closedEarly) await directory.close().catch(() => undefined);
+					directory = null;
+					if (process.platform !== 'linux') {
+						const postReadReal = await canonicalPath(candidate);
+						const postReadStat = await lstat(verifiedReal);
+						if (
+							postReadReal !== verifiedReal ||
+							!contains(root, postReadReal) ||
+							postReadStat.isSymbolicLink() ||
+							!postReadStat.isDirectory() ||
+							!sameIdentity(before, postReadStat)
+						)
+							valid = false;
+					}
 				}
 			} catch {
-				closedEarly = true;
+				valid = false;
+			} finally {
+				if (directory) await directory.close().catch(() => undefined);
+				if (dirHandle) await dirHandle.close().catch(() => undefined);
 			}
-			if (closedEarly) await directory.close().catch(() => undefined);
-			if (stopAll) break;
+			if (!valid) continue;
+			if (timedOut) break;
 
 			raw.sort(
 				(a, b) =>
@@ -370,8 +434,7 @@ export class FileService {
 						.relative(root, realTarget)
 						.split(path.sep)
 						.filter(Boolean);
-					if (targetSegments.some(part => part.toLowerCase() === '.git'))
-						continue;
+					if (targetSegments.some(isSkippedSearchSegment)) continue;
 					let targetInfo: Awaited<ReturnType<typeof stat>>;
 					try {
 						targetInfo = await stat(realTarget);
@@ -379,13 +442,13 @@ export class FileService {
 						continue;
 					}
 					if (targetInfo.isDirectory()) {
-						enqueueDirectory(realTarget, current.depth + 1);
+						if (!stopAll) enqueueDirectory(realTarget, verifiedDepth + 1);
 					} else if (targetInfo.isFile() && recordFile(rel, item.name)) {
 						stopAll = true;
 						break;
 					}
 				} else if (kind === 'directory') {
-					enqueueDirectory(full, current.depth + 1);
+					if (!stopAll) enqueueDirectory(full, verifiedDepth + 1);
 				} else if (kind === 'file' && recordFile(rel, item.name)) {
 					stopAll = true;
 					break;

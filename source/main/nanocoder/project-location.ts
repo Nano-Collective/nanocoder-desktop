@@ -149,7 +149,7 @@ export function resolveProjectPlanUri(
 		!projectRoot ||
 		typeof uri !== 'string' ||
 		!uri ||
-		uri.includes('\u0000') ||
+		/[\u0000\t\n\r\\]/u.test(uri) ||
 		!/^file:\/\//iu.test(uri)
 	)
 		return undefined;
@@ -164,7 +164,11 @@ export function resolveProjectPlanUri(
 		} catch {
 			return undefined;
 		}
-		if (decoded === '.' || decoded === '..' || decoded.includes('\u0000'))
+		if (
+			decoded === '.' ||
+			decoded === '..' ||
+			/[\u0000\t\n\r/\\]/u.test(decoded)
+		)
 			return undefined;
 	}
 	const platform = options.platform ?? process.platform;

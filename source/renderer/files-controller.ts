@@ -89,8 +89,18 @@ export class FilesController {
 				: [...this.state.expanded, path],
 			selected: path,
 		});
+		if (open) return;
 		const ready = this.state.directories[path]?.status === 'ready';
-		if (!open && (!ready || this.stale.has(path))) void this.load(path, ready);
+		if (!ready || this.stale.has(path)) void this.load(path, ready);
+		const prefix = `${path}/`;
+		for (const descendant of this.state.expanded) {
+			if (!descendant.startsWith(prefix) || !this.isVisible(descendant))
+				continue;
+			const descendantReady =
+				this.state.directories[descendant]?.status === 'ready';
+			if (!descendantReady || this.stale.has(descendant))
+				void this.load(descendant, descendantReady);
+		}
 	}
 
 	focus(path: string | null): void {
@@ -156,13 +166,14 @@ export class FilesController {
 		this.update({...this.state, preview: null});
 	}
 
-	// Lists the root and every open folder again; folders that vanished close.
+	// Lists the root and every visible open folder again; hidden folders are marked stale.
 	async refresh(): Promise<void> {
-		const open = [...this.state.expanded];
-		const visible = new Set(['', ...open]);
+		const visible = ['', ...this.state.expanded].filter(dir =>
+			this.isVisible(dir),
+		);
 		for (const directory of Object.keys(this.state.directories))
-			if (!visible.has(directory)) this.stale.add(directory);
-		await Promise.all(['', ...open].map(path => this.load(path, true)));
+			if (!this.isVisible(directory)) this.stale.add(directory);
+		await Promise.all(visible.map(path => this.load(path, true)));
 		if (this.state.preview?.status === 'ready')
 			void this.open(this.state.preview.path, this.state.preview.line);
 	}
@@ -234,6 +245,17 @@ export class FilesController {
 		});
 	}
 
+	private isVisible(path: string): boolean {
+		if (!path) return true;
+		const expanded = new Set(this.state.expanded);
+		let current = '';
+		for (const part of path.split('/')) {
+			current = current ? `${current}/${part}` : part;
+			if (!expanded.has(current)) return false;
+		}
+		return true;
+	}
+
 	private isAliasedDirectory(path: string): boolean {
 		if (!path) return false;
 		const parts = path.split('/');
@@ -259,13 +281,12 @@ export class FilesController {
 			void this.refresh();
 			return;
 		}
-		const open = new Set(['', ...this.state.expanded]);
 		for (const directory of event.directories)
-			if (open.has(directory)) void this.load(directory, true);
+			if (this.isVisible(directory)) void this.load(directory, true);
 			else if (directory in this.state.directories) this.stale.add(directory);
 		if (event.directories.length > 0)
 			for (const cached of Object.keys(this.state.directories))
-				if (!open.has(cached) && this.isAliasedDirectory(cached))
+				if (!this.isVisible(cached) && this.isAliasedDirectory(cached))
 					this.stale.add(cached);
 		const preview = this.state.preview;
 		if (

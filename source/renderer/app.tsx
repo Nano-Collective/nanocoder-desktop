@@ -144,7 +144,11 @@ export function App() {
 	);
 	const [connecting, setConnecting] = useState(false);
 	const [opened, setOpened] = useState<IpcResult<ConnectResult> | null>(null);
-	const projectControls = useProjects(() => setOpened(null));
+	const fileOpenToken = useRef(0);
+	const projectControls = useProjects(() => {
+		setOpened(null);
+		++fileOpenToken.current;
+	});
 	const [agents, setAgents] = useState<Record<string, ConnectedAgent>>({});
 	const [gates, setGates] = useState<Record<string, CapabilityGates>>({});
 	const [supervisors, setSupervisors] = useState<SupervisorIndex>({});
@@ -396,7 +400,6 @@ export function App() {
 		if (route === 'transcript') openTranscriptFind(focusedElement());
 		return route !== 'ignore';
 	};
-	const fileOpenToken = useRef(0);
 	const onQuickOpen = (event: KeyboardEvent, dialogOpen: boolean) => {
 		const allowed = canTriggerFilePicker({
 			modalOpen: modalOpen || dialogOpen,
@@ -568,6 +571,21 @@ export function App() {
 				setAttachments(current =>
 					forgetProjectAttachments(current, event.projectId),
 				);
+			}
+			// Invalidate any in-flight file open synchronously before React re-renders.
+			if (event.type === 'project') {
+				if (activeProjectRef.current !== event.projectId) {
+					activeProjectRef.current = event.projectId;
+					++fileOpenToken.current;
+				}
+			} else if (event.type === 'project-removed') {
+				if (
+					selectedProject.current === event.projectId ||
+					activeProjectRef.current === event.projectId
+				) {
+					activeProjectRef.current = null;
+					++fileOpenToken.current;
+				}
 			}
 			const previous = supervisorIndex.current;
 			const next = observeSupervisor(previous, event);
