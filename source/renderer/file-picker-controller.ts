@@ -47,7 +47,7 @@ export const emptyFilePickerState = (
 
 const REASON_LABELS: Record<FileSearchTruncationReason, string> = {
 	'result-limit': 'showing the first 200 matches',
-	'directory-cap': 'some large folders hit the directory listing limit',
+	'directory-cap': 'directory scan limit reached',
 	'entry-limit': 'stopped at the file scan limit',
 	'depth-limit': 'deeper folders were skipped',
 	'time-limit': 'stopped at the search time limit',

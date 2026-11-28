@@ -306,18 +306,31 @@ export class FileService {
 			let valid = true;
 			try {
 				if (process.platform === 'linux') {
-					// Bind opendir to the verified O_NOFOLLOW + O_DIRECTORY handle on Linux.
+					// Bind opendir to the verified O_NOFOLLOW + O_DIRECTORY handle on Linux
+					// and verify containment directly through /proc/self/fd before reading.
 					dirHandle = await open(
 						verifiedReal,
 						constants.O_RDONLY |
 							(constants.O_NOFOLLOW ?? 0) |
 							(constants.O_DIRECTORY ?? 0),
 					);
+					const fdPath = `/proc/self/fd/${dirHandle.fd}`;
 					const openedStat = await dirHandle.stat();
-					if (!openedStat.isDirectory() || !sameIdentity(before, openedStat)) {
+					const openedReal = await canonicalPath(fdPath);
+					const openedParts = path
+						.relative(root, openedReal)
+						.split(path.sep)
+						.filter(Boolean);
+					if (
+						!openedStat.isDirectory() ||
+						!sameIdentity(before, openedStat) ||
+						!contains(root, openedReal) ||
+						openedParts.some(isSkippedSearchSegment) ||
+						Math.max(verifiedDepth, openedParts.length) > limits.maxDepth
+					) {
 						valid = false;
 					} else {
-						directory = await opendir(`/proc/self/fd/${dirHandle.fd}`);
+						directory = await opendir(fdPath);
 					}
 				} else {
 					directory = await opendir(verifiedReal);
@@ -338,7 +351,6 @@ export class FileService {
 					let closedEarly = false;
 					try {
 						for await (const item of directory) {
-							if (isSkippedSearchSegment(item.name)) continue;
 							if (now() - started > limits.milliseconds) {
 								reasons.add('time-limit');
 								timedOut = true;
@@ -352,6 +364,7 @@ export class FileService {
 								closedEarly = true;
 								break;
 							}
+							if (isSkippedSearchSegment(item.name)) continue;
 							if (++scanned > limits.directoryScanEntries) {
 								reasons.add('directory-cap');
 								closedEarly = true;

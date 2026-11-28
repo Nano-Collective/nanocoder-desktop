@@ -572,7 +572,10 @@ export function App() {
 					forgetProjectAttachments(current, event.projectId),
 				);
 			}
-			// Invalidate any in-flight file open synchronously before React re-renders.
+			const previous = supervisorIndex.current;
+			const next = observeSupervisor(previous, event);
+			if (next === previous) return;
+			// Invalidate any in-flight file open synchronously after event acceptance, before React renders.
 			if (event.type === 'project') {
 				if (activeProjectRef.current !== event.projectId) {
 					activeProjectRef.current = event.projectId;
@@ -587,9 +590,6 @@ export function App() {
 					++fileOpenToken.current;
 				}
 			}
-			const previous = supervisorIndex.current;
-			const next = observeSupervisor(previous, event);
-			if (next === previous) return;
 			supervisorIndex.current = next;
 			setSupervisors(next);
 			if (event.type === 'project') {

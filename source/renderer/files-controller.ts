@@ -90,11 +90,15 @@ export class FilesController {
 			selected: path,
 		});
 		if (open) return;
+		const expandedSet = new Set(this.state.expanded);
 		const ready = this.state.directories[path]?.status === 'ready';
 		if (!ready || this.stale.has(path)) void this.load(path, ready);
 		const prefix = `${path}/`;
 		for (const descendant of this.state.expanded) {
-			if (!descendant.startsWith(prefix) || !this.isVisible(descendant))
+			if (
+				!descendant.startsWith(prefix) ||
+				!this.isVisible(descendant, expandedSet)
+			)
 				continue;
 			const descendantReady =
 				this.state.directories[descendant]?.status === 'ready';
@@ -168,11 +172,12 @@ export class FilesController {
 
 	// Lists the root and every visible open folder again; hidden folders are marked stale.
 	async refresh(): Promise<void> {
+		const expandedSet = new Set(this.state.expanded);
 		const visible = ['', ...this.state.expanded].filter(dir =>
-			this.isVisible(dir),
+			this.isVisible(dir, expandedSet),
 		);
 		for (const directory of Object.keys(this.state.directories))
-			if (!this.isVisible(directory)) this.stale.add(directory);
+			if (!this.isVisible(directory, expandedSet)) this.stale.add(directory);
 		await Promise.all(visible.map(path => this.load(path, true)));
 		if (this.state.preview?.status === 'ready')
 			void this.open(this.state.preview.path, this.state.preview.line);
@@ -245,9 +250,8 @@ export class FilesController {
 		});
 	}
 
-	private isVisible(path: string): boolean {
+	private isVisible(path: string, expanded: ReadonlySet<string>): boolean {
 		if (!path) return true;
-		const expanded = new Set(this.state.expanded);
 		let current = '';
 		for (const part of path.split('/')) {
 			current = current ? `${current}/${part}` : part;
@@ -281,12 +285,17 @@ export class FilesController {
 			void this.refresh();
 			return;
 		}
+		const expandedSet = new Set(this.state.expanded);
 		for (const directory of event.directories)
-			if (this.isVisible(directory)) void this.load(directory, true);
+			if (this.isVisible(directory, expandedSet))
+				void this.load(directory, true);
 			else if (directory in this.state.directories) this.stale.add(directory);
 		if (event.directories.length > 0)
 			for (const cached of Object.keys(this.state.directories))
-				if (!this.isVisible(cached) && this.isAliasedDirectory(cached))
+				if (
+					!this.isVisible(cached, expandedSet) &&
+					this.isAliasedDirectory(cached)
+				)
 					this.stale.add(cached);
 		const preview = this.state.preview;
 		if (
