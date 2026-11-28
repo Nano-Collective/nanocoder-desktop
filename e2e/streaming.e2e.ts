@@ -207,9 +207,15 @@ test('100 updates per second keep ordered content and input and scroll response 
 			)
 			.toBeGreaterThanOrEqual(count);
 		await expect(input).toBeEnabled();
-		await expect(
-			page.getByRole('button', {name: 'send', exact: true}),
-		).toBeDisabled();
+		if (count === counts[0]) {
+			await expect(
+				page.getByRole('button', {name: 'send', exact: true}),
+			).toBeDisabled();
+		} else {
+			await expect(
+				page.getByRole('button', {name: 'queue follow-up', exact: true}),
+			).toBeEnabled();
+		}
 		await input.fill(`draft-memory-only-${count}`);
 		scrollMs.push(
 			await page.evaluate(

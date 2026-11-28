@@ -228,34 +228,44 @@ test('renderer reload keeps a queued follow-up held in main memory and never wri
 });
 
 test('switching threads while a turn finishes holds the queued follow-up on return instead of auto-sending', async () => {
-	await openFolder(project('queue-switch-hold'));
+	await openFolder(project('queue-switch-hold', 'streaming'));
 	// Create a second thread to switch to while thread 1 runs.
-	await page.getByRole('button', {name: /new thread/i}).click();
+	await page.getByRole('button', {name: 'new thread', exact: true}).click();
 	await page.getByRole('button', {name: /keep as new thread draft/i}).click();
-	const threadButtons = page
-		.getByRole('navigation', {name: 'Threads'})
-		.getByRole('button');
+	const rail = page.getByRole('region', {name: 'project threads'});
+	const threadButtons = rail.locator('.thread-open');
 	await expect(threadButtons).toHaveCount(2);
 
-	// Run turn on the active thread and queue an armed follow-up.
+	// Run a streaming turn on the active thread and queue an armed follow-up.
 	await input().fill('turn while switching away');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
-	await expect(cards()).toHaveCount(1);
+	await expect(
+		rail.locator('.thread-open[aria-current="true"]'),
+	).toHaveAttribute('aria-label', /running/i);
+	const runningThreadId = await rail
+		.locator('.thread-row[data-selected="true"]')
+		.getAttribute('data-thread-id');
+	expect(runningThreadId).toBeTruthy();
 
 	await input().fill('must stay held after thread switch');
 	await input().press('Enter');
 	await expect(followUpRegion()).toHaveAttribute('data-status', 'armed');
 
-	// Approve the tool call so turn 1 finishes naturally, then switch to the other thread immediately.
-	await cards().getByRole('button', {name: 'Allow', exact: true}).click();
-	await threadButtons.nth(1).click();
+	// Switch to the other thread before the streaming turn finishes.
+	await rail
+		.locator('.thread-row[data-selected="false"] .thread-open')
+		.first()
+		.click();
 	await expect(followUpRegion()).toHaveCount(0);
 
-	// Wait until the background turn finishes, then switch back.
-	await expect(
-		page.getByRole('button', {name: 'send', exact: true}),
-	).toBeVisible();
-	await threadButtons.nth(0).click();
+	// Wait until the background streaming turn finishes, then switch back.
+	const backgroundButton = rail.locator(
+		`.thread-row[data-thread-id="${runningThreadId}"] .thread-open`,
+	);
+	await expect(backgroundButton).toHaveAttribute('aria-label', /ready/i, {
+		timeout: 15_000,
+	});
+	await backgroundButton.click();
 	await expect(followUpRegion()).toBeVisible();
 	await expect(followUpRegion()).toHaveAttribute('data-status', 'held');
 	await expect(followUpRegion()).toContainText(
