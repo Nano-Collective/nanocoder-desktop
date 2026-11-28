@@ -154,6 +154,25 @@ test('CHAT-22 refocusing clears stale ended-turn attention while another active 
 	t.deepEqual(f.published, [['a', 'idle']]);
 });
 
+test('CHAT-22 switching away from an unfocused active project clears its ended-turn attention without clearing background markers', t => {
+	const f = fixture('a', false);
+	f.tracker.observe(f.thread('a', '1', 'running'));
+	f.tracker.observe(f.thread('b', '1', 'running'));
+	f.tracker.observe(f.thread('a', '1', 'ready'));
+	f.tracker.observe(f.thread('b', '1', 'ready'));
+	f.published.length = 0;
+	f.setActive('c');
+	f.tracker.activate('c');
+	t.deepEqual(f.published, [['a', 'idle']]);
+	// Background project b still keeps its finished marker until opened.
+	f.setActive('b');
+	f.tracker.activate('b');
+	t.deepEqual(f.published, [
+		['a', 'idle'],
+		['b', 'idle'],
+	]);
+});
+
 test('CHAT-22 a status is published only when it changes', t => {
 	const f = fixture();
 	f.tracker.observe(f.thread('b', '1', 'running'));

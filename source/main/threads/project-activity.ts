@@ -14,8 +14,10 @@ export interface ProjectActivityChange {
 
 interface ProjectState {
 	threads: Map<string, ThreadRunState>;
-	// What ended while the user was elsewhere, until they open the project.
+	// What ended while the user was elsewhere, until they open the project or focus the window.
 	attention: 'finished' | 'failed' | null;
+	// True when ended-turn attention came from the active project while unfocused.
+	attentionFromActive: boolean;
 	published: ProjectActivityStatus;
 }
 
@@ -47,9 +49,13 @@ export class ProjectActivityTracker {
 				!UNFINISHED.has(next) &&
 				!this.viewing(event.projectId)
 			) {
-				if (next === 'ready') state.attention = 'finished';
-				else if (next === 'failed' || next === 'interrupted')
+				if (next === 'ready') {
+					state.attention = 'finished';
+					state.attentionFromActive = this.options.active() === event.projectId;
+				} else if (next === 'failed' || next === 'interrupted') {
 					state.attention = 'failed';
+					state.attentionFromActive = this.options.active() === event.projectId;
+				}
 			}
 			this.refresh(event.projectId);
 		} else if (event.type === 'thread-removed') {
@@ -60,23 +66,27 @@ export class ProjectActivityTracker {
 			if (!state) return;
 			state.threads.clear();
 			state.attention = null;
+			state.attentionFromActive = false;
 			this.refresh(event.projectId);
 			this.projects.delete(event.projectId);
 		}
 	}
 
 	// The user opened the project, so there is nothing left to notice.
+	// Clear ended-turn attention recorded while a previous active project was unfocused
+	// so leaving it does not surface as a new background completion.
 	activate(projectId: string): void {
-		const state = this.projects.get(projectId);
-		if (!state) return;
-		state.attention = null;
-		this.refresh(projectId);
+		this.clearAttention(projectId);
+		for (const [id, state] of this.projects) {
+			if (id !== projectId && state.attentionFromActive)
+				this.clearAttention(id);
+		}
 	}
 
 	// The window regained focus, so the viewed project's ended-turn attention is cleared.
 	focusWindow(): void {
 		const projectId = this.options.active();
-		if (projectId) this.activate(projectId);
+		if (projectId) this.clearAttention(projectId);
 	}
 
 	// The renderer detached, which stopped every running turn, so there is nothing to mark.
@@ -84,6 +94,7 @@ export class ProjectActivityTracker {
 		for (const [projectId, state] of this.projects) {
 			state.threads.clear();
 			state.attention = null;
+			state.attentionFromActive = false;
 			this.refresh(projectId);
 		}
 		this.projects.clear();
@@ -103,6 +114,14 @@ export class ProjectActivityTracker {
 		return () => this.listeners.delete(listener);
 	}
 
+	private clearAttention(projectId: string): void {
+		const state = this.projects.get(projectId);
+		if (!state) return;
+		state.attention = null;
+		state.attentionFromActive = false;
+		this.refresh(projectId);
+	}
+
 	private viewing(projectId: string): boolean {
 		return this.options.active() === projectId && this.options.windowFocused();
 	}
@@ -110,7 +129,12 @@ export class ProjectActivityTracker {
 	private state(projectId: string): ProjectState {
 		let state = this.projects.get(projectId);
 		if (!state) {
-			state = {threads: new Map(), attention: null, published: 'idle'};
+			state = {
+				threads: new Map(),
+				attention: null,
+				attentionFromActive: false,
+				published: 'idle',
+			};
 			this.projects.set(projectId, state);
 		}
 		return state;
