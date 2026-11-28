@@ -30,6 +30,7 @@ export class ProjectActivityTracker {
 	constructor(
 		private readonly options: {
 			active(): string | undefined;
+			windowFocused(): boolean;
 			publish(projectId: string, status: ProjectActivityStatus): void;
 		},
 	) {}
@@ -44,7 +45,7 @@ export class ProjectActivityTracker {
 				previous &&
 				UNFINISHED.has(previous) &&
 				!UNFINISHED.has(next) &&
-				this.options.active() !== event.projectId
+				!this.viewing(event.projectId)
 			) {
 				if (next === 'ready') state.attention = 'finished';
 				else if (next === 'failed' || next === 'interrupted')
@@ -72,6 +73,16 @@ export class ProjectActivityTracker {
 		this.refresh(projectId);
 	}
 
+	// The window regained focus, so the viewed project's ended-turn attention is cleared.
+	focusWindow(): void {
+		const projectId = this.options.active();
+		if (!projectId) return;
+		const state = this.projects.get(projectId);
+		if (!state || state.attention === null) return;
+		state.attention = null;
+		this.refresh(projectId);
+	}
+
 	// The renderer detached, which stopped every running turn, so there is nothing to mark.
 	reset(): void {
 		for (const [projectId, state] of this.projects) {
@@ -94,6 +105,10 @@ export class ProjectActivityTracker {
 	onChange(listener: (change: ProjectActivityChange) => void): () => void {
 		this.listeners.add(listener);
 		return () => this.listeners.delete(listener);
+	}
+
+	private viewing(projectId: string): boolean {
+		return this.options.active() === projectId && this.options.windowFocused();
 	}
 
 	private state(projectId: string): ProjectState {
