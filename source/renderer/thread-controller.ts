@@ -384,6 +384,7 @@ export function createThreadController(options: {
 			threadId: string,
 			text: string,
 			attachments?: PromptAttachment[],
+			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
 		) => {
 			const thread = state.threads.find(row => row.id === threadId);
 			if (
@@ -399,6 +400,7 @@ export function createThreadController(options: {
 					threadId,
 					text,
 					...(attachments?.length ? {attachments} : {}),
+					...(followUpClaim ? {followUpClaim} : {}),
 				}),
 			);
 		},

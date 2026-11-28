@@ -24,6 +24,7 @@ export function registerComposerHandlers(
 			text: z.string().trim().min(1).max(MAX_FOLLOW_UP_LENGTH),
 		}),
 		clearFollowUp: z.strictObject(thread),
+		holdFollowUp: z.strictObject(thread),
 		claimFollowUp: z.strictObject({
 			...thread,
 			mode: z.enum(['auto', 'manual']),
@@ -58,5 +59,6 @@ export function registerComposerHandlers(
 	handle('get', (active, request) => active.get(request));
 	handle('queueFollowUp', (active, request) => active.queueFollowUp(request));
 	handle('clearFollowUp', (active, request) => active.clearFollowUp(request));
+	handle('holdFollowUp', (active, request) => active.holdFollowUp(request));
 	handle('claimFollowUp', (active, request) => active.claimFollowUp(request));
 }

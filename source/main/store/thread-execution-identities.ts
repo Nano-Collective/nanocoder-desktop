@@ -25,10 +25,14 @@ export type IdentityOutcome =
 	| 'failed'
 	| 'interrupted';
 
+// Structural provenance for replayed prompt-history safety; never stores text.
+export type PromptProvenance = 'unknown' | 'typed-only' | 'with-attachments';
+
 export interface TurnIdentity {
 	id: string;
 	ordinal: number;
 	outcome: IdentityOutcome;
+	promptProvenance?: PromptProvenance;
 }
 
 export interface ExecutionIdentity {
@@ -71,10 +75,16 @@ const scopeSchema = z.strictObject({
 	sessionId: nanocoderSessionIdSchema,
 });
 const outcomeSchema = z.enum(['unknown', 'completed', 'failed', 'interrupted']);
+const promptProvenanceSchema = z.enum([
+	'unknown',
+	'typed-only',
+	'with-attachments',
+]);
 const turnSchema = z.strictObject({
 	id: z.uuid(),
 	ordinal: counter.max(9999),
 	outcome: outcomeSchema,
+	promptProvenance: promptProvenanceSchema.optional(),
 });
 const executionSchema = z.strictObject({
 	id: z.uuid(),
@@ -157,6 +167,9 @@ export function threadHistoryRepository(
 							id: turn.id,
 							ordinal: Number(turn.ordinal),
 							outcome: turn.outcome,
+							...(turn.input_kind && turn.input_kind !== 'unknown'
+								? {promptProvenance: turn.input_kind}
+								: {}),
 						}));
 					const executions = database
 						.prepare(
@@ -252,10 +265,18 @@ export function threadHistoryRepository(
 						existing?.outcome,
 						turn.outcome,
 					);
+					const existingProvenance =
+						typeof existing?.input_kind === 'string'
+							? existing.input_kind
+							: 'unknown';
+					const promptProvenance =
+						existingProvenance !== 'unknown'
+							? existingProvenance
+							: (turn.promptProvenance ?? 'unknown');
 					database
 						.prepare(
-							`INSERT INTO thread_turn_identity (id,thread_id,session_id,ordinal,outcome)
-					VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET outcome=excluded.outcome`,
+							`INSERT INTO thread_turn_identity (id,thread_id,session_id,ordinal,outcome,input_kind)
+					VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET outcome=excluded.outcome, input_kind=excluded.input_kind`,
 						)
 						.run(
 							turn.id,
@@ -263,6 +284,7 @@ export function threadHistoryRepository(
 							scope.sessionId,
 							turn.ordinal,
 							outcome,
+							promptProvenance,
 						);
 				}
 				for (const execution of patch.executions) {

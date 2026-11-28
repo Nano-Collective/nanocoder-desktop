@@ -12,8 +12,16 @@ export const COMPOSER_CHANNELS = {
 	get: 'composer:get',
 	queueFollowUp: 'composer:queue-follow-up',
 	clearFollowUp: 'composer:clear-follow-up',
+	holdFollowUp: 'composer:hold-follow-up',
 	claimFollowUp: 'composer:claim-follow-up',
 } as const;
+
+export type FollowUpClaimMode = 'auto' | 'manual';
+
+export interface FollowUpClaimToken {
+	token: string;
+	mode: FollowUpClaimMode;
+}
 
 // Turn identities stay in main; the renderer sees only these fields.
 export interface QueuedFollowUp {
@@ -26,20 +34,27 @@ export interface ComposerThreadState {
 }
 
 export type ClaimFollowUpResult =
-	| {claimed: true; text: string; state: ComposerThreadState}
+	| {
+			claimed: true;
+			text: string;
+			claimToken: string;
+			state: ComposerThreadState;
+	  }
 	| {claimed: false; state: ComposerThreadState};
 
 export interface ComposerRequests {
 	get: ThreadRequest;
 	queueFollowUp: ThreadRequest & {text: string};
 	clearFollowUp: ThreadRequest;
-	claimFollowUp: ThreadRequest & {mode: 'auto' | 'manual'};
+	holdFollowUp: ThreadRequest;
+	claimFollowUp: ThreadRequest & {mode: FollowUpClaimMode};
 }
 
 export interface ComposerResults {
 	get: ComposerThreadState;
 	queueFollowUp: ComposerThreadState;
 	clearFollowUp: ComposerThreadState;
+	holdFollowUp: ComposerThreadState;
 	claimFollowUp: ClaimFollowUpResult;
 }
 

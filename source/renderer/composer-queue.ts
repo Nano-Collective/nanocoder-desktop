@@ -17,7 +17,7 @@ export type FollowUpScope = ThreadRequest;
 
 export type FollowUpBridge = Pick<
 	ComposerApi,
-	'get' | 'queueFollowUp' | 'clearFollowUp' | 'claimFollowUp'
+	'get' | 'queueFollowUp' | 'clearFollowUp' | 'holdFollowUp' | 'claimFollowUp'
 >;
 
 export interface ComposerStatusInput {
@@ -53,7 +53,14 @@ export function composerStatusCopy(
 }
 
 export type FollowUpClaim =
-	| {status: 'claimed'; projectId: string; threadId: string; text: string}
+	| {
+			status: 'claimed';
+			projectId: string;
+			threadId: string;
+			text: string;
+			claimToken: string;
+			mode: FollowUpTrigger;
+	  }
 	| {status: 'unavailable'}
 	| {status: 'busy'}
 	| {status: 'failed'; message: string};
@@ -186,6 +193,12 @@ export function createFollowUpController(options: {
 		return writeState(() => options.bridge.clearFollowUp(target));
 	};
 
+	const hold = async (): Promise<boolean> => {
+		const target = scope();
+		if (disposed || !target) return false;
+		return writeState(() => options.bridge.holdFollowUp(target));
+	};
+
 	const claim = async (trigger: FollowUpTrigger): Promise<FollowUpClaim> => {
 		const target = scope();
 		if (disposed || !target) return {status: 'unavailable'};
@@ -204,7 +217,13 @@ export function createFollowUpController(options: {
 			}
 			applyState(token, result.value.state.followUp);
 			return result.value.claimed
-				? {status: 'claimed', ...target, text: result.value.text}
+				? {
+						status: 'claimed',
+						...target,
+						text: result.value.text,
+						claimToken: result.value.claimToken,
+						mode: trigger,
+					}
 				: {status: 'unavailable'};
 		} catch {
 			fail(token, CLAIM_FAILED);
@@ -221,6 +240,7 @@ export function createFollowUpController(options: {
 		refresh,
 		queue,
 		clear,
+		hold,
 		claimAuto: () => claim('auto'),
 		claimManual: () => claim('manual'),
 		dispose() {
@@ -243,10 +263,13 @@ function queueHint(input: ComposerStatusInput): string {
 		return input.hasQueued
 			? 'follow-up held · review and send when ready'
 			: 'ready for your next message';
-	if (input.waitingForDecision)
-		return input.hasQueued
+	if (input.waitingForDecision) {
+		if (!input.hasQueued)
+			return 'waiting for your decision · enter queues a follow-up';
+		return input.queuedStatus === 'armed'
 			? 'waiting for your decision · follow-up queued for when this turn finishes'
-			: 'waiting for your decision · enter queues a follow-up';
+			: 'waiting for your decision · follow-up held for manual send';
+	}
 	if (!input.hasQueued) return 'turn in progress · enter queues a follow-up';
 	return input.queuedStatus === 'armed'
 		? 'turn in progress · follow-up queued for when this turn finishes'

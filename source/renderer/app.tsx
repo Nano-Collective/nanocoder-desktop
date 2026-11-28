@@ -775,6 +775,10 @@ export function App() {
 		() => extractPromptHistory(transcript.items),
 		[transcript.items],
 	);
+	const userMessageCount = useMemo(
+		() => transcript.items.filter(item => item.kind === 'user').length,
+		[transcript.items],
+	);
 	const draftRef = useRef(draft);
 	draftRef.current = draft;
 	const followUpScopeRef = useRef({
@@ -787,7 +791,26 @@ export function App() {
 		threadId: thread?.id ?? null,
 		scope: threadScope,
 	};
-	const pendingFollowUpReleaseRef = useRef<string | null>(null);
+	const pendingFollowUpReleaseRef = useRef<{
+		scope: string;
+		userCount: number;
+	} | null>(null);
+	const releasingFollowUpRef = useRef<string | null>(null);
+	const lastUserCountRef = useRef<{scope: string; count: number}>({
+		scope: threadScope,
+		count: userMessageCount,
+	});
+	useEffect(() => {
+		const previous = lastUserCountRef.current;
+		lastUserCountRef.current = {scope: threadScope, count: userMessageCount};
+		if (previous.scope !== threadScope) {
+			pendingFollowUpReleaseRef.current = null;
+			releasingFollowUpRef.current = null;
+			return;
+		}
+		if (userMessageCount > previous.count && followUp.followUp !== null)
+			void followUp.refresh();
+	}, [followUp.followUp, followUp.refresh, threadScope, userMessageCount]);
 	const queueFollowUp = () => {
 		if (!sending || !editable || sendReason !== null || !draft.trim()) return;
 		const queuedDraft = draft;
@@ -809,19 +832,51 @@ export function App() {
 				followUpScopeRef.current.projectId === claimed.projectId &&
 				followUpScopeRef.current.threadId === claimed.threadId
 			)
-				void controls.send(undefined, claimed.text);
+				void controls
+					.send(undefined, claimed.text, {
+						token: claimed.claimToken,
+						mode: claimed.mode,
+					})
+					.finally(() => {
+						if (
+							followUpScopeRef.current.projectId === claimed.projectId &&
+							followUpScopeRef.current.threadId === claimed.threadId
+						)
+							void followUp.refresh();
+					});
 		});
 	};
 	const removeFollowUp = () => {
 		void followUp.clear();
 	};
 	useEffect(() => {
-		if (sending && followUp.followUp?.status === 'armed') {
-			pendingFollowUpReleaseRef.current = threadScope;
+		if (sending) {
+			if (releasingFollowUpRef.current === threadScope)
+				releasingFollowUpRef.current = null;
+			if (followUp.followUp?.status === 'armed')
+				pendingFollowUpReleaseRef.current = {
+					scope: threadScope,
+					userCount: userMessageCount,
+				};
 			return;
 		}
-		if (pendingFollowUpReleaseRef.current !== threadScope) return;
-		if (sending) return;
+		const armed = pendingFollowUpReleaseRef.current;
+		if (
+			armed === null ||
+			armed.scope !== threadScope ||
+			armed.userCount !== userMessageCount
+		) {
+			if (
+				releasingFollowUpRef.current !== threadScope &&
+				!followUp.pending &&
+				thread?.runState !== 'running' &&
+				followUp.followUp?.status === 'armed'
+			) {
+				pendingFollowUpReleaseRef.current = null;
+				void followUp.hold();
+			}
+			return;
+		}
 		const settled =
 			turn !== null ||
 			thread?.runState === 'failed' ||
@@ -837,22 +892,53 @@ export function App() {
 			sendReason === null &&
 			!rootBusy
 		) {
+			releasingFollowUpRef.current = threadScope;
 			void followUp.claimAuto().then(claimed => {
+				if (claimed.status !== 'claimed') {
+					if (releasingFollowUpRef.current === threadScope)
+						releasingFollowUpRef.current = null;
+					return;
+				}
 				if (
-					claimed.status === 'claimed' &&
-					followUpScopeRef.current.projectId === claimed.projectId &&
-					followUpScopeRef.current.threadId === claimed.threadId
-				)
-					void controls.send(undefined, claimed.text);
+					followUpScopeRef.current.projectId !== claimed.projectId ||
+					followUpScopeRef.current.threadId !== claimed.threadId
+				) {
+					if (releasingFollowUpRef.current === threadScope)
+						releasingFollowUpRef.current = null;
+					void window.desktop.composer.holdFollowUp({
+						projectId: claimed.projectId,
+						threadId: claimed.threadId,
+					});
+					return;
+				}
+				void controls
+					.send(undefined, claimed.text, {
+						token: claimed.claimToken,
+						mode: claimed.mode,
+					})
+					.then(result => {
+						if (releasingFollowUpRef.current === threadScope)
+							releasingFollowUpRef.current = null;
+						if (
+							followUpScopeRef.current.projectId !== claimed.projectId ||
+							followUpScopeRef.current.threadId !== claimed.threadId
+						)
+							return;
+						if (result === null || !result.ok) void followUp.hold();
+						else void followUp.refresh();
+					});
 			});
 			return;
 		}
-		if (followUp.followUp) void followUp.refresh();
+		if (followUp.followUp?.status === 'armed') void followUp.hold();
+		else if (followUp.followUp) void followUp.refresh();
 	}, [
 		controls.send,
 		editable,
 		followUp.claimAuto,
 		followUp.followUp,
+		followUp.hold,
+		followUp.pending,
 		followUp.refresh,
 		processState?.status,
 		rootBusy,
@@ -861,6 +947,7 @@ export function App() {
 		thread?.runState,
 		threadScope,
 		turn,
+		userMessageCount,
 	]);
 	useEffect(() => {
 		if (

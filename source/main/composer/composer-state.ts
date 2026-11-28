@@ -1,8 +1,10 @@
+import {randomUUID} from 'node:crypto';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ClaimFollowUpResult,
 	type ComposerRequests,
 	type ComposerThreadState,
+	type FollowUpClaimToken,
 	MAX_COMPOSER_BYTES,
 	MAX_COMPOSER_THREADS,
 	MAX_FOLLOW_UP_LENGTH,
@@ -23,9 +25,25 @@ export interface ComposerStateService {
 	clearFollowUp(
 		request: ComposerRequests['clearFollowUp'],
 	): ComposerThreadState;
+	holdFollowUp(request: ComposerRequests['holdFollowUp']): ComposerThreadState;
 	claimFollowUp(
 		request: ComposerRequests['claimFollowUp'],
 	): ClaimFollowUpResult;
+	canConsumeClaim(
+		projectId: string,
+		threadId: string,
+		claim: FollowUpClaimToken,
+		text: string,
+		admittingTurnId?: string,
+	): boolean;
+	consumeClaim(
+		projectId: string,
+		threadId: string,
+		claim: FollowUpClaimToken,
+		text: string,
+		admittingTurnId?: string,
+	): boolean;
+	onTurnStarted(projectId: string, threadId: string, turnId: string): void;
 	onTurnEndedNatural(projectId: string, threadId: string, turnId: string): void;
 	// Without a turn id, every armed follow-up of the thread is held.
 	onTurnInterrupted(projectId: string, threadId: string, turnId?: string): void;
@@ -39,7 +57,7 @@ export interface ComposerStateService {
 // Memory only: the text is never written to disk or to a log.
 interface Entry {
 	projectId: string;
-	threadId: string;
+	token: string;
 	text: string;
 	bytes: number;
 	status: 'armed' | 'held';
@@ -77,9 +95,22 @@ export function createComposerStateService(
 			throw new IpcFailure('NOT_FOUND', 'Thread not found');
 	};
 	// A claim waits for this thread's turn and any other turn in the project.
-	const isBusy = (projectId: string, threadId: string) =>
-		options.activeTurnId(projectId, threadId) !== null ||
-		options.isProjectBusy(projectId, threadId);
+	const isBusy = (
+		projectId: string,
+		threadId: string,
+		admittingTurnId?: string,
+	) => {
+		const active = options.activeTurnId(projectId, threadId);
+		return (
+			(active !== null && active !== admittingTurnId) ||
+			options.isProjectBusy(projectId, threadId)
+		);
+	};
+	const isReleasable = (entry: Entry, mode: FollowUpClaimToken['mode']) =>
+		mode === 'manual' ||
+		(entry.status === 'armed' &&
+			entry.completedTurnId !== null &&
+			entry.completedTurnId === entry.turnId);
 
 	return {
 		get({projectId, threadId}) {
@@ -112,7 +143,7 @@ export function createComposerStateService(
 			remove(key);
 			const entry: Entry = {
 				projectId,
-				threadId,
+				token: randomUUID(),
 				text,
 				bytes,
 				status: turnId === null ? 'held' : 'armed',
@@ -127,24 +158,58 @@ export function createComposerStateService(
 			remove(keyOf(projectId, threadId));
 			return viewOf(undefined);
 		},
+		holdFollowUp({projectId, threadId}) {
+			const entry = entries.get(keyOf(projectId, threadId));
+			if (entry && entry.status === 'armed') hold(entry);
+			return viewOf(entry);
+		},
 		claimFollowUp({projectId, threadId, mode}) {
 			requireThread(projectId, threadId);
+			const entry = entries.get(keyOf(projectId, threadId));
+			if (
+				!entry ||
+				!options.isThreadMutable(projectId, threadId) ||
+				isBusy(projectId, threadId) ||
+				!isReleasable(entry, mode)
+			)
+				return {claimed: false, state: viewOf(entry)};
+			return {
+				claimed: true,
+				text: entry.text,
+				claimToken: entry.token,
+				state: viewOf(entry),
+			};
+		},
+		canConsumeClaim(projectId, threadId, claim, text, admittingTurnId) {
+			const entry = entries.get(keyOf(projectId, threadId));
+			return Boolean(
+				entry &&
+					entry.token === claim.token &&
+					entry.text === text &&
+					options.isThreadMutable(projectId, threadId) &&
+					!isBusy(projectId, threadId, admittingTurnId) &&
+					isReleasable(entry, claim.mode),
+			);
+		},
+		consumeClaim(projectId, threadId, claim, text, admittingTurnId) {
 			const key = keyOf(projectId, threadId);
 			const entry = entries.get(key);
 			if (
 				!entry ||
+				entry.token !== claim.token ||
+				entry.text !== text ||
 				!options.isThreadMutable(projectId, threadId) ||
-				isBusy(projectId, threadId)
+				isBusy(projectId, threadId, admittingTurnId) ||
+				!isReleasable(entry, claim.mode)
 			)
-				return {claimed: false, state: viewOf(entry)};
-			const released =
-				mode === 'manual' ||
-				(entry.status === 'armed' &&
-					entry.completedTurnId !== null &&
-					entry.completedTurnId === entry.turnId);
-			if (!released) return {claimed: false, state: viewOf(entry)};
+				return false;
 			remove(key);
-			return {claimed: true, text: entry.text, state: viewOf(undefined)};
+			return true;
+		},
+		onTurnStarted(projectId, threadId, turnId) {
+			const entry = entries.get(keyOf(projectId, threadId));
+			if (entry && entry.status === 'armed' && entry.turnId !== turnId)
+				hold(entry);
 		},
 		onTurnEndedNatural(projectId, threadId, turnId) {
 			const entry = entries.get(keyOf(projectId, threadId));

@@ -292,18 +292,47 @@ test('the byte cap is inclusive, and a replacement counts only its size change',
 	);
 });
 
-test('an auto claim releases a follow-up only after its turn ended naturally', t => {
+test('an auto claim returns a token and preserves the follow-up until consumed at admission', t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
 	f.service.onTurnEndedNatural(projectA, threadA, 'turn-1');
 	f.end(projectA, threadA);
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
-		claimed: true,
-		text: 'next step',
-		state: {followUp: null},
+	const claim = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'next step');
+	t.truthy(claim.claimToken);
+	t.deepEqual(claim.state, {followUp: {text: 'next step', status: 'armed'}});
+	// Still preserved until prompt admission consumes it.
+	t.deepEqual(f.service.get(ref), {
+		followUp: {text: 'next step', status: 'armed'},
 	});
+	t.false(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'auto'},
+			'different text',
+		),
+	);
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'auto'},
+			'next step',
+		),
+	);
 	t.deepEqual(f.service.get(ref), {followUp: null});
+	t.false(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'auto'},
+			'next step',
+		),
+	);
 });
 
 test('an auto claim waits for a natural end even when the project looks idle', t => {
@@ -340,11 +369,19 @@ test('claims wait while any thread in the project runs', t => {
 	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), kept);
 	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), kept);
 	f.end(projectA, threadB);
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
-		claimed: true,
-		text: 'next step',
-		state: {followUp: null},
-	});
+	const claim = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'next step');
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'auto'},
+			'next step',
+		),
+	);
+	t.deepEqual(f.service.get(ref), {followUp: null});
 });
 
 test('a manual claim releases an armed follow-up only once the project is idle', t => {
@@ -353,11 +390,19 @@ test('a manual claim releases an armed follow-up only once the project is idle',
 	f.service.queueFollowUp({...ref, text: 'next step'});
 	t.false(f.service.claimFollowUp({...ref, mode: 'manual'}).claimed);
 	f.end(projectA, threadA);
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
-		claimed: true,
-		text: 'next step',
-		state: {followUp: null},
-	});
+	const claim = f.service.claimFollowUp({...ref, mode: 'manual'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'next step');
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'manual'},
+			'next step',
+		),
+	);
+	t.deepEqual(f.service.get(ref), {followUp: null});
 });
 
 test('an interrupted turn holds its follow-up, so only a manual claim releases it', t => {
@@ -374,11 +419,19 @@ test('an interrupted turn holds its follow-up, so only a manual claim releases i
 		claimed: false,
 		state: held,
 	});
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
-		claimed: true,
-		text: 'next step',
-		state: {followUp: null},
-	});
+	const claim = f.service.claimFollowUp({...ref, mode: 'manual'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'next step');
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'manual'},
+			'next step',
+		),
+	);
+	t.deepEqual(f.service.get(ref), {followUp: null});
 });
 
 test('an interruption only holds an armed follow-up for the same turn', t => {
@@ -414,43 +467,106 @@ test('a replacement follow-up is bound to the turn running when it was queued', 
 	f.end(projectA, threadA);
 	t.false(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
 	f.service.onTurnEndedNatural(projectA, threadA, 'turn-2');
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
-		claimed: true,
-		text: 'second',
-		state: {followUp: null},
-	});
+	const claim = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'second');
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'auto'},
+			'second',
+		),
+	);
+	t.deepEqual(f.service.get(ref), {followUp: null});
 });
 
-test('an auto claim followed by a manual claim releases the follow-up once', t => {
+test('an auto claim consumed once prevents a later manual claim', t => {
 	const f = endedFollowUp('next step');
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
-		claimed: true,
-		text: 'next step',
-		state: {followUp: null},
-	});
+	const autoClaim = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(autoClaim.claimed);
+	if (!autoClaim.claimed) return;
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: autoClaim.claimToken, mode: 'auto'},
+			'next step',
+		),
+	);
 	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
 		claimed: false,
 		state: {followUp: null},
 	});
 });
 
-test('a manual claim followed by an auto claim releases the follow-up once', t => {
+test('a manual claim consumed once prevents a later auto claim', t => {
 	const f = endedFollowUp('next step');
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
-		claimed: true,
-		text: 'next step',
-		state: {followUp: null},
-	});
+	const manualClaim = f.service.claimFollowUp({...ref, mode: 'manual'});
+	t.true(manualClaim.claimed);
+	if (!manualClaim.claimed) return;
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: manualClaim.claimToken, mode: 'manual'},
+			'next step',
+		),
+	);
 	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
 		claimed: false,
 		state: {followUp: null},
 	});
 });
 
-test('duplicate auto claims release the follow-up once', t => {
+test('duplicate auto claim tokens can only be consumed once', t => {
 	const f = endedFollowUp('next step');
-	t.true(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
-	t.false(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
+	const first = f.service.claimFollowUp({...ref, mode: 'auto'});
+	const second = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(first.claimed);
+	t.true(second.claimed);
+	if (!first.claimed || !second.claimed) return;
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: first.claimToken, mode: 'auto'},
+			'next step',
+		),
+	);
+	t.false(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: second.claimToken, mode: 'auto'},
+			'next step',
+		),
+	);
+});
+
+test('holdFollowUp and onTurnStarted hold a stale armed follow-up so it cannot auto-send later', t => {
+	const f = endedFollowUp('next step');
+	const claim = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.deepEqual(f.service.holdFollowUp(ref), {
+		followUp: {text: 'next step', status: 'held'},
+	});
+	t.false(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'auto'},
+			'next step',
+		),
+	);
+	const g = endedFollowUp('from turn 1');
+	g.service.onTurnStarted(projectA, threadA, 'turn-2');
+	t.deepEqual(g.service.get(ref), {
+		followUp: {text: 'from turn 1', status: 'held'},
+	});
+	t.false(g.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
 });
 
 test('claims without a follow-up release nothing in either mode', t => {
@@ -476,11 +592,19 @@ test('a reload after a natural end holds the follow-up for a manual claim only',
 		claimed: false,
 		state: held,
 	});
-	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
-		claimed: true,
-		text: 'next step',
-		state: {followUp: null},
-	});
+	const claim = f.service.claimFollowUp({...ref, mode: 'manual'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'next step');
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claim.claimToken, mode: 'manual'},
+			'next step',
+		),
+	);
+	t.deepEqual(f.service.get(ref), {followUp: null});
 });
 
 test('a natural end reported after a reload does not arm a held follow-up', t => {

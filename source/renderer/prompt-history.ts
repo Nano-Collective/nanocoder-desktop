@@ -36,7 +36,11 @@ export function extractPromptHistory(
 ): string[] {
 	const prompts: string[] = [];
 	for (const item of items) {
-		if (item.kind === 'user' && isRecallable(item.text))
+		if (
+			item.kind === 'user' &&
+			!item.excludeFromHistory &&
+			isRecallable(item.text)
+		)
 			prompts.push(item.text);
 	}
 	return prompts;

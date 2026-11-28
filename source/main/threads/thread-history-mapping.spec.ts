@@ -325,3 +325,55 @@ test('SUB-05 a genuine empty replay is complete only when it does not contradict
 	t.deepEqual(changed.patch.turns, []);
 	t.deepEqual(changed.observations, []);
 });
+
+test('replayed user prompts fail closed for history unless provenance is typed-only (#70)', t => {
+	const input = replay();
+	const events: TurnEvent[] = [
+		{type: 'user', text: 'plain typed prompt'},
+		{type: 'text', text: 'reply 1'},
+		{type: 'user', text: 'prompt with embedded attachment content'},
+		{type: 'text', text: 'reply 2'},
+	];
+	// Without prior provenance (imported or legacy session), all replayed user events are excluded.
+	const unknown = mapThreadReplay({...input, events});
+	const unknownUsers = unknown.events.filter(event => event.type === 'user');
+	t.deepEqual(
+		unknownUsers.map(event => event.excludeFromHistory),
+		[true, true],
+	);
+
+	// With persisted turn provenance (as committed by live turns), only typed-only turns are recallable; with-attachments stays excluded.
+	const withProvenance: ThreadHistory = {
+		revision: 1,
+		generation: 1,
+		sequence: 10,
+		complete: true,
+		turns: [
+			{
+				id: randomUUID(),
+				ordinal: 0,
+				outcome: 'completed',
+				promptProvenance: 'typed-only',
+			},
+			{
+				id: randomUUID(),
+				ordinal: 1,
+				outcome: 'completed',
+				promptProvenance: 'with-attachments',
+			},
+		],
+		executions: [],
+	};
+	const replayed = mapThreadReplay({
+		...input,
+		events,
+		history: withProvenance,
+		generation: 3,
+		firstSequence: 20,
+	});
+	const replayedUsers = replayed.events.filter(event => event.type === 'user');
+	t.deepEqual(
+		replayedUsers.map(event => event.excludeFromHistory),
+		[undefined, true],
+	);
+});

@@ -47,8 +47,13 @@ export function useThreads(projectId: string | null, ready: boolean) {
 		[],
 	);
 	const send = useCallback(
-		(attachments?: PromptAttachment[], text?: string) =>
-			model.current?.send(attachments, text) ?? Promise.resolve(null),
+		(
+			attachments?: PromptAttachment[],
+			text?: string,
+			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
+		) =>
+			model.current?.send(attachments, text, followUpClaim) ??
+			Promise.resolve(null),
 		[],
 	);
 	return {

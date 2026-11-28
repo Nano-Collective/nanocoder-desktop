@@ -720,6 +720,25 @@ export function registerIpcHandlers(
 						sendProjectEvent(event);
 						filesRuntime?.tracker.observe(event);
 					},
+					onTurnStarted: (projectId, threadId, turnId) =>
+						composerState?.onTurnStarted(projectId, threadId, turnId),
+					canConsumeFollowUpClaim: (projectId, threadId, claim, text) =>
+						composerState?.canConsumeClaim(projectId, threadId, claim, text) ??
+						true,
+					consumeFollowUpClaim: (
+						projectId,
+						threadId,
+						claim,
+						text,
+						admittingTurnId,
+					) =>
+						composerState?.consumeClaim(
+							projectId,
+							threadId,
+							claim,
+							text,
+							admittingTurnId,
+						) ?? true,
 					onTurnEndedNatural: (projectId, threadId, turnId) =>
 						composerState?.onTurnEndedNatural(projectId, threadId, turnId),
 					onTurnInterrupted: (projectId, threadId, turnId) =>

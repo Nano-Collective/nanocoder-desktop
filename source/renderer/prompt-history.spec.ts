@@ -95,6 +95,22 @@ test('history keeps opened resources and prompts that only mention a placeholder
 	]);
 });
 
+test('history skips replayed user messages marked excludeFromHistory', t => {
+	const items: TranscriptItem[] = [
+		{kind: 'user', text: 'typed only prompt'},
+		{
+			kind: 'user',
+			text: 'prompt plus embedded file text from replay',
+			excludeFromHistory: true,
+		},
+		{kind: 'user', text: 'later typed prompt'},
+	];
+	t.deepEqual(extractPromptHistory(items), [
+		'typed only prompt',
+		'later typed prompt',
+	]);
+});
+
 test('history never reads attachmentSummary and never recalls it as text', t => {
 	const withFiles: TranscriptItem = {kind: 'user', text: 'read these'};
 	Object.defineProperty(withFiles, 'attachmentSummary', {

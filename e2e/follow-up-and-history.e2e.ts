@@ -194,16 +194,32 @@ test('renderer reload keeps a queued follow-up held in main memory and never wri
 	await expect(followUpRegion()).toContainText(sentinel);
 	await expect(conversation()).not.toContainText(sentinel);
 
-	// Verify raw SQLite and WAL/SHM bytes never contain the follow-up sentinel.
+	// Verify no file in the profile (SQLite, WAL/SHM, logs) or diagnostics capture contains the follow-up sentinel.
 	const profile = path.join(work, 'profile');
-	const files = readdirSync(profile).filter(name =>
-		/^desktop\.sqlite(?:-(?:wal|shm))?$/.test(name),
-	);
-	expect(files).toContain('desktop.sqlite');
-	for (const name of files) {
-		const bytes = readFileSync(path.join(profile, name));
-		expect(bytes.includes(sentinel)).toBe(false);
+	const scanDir = (dir: string): string[] =>
+		readdirSync(dir, {withFileTypes: true}).flatMap(entry => {
+			const full = path.join(dir, entry.name);
+			if (entry.isDirectory()) return scanDir(full);
+			return entry.isFile() ? [full] : [];
+		});
+	const profileFiles = scanDir(profile);
+	expect(
+		profileFiles.some(file => path.basename(file) === 'desktop.sqlite'),
+	).toBe(true);
+	for (const file of profileFiles) {
+		const bytes = readFileSync(file);
+		expect(bytes.includes(sentinel), `sentinel found in ${file}`).toBe(false);
 	}
+	const diagnostics = await page.evaluate(async () => {
+		const listed = await window.desktop.listProjects({});
+		if (!listed.ok || !listed.value.length) return '';
+		const active = listed.value[0];
+		const capture = await window.desktop.getDiagnostics({
+			projectId: active.id,
+		});
+		return capture.ok ? JSON.stringify(capture.value) : '';
+	});
+	expect(diagnostics.includes(sentinel)).toBe(false);
 
 	await followUpRegion()
 		.getByRole('button', {name: 'remove queued follow-up'})
@@ -211,7 +227,46 @@ test('renderer reload keeps a queued follow-up held in main memory and never wri
 	await expect(followUpRegion()).toHaveCount(0);
 });
 
-test('ArrowUp and ArrowDown recall earlier user prompts on an empty draft and exit on edit', async () => {
+test('switching threads while a turn finishes holds the queued follow-up on return instead of auto-sending', async () => {
+	await openFolder(project('queue-switch-hold'));
+	// Create a second thread to switch to while thread 1 runs.
+	await page.getByRole('button', {name: /new thread/i}).click();
+	await page.getByRole('button', {name: /keep as new thread draft/i}).click();
+	const threadButtons = page
+		.getByRole('navigation', {name: 'Threads'})
+		.getByRole('button');
+	await expect(threadButtons).toHaveCount(2);
+
+	// Run turn on the active thread and queue an armed follow-up.
+	await input().fill('turn while switching away');
+	await page.getByRole('button', {name: 'send', exact: true}).click();
+	await expect(cards()).toHaveCount(1);
+
+	await input().fill('must stay held after thread switch');
+	await input().press('Enter');
+	await expect(followUpRegion()).toHaveAttribute('data-status', 'armed');
+
+	// Approve the tool call so turn 1 finishes naturally, then switch to the other thread immediately.
+	await cards().getByRole('button', {name: 'Allow', exact: true}).click();
+	await threadButtons.nth(1).click();
+	await expect(followUpRegion()).toHaveCount(0);
+
+	// Wait until the background turn finishes, then switch back.
+	await expect(
+		page.getByRole('button', {name: 'send', exact: true}),
+	).toBeVisible();
+	await threadButtons.nth(0).click();
+	await expect(followUpRegion()).toBeVisible();
+	await expect(followUpRegion()).toHaveAttribute('data-status', 'held');
+	await expect(followUpRegion()).toContainText(
+		'must stay held after thread switch',
+	);
+	await expect(conversation()).not.toContainText(
+		'must stay held after thread switch',
+	);
+});
+
+test('ArrowUp and ArrowDown recall earlier user prompts on an empty draft and exit on edit or restore', async () => {
 	await openFolder(project('prompt-history', 'reported-usage'));
 	for (const prompt of ['first recalled prompt', 'second recalled prompt']) {
 		await input().fill(prompt);
@@ -240,11 +295,13 @@ test('ArrowUp and ArrowDown recall earlier user prompts on an empty draft and ex
 	await input().press('ArrowDown');
 	await expect(input()).toHaveValue('');
 
-	// Editing a recalled prompt exits history browsing.
+	// Editing a recalled prompt and restoring its original text must not revive history browsing.
 	await input().press('ArrowUp');
 	await expect(input()).toHaveValue('second recalled prompt');
 	await input().type(' edited');
 	await expect(input()).toHaveValue('second recalled prompt edited');
+	for (let i = 0; i < ' edited'.length; i++) await input().press('Backspace');
+	await expect(input()).toHaveValue('second recalled prompt');
 	await input().press('ArrowUp');
-	await expect(input()).toHaveValue('second recalled prompt edited');
+	await expect(input()).toHaveValue('second recalled prompt');
 });

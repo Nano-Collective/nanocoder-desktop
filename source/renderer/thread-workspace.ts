@@ -169,7 +169,11 @@ export function createThreadWorkspace(options: {
 				: Promise.resolve(false);
 		},
 		setDraft: conversations.setDraft,
-		send: async (attachments?: PromptAttachment[], text?: string) => {
+		send: async (
+			attachments?: PromptAttachment[],
+			text?: string,
+			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
+		) => {
 			const threadId = workspace.activeThreadId;
 			if (
 				!threadId ||
@@ -185,6 +189,7 @@ export function createThreadWorkspace(options: {
 				threadId,
 				ticket.text,
 				attachments,
+				followUpClaim,
 			);
 			conversations.finishTurn(ticket, result);
 			return result;

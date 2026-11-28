@@ -85,6 +85,27 @@ export function Composer(props: ComposerProps) {
 		scope: string | undefined;
 		walk: PromptHistoryWalk;
 	}>({scope: props.historyScope, walk: idlePromptHistoryWalk});
+	React.useEffect(() => {
+		setHistoryState({
+			scope: props.historyScope,
+			walk: idlePromptHistoryWalk,
+		});
+	}, [props.historyScope]);
+	React.useEffect(() => {
+		if (
+			historyState.walk.index !== null &&
+			props.draft !== historyState.walk.recalledText
+		)
+			setHistoryState({
+				scope: props.historyScope,
+				walk: idlePromptHistoryWalk,
+			});
+	}, [
+		historyState.walk.index,
+		historyState.walk.recalledText,
+		props.draft,
+		props.historyScope,
+	]);
 	const activeWalk =
 		historyState.scope === props.historyScope
 			? syncPromptHistoryOnDraft(historyState.walk, props.draft)
@@ -261,7 +282,14 @@ export function Composer(props: ComposerProps) {
 						className="composer-inactive-control"
 						ref={input}
 						value={props.draft}
-						onChange={event => props.onDraft(event.currentTarget.value)}
+						onChange={event => {
+							if (historyState.walk.index !== null)
+								setHistoryState({
+									scope: props.historyScope,
+									walk: idlePromptHistoryWalk,
+								});
+							props.onDraft(event.currentTarget.value);
+						}}
 						onKeyDown={event => {
 							const keyEvent = {
 								key: event.key,
@@ -314,6 +342,11 @@ export function Composer(props: ComposerProps) {
 					draft={props.draft}
 					disabled={!props.editable}
 					onInsert={value => {
+						if (historyState.walk.index !== null)
+							setHistoryState({
+								scope: props.historyScope,
+								walk: idlePromptHistoryWalk,
+							});
 						props.onDraft(value);
 						props.inputRef?.current?.focus();
 					}}

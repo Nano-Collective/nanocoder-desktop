@@ -211,16 +211,17 @@ test('service refusals keep their code and message through IPC', async t => {
 	}
 });
 
-test('the composer registers its four channels', t => {
+test('the composer registers its five channels', t => {
 	t.deepEqual(fixture(recorder().service).channels(), [
 		'composer:claim-follow-up',
 		'composer:clear-follow-up',
 		'composer:get',
+		'composer:hold-follow-up',
 		'composer:queue-follow-up',
 	]);
 });
 
-test('queue, read, claim and clear work through IPC with the real service', async t => {
+test('queue, read, claim, hold and clear work through IPC with the real service', async t => {
 	const running = new Set<string>();
 	const service = createComposerStateService({
 		hasThread: (project, thread) =>
@@ -249,13 +250,28 @@ test('queue, read, claim and clear work through IPC with the real service', asyn
 	);
 	service.onTurnEndedNatural(projectId, threadId, 'turn-1');
 	running.delete(threadId);
-	t.deepEqual(
-		await f.call('claimFollowUp', {projectId, threadId, mode: 'auto'}),
-		{
-			ok: true,
-			value: {claimed: true, text: 'next step', state: {followUp: null}},
-		},
-	);
+	const claimed = await f.call('claimFollowUp', {
+		projectId,
+		threadId,
+		mode: 'auto',
+	});
+	t.true(claimed.ok);
+	if (claimed.ok) {
+		const value = claimed.value as {
+			claimed: boolean;
+			text?: string;
+			claimToken?: string;
+			state: ComposerThreadState;
+		};
+		t.true(value.claimed);
+		t.is(value.text, 'next step');
+		t.truthy(value.claimToken);
+		t.deepEqual(value.state, armed);
+	}
+	t.deepEqual(await f.call('holdFollowUp', {projectId, threadId}), {
+		ok: true,
+		value: {followUp: {text: 'next step', status: 'held'}},
+	});
 	t.deepEqual(await f.call('clearFollowUp', {projectId, threadId}), {
 		ok: true,
 		value: {followUp: null},

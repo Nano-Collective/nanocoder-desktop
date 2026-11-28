@@ -16,6 +16,7 @@ import type {
 import {canonicalPath} from '@/main/paths';
 import type {DesktopStore} from '@/main/store/contracts';
 import type {
+	PromptProvenance,
 	ThreadHistory,
 	ThreadHistoryScope,
 } from '@/main/store/thread-execution-identities';
@@ -114,6 +115,20 @@ interface ThreadOptions {
 	now?(): Date;
 	clock?: Pick<SupervisorClock, 'now'>;
 	onEvent?(event: ProjectEvent): void;
+	onTurnStarted?(projectId: string, threadId: string, turnId: string): void;
+	canConsumeFollowUpClaim?(
+		projectId: string,
+		threadId: string,
+		claim: {token: string; mode: 'auto' | 'manual'},
+		text: string,
+	): boolean;
+	consumeFollowUpClaim?(
+		projectId: string,
+		threadId: string,
+		claim: {token: string; mode: 'auto' | 'manual'},
+		text: string,
+		admittingTurnId: string,
+	): boolean;
 	onTurnEndedNatural?(
 		projectId: string,
 		threadId: string,
@@ -244,6 +259,7 @@ export function createThreadService(
 			complete: boolean;
 			accepted: boolean;
 			observer: ReturnType<typeof createThreadHistoryObserver>;
+			promptProvenance: PromptProvenance;
 			failure?: IpcFailure;
 			outcome?: 'failed' | 'cancelled';
 		}
@@ -576,6 +592,7 @@ export function createThreadService(
 					firstSequence: batch.firstSlot,
 					highWaterMark: batch.highWaterMark,
 					events: chunk,
+					promptProvenance: live.promptProvenance,
 					outcome: terminal
 						? terminal.ok
 							? (live.outcome ??
@@ -1654,6 +1671,25 @@ export function createThreadService(
 							'Nanocoder is already working on a turn',
 							true,
 						);
+					if (request.followUpClaim && request.attachments?.length)
+						throw new IpcFailure(
+							'VALIDATION',
+							'A queued follow-up cannot include attachments',
+						);
+					if (
+						request.followUpClaim &&
+						options.canConsumeFollowUpClaim &&
+						!options.canConsumeFollowUpClaim(
+							request.projectId,
+							request.threadId,
+							request.followUpClaim,
+							request.text,
+						)
+					)
+						throw new IpcFailure(
+							'NOT_FOUND',
+							'No queued follow-up is ready to send',
+						);
 					let attached: ResolvedAttachments | undefined;
 					if (request.attachments?.length) {
 						if (!options.resolveAttachments)
@@ -1789,6 +1825,27 @@ export function createThreadService(
 								'The session must be prepared again',
 							);
 						projectOperations.assertCurrent(lease);
+						if (request.followUpClaim && options.consumeFollowUpClaim) {
+							if (
+								!options.consumeFollowUpClaim(
+									request.projectId,
+									request.threadId,
+									request.followUpClaim,
+									request.text,
+									turnId,
+								)
+							)
+								throw new IpcFailure(
+									'NOT_FOUND',
+									'No queued follow-up is ready to send',
+								);
+						} else {
+							options.onTurnStarted?.(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
+						}
 						const historyScope = {
 							projectId: thread.projectId,
 							threadId: thread.id,
@@ -1805,6 +1862,9 @@ export function createThreadService(
 								previous?.complete ??
 								preparedSessions.get(thread.id)?.source === 'new',
 							accepted: false,
+							promptProvenance: request.attachments?.length
+								? 'with-attachments'
+								: 'typed-only',
 							observer:
 								observer?.sessionId === sessionId
 									? observer.observer

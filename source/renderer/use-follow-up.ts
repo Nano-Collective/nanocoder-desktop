@@ -48,6 +48,10 @@ export function useFollowUp(projectId: string | null, threadId: string | null) {
 		() => model.current?.clear() ?? Promise.resolve(false),
 		[],
 	);
+	const hold = useCallback(
+		() => model.current?.hold() ?? Promise.resolve(false),
+		[],
+	);
 	const claimAuto = useCallback(
 		(): Promise<FollowUpClaim> =>
 			model.current?.claimAuto() ?? Promise.resolve({status: 'unavailable'}),
@@ -60,13 +64,12 @@ export function useFollowUp(projectId: string | null, threadId: string | null) {
 	);
 	return {
 		followUp: matches ? state.followUp : null,
-		loaded: matches && state.loaded,
 		pending: matches && state.pending,
-		claiming: matches ? state.claiming : null,
 		error: matches ? state.error : null,
 		refresh,
 		queue,
 		clear,
+		hold,
 		claimAuto,
 		claimManual,
 	};

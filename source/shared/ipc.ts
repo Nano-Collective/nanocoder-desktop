@@ -198,6 +198,8 @@ export type TurnEvent = (
 			text: string;
 			messageId?: string;
 			attachmentSummary?: string[];
+			// Set on replayed user messages whose attachment provenance cannot be confirmed.
+			excludeFromHistory?: true;
 	  }
 	| {type: 'text'; text: string; messageId?: string}
 	| {type: 'thought'; text: string; messageId?: string}
@@ -516,6 +518,7 @@ export interface WorkspaceRequests {
 	promptThread: ThreadRequest & {
 		text: string;
 		attachments?: PromptAttachment[];
+		followUpClaim?: {token: string; mode: 'auto' | 'manual'};
 	};
 	cancelThread: ThreadRequest;
 	setThreadMode: ThreadRequest & {mode: NanocoderMode};

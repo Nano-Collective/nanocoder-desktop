@@ -3,6 +3,7 @@ import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ExecutionIdentity,
 	type IdentityOutcome,
+	type PromptProvenance,
 	type ThreadHistory,
 	type ThreadHistoryScope,
 	threadHistoryPatchSchema,
@@ -29,6 +30,7 @@ export function mapThreadLive(options: {
 	highWaterMark: number;
 	events: TurnEvent[];
 	outcome?: 'completed' | 'failed' | 'cancelled';
+	promptProvenance?: PromptProvenance;
 }) {
 	const scope = validate(threadHistoryScopeSchema, options.scope);
 	if (options.events.length > 10000)
@@ -42,6 +44,8 @@ export function mapThreadLive(options: {
 			outcome: 'unknown' as const,
 		},
 	);
+	if (options.promptProvenance && !turn.promptProvenance)
+		turn.promptProvenance = options.promptProvenance;
 	const executions = new Map<string, ExecutionIdentity>(
 		(previous?.executions ?? [])
 			.filter(row => row.turnId === turn.id)

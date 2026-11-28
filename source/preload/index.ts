@@ -15,6 +15,8 @@ const api: DesktopApi = {
 			ipcRenderer.invoke(COMPOSER_CHANNELS.queueFollowUp, request),
 		clearFollowUp: request =>
 			ipcRenderer.invoke(COMPOSER_CHANNELS.clearFollowUp, request),
+		holdFollowUp: request =>
+			ipcRenderer.invoke(COMPOSER_CHANNELS.holdFollowUp, request),
 		claimFollowUp: request =>
 			ipcRenderer.invoke(COMPOSER_CHANNELS.claimFollowUp, request),
 	},

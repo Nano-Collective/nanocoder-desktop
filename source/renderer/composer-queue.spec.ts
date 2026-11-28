@@ -49,7 +49,7 @@ test('a running thread that cannot take input keeps the plain placeholder', t =>
 	t.is(result.hint, 'this thread cannot accept input');
 });
 
-test('waiting for a decision while running says a follow-up can be queued', t => {
+test('waiting for a decision while running says a follow-up can be queued or stays held', t => {
 	t.is(
 		copy({running: true, waitingForDecision: true}).hint,
 		'waiting for your decision · enter queues a follow-up',
@@ -62,6 +62,15 @@ test('waiting for a decision while running says a follow-up can be queued', t =>
 			queuedStatus: 'armed',
 		}).hint,
 		'waiting for your decision · follow-up queued for when this turn finishes',
+	);
+	t.is(
+		copy({
+			running: true,
+			waitingForDecision: true,
+			hasQueued: true,
+			queuedStatus: 'held',
+		}).hint,
+		'waiting for your decision · follow-up held for manual send',
 	);
 });
 
@@ -146,6 +155,7 @@ function fakeBridge() {
 			Waiting<FollowUpScope & {text: string}, ComposerThreadState>
 		>,
 		clearFollowUp: [] as Array<Waiting<FollowUpScope, ComposerThreadState>>,
+		holdFollowUp: [] as Array<Waiting<FollowUpScope, ComposerThreadState>>,
 		claimFollowUp: [] as Array<
 			Waiting<FollowUpScope & {mode: FollowUpTrigger}, ClaimFollowUpResult>
 		>,
@@ -161,6 +171,7 @@ function fakeBridge() {
 		get: input => hold(waiting.get, input),
 		queueFollowUp: input => hold(waiting.queueFollowUp, input),
 		clearFollowUp: input => hold(waiting.clearFollowUp, input),
+		holdFollowUp: input => hold(waiting.holdFollowUp, input),
 		claimFollowUp: input => hold(waiting.claimFollowUp, input),
 	};
 	return {bridge, waiting};
@@ -188,8 +199,14 @@ const threadState = (value: QueuedFollowUp | null) => ok(composerState(value));
 const claimed = (
 	text: string,
 	value: QueuedFollowUp | null = null,
+	claimToken = 'claim-token-1',
 ): IpcResult<ClaimFollowUpResult> =>
-	ok<ClaimFollowUpResult>({claimed: true, text, state: composerState(value)});
+	ok<ClaimFollowUpResult>({
+		claimed: true,
+		text,
+		claimToken,
+		state: composerState(value),
+	});
 const unclaimed = (
 	value: QueuedFollowUp | null,
 ): IpcResult<ClaimFollowUpResult> =>
@@ -368,6 +385,8 @@ test('a claim that settles after a thread switch returns its own thread text', a
 		projectId: 'project',
 		threadId: 'a',
 		text: 'for a',
+		claimToken: 'claim-token-1',
+		mode: 'auto',
 	});
 	t.is(controller.getState().threadId, 'b');
 	t.is(controller.getState().followUp, null);
@@ -392,6 +411,8 @@ test('a second claim is refused while one is in flight', async t => {
 		projectId: 'project',
 		threadId: 'thread',
 		text: 'for a',
+		claimToken: 'claim-token-1',
+		mode: 'auto',
 	});
 	const second = controller.claimManual();
 	t.is(waiting.claimFollowUp.length, 1);
@@ -415,6 +436,8 @@ test('a claim on another thread is not blocked by a claim still in flight', asyn
 		projectId: 'project',
 		threadId: 'b',
 		text: 'for b',
+		claimToken: 'claim-token-1',
+		mode: 'auto',
 	});
 	waiting.claimFollowUp[0].answer(unclaimed(followUp('for a', 'armed')));
 	t.deepEqual(await first, {status: 'unavailable'});
@@ -445,11 +468,26 @@ test('a claim applies the follow-up the bridge reports with its answer', async t
 		projectId: 'project',
 		threadId: 'thread',
 		text: 'for a',
+		claimToken: 'claim-token-1',
+		mode: 'auto',
 	});
 	t.deepEqual(
 		controller.getState().followUp,
 		followUp('queued after the claim'),
 	);
+});
+
+test('hold asks the bridge to transition an armed follow-up to held', async t => {
+	const {controller, waiting} = fixture();
+	await openThread(controller, waiting, 'thread', followUp('for a', 'armed'));
+	const holding = controller.hold();
+	t.deepEqual(waiting.holdFollowUp[0].input, {
+		projectId: 'project',
+		threadId: 'thread',
+	});
+	next(waiting.holdFollowUp).answer(threadState(followUp('for a', 'held')));
+	t.true(await holding);
+	t.deepEqual(controller.getState().followUp, followUp('for a', 'held'));
 });
 
 test('a refused claim keeps the follow-up and reports why', async t => {

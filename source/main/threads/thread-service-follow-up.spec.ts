@@ -72,16 +72,35 @@ async function setup(t: ExecutionContext) {
 		isProjectBusy: (projectId, excludeThreadId) =>
 			service.isProjectBusy(projectId, excludeThreadId),
 	});
-	const waitPermission = deferred<PermissionRequestInfo>();
+	const queuedPermissions: PermissionRequestInfo[] = [];
+	const waiters: Array<(request: PermissionRequestInfo) => void> = [];
+	const pushPermission = (request: PermissionRequestInfo) => {
+		const waiter = waiters.shift();
+		if (waiter) waiter(request);
+		else queuedPermissions.push(request);
+	};
+	const nextPermission = () => {
+		const ready = queuedPermissions.shift();
+		if (ready) return Promise.resolve(ready);
+		return new Promise<PermissionRequestInfo>(resolve => {
+			waiters.push(resolve);
+		});
+	};
 	service = createThreadService({
 		store,
 		supervisor,
 		onEvent: event => {
 			if (event.type !== 'turn') return;
 			for (const item of event.events) {
-				if (item.type === 'permission') waitPermission.resolve(item.request);
+				if (item.type === 'permission') pushPermission(item.request);
 			}
 		},
+		onTurnStarted: (projectId, threadId, turnId) =>
+			composer.onTurnStarted(projectId, threadId, turnId),
+		canConsumeFollowUpClaim: (projectId, threadId, claim, text) =>
+			composer.canConsumeClaim(projectId, threadId, claim, text),
+		consumeFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
+			composer.consumeClaim(projectId, threadId, claim, text, admittingTurnId),
 		onTurnEndedNatural: (projectId, threadId, turnId) =>
 			composer.onTurnEndedNatural(projectId, threadId, turnId),
 		onTurnInterrupted: (projectId, threadId, turnId) =>
@@ -106,7 +125,7 @@ async function setup(t: ExecutionContext) {
 		service,
 		composer,
 		supervisor,
-		nextPermission: () => waitPermission.promise,
+		nextPermission,
 	};
 }
 
@@ -144,16 +163,42 @@ test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)'
 	});
 	t.deepEqual(await turn, {stopReason: 'end_turn'});
 
-	t.deepEqual(composer.claimFollowUp({...scope, mode: 'auto'}), {
-		claimed: true,
-		text: 'follow-up after natural end',
-		state: {followUp: null},
+	const claim = composer.claimFollowUp({...scope, mode: 'auto'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'follow-up after natural end');
+	// Claim does not delete until promptThread admits the follow-up turn.
+	t.deepEqual(composer.get(scope), {
+		followUp: {text: 'follow-up after natural end', status: 'armed'},
 	});
-	// Second claim is a no-op.
-	t.deepEqual(composer.claimFollowUp({...scope, mode: 'auto'}), {
-		claimed: false,
-		state: {followUp: null},
+	const nextTurn = service.promptThread({
+		...scope,
+		text: claim.text,
+		followUpClaim: {token: claim.claimToken, mode: 'auto'},
 	});
+	const nextReq = await Promise.race([
+		nextPermission(),
+		nextTurn.then(() => null),
+	]);
+	if (nextReq) {
+		await service.answerThreadPermission({
+			...scope,
+			requestId: nextReq.id,
+			optionId: 'allow',
+		});
+	}
+	await nextTurn;
+	t.deepEqual(composer.get(scope), {followUp: null});
+	// Reusing the old claim token is refused.
+	await t.throwsAsync(
+		() =>
+			service.promptThread({
+				...scope,
+				text: claim.text,
+				followUpClaim: {token: claim.claimToken, mode: 'auto'},
+			}),
+		{code: 'NOT_FOUND'},
+	);
 });
 
 test('cancelling a running turn holds the follow-up so only manual claim releases it (#70)', async t => {
@@ -184,11 +229,61 @@ test('cancelling a running turn holds the follow-up so only manual claim release
 		claimed: false,
 		state: {followUp: {text: 'held after cancel', status: 'held'}},
 	});
-	t.deepEqual(composer.claimFollowUp({...scope, mode: 'manual'}), {
-		claimed: true,
-		text: 'held after cancel',
-		state: {followUp: null},
+	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.text, 'held after cancel');
+	// Sending a manual claim consumes it at prompt admission.
+	const manualTurn = service.promptThread({
+		...scope,
+		text: claim.text,
+		followUpClaim: {token: claim.claimToken, mode: 'manual'},
 	});
+	const manualReq = await Promise.race([
+		nextPermission(),
+		manualTurn.then(() => null),
+	]);
+	if (manualReq) {
+		await service.answerThreadPermission({
+			...scope,
+			requestId: manualReq.id,
+			optionId: 'allow',
+		});
+	}
+	await manualTurn;
+	t.deepEqual(composer.get(scope), {followUp: null});
+});
+
+test('starting a regular turn holds an unclaimed armed follow-up from an earlier turn (#70)', async t => {
+	const {project, scope, service, composer, supervisor} = await setup(t);
+	const ready = deferred<void>();
+	const release = deferred<void>();
+	let call = 0;
+	supervisor.getConnection(project.id).prompt = async () => {
+		call++;
+		if (call === 1) {
+			ready.resolve();
+			await release.promise;
+		}
+		return {stopReason: 'end_turn'};
+	};
+
+	const firstTurn = service.promptThread({...scope, text: 'turn one'});
+	await ready.promise;
+	composer.queueFollowUp({...scope, text: 'stale follow-up from turn one'});
+	release.resolve();
+	t.deepEqual(await firstTurn, {stopReason: 'end_turn'});
+	t.is(composer.get(scope).followUp?.status, 'armed');
+
+	// User starts a regular prompt instead of sending the armed follow-up.
+	t.deepEqual(
+		await service.promptThread({...scope, text: 'fresh prompt turn two'}),
+		{stopReason: 'end_turn'},
+	);
+	t.deepEqual(composer.get(scope), {
+		followUp: {text: 'stale follow-up from turn one', status: 'held'},
+	});
+	t.false(composer.claimFollowUp({...scope, mode: 'auto'}).claimed);
 });
 
 test('a non-end_turn stop reason holds the follow-up instead of auto-claiming it (#70)', async t => {
