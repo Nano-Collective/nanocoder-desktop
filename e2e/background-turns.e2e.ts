@@ -323,7 +323,7 @@ const currentUi = () =>
 			: null;
 	});
 
-test('CHAT-22 an unfocused active project records approval, completion and failure attention and clears it on focus without losing draft', async () => {
+test('CHAT-22 an unfocused active project keeps background chrome clean, preserves draft on focus and suppresses native notifications in hidden runs', async () => {
 	test.skip(
 		process.env.NANOCODER_E2E_VISIBLE === '1',
 		'Manual visible QA opt-in',
@@ -360,42 +360,43 @@ test('CHAT-22 an unfocused active project records approval, completion and failu
 	await expect(page.getByText('Tool ran.')).toBeVisible();
 	await expect
 		.poll(() => activityStatuses(projectId))
-		.toEqual(['running', 'needs-approval', 'running', 'finished']);
+		.toEqual(['running', 'needs-approval', 'running', 'idle']);
 	await expect(rail()).toHaveCount(0);
 	await expect(page.getByText('alpha-active-unfocused finished')).toHaveCount(
 		0,
 	);
 
-	// Refocusing clears active-project attention without switching threads or losing the draft.
+	// Refocusing keeps the selected thread and composer draft intact.
 	const composer = page.getByRole('textbox', {name: 'message', exact: true});
 	await composer.fill('keep this draft across focus');
 	await app?.evaluate(({BrowserWindow}) => {
 		BrowserWindow.getAllWindows()[0]?.emit('focus');
 	});
-	await expect
-		.poll(() => activityStatuses(projectId))
-		.toEqual(['running', 'needs-approval', 'running', 'finished', 'idle']);
 	expect((await currentUi())?.threadId).toBe(active?.threadId);
 	await expect(composer).toHaveValue('keep this draft across focus');
 
-	// A failed turn in an unfocused active project also records attention and clears on focus.
+	// Switching to another project never surfaces the previous active project as a background completion.
 	const failDir = project('beta-active-fail');
 	writeFileSync(path.join(failDir, '.fake-nanocoder'), 'prompt-error');
 	await openFolder(failDir);
 	const failedProject = (await currentUi())?.projectId ?? '';
 	expect(failedProject).toBeTruthy();
+	await expect(rail()).toHaveCount(0);
+	await expect(page.getByText('alpha-active-unfocused finished')).toHaveCount(
+		0,
+	);
+	await expect
+		.poll(() => activityStatuses(projectId))
+		.toEqual(['running', 'needs-approval', 'running', 'idle']);
 	await page.getByRole('textbox', {name: 'message', exact: true}).fill('go');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect
-		.poll(async () => (await activityStatuses(failedProject)).at(-1))
-		.toBe('failed');
+		.poll(() => activityStatuses(failedProject))
+		.toEqual(['running', 'idle']);
 	await expect(rail()).toHaveCount(0);
 	await app?.evaluate(({BrowserWindow}) => {
 		BrowserWindow.getAllWindows()[0]?.emit('focus');
 	});
-	await expect
-		.poll(async () => (await activityStatuses(failedProject)).at(-1))
-		.toBe('idle');
 
 	// Hidden end-to-end runs never raise native operating system notifications.
 	const nativeCount = await app?.evaluate(
