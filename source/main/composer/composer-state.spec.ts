@@ -1,0 +1,569 @@
+import test, {type ExecutionContext} from 'ava';
+import {
+	type ComposerStateOptions,
+	createComposerStateService,
+} from '@/main/composer/composer-state';
+import {IpcFailure} from '@/main/ipc/handle-request';
+import {
+	type ClaimFollowUpResult,
+	type ComposerThreadState,
+	MAX_COMPOSER_BYTES,
+	MAX_COMPOSER_THREADS,
+	MAX_FOLLOW_UP_LENGTH,
+} from '@/shared/composer';
+
+const projectA = '11111111-1111-4111-8111-111111111111';
+const projectB = '22222222-2222-4222-8222-222222222222';
+const threadA = '33333333-3333-4333-8333-333333333333';
+const threadB = '44444444-4444-4444-8444-444444444444';
+const threadC = '55555555-5555-4555-8555-555555555555';
+const ref = {projectId: projectA, threadId: threadA};
+// Four UTF-8 bytes and two UTF-16 units per emoji.
+const emoji = '😀'.repeat(MAX_FOLLOW_UP_LENGTH / 2);
+
+interface Run {
+	projectId: string;
+	threadId: string;
+	turnId: string;
+}
+
+function keyOf(projectId: string, threadId: string): string {
+	return `${projectId}:${threadId}`;
+}
+
+// Fake thread store: which threads exist, take follow-ups and run turns.
+function fixture(
+	threads: Array<[string, string]> = [
+		[projectA, threadA],
+		[projectA, threadB],
+		[projectB, threadC],
+	],
+) {
+	const known = new Set(
+		threads.map(([projectId, threadId]) => keyOf(projectId, threadId)),
+	);
+	const viewOnly = new Set<string>();
+	const runs = new Map<string, Run>();
+	const options: ComposerStateOptions = {
+		hasThread: (projectId, threadId) => known.has(keyOf(projectId, threadId)),
+		isThreadMutable: (projectId, threadId) =>
+			!viewOnly.has(keyOf(projectId, threadId)),
+		activeTurnId: (projectId, threadId) =>
+			runs.get(keyOf(projectId, threadId))?.turnId ?? null,
+		isProjectBusy: (projectId, excludeThreadId) =>
+			[...runs.values()].some(
+				run => run.projectId === projectId && run.threadId !== excludeThreadId,
+			),
+	};
+	return {
+		service: createComposerStateService(options),
+		start(projectId: string, threadId: string, turnId: string) {
+			runs.set(keyOf(projectId, threadId), {projectId, threadId, turnId});
+		},
+		end(projectId: string, threadId: string) {
+			runs.delete(keyOf(projectId, threadId));
+		},
+		makeViewOnly(projectId: string, threadId: string) {
+			viewOnly.add(keyOf(projectId, threadId));
+		},
+	};
+}
+
+// A queued follow-up whose turn ended naturally and left the project idle.
+function endedFollowUp(text: string) {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text});
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-1');
+	f.end(projectA, threadA);
+	return f;
+}
+
+function refused(
+	t: ExecutionContext,
+	code: IpcFailure['code'],
+	work: () => unknown,
+) {
+	t.is(t.throws(work, {instanceOf: IpcFailure})?.code, code);
+}
+
+test('get reports no follow-up until one is queued', t => {
+	const {service} = fixture();
+	t.deepEqual(service.get(ref), {followUp: null});
+});
+
+test('queueFollowUp stores trimmed text as armed while its own turn runs', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	const state = f.service.queueFollowUp({...ref, text: '  next step\n'});
+	t.deepEqual(state, {followUp: {text: 'next step', status: 'armed'}});
+	t.deepEqual(f.service.get(ref), state);
+});
+
+test('queueFollowUp stores a held follow-up when no turn is running', t => {
+	const {service} = fixture();
+	t.deepEqual(service.queueFollowUp({...ref, text: 'next step'}), {
+		followUp: {text: 'next step', status: 'held'},
+	});
+});
+
+test('a new follow-up replaces the previous one for the same thread', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'first'});
+	t.deepEqual(f.service.queueFollowUp({...ref, text: 'second'}), {
+		followUp: {text: 'second', status: 'armed'},
+	});
+});
+
+test('unknown threads are refused with NOT_FOUND and store nothing', t => {
+	const {service} = fixture();
+	const unknown = {projectId: projectB, threadId: threadA};
+	refused(t, 'NOT_FOUND', () =>
+		service.queueFollowUp({...unknown, text: 'next step'}),
+	);
+	refused(t, 'NOT_FOUND', () =>
+		service.claimFollowUp({...unknown, mode: 'manual'}),
+	);
+	t.deepEqual(service.get(unknown), {followUp: null});
+});
+
+test('a view-only thread is refused with DENIED and keeps its follow-up', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'kept'});
+	f.makeViewOnly(projectA, threadA);
+	refused(t, 'DENIED', () => f.service.queueFollowUp({...ref, text: 'new'}));
+	t.deepEqual(f.service.get(ref), {followUp: {text: 'kept', status: 'armed'}});
+});
+
+test('a view-only thread cannot release its follow-up, but the user can discard it', t => {
+	const f = endedFollowUp('kept');
+	f.makeViewOnly(projectA, threadA);
+	const kept: ComposerThreadState = {
+		followUp: {text: 'kept', status: 'armed'},
+	};
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: false,
+		state: kept,
+	});
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
+		claimed: false,
+		state: kept,
+	});
+	t.deepEqual(f.service.clearFollowUp(ref), {followUp: null});
+});
+
+test('empty or whitespace-only follow-ups are refused with VALIDATION', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	for (const text of ['', ' ', '\n\t  ']) {
+		refused(t, 'VALIDATION', () => f.service.queueFollowUp({...ref, text}));
+	}
+	t.deepEqual(f.service.get(ref), {followUp: null});
+});
+
+test('follow-ups over the limit after trimming are refused, never truncated', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	const tooLong = 'x'.repeat(MAX_FOLLOW_UP_LENGTH + 1);
+	refused(t, 'LIMIT', () => f.service.queueFollowUp({...ref, text: tooLong}));
+	t.deepEqual(f.service.get(ref), {followUp: null});
+	const padded = `  ${'x'.repeat(MAX_FOLLOW_UP_LENGTH)}  `;
+	t.is(
+		f.service.queueFollowUp({...ref, text: padded}).followUp?.text,
+		'x'.repeat(MAX_FOLLOW_UP_LENGTH),
+	);
+});
+
+test('a thread cannot queue while another thread in its project runs (CHAT-17)', t => {
+	const f = fixture();
+	f.start(projectA, threadB, 'turn-b');
+	refused(t, 'BUSY', () =>
+		f.service.queueFollowUp({...ref, text: 'next step'}),
+	);
+	t.deepEqual(f.service.get(ref), {followUp: null});
+});
+
+test('a running turn in another project does not block a follow-up', t => {
+	const f = fixture();
+	f.start(projectB, threadC, 'turn-c');
+	f.start(projectA, threadA, 'turn-1');
+	t.deepEqual(f.service.queueFollowUp({...ref, text: 'next step'}), {
+		followUp: {text: 'next step', status: 'armed'},
+	});
+});
+
+test('follow-ups are keyed by project as well as thread', t => {
+	const f = fixture([
+		[projectA, threadA],
+		[projectB, threadA],
+	]);
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'mine'});
+	t.deepEqual(f.service.get({projectId: projectB, threadId: threadA}), {
+		followUp: null,
+	});
+});
+
+test('no more than 128 threads hold a follow-up at once', t => {
+	const threadIds = Array.from(
+		{length: MAX_COMPOSER_THREADS + 1},
+		(_, index) => `thread-${index}`,
+	);
+	const f = fixture(
+		threadIds.map((threadId): [string, string] => [projectA, threadId]),
+	);
+	for (const threadId of threadIds.slice(0, MAX_COMPOSER_THREADS)) {
+		f.service.queueFollowUp({projectId: projectA, threadId, text: 'next step'});
+	}
+	const extra = {
+		projectId: projectA,
+		threadId: `thread-${MAX_COMPOSER_THREADS}`,
+	};
+	refused(t, 'LIMIT', () =>
+		f.service.queueFollowUp({...extra, text: 'next step'}),
+	);
+	t.deepEqual(f.service.get(extra), {followUp: null});
+	// A thread that already holds a follow-up can still replace it at the limit.
+	t.is(
+		f.service.queueFollowUp({
+			projectId: projectA,
+			threadId: 'thread-0',
+			text: 'again',
+		}).followUp?.text,
+		'again',
+	);
+});
+
+test('stored follow-ups are capped by UTF-8 bytes across threads', t => {
+	const bytesEach = Buffer.byteLength(emoji);
+	const fits = Math.floor(MAX_COMPOSER_BYTES / bytesEach);
+	// Counting characters instead of bytes would let every thread fit.
+	t.true(fits * emoji.length < MAX_COMPOSER_BYTES);
+	const threads = Array.from(
+		{length: fits + 1},
+		(_, index): [string, string] => [projectA, `thread-${index}`],
+	);
+	const f = fixture(threads);
+	for (const [projectId, threadId] of threads.slice(0, fits)) {
+		f.service.queueFollowUp({projectId, threadId, text: emoji});
+	}
+	const [lastProject, lastThread] = threads[fits];
+	refused(t, 'LIMIT', () =>
+		f.service.queueFollowUp({
+			projectId: lastProject,
+			threadId: lastThread,
+			text: emoji,
+		}),
+	);
+	t.deepEqual(f.service.get({projectId: lastProject, threadId: lastThread}), {
+		followUp: null,
+	});
+	t.is(
+		f.service.get({projectId: projectA, threadId: 'thread-0'}).followUp?.text,
+		emoji,
+	);
+});
+
+test('the byte cap is inclusive, and a replacement counts only its size change', t => {
+	const bytesEach = Buffer.byteLength(emoji);
+	const fits = Math.floor(MAX_COMPOSER_BYTES / bytesEach);
+	const spare = MAX_COMPOSER_BYTES - fits * bytesEach;
+	const threads = Array.from(
+		{length: fits + 3},
+		(_, index): [string, string] => [projectA, `thread-${index}`],
+	);
+	const f = fixture(threads);
+	const queue = (index: number, text: string) => {
+		const [projectId, threadId] = threads[index];
+		return f.service.queueFollowUp({projectId, threadId, text});
+	};
+	for (let index = 0; index < fits; index++) queue(index, emoji);
+	// Replacing a full-size follow-up with one of the same size still fits.
+	queue(0, emoji);
+	// The spare bytes are filled exactly, in two texts that each fit the limit.
+	queue(fits, 'y'.repeat(MAX_FOLLOW_UP_LENGTH));
+	queue(fits + 1, 'z'.repeat(spare - MAX_FOLLOW_UP_LENGTH));
+	refused(t, 'LIMIT', () => queue(fits + 2, 'w'));
+	t.deepEqual(
+		f.service.get({projectId: projectA, threadId: `thread-${fits + 2}`}),
+		{followUp: null},
+	);
+});
+
+test('an auto claim releases a follow-up only after its turn ended naturally', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-1');
+	f.end(projectA, threadA);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: true,
+		text: 'next step',
+		state: {followUp: null},
+	});
+	t.deepEqual(f.service.get(ref), {followUp: null});
+});
+
+test('an auto claim waits for a natural end even when the project looks idle', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	f.end(projectA, threadA);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: false,
+		state: {followUp: {text: 'next step', status: 'armed'}},
+	});
+});
+
+test('a turn waiting for approval keeps its follow-up in both modes', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	const kept: ClaimFollowUpResult = {
+		claimed: false,
+		state: {followUp: {text: 'next step', status: 'armed'}},
+	};
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), kept);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), kept);
+	t.deepEqual(f.service.get(ref), kept.state);
+});
+
+test('claims wait while any thread in the project runs', t => {
+	const f = endedFollowUp('next step');
+	f.start(projectA, threadB, 'turn-b');
+	const kept: ClaimFollowUpResult = {
+		claimed: false,
+		state: {followUp: {text: 'next step', status: 'armed'}},
+	};
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), kept);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), kept);
+	f.end(projectA, threadB);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: true,
+		text: 'next step',
+		state: {followUp: null},
+	});
+});
+
+test('a manual claim releases an armed follow-up only once the project is idle', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	t.false(f.service.claimFollowUp({...ref, mode: 'manual'}).claimed);
+	f.end(projectA, threadA);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
+		claimed: true,
+		text: 'next step',
+		state: {followUp: null},
+	});
+});
+
+test('an interrupted turn holds its follow-up, so only a manual claim releases it', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	f.service.onTurnInterrupted(projectA, threadA, 'turn-1');
+	f.end(projectA, threadA);
+	const held: ComposerThreadState = {
+		followUp: {text: 'next step', status: 'held'},
+	};
+	t.deepEqual(f.service.get(ref), held);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: false,
+		state: held,
+	});
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
+		claimed: true,
+		text: 'next step',
+		state: {followUp: null},
+	});
+});
+
+test('an interruption only holds an armed follow-up for the same turn', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	f.service.onTurnInterrupted(projectA, threadA, 'turn-0');
+	t.deepEqual(f.service.get(ref), {
+		followUp: {text: 'next step', status: 'armed'},
+	});
+	f.service.onTurnInterrupted(projectA, threadA);
+	t.deepEqual(f.service.get(ref), {
+		followUp: {text: 'next step', status: 'held'},
+	});
+});
+
+test('a natural end for another turn does not arm an auto claim', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-0');
+	f.end(projectA, threadA);
+	t.false(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
+});
+
+test('a replacement follow-up is bound to the turn running when it was queued', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'first'});
+	f.start(projectA, threadA, 'turn-2');
+	f.service.queueFollowUp({...ref, text: 'second'});
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-1');
+	f.end(projectA, threadA);
+	t.false(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-2');
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: true,
+		text: 'second',
+		state: {followUp: null},
+	});
+});
+
+test('an auto claim followed by a manual claim releases the follow-up once', t => {
+	const f = endedFollowUp('next step');
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: true,
+		text: 'next step',
+		state: {followUp: null},
+	});
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
+		claimed: false,
+		state: {followUp: null},
+	});
+});
+
+test('a manual claim followed by an auto claim releases the follow-up once', t => {
+	const f = endedFollowUp('next step');
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
+		claimed: true,
+		text: 'next step',
+		state: {followUp: null},
+	});
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: false,
+		state: {followUp: null},
+	});
+});
+
+test('duplicate auto claims release the follow-up once', t => {
+	const f = endedFollowUp('next step');
+	t.true(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
+	t.false(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
+});
+
+test('claims without a follow-up release nothing in either mode', t => {
+	const {service} = fixture();
+	t.deepEqual(service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: false,
+		state: {followUp: null},
+	});
+	t.deepEqual(service.claimFollowUp({...ref, mode: 'manual'}), {
+		claimed: false,
+		state: {followUp: null},
+	});
+});
+
+test('a reload after a natural end holds the follow-up for a manual claim only', t => {
+	const f = endedFollowUp('next step');
+	f.service.holdProject(projectA);
+	const held: ComposerThreadState = {
+		followUp: {text: 'next step', status: 'held'},
+	};
+	t.deepEqual(f.service.get(ref), held);
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'auto'}), {
+		claimed: false,
+		state: held,
+	});
+	t.deepEqual(f.service.claimFollowUp({...ref, mode: 'manual'}), {
+		claimed: true,
+		text: 'next step',
+		state: {followUp: null},
+	});
+});
+
+test('a natural end reported after a reload does not arm a held follow-up', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	f.service.holdProject(projectA);
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-1');
+	f.end(projectA, threadA);
+	t.false(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
+	t.deepEqual(f.service.get(ref), {
+		followUp: {text: 'next step', status: 'held'},
+	});
+});
+
+test('holdProject and holdAll keep the text and only change armed follow-ups', t => {
+	const f = fixture();
+	const other = {projectId: projectB, threadId: threadC};
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'first'});
+	f.start(projectB, threadC, 'turn-c');
+	f.service.queueFollowUp({...other, text: 'second'});
+	f.service.holdProject(projectA);
+	t.deepEqual(f.service.get(ref), {followUp: {text: 'first', status: 'held'}});
+	t.deepEqual(f.service.get(other), {
+		followUp: {text: 'second', status: 'armed'},
+	});
+	f.service.holdAll();
+	t.deepEqual(f.service.get(other), {
+		followUp: {text: 'second', status: 'held'},
+	});
+});
+
+test('clearFollowUp removes the follow-up and can be repeated', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.queueFollowUp({...ref, text: 'next step'});
+	t.deepEqual(f.service.clearFollowUp(ref), {followUp: null});
+	t.deepEqual(f.service.clearFollowUp(ref), {followUp: null});
+	t.deepEqual(f.service.get(ref), {followUp: null});
+});
+
+test('clearThread and clearProject remove only their own follow-ups', t => {
+	const f = fixture();
+	const sibling = {projectId: projectA, threadId: threadB};
+	const other = {projectId: projectB, threadId: threadC};
+	for (const target of [ref, sibling, other]) {
+		f.service.queueFollowUp({...target, text: 'next step'});
+	}
+	f.service.clearThread(projectA, threadA);
+	t.deepEqual(f.service.get(ref), {followUp: null});
+	t.deepEqual(f.service.get(sibling), {
+		followUp: {text: 'next step', status: 'held'},
+	});
+	f.service.clearProject(projectA);
+	t.deepEqual(f.service.get(sibling), {followUp: null});
+	t.deepEqual(f.service.get(other), {
+		followUp: {text: 'next step', status: 'held'},
+	});
+});
+
+test('dispose clears every follow-up', t => {
+	const f = fixture();
+	f.service.queueFollowUp({...ref, text: 'first'});
+	f.service.queueFollowUp({
+		projectId: projectB,
+		threadId: threadC,
+		text: 'second',
+	});
+	f.service.dispose();
+	t.deepEqual(f.service.get(ref), {followUp: null});
+	t.deepEqual(f.service.get({projectId: projectB, threadId: threadC}), {
+		followUp: null,
+	});
+});
+
+test('turn events for unknown threads are ignored', t => {
+	const {service} = fixture();
+	t.notThrows(() => {
+		service.onTurnEndedNatural(projectB, threadA, 'turn-1');
+		service.onTurnInterrupted(projectB, threadA);
+	});
+	t.deepEqual(service.get({projectId: projectB, threadId: threadA}), {
+		followUp: null,
+	});
+});

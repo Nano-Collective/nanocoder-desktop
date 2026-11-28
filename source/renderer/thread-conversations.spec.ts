@@ -1159,3 +1159,22 @@ test('an evicted idle thread restores its live timestamps and anchored failures 
 	);
 	t.deepEqual(times(conversations.getState()), [900, 900, 'none', 'none']);
 });
+
+test('beginTurn with explicit follow-up text sends it without clearing a separate composer draft (#70)', t => {
+	const {conversations} = fixture();
+	conversations.setDraft('unrelated draft');
+	const ticket = conversations.beginTurn('a', '  queued follow-up  ');
+	if (!ticket) {
+		t.fail('explicit follow-up text should start a turn');
+		return;
+	}
+	t.is(ticket.text, 'queued follow-up');
+	t.is(conversations.getState().draft, 'unrelated draft');
+	t.true(
+		conversations.finishTurn(ticket, {
+			ok: true,
+			value: {stopReason: 'end_turn'},
+		}),
+	);
+	t.is(conversations.getState().draft, 'unrelated draft');
+});

@@ -114,6 +114,16 @@ interface ThreadOptions {
 	now?(): Date;
 	clock?: Pick<SupervisorClock, 'now'>;
 	onEvent?(event: ProjectEvent): void;
+	onTurnEndedNatural?(
+		projectId: string,
+		threadId: string,
+		turnId: string,
+	): void;
+	onTurnInterrupted?(
+		projectId: string,
+		threadId: string,
+		turnId?: string,
+	): void;
 	onSessionPrepared?(context: OwnedSessionContext): void | Promise<void>;
 	onThreadSelected?(projectId: string, threadId: string): void;
 	beforeFirstPrompt?(context: OwnedSessionContext): void | Promise<void>;
@@ -154,6 +164,8 @@ type ThreadRuntimeService = AsyncThreadService & {
 	dispose(): void;
 	attachProject(projectId: string): void;
 	activity(projectId: string): ProjectActivity;
+	activeTurnId(projectId: string, threadId: string): string | null;
+	isProjectBusy(projectId: string, excludeThreadId: string): boolean;
 	restore(
 		project: ProjectInfo,
 		connection: NanocoderConnection,
@@ -248,6 +260,7 @@ export function createThreadService(
 		{lease: ProjectOperationLease; threadId?: string}
 	>();
 	const pending = new Map<string, string>();
+	const promptTurnIds = new Map<string, {projectId: string; turnId: string}>();
 	const preparationAborts = new Map<
 		string,
 		{threadId: string; abort: AbortController; turnStarted: boolean}
@@ -775,6 +788,7 @@ export function createThreadService(
 		history?.observer.dispose();
 		historyObservers.delete(request.threadId);
 		liveTurns.delete(request.threadId);
+		promptTurnIds.delete(request.threadId);
 		prepared.delete(request.threadId);
 		preparedSessions.delete(request.threadId);
 		prompted.delete(request.threadId);
@@ -1108,6 +1122,23 @@ export function createThreadService(
 				projectOperations.isBusy(projectId),
 			lastActivityAt: lastActivity.get(projectId) ?? 0,
 		}),
+		activeTurnId: (projectId: string, threadId: string) => {
+			const live = liveTurns.get(threadId);
+			if (live && live.scope.projectId === projectId) return live.turnId;
+			const preparing = promptTurnIds.get(threadId);
+			if (preparing && preparing.projectId === projectId)
+				return preparing.turnId;
+			return null;
+		},
+		isProjectBusy: (projectId: string, excludeThreadId: string) => {
+			const owner = activeLeases.get(projectId);
+			if (owner && owner.threadId !== excludeThreadId) return true;
+			const activeSession =
+				options.supervisor.getState(projectId).activeThreadId;
+			if (!activeSession) return false;
+			const thread = options.store.threads.get(projectId, excludeThreadId);
+			return thread?.nanocoderSessionId !== activeSession;
+		},
 		restore: async (project, connection, signal) => {
 			signal.throwIfAborted();
 			const cached = currentSessions.get(project.id);
@@ -1282,6 +1313,7 @@ export function createThreadService(
 			for (const {observer} of historyObservers.values()) observer.dispose();
 			historyObservers.clear();
 			liveTurns.clear();
+			promptTurnIds.clear();
 			replays.clear();
 		},
 		settlePins: async () => {
@@ -1300,6 +1332,7 @@ export function createThreadService(
 			for (const {observer} of historyObservers.values()) observer.dispose();
 			historyObservers.clear();
 			liveTurns.clear();
+			promptTurnIds.clear();
 			replays.clear();
 		},
 		getRetentionWarnings: async () =>
@@ -1634,7 +1667,13 @@ export function createThreadService(
 						);
 						signal.throwIfAborted();
 					}
+					const turnId = randomUUID();
+					let turnOutcomeNotified = false;
 					pending.set(thread.projectId, thread.id);
+					promptTurnIds.set(thread.id, {
+						projectId: thread.projectId,
+						turnId,
+					});
 					preparationAborts.set(thread.projectId, {
 						threadId: thread.id,
 						abort,
@@ -1760,7 +1799,7 @@ export function createThreadService(
 						liveTurns.set(thread.id, {
 							lease,
 							scope: historyScope,
-							turnId: randomUUID(),
+							turnId,
 							history: previous,
 							complete:
 								previous?.complete ??
@@ -1822,6 +1861,31 @@ export function createThreadService(
 							result.stopReason !== 'cancelled'
 						)
 							append(current, [{type: 'metadata', metadata: result.metadata}]);
+						const liveOutcome = liveTurns.get(thread.id)?.outcome;
+						const finalRunState =
+							liveOutcome === 'failed'
+								? 'failed'
+								: result.stopReason === 'cancelled' ||
+										liveOutcome === 'cancelled'
+									? 'interrupted'
+									: 'ready';
+						const endedNaturally =
+							finalRunState === 'ready' &&
+							result.stopReason === 'end_turn' &&
+							!signal.aborted;
+						if (endedNaturally)
+							options.onTurnEndedNatural?.(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
+						else
+							options.onTurnInterrupted?.(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
+						turnOutcomeNotified = true;
 						if (!signal.aborted) {
 							const terminal: IpcResult<TurnResult> = {
 								ok: true,
@@ -1834,16 +1898,10 @@ export function createThreadService(
 							else append(current, [], terminal);
 						}
 						updateThread(current, () => ({
-							runState:
-								liveTurns.get(thread.id)?.outcome === 'failed'
-									? 'failed'
-									: result.stopReason === 'cancelled' ||
-											liveTurns.get(thread.id)?.outcome === 'cancelled'
-										? 'interrupted'
-										: 'ready',
+							runState: finalRunState,
 							lastActivityAt: now(),
 						}));
-						if (liveTurns.get(thread.id)?.outcome !== 'failed')
+						if (liveOutcome !== 'failed')
 							void keepSession(
 								current,
 								() => options.supervisor.getConnection(project.id),
@@ -1852,6 +1910,12 @@ export function createThreadService(
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
 					} catch (error) {
+						options.onTurnInterrupted?.(
+							request.projectId,
+							request.threadId,
+							turnId,
+						);
+						turnOutcomeNotified = true;
 						if (
 							!started &&
 							!scope.aborted &&
@@ -1900,6 +1964,14 @@ export function createThreadService(
 								live.observer.dispose();
 							liveTurns.delete(thread.id);
 						}
+						if (promptTurnIds.get(thread.id)?.turnId === turnId)
+							promptTurnIds.delete(thread.id);
+						if (!turnOutcomeNotified)
+							options.onTurnInterrupted?.(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
 						finishPreparation(thread, abort, scope);
 					}
 				},
@@ -1918,6 +1990,7 @@ export function createThreadService(
 			const owner = activeLeases.get(thread.projectId);
 			if (owner?.threadId !== thread.id || owner.lease.kind !== 'prompt')
 				return null;
+			options.onTurnInterrupted?.(thread.projectId, thread.id);
 			const sessionId = thread.nanocoderSessionId;
 			const active = options.supervisor.getState(
 				thread.projectId,

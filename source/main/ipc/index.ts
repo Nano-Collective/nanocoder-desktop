@@ -28,12 +28,17 @@ import {
 	createBrowserMcpServer,
 } from '@/main/browser-control/mcp-server';
 import {browserStatusTool} from '@/main/browser-control/status-tool';
+import {
+	type ComposerStateService,
+	createComposerStateService,
+} from '@/main/composer/composer-state';
 import {createWorkspaceControls} from '@/main/controls/workspace-controls';
 import {confirmYolo} from '@/main/controls/yolo-consent';
 import {resolveAttachments} from '@/main/files/attachments';
 import {createFilesRuntime, type FilesRuntime} from '@/main/files/runtime';
 import {registerBrowserHandlers} from '@/main/ipc/browser';
 import {clipboardWriteSchema, writeClipboard} from '@/main/ipc/clipboard';
+import {registerComposerHandlers} from '@/main/ipc/composer';
 import {registerFilesHandlers} from '@/main/ipc/files';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {registerHandler} from '@/main/ipc/register';
@@ -103,6 +108,7 @@ let terminal: TerminalService | undefined;
 let browser: BrowserService | undefined;
 let browserServer: BrowserMcpServer | undefined;
 let activity: ProjectActivityTracker | undefined;
+let composerState: ComposerStateService | undefined;
 const agentCommands = new AgentCommandObserver((projectId, command) =>
 	terminal?.setAgentCommand(projectId, command),
 );
@@ -121,6 +127,7 @@ function invalidateControls() {
 function stopProject(projectId: string) {
 	if (!supervisor)
 		throw new IpcFailure('AGENT_UNAVAILABLE', 'The desktop cannot stop now');
+	composerState?.holdProject(projectId);
 	const stopping = supervisor.stop(projectId);
 	controlRuntime?.invalidate(projectId, stopping);
 	return stopping;
@@ -335,6 +342,8 @@ export function closeNanocoder(): Promise<void> {
 					threads?.detach(workspaceServices.store?.projects.list() ?? []),
 				]);
 			} finally {
+				composerState?.dispose();
+				composerState = undefined;
 				filesRuntime?.dispose();
 				controlRuntime?.dispose();
 				threads?.dispose();
@@ -358,6 +367,7 @@ function watchRenderer(contents: WebContents): void {
 		activeProjectId = undefined;
 		agentCommands.reset(null);
 		activity?.reset();
+		composerState?.holdAll();
 		invalidateControls();
 		rendererCleanup = Promise.allSettled([
 			terminal?.activate(null),
@@ -545,6 +555,7 @@ export function registerIpcHandlers(
 								'Stop the current operation first',
 								true,
 							);
+						composerState?.holdProject(projectId);
 						controlRuntime?.invalidate(projectId);
 						const {signal} = rendererAttachment;
 						const state = await untilAborted(
@@ -638,6 +649,24 @@ export function registerIpcHandlers(
 				: undefined),
 	};
 	const store = services.store;
+	composerState = store
+		? createComposerStateService({
+				hasThread: (projectId, threadId) =>
+					store.threads.get(projectId, threadId) !== undefined,
+				isThreadMutable: (projectId, threadId) => {
+					const thread = store.threads.get(projectId, threadId);
+					return (
+						thread !== undefined &&
+						thread.runState !== 'view-only' &&
+						thread.archiveState !== 'archived'
+					);
+				},
+				activeTurnId: (projectId, threadId) =>
+					threads?.activeTurnId(projectId, threadId) ?? null,
+				isProjectBusy: (projectId, excludeThreadId) =>
+					threads?.isProjectBusy(projectId, excludeThreadId) ?? false,
+			})
+		: undefined;
 	const snapshotSupervisor = supervisor;
 	filesRuntime = store
 		? createFilesRuntime({
@@ -691,6 +720,10 @@ export function registerIpcHandlers(
 						sendProjectEvent(event);
 						filesRuntime?.tracker.observe(event);
 					},
+					onTurnEndedNatural: (projectId, threadId, turnId) =>
+						composerState?.onTurnEndedNatural(projectId, threadId, turnId),
+					onTurnInterrupted: (projectId, threadId, turnId) =>
+						composerState?.onTurnInterrupted(projectId, threadId, turnId),
 					resolveAttachments: (project, attachments) => {
 						const runtime = filesRuntime;
 						if (!runtime)
@@ -814,6 +847,7 @@ export function registerIpcHandlers(
 	for (const window of BrowserWindow.getAllWindows())
 		watchRenderer(window.webContents);
 	registerWorkspaceHandlers(registerHandler, allowedOrigins, workspaceServices);
+	registerComposerHandlers(registerHandler, allowedOrigins, composerState);
 	registerFilesHandlers(registerHandler, allowedOrigins, filesRuntime);
 	registerTerminalHandlers(registerHandler, allowedOrigins, terminal);
 	registerBrowserHandlers(registerHandler, allowedOrigins, browser);
@@ -829,6 +863,17 @@ export function registerIpcHandlers(
 			(event.type === 'project' && !event.project.trusted)
 		)
 			filesRuntime?.closeProject(event.projectId);
+		if (event.type === 'project-removed')
+			composerState?.clearProject(event.projectId);
+		else if (event.type === 'thread-removed')
+			composerState?.clearThread(event.projectId, event.threadId);
+		else if (
+			(event.type === 'supervisor' &&
+				event.state.status !== 'ready' &&
+				event.state.status !== 'starting') ||
+			(event.type === 'project' && !event.project.trusted)
+		)
+			composerState?.holdProject(event.projectId);
 		if (
 			(event.type === 'supervisor' &&
 				event.state.status !== 'ready' &&

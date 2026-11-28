@@ -1,5 +1,6 @@
 import {contextBridge, ipcRenderer} from 'electron';
 import {BROWSER_CHANNELS, type BrowserEvent} from '@/shared/browser';
+import {COMPOSER_CHANNELS} from '@/shared/composer';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {FILES_CHANNELS, type FilesEvent} from '@/shared/files';
 import {CHANNELS} from '@/shared/ipc';
@@ -8,6 +9,15 @@ import {REVIEW_CHANNELS} from '@/shared/review';
 import {TERMINAL_CHANNELS, type TerminalEvent} from '@/shared/terminal';
 
 const api: DesktopApi = {
+	composer: {
+		get: request => ipcRenderer.invoke(COMPOSER_CHANNELS.get, request),
+		queueFollowUp: request =>
+			ipcRenderer.invoke(COMPOSER_CHANNELS.queueFollowUp, request),
+		clearFollowUp: request =>
+			ipcRenderer.invoke(COMPOSER_CHANNELS.clearFollowUp, request),
+		claimFollowUp: request =>
+			ipcRenderer.invoke(COMPOSER_CHANNELS.claimFollowUp, request),
+	},
 	files: {
 		list: request => ipcRenderer.invoke(FILES_CHANNELS.list, request),
 		preview: request => ipcRenderer.invoke(FILES_CHANNELS.preview, request),

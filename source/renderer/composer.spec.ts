@@ -193,10 +193,11 @@ test('composer shows one draft hint, help row and control note without a prompt 
 		running: true,
 		modePending: false,
 		controlReason: 'model + mode locked until the project turn stops',
-		sendReason: 'turn in progress · draft is not queued',
+		sendReason: null,
+		onQueueFollowUp() {},
 	});
-	t.true(running.includes('turn in progress · draft is not queued'));
-	t.true(running.includes('write a draft for later…'));
+	t.true(running.includes('turn in progress · enter queues a follow-up'));
+	t.true(running.includes('queue a follow-up…'));
 	t.true(running.includes('composer-cancel">cancel turn</button>'));
 	t.true(
 		running.includes(
@@ -204,6 +205,58 @@ test('composer shows one draft hint, help row and control note without a prompt 
 		),
 	);
 	t.false(running.includes('stop the project turn'));
+	t.false(running.includes('draft is not queued'));
+});
+
+test('queued and held follow-up chips show status, text and guarded send/remove controls (#70)', t => {
+	const armed = render({
+		running: true,
+		draft: '',
+		followUp: {text: 'check the build next', status: 'armed'},
+		onSendFollowUp() {},
+		onRemoveFollowUp() {},
+	});
+	t.true(armed.includes('aria-label="queued follow-up"'));
+	t.true(armed.includes('data-status="armed"'));
+	t.true(armed.includes('>queued<'));
+	t.true(armed.includes('check the build next'));
+	t.regex(
+		armed,
+		/<button(?=[^>]*aria-label="send queued follow-up")(?=[^>]*disabled="")[^>]*>/,
+	);
+	t.notRegex(
+		armed,
+		/<button(?=[^>]*aria-label="remove queued follow-up")(?=[^>]*disabled="")[^>]*>/,
+	);
+
+	const held = render({
+		running: false,
+		draft: '',
+		followUp: {text: 'resume after cancel', status: 'held'},
+		onSendFollowUp() {},
+		onRemoveFollowUp() {},
+	});
+	t.true(held.includes('data-status="held"'));
+	t.true(held.includes('>held<'));
+	t.true(held.includes('resume after cancel'));
+	t.true(held.includes('follow-up held · review and send when ready'));
+	t.notRegex(
+		held,
+		/<button(?=[^>]*aria-label="send queued follow-up")(?=[^>]*disabled="")[^>]*>/,
+	);
+
+	const blocked = render({
+		running: false,
+		draft: '',
+		sendReason: 'this thread is archived; unarchive it before sending',
+		followUp: {text: 'wait for unarchive', status: 'held'},
+		onSendFollowUp() {},
+		onRemoveFollowUp() {},
+	});
+	t.regex(
+		blocked,
+		/<button(?=[^>]*aria-label="send queued follow-up")(?=[^>]*disabled="")[^>]*>/,
+	);
 });
 
 test('the draft textarea describes its state and keyboard hint together', t => {

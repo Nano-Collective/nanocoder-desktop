@@ -36,6 +36,64 @@
 	white-space: nowrap;
 }
 
+.composer-followup {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	margin-bottom: 8px;
+	padding: 8px 12px;
+	border: 1px solid var(--colors-stroke);
+	border-radius: 10px;
+	background: var(--colors-surface-panel);
+	color: var(--colors-on-surface);
+}
+
+.composer-followup[data-status="held"] {
+	border-color: var(--colors-warning);
+}
+
+.composer-followup-badge {
+	flex: none;
+	font-size: 12px;
+	line-height: 1.6;
+	letter-spacing: 0.08em;
+	color: var(--colors-primary);
+}
+
+.composer-followup[data-status="held"] .composer-followup-badge {
+	color: var(--colors-warning);
+}
+
+.composer-followup-text {
+	flex: 1 1 auto;
+	min-width: 0;
+	max-height: 72px;
+	overflow-y: auto;
+	font-size: 13px;
+	line-height: 1.6;
+	color: var(--colors-on-surface);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.composer-followup-actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+}
+
+.composer-followup-actions .ui-button {
+	min-height: 28px;
+	padding: 0 10px;
+	font-size: 12px;
+}
+
+.composer-followup-actions .ui-button:disabled {
+	opacity: 1;
+	color: var(--colors-on-surface-muted);
+}
+
 .composer {
 	position: relative;
 	box-sizing: border-box;
@@ -153,12 +211,14 @@
 	color: var(--colors-on-surface-muted);
 }
 
-.composer .composer-send[data-state="ready"]:not(:disabled) {
+.composer .composer-send[data-state="ready"]:not(:disabled),
+.composer .composer-send[data-state="queue"]:not(:disabled) {
 	background: var(--colors-primary);
 	color: var(--colors-surface);
 }
 
-.composer .composer-send[data-state="ready"]:not(:disabled):hover {
+.composer .composer-send[data-state="ready"]:not(:disabled):hover,
+.composer .composer-send[data-state="queue"]:not(:disabled):hover {
 	background: var(--colors-primary);
 	opacity: 0.88;
 }

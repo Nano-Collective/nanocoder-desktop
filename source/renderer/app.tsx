@@ -54,6 +54,7 @@ import {
 import {backgroundItems} from '@/renderer/project-activity';
 import {controlsForThread} from '@/renderer/project-controls';
 import {projectPalette} from '@/renderer/project-palette';
+import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
 	FAILED_STATUSES,
@@ -96,6 +97,7 @@ import {Button, Card, StatusBadge} from '@/renderer/ui';
 import {useBrowser} from '@/renderer/use-browser';
 import {useDiagnosticReview} from '@/renderer/use-diagnostic-review';
 import {useFiles} from '@/renderer/use-files';
+import {useFollowUp} from '@/renderer/use-follow-up';
 import {useModalOpen} from '@/renderer/use-modal-open';
 import {
 	useBackgroundAnnouncements,
@@ -761,17 +763,112 @@ export function App() {
 			? notReadyReason
 			: thread?.archiveState === 'archived'
 				? 'this thread is archived; unarchive it before sending'
-				: sending
-					? waitingForDecision
-						? 'waiting for your decision · draft is not queued'
-						: 'turn in progress · draft is not queued'
-					: rootBusy
-						? 'another thread is running'
-						: modelControls.pending
-							? 'a project control change is pending'
-							: configUncertain
-								? CONFIG_UNCERTAINTY_REASON
-								: null);
+				: !sending && rootBusy
+					? 'another thread is running'
+					: modelControls.pending
+						? 'a project control change is pending'
+						: configUncertain
+							? CONFIG_UNCERTAINTY_REASON
+							: null);
+	const followUp = useFollowUp(projectId, thread?.id ?? null);
+	const promptHistory = useMemo(
+		() => extractPromptHistory(transcript.items),
+		[transcript.items],
+	);
+	const draftRef = useRef(draft);
+	draftRef.current = draft;
+	const followUpScopeRef = useRef({
+		projectId,
+		threadId: thread?.id ?? null,
+		scope: threadScope,
+	});
+	followUpScopeRef.current = {
+		projectId,
+		threadId: thread?.id ?? null,
+		scope: threadScope,
+	};
+	const pendingFollowUpReleaseRef = useRef<string | null>(null);
+	const queueFollowUp = () => {
+		if (!sending || !editable || sendReason !== null || !draft.trim()) return;
+		const queuedDraft = draft;
+		const queuedScope = threadScope;
+		void followUp.queue(queuedDraft).then(saved => {
+			if (
+				saved &&
+				followUpScopeRef.current.scope === queuedScope &&
+				draftRef.current === queuedDraft
+			)
+				controls.setDraft('');
+		});
+	};
+	const sendFollowUp = () => {
+		if (sending || !editable || sendReason !== null || rootBusy) return;
+		void followUp.claimManual().then(claimed => {
+			if (
+				claimed.status === 'claimed' &&
+				followUpScopeRef.current.projectId === claimed.projectId &&
+				followUpScopeRef.current.threadId === claimed.threadId
+			)
+				void controls.send(undefined, claimed.text);
+		});
+	};
+	const removeFollowUp = () => {
+		void followUp.clear();
+	};
+	useEffect(() => {
+		if (sending && followUp.followUp?.status === 'armed') {
+			pendingFollowUpReleaseRef.current = threadScope;
+			return;
+		}
+		if (pendingFollowUpReleaseRef.current !== threadScope) return;
+		if (sending) return;
+		const settled =
+			turn !== null ||
+			thread?.runState === 'failed' ||
+			thread?.runState === 'interrupted' ||
+			processState?.status !== 'ready';
+		if (!settled) return;
+		pendingFollowUpReleaseRef.current = null;
+		if (
+			turn?.ok === true &&
+			turn.value.stopReason === 'end_turn' &&
+			followUp.followUp?.status === 'armed' &&
+			editable &&
+			sendReason === null &&
+			!rootBusy
+		) {
+			void followUp.claimAuto().then(claimed => {
+				if (
+					claimed.status === 'claimed' &&
+					followUpScopeRef.current.projectId === claimed.projectId &&
+					followUpScopeRef.current.threadId === claimed.threadId
+				)
+					void controls.send(undefined, claimed.text);
+			});
+			return;
+		}
+		if (followUp.followUp) void followUp.refresh();
+	}, [
+		controls.send,
+		editable,
+		followUp.claimAuto,
+		followUp.followUp,
+		followUp.refresh,
+		processState?.status,
+		rootBusy,
+		sendReason,
+		sending,
+		thread?.runState,
+		threadScope,
+		turn,
+	]);
+	useEffect(() => {
+		if (
+			followUp.followUp?.status === 'armed' &&
+			processState?.status !== 'ready'
+		)
+			void followUp.refresh();
+	}, [followUp.followUp?.status, followUp.refresh, processState?.status]);
 
 	const turnFailure = turn && !turn.ok && failed ? turn.error.message : null;
 	// The failed turn's row carries the recovery card, below the user message.
@@ -1319,8 +1416,10 @@ export function App() {
 								defaultMode={currentProject?.defaultMode ?? 'normal'}
 								modePending={thread.nanocoderSessionId === null}
 								running={sending}
+								waitingForDecision={waitingForDecision}
 								stopping={connecting || stopping}
 								error={
+									followUp.error ??
 									modelControls.error ??
 									(cancellation && !cancellation.ok
 										? cancellation.error.message
@@ -1335,9 +1434,16 @@ export function App() {
 											removeAttachment(current, attachKey, id),
 										);
 								}}
+								followUp={followUp.followUp}
+								followUpPending={followUp.pending}
+								promptHistory={promptHistory}
+								historyScope={threadScope}
 								inputRef={composerInput}
 								onDraft={controls.setDraft}
 								onSend={send}
+								onQueueFollowUp={queueFollowUp}
+								onSendFollowUp={sendFollowUp}
+								onRemoveFollowUp={removeFollowUp}
 								onCancel={() => {
 									void cancel();
 								}}

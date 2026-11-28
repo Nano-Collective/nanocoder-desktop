@@ -341,29 +341,30 @@ export function createThreadConversations(options: {
 			});
 			return true;
 		},
-		beginTurn(threadId: string): TurnTicket | null {
+		beginTurn(threadId: string, explicitText?: string): TurnTicket | null {
 			const current = view(threadId);
+			const raw = explicitText ?? current.draft;
 			if (
 				!allowed(threadId) ||
 				!projectId ||
 				activeThreadId !== threadId ||
 				tickets.size ||
-				!current.draft.trim()
+				!raw.trim()
 			)
 				return null;
 			batcher.flush(threadId);
 			const ticket = {
 				projectId,
 				threadId,
-				text: current.draft.trim(),
-				draft: current.draft,
+				text: raw.trim(),
+				draft: raw,
 				userCount: view(threadId).transcript.items.filter(
 					item => item.kind === 'user',
 				).length,
 			};
 			tickets.set(key(threadId), ticket);
 			put(threadId, {
-				draft: '',
+				...(explicitText === undefined ? {draft: ''} : {}),
 				turn: null,
 				cancellation: null,
 				unconfirmedFailure: undefined,

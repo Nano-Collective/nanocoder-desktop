@@ -3,7 +3,7 @@
 Projects, threads, durable resume, view-only threads, approvals, and model and mode controls.
 
 - Status: Draft
-- Last updated: 2026-11-04
+- Last updated: 2026-11-28
 - Drafted by: @akramcodez
 
 ## Purpose
@@ -46,8 +46,8 @@ Let the user add a project, start or resume durable Nanocoder chats, follow each
 |---|---|---|
 | New | Enabled | The first send creates the session (`CHAT-04`). |
 | Ready | Enabled, unless another thread in the project is running | Then disabled with "another thread is running" (`CHAT-17`). |
-| Running | Disabled for sending; cancel available | Text the user types is kept as a draft. |
-| WaitingApproval | Disabled; focus on the permission request (`A11Y-02`) | |
+| Running | Immediate send disabled; Enter queues one follow-up; cancel available | Queued text stays in main-process memory only, releases once on natural `end_turn`, and is held for manual review on cancel, failure, non-natural stop or reload. |
+| WaitingApproval | Immediate send disabled; focus on the permission request (`A11Y-02`) | Pressing Enter while typing queues a follow-up in main-process memory for when the turn finishes naturally. |
 | Interrupted | Enabled | |
 | Failed | Disabled until the process is back | Retry offered. |
 | ViewOnly | Hidden | Recovery actions instead (`CHAT-09`). |

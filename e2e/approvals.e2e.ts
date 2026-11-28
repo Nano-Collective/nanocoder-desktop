@@ -488,13 +488,13 @@ test.describe('approval and overlay focus', () => {
 			page.getByRole('button', {name: 'send', exact: true}),
 		).toBeDisabled();
 		await expect(input()).toHaveAccessibleDescription(
-			'waiting for your decision · draft is not queued ' + sendKeys,
+			'waiting for your decision · enter queues a follow-up ' + sendKeys,
 		);
 		await page.keyboard.press('3');
 		await expect(cards()).toHaveCount(0);
 		await expect(input()).toBeFocused();
 		await expect(input()).not.toHaveAccessibleDescription(
-			'waiting for your decision · draft is not queued ' + sendKeys,
+			'waiting for your decision · enter queues a follow-up ' + sendKeys,
 		);
 	});
 

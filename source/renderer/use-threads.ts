@@ -46,14 +46,18 @@ export function useThreads(projectId: string | null, ready: boolean) {
 		(id: string) => model.current?.reload(id) ?? Promise.resolve(false),
 		[],
 	);
+	const send = useCallback(
+		(attachments?: PromptAttachment[], text?: string) =>
+			model.current?.send(attachments, text) ?? Promise.resolve(null),
+		[],
+	);
 	return {
 		...scoped,
 		reload,
 		setDraft: (draft: string) => model.current?.setDraft(draft),
 		create: () => model.current?.create() ?? Promise.resolve(false),
 		open: (id: string) => model.current?.open(id) ?? Promise.resolve(false),
-		send: (attachments?: PromptAttachment[]) =>
-			model.current?.send(attachments) ?? Promise.resolve(null),
+		send,
 		cancel: (id: string) => model.current?.cancel(id) ?? Promise.resolve(null),
 		answer: (
 			id: string,

@@ -333,7 +333,7 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	await expect(
 		page.getByRole('textbox', {name: 'message'}),
 	).toHaveAccessibleDescription(
-		'waiting for your decision · draft is not queued ' + sendKeys,
+		'waiting for your decision · enter queues a follow-up ' + sendKeys,
 	);
 	await expect(
 		page.getByRole('status').filter({hasText: 'approval'}),
