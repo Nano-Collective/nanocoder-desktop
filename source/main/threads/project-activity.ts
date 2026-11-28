@@ -76,11 +76,7 @@ export class ProjectActivityTracker {
 	// The window regained focus, so the viewed project's ended-turn attention is cleared.
 	focusWindow(): void {
 		const projectId = this.options.active();
-		if (!projectId) return;
-		const state = this.projects.get(projectId);
-		if (!state || state.attention === null) return;
-		state.attention = null;
-		this.refresh(projectId);
+		if (projectId) this.activate(projectId);
 	}
 
 	// The renderer detached, which stopped every running turn, so there is nothing to mark.

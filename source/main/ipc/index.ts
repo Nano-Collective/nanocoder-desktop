@@ -517,11 +517,8 @@ export function registerIpcHandlers(
 				if (window.isMinimized()) window.restore();
 				window.show();
 				window.focus();
-				if (projectId === activeProjectId) {
-					activity?.focusWindow();
-					return;
-				}
-				ownedSupervisor?.publishProjectRequested(projectId);
+				if (projectId !== activeProjectId)
+					ownedSupervisor?.publishProjectRequested(projectId);
 			},
 		}),
 	);

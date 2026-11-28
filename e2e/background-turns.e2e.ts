@@ -324,6 +324,10 @@ const currentUi = () =>
 	});
 
 test('CHAT-22 an unfocused active project records approval, completion and failure attention and clears it on focus without losing draft', async () => {
+	test.skip(
+		process.env.NANOCODER_E2E_VISIBLE === '1',
+		'Manual visible QA opt-in',
+	);
 	await launch();
 	await app?.evaluate(({Notification}) => {
 		const state = globalThis as {nativeNotificationsShown?: number};
