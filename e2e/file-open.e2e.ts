@@ -46,14 +46,12 @@ const put = (name: string, content: string) => {
 	writeFileSync(path.join(project, name), content);
 };
 
-async function start() {
+async function start({outsideLink = false} = {}) {
 	work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-file-open-')));
 	project = path.join(work, 'project');
-	const outside = path.join(work, 'outside.txt');
 	const fakeCli = path.join(work, 'nanocoder/dist/cli.js');
 	mkdirSync(path.dirname(fakeCli), {recursive: true});
 	mkdirSync(project);
-	writeFileSync(outside, 'outside secret\n');
 	writeFileSync(
 		path.join(work, 'nanocoder/package.json'),
 		JSON.stringify({
@@ -78,14 +76,23 @@ async function start() {
 		).join('\n'),
 	);
 	put('docs/plan.md', '# plan\n\nstep 1\nstep 2\nstep 3\n');
-	symlinkSync(outside, path.join(project, 'outside-link.txt'));
+	if (outsideLink) {
+		const outside = path.join(work, 'outside');
+		mkdirSync(outside);
+		writeFileSync(path.join(outside, 'outside-only.ts'), 'export {};\n');
+		symlinkSync(
+			outside,
+			path.join(project, 'outside-link'),
+			process.platform === 'win32' ? 'junction' : 'dir',
+		);
+	}
 
 	git('-c', 'init.defaultBranch=main', 'init', '-q');
 	git('config', 'core.autocrlf', 'false');
 	mkdirSync(path.join(project, '.git/info'), {recursive: true});
 	writeFileSync(
 		path.join(project, '.git/info/exclude'),
-		'.fake-nanocoder\noutside-link.txt\n',
+		'.fake-nanocoder\noutside-link\n',
 	);
 	git('add', '-A');
 	git('commit', '-q', '-m', 'initial');
@@ -155,12 +162,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	await expect(preview).toBeVisible();
 	await expect(preview.locator('.file-preview-path')).toHaveText('src/long.ts');
 	await expect(preview.locator('.file-preview-meta')).toContainText('line 45');
-	await expect(
-		page.locator('.code-view-host').evaluate(host => {
-			const target = host.shadowRoot?.querySelector('.cm-target-line');
-			return target?.textContent ?? '';
-		}),
-	).resolves.toContain('line45');
+	await expect(preview.locator('.cm-target-line')).toContainText('line45');
 
 	// Plan file URI inside the project opens preview at its line; external URI stays plain.
 	await sendMessage('plan docs/plan.md:4');
@@ -192,7 +194,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 });
 
 test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on Escape, skips .git and ignores terminal input', async () => {
-	await start();
+	await start({outsideLink: true});
 
 	const composer = page.getByRole('textbox', {name: 'message'});
 	await composer.focus();
@@ -217,7 +219,7 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 	await expect(
 		dialog.getByText('no matching files in this project.'),
 	).toBeVisible();
-	await search.fill('outside-link');
+	await search.fill('outside-only');
 	await expect(
 		dialog.getByText('no matching files in this project.'),
 	).toBeVisible();

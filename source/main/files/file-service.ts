@@ -64,7 +64,8 @@ export interface FileServiceOptions {
 	opened?(projectId: string, root: string): void;
 	watch?(projectId: string): 'active' | 'limited';
 	now?(): number;
-	// Whose file name rules apply. Tests set it to run the Windows rules on every platform.
+	// Platform-specific path rules and directory enumeration strategy. Tests use
+	// this to exercise the non-Linux path-based fallback on every platform.
 	platform?: NodeJS.Platform;
 	// Overrides for unit testing search bounds without huge fixtures or sleeps.
 	searchLimits?: Partial<SearchLimits>;
@@ -266,7 +267,7 @@ export class FileService {
 				relative: string;
 				depth: number;
 			};
-			// Revalidate at descent so a directory swapped to an outside symlink is never listed.
+			// Revalidate queued directories before enumerating them.
 			const candidate = current.relative
 				? path.join(root, ...current.relative.split('/'))
 				: root;
@@ -305,7 +306,7 @@ export class FileService {
 			let timedOut = false;
 			let valid = true;
 			try {
-				if (process.platform === 'linux') {
+				if (platform === 'linux') {
 					// Bind opendir to the verified O_NOFOLLOW + O_DIRECTORY handle on Linux
 					// and verify containment directly through /proc/self/fd before reading.
 					dirHandle = await open(
@@ -377,7 +378,7 @@ export class FileService {
 					}
 					if (closedEarly) await directory.close().catch(() => undefined);
 					directory = null;
-					if (process.platform !== 'linux') {
+					if (platform !== 'linux') {
 						const postReadReal = await canonicalPath(candidate);
 						const postReadStat = await lstat(verifiedReal);
 						if (
@@ -419,50 +420,24 @@ export class FileService {
 				const rel = verifiedRel ? `${verifiedRel}/${item.name}` : item.name;
 				if (Buffer.byteLength(rel, 'utf8') > FILE_LIMITS.pathBytes) continue;
 				const full = path.join(verifiedReal, item.name);
-
-				let kind: 'file' | 'directory' | 'symlink' | 'other' = 'other';
-				if (item.isSymbolicLink()) kind = 'symlink';
-				else if (item.isFile()) kind = 'file';
-				else if (item.isDirectory()) kind = 'directory';
-				else {
+				let real = full;
+				let info: Dirent | Stats = item;
+				// Path-based enumeration supplies candidates only. Check each target's actual type and location.
+				if (platform !== 'linux' || !(item.isFile() || item.isDirectory())) {
 					try {
-						const info = await lstat(full);
-						if (info.isSymbolicLink()) kind = 'symlink';
-						else if (info.isFile()) kind = 'file';
-						else if (info.isDirectory()) kind = 'directory';
+						real = await canonicalPath(full);
+						if (!contains(root, real)) continue;
+						const segments = path.relative(root, real).split(path.sep);
+						if (segments.some(isSkippedSearchSegment)) continue;
+						info = await lstat(real);
 					} catch {
 						continue;
 					}
 				}
 
-				if (kind === 'symlink') {
-					let realTarget: string;
-					try {
-						realTarget = await canonicalPath(full);
-					} catch {
-						continue;
-					}
-					if (!contains(root, realTarget)) continue;
-					const targetSegments = path
-						.relative(root, realTarget)
-						.split(path.sep)
-						.filter(Boolean);
-					if (targetSegments.some(isSkippedSearchSegment)) continue;
-					let targetInfo: Awaited<ReturnType<typeof stat>>;
-					try {
-						targetInfo = await stat(realTarget);
-					} catch {
-						continue;
-					}
-					if (targetInfo.isDirectory()) {
-						if (!stopAll) enqueueDirectory(realTarget, verifiedDepth + 1);
-					} else if (targetInfo.isFile() && recordFile(rel, item.name)) {
-						stopAll = true;
-						break;
-					}
-				} else if (kind === 'directory') {
-					if (!stopAll) enqueueDirectory(full, verifiedDepth + 1);
-				} else if (kind === 'file' && recordFile(rel, item.name)) {
+				if (info.isDirectory()) {
+					if (!stopAll) enqueueDirectory(real, verifiedDepth + 1);
+				} else if (info.isFile() && recordFile(rel, item.name)) {
 					stopAll = true;
 					break;
 				}

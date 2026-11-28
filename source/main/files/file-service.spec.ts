@@ -469,6 +469,33 @@ test('FILE-01 SEC-03 search matches paths case-insensitively, skips .git and out
 	});
 });
 
+test('FILE-01 SEC-03 path-based directory enumeration keeps Cmd/Ctrl+P results contained and bounded', async t => {
+	for (const platform of ['darwin', 'win32'] as const) {
+		const f = fixture(t, platform);
+		mkdirSync(path.join(f.root, 'src'));
+		writeFileSync(path.join(f.root, 'src', 'app.ts'), '');
+		writeFileSync(path.join(f.root, 'src', 'app.test.ts'), '');
+		writeFileSync(path.join(f.outside, 'outside-app.ts'), '');
+		const hasOutsideLink = f.link(f.outside, 'escape-dir', 'junction');
+		const service = new FileService({
+			project: id => (id === f.project.id ? f.project : undefined),
+			platform,
+			searchLimits: {results: 1},
+		});
+		const result = await service.search({projectId: 'project', query: 'app'});
+		t.is(result.entries.length, 1);
+		t.true(result.reasons.includes('result-limit'));
+		t.true(result.entries.every(entry => entry.path.startsWith('src/')));
+		if (hasOutsideLink) {
+			const outside = await service.search({
+				projectId: 'project',
+				query: 'outside-app',
+			});
+			t.deepEqual(outside.entries, []);
+		}
+	}
+});
+
 test('FILE-01 SEC-04 search reports truncation honestly for result, directory, entry, depth and time caps', async t => {
 	const f = fixture(t);
 	mkdirSync(path.join(f.root, 'a', 'b', 'c'), {recursive: true});
