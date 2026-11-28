@@ -326,9 +326,11 @@ export class FileService {
 						!openedStat.isDirectory() ||
 						!sameIdentity(before, openedStat) ||
 						!contains(root, openedReal) ||
-						openedParts.some(isSkippedSearchSegment) ||
-						Math.max(verifiedDepth, openedParts.length) > limits.maxDepth
+						openedParts.some(isSkippedSearchSegment)
 					) {
+						valid = false;
+					} else if (openedParts.length > limits.maxDepth) {
+						reasons.add('depth-limit');
 						valid = false;
 					} else {
 						directory = await opendir(fdPath);
