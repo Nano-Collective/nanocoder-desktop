@@ -372,24 +372,19 @@ test('a queue that settles after a thread switch leaves the new thread alone', a
 	t.is(controller.getState().followUp, null);
 });
 
-test('a claim that settles after a thread switch returns its own thread text', async t => {
+test('a delayed claim is refused after switching away and back to its thread', async t => {
 	const {controller, waiting} = fixture();
 	await openThread(controller, waiting, 'a', followUp('for a', 'armed'));
 	const claiming = controller.claimAuto();
 	const switching = controller.select('project', 'b');
 	next(waiting.get).answer(threadState(null));
 	await switching;
-	next(waiting.claimFollowUp).answer(claimed('for a'));
-	t.deepEqual(await claiming, {
-		status: 'claimed',
-		projectId: 'project',
-		threadId: 'a',
-		text: 'for a',
-		claimToken: 'claim-token-1',
-		mode: 'auto',
-	});
 	t.is(controller.getState().threadId, 'b');
 	t.is(controller.getState().followUp, null);
+	await openThread(controller, waiting, 'a', followUp('for a'));
+	next(waiting.claimFollowUp).answer(claimed('for a'));
+	t.deepEqual(await claiming, {status: 'unavailable'});
+	t.deepEqual(controller.getState().followUp, followUp('for a'));
 	t.is(controller.getState().claiming, null);
 });
 

@@ -47,6 +47,7 @@ export interface ComposerStateService {
 	onTurnEndedNatural(projectId: string, threadId: string, turnId: string): void;
 	// Without a turn id, every armed follow-up of the thread is held.
 	onTurnInterrupted(projectId: string, threadId: string, turnId?: string): void;
+	holdOtherThreads(projectId: string, threadId: string): void;
 	holdProject(projectId: string): void;
 	holdAll(): void;
 	clearThread(projectId: string, threadId: string): void;
@@ -63,6 +64,7 @@ interface Entry {
 	status: 'armed' | 'held';
 	turnId: string | null;
 	completedTurnId: string | null;
+	claimMode: FollowUpClaimToken['mode'] | null;
 }
 
 function keyOf(projectId: string, threadId: string): string {
@@ -87,6 +89,8 @@ export function createComposerStateService(
 	};
 	const hold = (entry: Entry) => {
 		entry.status = 'held';
+		entry.token = randomUUID();
+		entry.claimMode = null;
 		entry.turnId = null;
 		entry.completedTurnId = null;
 	};
@@ -149,6 +153,7 @@ export function createComposerStateService(
 				status: turnId === null ? 'held' : 'armed',
 				turnId,
 				completedTurnId: null,
+				claimMode: null,
 			};
 			entries.set(key, entry);
 			storedBytes += bytes;
@@ -173,6 +178,8 @@ export function createComposerStateService(
 				!isReleasable(entry, mode)
 			)
 				return {claimed: false, state: viewOf(entry)};
+			if (entry.claimMode !== mode) entry.token = randomUUID();
+			entry.claimMode = mode;
 			return {
 				claimed: true,
 				text: entry.text,
@@ -185,6 +192,7 @@ export function createComposerStateService(
 			return Boolean(
 				entry &&
 					entry.token === claim.token &&
+					entry.claimMode === claim.mode &&
 					entry.text === text &&
 					options.isThreadMutable(projectId, threadId) &&
 					!isBusy(projectId, threadId, admittingTurnId) &&
@@ -197,6 +205,7 @@ export function createComposerStateService(
 			if (
 				!entry ||
 				entry.token !== claim.token ||
+				entry.claimMode !== claim.mode ||
 				entry.text !== text ||
 				!options.isThreadMutable(projectId, threadId) ||
 				isBusy(projectId, threadId, admittingTurnId) ||
@@ -223,6 +232,16 @@ export function createComposerStateService(
 				(turnId === undefined || entry.turnId === turnId)
 			)
 				hold(entry);
+		},
+		holdOtherThreads(projectId, threadId) {
+			const selected = keyOf(projectId, threadId);
+			for (const [key, entry] of entries)
+				if (
+					key !== selected &&
+					entry.projectId === projectId &&
+					entry.status === 'armed'
+				)
+					hold(entry);
 		},
 		holdProject(projectId) {
 			for (const entry of entries.values())

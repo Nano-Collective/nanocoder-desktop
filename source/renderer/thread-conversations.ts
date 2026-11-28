@@ -35,7 +35,7 @@ interface TurnTicket {
 	projectId: string;
 	threadId: string;
 	text: string;
-	draft: string;
+	draft?: string;
 	userCount: number;
 }
 
@@ -357,7 +357,7 @@ export function createThreadConversations(options: {
 				projectId,
 				threadId,
 				text: raw.trim(),
-				draft: raw,
+				draft: explicitText === undefined ? raw : undefined,
 				userCount: view(threadId).transcript.items.filter(
 					item => item.kind === 'user',
 				).length,
@@ -405,9 +405,13 @@ export function createThreadConversations(options: {
 					? appendFailure(transcript, result.error.message, displayed)
 					: transcript;
 			const row = withFailure.items.at(-1);
-			const restoredDraft = interrupted && !displayed && !current.draft;
+			const restoredDraft =
+				ticket.draft !== undefined &&
+				interrupted &&
+				!displayed &&
+				!current.draft;
 			put(ticket.threadId, {
-				draft: restoredDraft ? ticket.draft : current.draft,
+				draft: restoredDraft ? (ticket.draft ?? current.draft) : current.draft,
 				turn: result,
 				transcript: withFailure,
 				unconfirmedFailure:

@@ -173,7 +173,7 @@ test('cancelling a running turn holds the queued follow-up until explicitly sent
 	await expect(turnEnded(page)).toBeVisible();
 });
 
-test('renderer reload keeps a queued follow-up held in main memory and never writes it to SQLite', async () => {
+test('renderer reload keeps a queued follow-up held in memory and out of profile files and diagnostics', async () => {
 	const sentinel = 'FOLLOW_UP_MEMORY_ONLY_SENTINEL_70_NEVER_PERSIST';
 	const root = project('queue-reload-privacy');
 	await openFolder(root);
@@ -210,16 +210,43 @@ test('renderer reload keeps a queued follow-up held in main memory and never wri
 		const bytes = readFileSync(file);
 		expect(bytes.includes(sentinel), `sentinel found in ${file}`).toBe(false);
 	}
-	const diagnostics = await page.evaluate(async () => {
+	const diagnostics = await page.evaluate(async root => {
 		const listed = await window.desktop.listProjects({});
-		if (!listed.ok || !listed.value.length) return '';
-		const active = listed.value[0];
+		if (!listed.ok) throw new Error(listed.error.message);
+		const active = listed.value.find(project => project.canonicalRoot === root);
+		if (!active) throw new Error('The sentinel project was not found');
 		const capture = await window.desktop.getDiagnostics({
 			projectId: active.id,
 		});
-		return capture.ok ? JSON.stringify(capture.value) : '';
-	});
-	expect(diagnostics.includes(sentinel)).toBe(false);
+		if (!capture.ok) throw new Error(capture.error.message);
+		if (capture.value.projectId !== active.id)
+			throw new Error('Diagnostics were captured for the wrong project');
+		return capture.value;
+	}, root);
+	expect(diagnostics.lines.length).toBeGreaterThan(0);
+	expect(JSON.stringify(diagnostics)).not.toContain(sentinel);
+
+	const target = path.join(work, 'queued-follow-up-diagnostics.txt');
+	await app.evaluate(({dialog}, filePath) => {
+		const showMessageBox = dialog.showMessageBox;
+		const showSaveDialog = dialog.showSaveDialog;
+		dialog.showMessageBox = (async () => {
+			dialog.showMessageBox = showMessageBox;
+			return {response: 0, checkboxChecked: false};
+		}) as typeof dialog.showMessageBox;
+		dialog.showSaveDialog = (async () => {
+			dialog.showSaveDialog = showSaveDialog;
+			return {canceled: false, filePath};
+		}) as typeof dialog.showSaveDialog;
+	}, target);
+	const exported = await page.evaluate(
+		request => window.desktop.exportDiagnostics(request),
+		{projectId: diagnostics.projectId, snapshotId: diagnostics.id},
+	);
+	expect(exported).toEqual({ok: true, value: {status: 'exported'}});
+	const contents = readFileSync(target, 'utf8');
+	expect(contents).toBe(diagnostics.lines.join('\n'));
+	expect(contents).not.toContain(sentinel);
 
 	await followUpRegion()
 		.getByRole('button', {name: 'remove queued follow-up'})
@@ -228,7 +255,8 @@ test('renderer reload keeps a queued follow-up held in main memory and never wri
 });
 
 test('switching threads while a turn finishes holds the queued follow-up on return instead of auto-sending', async () => {
-	await openFolder(project('queue-switch-hold', 'streaming'));
+	const root = project('queue-switch-hold', 'streaming');
+	await openFolder(root);
 	// Create a second thread to switch to while thread 1 runs.
 	await page.getByRole('button', {name: 'new thread', exact: true}).click();
 	await page.getByRole('button', {name: /keep as new thread draft/i}).click();
@@ -271,13 +299,35 @@ test('switching threads while a turn finishes holds the queued follow-up on retu
 	await expect(followUpRegion()).toContainText(
 		'must stay held after thread switch',
 	);
+	const actual = await page.evaluate(
+		async ({root, threadId}) => {
+			const listed = await window.desktop.listProjects({});
+			if (!listed.ok) throw new Error(listed.error.message);
+			const project = listed.value.find(
+				project => project.canonicalRoot === root,
+			);
+			if (!project || !threadId)
+				throw new Error('The running thread was not found');
+			return window.desktop.composer.get({projectId: project.id, threadId});
+		},
+		{root, threadId: runningThreadId},
+	);
+	expect(actual).toEqual({
+		ok: true,
+		value: {
+			followUp: {status: 'held', text: 'must stay held after thread switch'},
+		},
+	});
 	await expect(conversation()).not.toContainText(
 		'must stay held after thread switch',
 	);
 });
 
 test('ArrowUp and ArrowDown recall earlier user prompts on an empty draft and exit on edit or restore', async () => {
-	await openFolder(project('prompt-history', 'reported-usage'));
+	await page.setViewportSize({width: 1200, height: 780});
+	const root = project('prompt-history', 'reported-usage');
+	writeFileSync(path.join(root, 'notes.txt'), 'A fixture attachment');
+	await openFolder(root);
 	for (const prompt of ['first recalled prompt', 'second recalled prompt']) {
 		await input().fill(prompt);
 		await page.getByRole('button', {name: 'send', exact: true}).click();
@@ -312,6 +362,21 @@ test('ArrowUp and ArrowDown recall earlier user prompts on an empty draft and ex
 	await expect(input()).toHaveValue('second recalled prompt edited');
 	for (let i = 0; i < ' edited'.length; i++) await input().press('Backspace');
 	await expect(input()).toHaveValue('second recalled prompt');
+	await input().press('ArrowUp');
+	await expect(input()).toHaveValue('second recalled prompt');
+
+	// Adding and removing an attachment ends the walk even without an arrow in between.
+	await input().fill('');
+	await input().press('ArrowUp');
+	await expect(input()).toHaveValue('second recalled prompt');
+	await page
+		.getByRole('button', {name: 'open project files', exact: true})
+		.click();
+	await page.getByRole('treeitem', {name: 'notes.txt'}).click();
+	await page.getByRole('button', {name: 'attach to chat', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'remove notes.txt', exact: true})
+		.click();
 	await input().press('ArrowUp');
 	await expect(input()).toHaveValue('second recalled prompt');
 });

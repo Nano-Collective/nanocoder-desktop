@@ -15,6 +15,7 @@ import type {
 } from '@/main/nanocoder/supervisor';
 import {canonicalPath} from '@/main/paths';
 import type {DesktopStore} from '@/main/store/contracts';
+import {promptTag} from '@/main/store/prompt-authenticator';
 import type {
 	PromptProvenance,
 	ThreadHistory,
@@ -97,6 +98,7 @@ export type ThreadPrepareReason = 'open' | 'restore' | 'prompt';
 
 interface ThreadOptions {
 	store: DesktopStore;
+	promptRecallKey?: Uint8Array;
 	supervisor: Pick<
 		ProjectSupervisor,
 		| 'ensureProcess'
@@ -121,6 +123,7 @@ interface ThreadOptions {
 		threadId: string,
 		claim: {token: string; mode: 'auto' | 'manual'},
 		text: string,
+		admittingTurnId?: string,
 	): boolean;
 	consumeFollowUpClaim?(
 		projectId: string,
@@ -260,6 +263,7 @@ export function createThreadService(
 			accepted: boolean;
 			observer: ReturnType<typeof createThreadHistoryObserver>;
 			promptProvenance: PromptProvenance;
+			promptTag?: string;
 			failure?: IpcFailure;
 			outcome?: 'failed' | 'cancelled';
 		}
@@ -593,6 +597,7 @@ export function createThreadService(
 					highWaterMark: batch.highWaterMark,
 					events: chunk,
 					promptProvenance: live.promptProvenance,
+					promptTag: live.promptTag,
 					outcome: terminal
 						? terminal.ok
 							? (live.outcome ??
@@ -1006,6 +1011,7 @@ export function createThreadService(
 				firstSequence: batches[0].firstSlot,
 				epoch,
 				events,
+				promptKey: options.promptRecallKey,
 			});
 			projectOperations.assertCurrent(lease);
 			observer.commitReplay(mapped.patch, mapped.observations);
@@ -1678,13 +1684,13 @@ export function createThreadService(
 						);
 					if (
 						request.followUpClaim &&
-						options.canConsumeFollowUpClaim &&
-						!options.canConsumeFollowUpClaim(
-							request.projectId,
-							request.threadId,
-							request.followUpClaim,
-							request.text,
-						)
+						(!options.consumeFollowUpClaim ||
+							!options.canConsumeFollowUpClaim?.(
+								request.projectId,
+								request.threadId,
+								request.followUpClaim,
+								request.text,
+							))
 					)
 						throw new IpcFailure(
 							'NOT_FOUND',
@@ -1716,6 +1722,7 @@ export function createThreadService(
 						turnStarted: false,
 					});
 					let started = false;
+					let dispatched = false;
 					const owns = (
 						current: ThreadInfo | undefined,
 					): current is ThreadInfo => {
@@ -1825,9 +1832,9 @@ export function createThreadService(
 								'The session must be prepared again',
 							);
 						projectOperations.assertCurrent(lease);
-						if (request.followUpClaim && options.consumeFollowUpClaim) {
+						if (request.followUpClaim) {
 							if (
-								!options.consumeFollowUpClaim(
+								!options.canConsumeFollowUpClaim?.(
 									request.projectId,
 									request.threadId,
 									request.followUpClaim,
@@ -1865,6 +1872,14 @@ export function createThreadService(
 							promptProvenance: request.attachments?.length
 								? 'with-attachments'
 								: 'typed-only',
+							promptTag:
+								!request.attachments?.length && options.promptRecallKey
+									? promptTag(
+											options.promptRecallKey,
+											{...historyScope, turnId},
+											request.text,
+										)
+									: undefined,
 							observer:
 								observer?.sessionId === sessionId
 									? observer.observer
@@ -1877,6 +1892,7 @@ export function createThreadService(
 						thread = updateThread(thread, current => ({
 							title:
 								current.title === 'new thread' &&
+								!request.followUpClaim &&
 								options.store.threads.getTitleManuallySet(
 									current.projectId,
 									current.id,
@@ -1891,7 +1907,6 @@ export function createThreadService(
 						const preparation = preparationAborts.get(thread.projectId);
 						if (preparation?.abort === abort) preparation.turnStarted = true;
 						started = true;
-						prompted.set(thread.id, connection);
 						append(thread, [
 							{
 								type: 'user',
@@ -1901,6 +1916,24 @@ export function createThreadService(
 									: {}),
 							},
 						]);
+						// Preparation and the user event must succeed before consuming the
+						// queue. There is no asynchronous work between that commit and dispatch.
+						if (
+							request.followUpClaim &&
+							!options.consumeFollowUpClaim?.(
+								request.projectId,
+								request.threadId,
+								request.followUpClaim,
+								request.text,
+								turnId,
+							)
+						)
+							throw new IpcFailure(
+								'NOT_FOUND',
+								'No queued follow-up is ready to send',
+							);
+						prompted.set(thread.id, connection);
+						dispatched = true;
 						const result = await options.supervisor.prompt(
 							project.id,
 							sessionId,
@@ -1973,7 +2006,7 @@ export function createThreadService(
 						options.onTurnInterrupted?.(
 							request.projectId,
 							request.threadId,
-							turnId,
+							request.followUpClaim && !dispatched ? undefined : turnId,
 						);
 						turnOutcomeNotified = true;
 						if (

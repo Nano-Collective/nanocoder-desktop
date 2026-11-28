@@ -264,6 +264,8 @@ async function connect(): Promise<ConnectResult> {
 		signal.throwIfAborted();
 		if (runtimeDiscovery.signal.aborted)
 			throw new IpcFailure('AGENT_UNAVAILABLE', 'The desktop is shutting down');
+		if (activeProjectId && activeProjectId !== selected.project.id)
+			composerState?.holdProject(activeProjectId);
 		activeProjectId = undefined;
 		agentCommands.reset(null);
 		activeProjectId = selected.project.id;
@@ -397,6 +399,7 @@ function watchRenderer(contents: WebContents): void {
 export function registerIpcHandlers(
 	allowedOrigins: readonly string[],
 	services: WorkspaceServices = {},
+	promptRecallKey?: Uint8Array,
 ): void {
 	appOrigins = allowedOrigins;
 	if (services.store) {
@@ -633,6 +636,8 @@ export function registerIpcHandlers(
 						},
 						signal: () => rendererAttachment.signal,
 						beforeOpenProject: async project => {
+							if (activeProjectId && activeProjectId !== project.id)
+								composerState?.holdProject(activeProjectId);
 							agentCommands.reset(project.id);
 							await terminal?.activate(project.id);
 							browser?.activate(project.id);
@@ -716,15 +721,27 @@ export function registerIpcHandlers(
 			? createThreadService({
 					store: services.store,
 					supervisor,
+					promptRecallKey,
 					onEvent: event => {
 						sendProjectEvent(event);
 						filesRuntime?.tracker.observe(event);
 					},
 					onTurnStarted: (projectId, threadId, turnId) =>
 						composerState?.onTurnStarted(projectId, threadId, turnId),
-					canConsumeFollowUpClaim: (projectId, threadId, claim, text) =>
-						composerState?.canConsumeClaim(projectId, threadId, claim, text) ??
-						true,
+					canConsumeFollowUpClaim: (
+						projectId,
+						threadId,
+						claim,
+						text,
+						admittingTurnId,
+					) =>
+						composerState?.canConsumeClaim(
+							projectId,
+							threadId,
+							claim,
+							text,
+							admittingTurnId,
+						) ?? false,
 					consumeFollowUpClaim: (
 						projectId,
 						threadId,
@@ -738,7 +755,7 @@ export function registerIpcHandlers(
 							claim,
 							text,
 							admittingTurnId,
-						) ?? true,
+						) ?? false,
 					onTurnEndedNatural: (projectId, threadId, turnId) =>
 						composerState?.onTurnEndedNatural(projectId, threadId, turnId),
 					onTurnInterrupted: (projectId, threadId, turnId) =>
@@ -776,8 +793,10 @@ export function registerIpcHandlers(
 					},
 					onSessionPrepared: context =>
 						availableControls().hooks.onSessionPrepared(context),
-					onThreadSelected: (projectId, threadId) =>
-						controlRuntime?.hooks.onThreadSelected(projectId, threadId),
+					onThreadSelected: (projectId, threadId) => {
+						composerState?.holdOtherThreads(projectId, threadId);
+						controlRuntime?.hooks.onThreadSelected(projectId, threadId);
+					},
 					beforeFirstPrompt: context =>
 						availableControls().hooks.beforeFirstPrompt(context),
 					validateBeforePrepare: (lease, thread, reason) =>

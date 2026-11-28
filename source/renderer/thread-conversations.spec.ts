@@ -1178,3 +1178,19 @@ test('beginTurn with explicit follow-up text sends it without clearing a separat
 	);
 	t.is(conversations.getState().draft, 'unrelated draft');
 });
+
+test('a refused queued send leaves the empty draft empty (#70)', t => {
+	const {conversations} = fixture();
+	const ticket = conversations.beginTurn('a', 'held in the queue');
+	if (!ticket) return t.fail('Expected a follow-up send ticket');
+	conversations.finishTurn(ticket, {
+		ok: false,
+		error: {code: 'NOT_FOUND', message: 'The claim expired', retryable: false},
+	});
+	t.is(conversations.getState().draft, '');
+	t.false(
+		conversations
+			.getState()
+			.transcript.items.some(item => item.kind === 'user'),
+	);
+});

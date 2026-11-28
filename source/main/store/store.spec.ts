@@ -605,6 +605,9 @@ test('all migrated tables are introspected and have no content-bearing column', 
 		t.true(fields.length > 0);
 		for (const field of fields) {
 			columns++;
+			// Migration 008's scoped HMAC is fixed-width proof, not prompt text.
+			if (table.name === 'thread_turn_identity' && field.name === 'prompt_tag')
+				continue;
 			t.notRegex(
 				String(field.name),
 				/message|transcript|content|payload|output|stderr|scrollback|secret|credential|password|token|prompt|screenshot/i,

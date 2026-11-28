@@ -211,6 +211,7 @@ export function createFollowUpController(options: {
 				...target,
 				mode: trigger,
 			});
+			if (!current(token)) return {status: 'unavailable'};
 			if (!result.ok) {
 				fail(token, result.error.message);
 				return {status: 'failed', message: result.error.message};
@@ -226,6 +227,7 @@ export function createFollowUpController(options: {
 					}
 				: {status: 'unavailable'};
 		} catch {
+			if (!current(token)) return {status: 'unavailable'};
 			fail(token, CLAIM_FAILED);
 			return {status: 'failed', message: CLAIM_FAILED};
 		} finally {
@@ -260,9 +262,11 @@ function blockedReason(input: ComposerStatusInput): string | null {
 
 function queueHint(input: ComposerStatusInput): string {
 	if (!input.running)
-		return input.hasQueued
-			? 'follow-up held · review and send when ready'
-			: 'ready for your next message';
+		return input.queuedStatus === 'armed'
+			? 'follow-up queued for automatic send'
+			: input.hasQueued
+				? 'follow-up held · review and send when ready'
+				: 'ready for your next message';
 	if (input.waitingForDecision) {
 		if (!input.hasQueued)
 			return 'waiting for your decision · enter queues a follow-up';

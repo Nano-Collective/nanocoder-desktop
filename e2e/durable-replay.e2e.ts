@@ -156,6 +156,12 @@ test('CHAT-08 SUB-05 whole-app restart reuses live execution UUIDs without inven
 			.click();
 		const cards = page.locator('.subagent-run-card');
 		await expect(cards).toHaveCount(2);
+		const composer = page.getByRole('textbox', {name: 'message', exact: true});
+		await expect(composer).toBeEnabled();
+		await composer.press('ArrowUp');
+		await expect(composer).toHaveValue('durable fixture private prompt');
+		await composer.press('ArrowDown');
+		await expect(composer).toHaveValue('');
 		expect(rows(scope.threadId)).toEqual(before);
 		const secondChildPid = await childPid(app);
 		expect(secondChildPid).toEqual(expect.any(Number));

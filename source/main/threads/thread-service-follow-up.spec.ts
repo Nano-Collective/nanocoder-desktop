@@ -97,14 +97,28 @@ async function setup(t: ExecutionContext) {
 		},
 		onTurnStarted: (projectId, threadId, turnId) =>
 			composer.onTurnStarted(projectId, threadId, turnId),
-		canConsumeFollowUpClaim: (projectId, threadId, claim, text) =>
-			composer.canConsumeClaim(projectId, threadId, claim, text),
+		canConsumeFollowUpClaim: (
+			projectId,
+			threadId,
+			claim,
+			text,
+			admittingTurnId,
+		) =>
+			composer.canConsumeClaim(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			),
 		consumeFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
 			composer.consumeClaim(projectId, threadId, claim, text, admittingTurnId),
 		onTurnEndedNatural: (projectId, threadId, turnId) =>
 			composer.onTurnEndedNatural(projectId, threadId, turnId),
 		onTurnInterrupted: (projectId, threadId, turnId) =>
 			composer.onTurnInterrupted(projectId, threadId, turnId),
+		onThreadSelected: (projectId, threadId) =>
+			composer.holdOtherThreads(projectId, threadId),
 	});
 	t.teardown(async () => {
 		await service.settlePins();
@@ -123,6 +137,7 @@ async function setup(t: ExecutionContext) {
 		thread,
 		scope,
 		service,
+		store,
 		composer,
 		supervisor,
 		nextPermission,
@@ -199,6 +214,99 @@ test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)'
 			}),
 		{code: 'NOT_FOUND'},
 	);
+});
+
+test('a failed user-event commit leaves the queued follow-up held and unsent', async t => {
+	const {scope, service, store, supervisor, composer, nextPermission} =
+		await setup(t);
+	const turn = service.promptThread({...scope, text: 'initial prompt'});
+	const permission = await nextPermission();
+	composer.queueFollowUp({...scope, text: 'keep through a failed commit'});
+	await service.answerThreadPermission({
+		...scope,
+		requestId: permission.id,
+		optionId: 'allow',
+	});
+	await turn;
+
+	const claim = composer.claimFollowUp({...scope, mode: 'auto'});
+	if (!claim.claimed) return t.fail('The follow-up was not claimable');
+	store.threadHistory.apply = () => {
+		throw new Error('The user event could not be committed');
+	};
+	let dispatched = false;
+	supervisor.prompt = async () => {
+		dispatched = true;
+		return {stopReason: 'end_turn'};
+	};
+	await t.throwsAsync(() =>
+		service.promptThread({
+			...scope,
+			text: claim.text,
+			followUpClaim: {token: claim.claimToken, mode: 'auto'},
+		}),
+	);
+	t.false(dispatched);
+	t.deepEqual(composer.get(scope), {
+		followUp: {text: claim.text, status: 'held'},
+	});
+});
+
+test('switching away and back during prompt preparation invalidates an automatic claim', async t => {
+	const {scope, service, supervisor, composer, nextPermission} = await setup(t);
+	const turn = service.promptThread({...scope, text: 'initial prompt'});
+	const permission = await nextPermission();
+	composer.queueFollowUp({...scope, text: 'hold after selection changes'});
+	await service.answerThreadPermission({
+		...scope,
+		requestId: permission.id,
+		optionId: 'allow',
+	});
+	await turn;
+	const claim = composer.claimFollowUp({...scope, mode: 'auto'});
+	if (!claim.claimed) return t.fail('The follow-up was not claimable');
+
+	const reached = deferred<void>();
+	const release = deferred<void>();
+	const ensure = supervisor.ensureProcess.bind(supervisor);
+	supervisor.ensureProcess = async project => {
+		reached.resolve();
+		await release.promise;
+		return ensure(project);
+	};
+	let dispatched = false;
+	supervisor.prompt = async () => {
+		dispatched = true;
+		return {stopReason: 'end_turn'};
+	};
+	const sending = t.throwsAsync(
+		() =>
+			service.promptThread({
+				...scope,
+				text: claim.text,
+				followUpClaim: {token: claim.claimToken, mode: 'auto'},
+			}),
+		{code: 'NOT_FOUND'},
+	);
+	try {
+		await Promise.race([
+			reached.promise,
+			sending.then(() => {
+				throw new Error(
+					'The claim was refused before the test reached preparation',
+				);
+			}),
+		]);
+		await service.createThread({projectId: scope.projectId});
+		await service.openThread(scope);
+	} finally {
+		release.resolve();
+	}
+	await sending;
+	t.false(dispatched);
+	t.deepEqual(composer.get(scope), {
+		followUp: {text: claim.text, status: 'held'},
+	});
 });
 
 test('cancelling a running turn holds the follow-up so only manual claim releases it (#70)', async t => {

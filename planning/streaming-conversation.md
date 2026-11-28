@@ -1,6 +1,6 @@
 # Streaming conversation
 
-- Last updated: 2026-11-28
+- Last updated: 2026-11-29
 
 Phase 1.6 and U.4 implement `CHAT-05`, `ACP-12`, `CHAT-19`, `CHAT-20` and `PERF-04`. `DEC-39` remains proposed.
 
@@ -90,5 +90,4 @@ To keep long transcripts and multi-thread workspaces responsive (`#105`, `#106`,
 
 While a turn is running on the active thread (`#70`), pressing Enter (or activating the queue submit button) stores one bounded follow-up in main-process memory (`ComposerStateService`) armed against that turn's opaque ID and clears the composer draft. A chip above the composer displays its status, text, a remove control and a manual send control (disabled whenever immediate sending is blocked). When the watched turn completes naturally with `end_turn`, the renderer requests a claim token from main (`claimFollowUp` with `mode: 'auto'`) without deleting the entry, then passes that token on `promptThread` so main validates and consumes the follow-up atomically at prompt admission without overwriting any separate composer draft or attachments. If preparation aborts, the renderer reloads or switches threads in flight, or a turn ends while the user is viewing another thread, the follow-up is preserved and transitioned to `held` (`holdFollowUp` or `onTurnStarted`) instead of being dropped or auto-sent unexpectedly. Cancelling, turn failure, any non-`end_turn` stop reason, supervisor failure or renderer reload also holds the follow-up (`held`); thread or project removal and app quit drop it. Follow-up text is never written to SQLite, logs or diagnostics (`DATA-04`, `DATA-10`, `DEC-08`, `SEC-07`).
 
-When the draft is empty and has no attachments, `ArrowUp` and `ArrowDown` walk earlier typed user prompts from the loaded thread transcript (`prompt-history.ts`), excluding non-text replay placeholders and any replayed user turn whose structural `input_kind` on `thread_turn_identity` (migration `008`) is not proven `typed-only` (so attachment-bearing and unknown-provenance replayed messages are never recalled). Stepping past the newest prompt restores the empty draft; any edit, slash-command insert or thread switch clears the stored history walk so restoring the text or returning to the thread never revives it.
-
+When the draft is empty and has no attachments, `ArrowUp` and `ArrowDown` walk earlier typed user prompts from the loaded thread transcript. Live user rows already carry typed text separately from attachment summaries. Replay rows are recallable only if the matching turn recorded a typed-only prompt and its scoped tag authenticates the exact replay text. Reordered, transformed or unverifiable rows stay out of recall. Stepping past the newest prompt restores the empty draft. Edits, slash-command insertion, adding an attachment and switching threads end the walk.

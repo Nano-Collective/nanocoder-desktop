@@ -3,7 +3,7 @@
 What the desktop stores in SQLite, how it migrates, and what it never stores.
 
 - Status: Draft
-- Last updated: 2026-11-24
+- Last updated: 2026-11-29
 - Drafted by: @akramcodez
 
 ## Principle
@@ -63,7 +63,7 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | | `role` | text | Subagent name, for example `explore`. |
 | | `status` | text | |
 | `thread_history` | `thread_id`, `session_id`, `revision`, `generation`, `sequence`, `complete` | text / integers | Added for phase 1.8: current scoped structural-ledger version, never a transcript. |
-| `thread_turn_identity` | `id`, `thread_id`, `session_id`, `ordinal`, `outcome`, `input_kind` | text / integer | Added: desktop UUID and immutable order, with only justified structural outcome and `input_kind` (`unknown`, `typed-only` or `with-attachments`, migration `008`) metadata; never stores prompt or attachment text. |
+| `thread_turn_identity` | `id`, `thread_id`, `session_id`, `ordinal`, `outcome`, `input_kind`, `prompt_tag` | text / integer | Migration `008` adds an input-kind enum and an optional keyed authentication tag for an admitted typed-only message. The tag is scoped to the project, thread, session and turn. Nanocoder owns the replay text. |
 | `thread_execution_identity` | `id`, `thread_id`, `session_id`, `turn_id`, `tool_call_id`, `ordinal`, `outcome` | text / integer | Added: exact bounded opaque tool-call ID within a stable desktop turn; no tool input or result. |
 | `terminal_session` | `id`, `project_id`, `cwd`, `state` | | No scrollback (`TERM-09`). |
 | `browser_tab` | `id`, `project_id`, `url`, `title` | | v1 has one tab. URLs can be sensitive; cleared with browser data (`BRW-08`). |
@@ -104,6 +104,8 @@ Suggestion (not discussed):
 ## What is never stored
 
 Decided (`DATA-04`): transcripts and message text, file contents, tool inputs and results, stderr. Also not stored, Suggestion (not discussed): queued follow-up text (held in main-process memory only per `DEC-08` and `DATA-10`), terminal output, page content and screenshots, permission request payloads, and titles of Nanocoder sessions from projects the user has not added.
+
+Prompt recall uses a random, main-only 32-byte key in the desktop profile, outside SQLite. The key file is private to the profile and has owner-only permissions on POSIX. SQLite holds the scoped HMAC-SHA-256 tag for a typed-only prompt. Recall after restart requires that tag and an exact match from Nanocoder replay. If the key is unavailable, live recall still works and unverifiable replay rows are excluded.
 
 ## Migrations
 

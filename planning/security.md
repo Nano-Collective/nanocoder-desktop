@@ -3,7 +3,7 @@
 The threat model, trust boundaries and security rules for Nanocoder Desktop, including the browser-to-agent boundary and signing.
 
 - Status: Draft
-- Last updated: 2026-11-24
+- Last updated: 2026-11-29
 - Drafted by: @akramcodez
 
 ## Why this matters here
@@ -102,6 +102,8 @@ flowchart LR
 Issue #67 adds one write-only `clipboard:write-text` IPC method for message and fenced-code copy actions. It accepts a strict object containing only a non-empty string of at most 1,000,000 code units, and `SEC-02` checks the trusted app main frame before parsing it. Main writes through Electron's clipboard API and returns a generic failure without logging copied text or the underlying error. There is no renderer clipboard-read bridge. The UI invokes the method from explicit copy controls; IPC validates the sender and payload but does not prove a user gesture. Copied content, scroll offsets and renderer-only row identities are never persisted or logged by the desktop.
 
 Issue #70 adds five strict `composer:*` IPC methods (`composer:get`, `composer:queue-follow-up`, `composer:clear-follow-up`, `composer:hold-follow-up`, `composer:claim-follow-up`) and an optional strict `followUpClaim` token on `promptThread`, all validated by `SEC-02` before reaching `ComposerStateService`. Queued follow-up text is bounded per message, per thread count and by total UTF-8 bytes in main-process memory only; it is never written to SQLite, logs or diagnostics (`DATA-04`, `DEC-08`, `SEC-07`). Main enforces the one-root-turn policy (`CHAT-17`) and consumes a claim token only at `promptThread` admission when the token, mode, text and idle project state all match.
+
+Switching threads or projects revokes armed automatic claims. Replay recall authenticates typed-only text using a scoped tag and a profile key kept in main. The profile key is excluded from SQLite, IPC and diagnostics.
 
 ## Browser-to-agent trust boundary
 

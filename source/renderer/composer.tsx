@@ -85,6 +85,7 @@ export function Composer(props: ComposerProps) {
 		scope: string | undefined;
 		walk: PromptHistoryWalk;
 	}>({scope: props.historyScope, walk: idlePromptHistoryWalk});
+	const hasAttachments = (props.attachments?.length ?? 0) > 0;
 	React.useEffect(() => {
 		setHistoryState({
 			scope: props.historyScope,
@@ -94,13 +95,14 @@ export function Composer(props: ComposerProps) {
 	React.useEffect(() => {
 		if (
 			historyState.walk.index !== null &&
-			props.draft !== historyState.walk.recalledText
+			(hasAttachments || props.draft !== historyState.walk.recalledText)
 		)
 			setHistoryState({
 				scope: props.historyScope,
 				walk: idlePromptHistoryWalk,
 			});
 	}, [
+		hasAttachments,
 		historyState.walk.index,
 		historyState.walk.recalledText,
 		props.draft,
@@ -212,16 +214,10 @@ export function Composer(props: ComposerProps) {
 					className="composer-followup"
 					role="region"
 					aria-label="queued follow-up"
-					data-status={
-						props.followUp.status === 'armed' && props.running
-							? 'armed'
-							: 'held'
-					}
+					data-status={props.followUp.status}
 				>
 					<span className="composer-followup-badge">
-						{props.followUp.status === 'armed' && props.running
-							? 'queued'
-							: 'held'}
+						{props.followUp.status === 'armed' ? 'queued' : 'held'}
 					</span>
 					<span className="composer-followup-text">{props.followUp.text}</span>
 					<div className="composer-followup-actions">

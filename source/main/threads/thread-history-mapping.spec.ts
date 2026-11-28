@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import test from 'ava';
+import {promptTag} from '@/main/store/prompt-authenticator';
 import type {ThreadHistory} from '@/main/store/thread-execution-identities';
 import {mapThreadReplay} from '@/main/threads/thread-history-mapping';
 import type {TurnEvent} from '@/shared/ipc';
@@ -326,7 +327,7 @@ test('SUB-05 a genuine empty replay is complete only when it does not contradict
 	t.deepEqual(changed.observations, []);
 });
 
-test('replayed user prompts fail closed for history unless provenance is typed-only (#70)', t => {
+test('replayed user prompts require exact scoped HMAC authentication (#70 S3)', t => {
 	const input = replay();
 	const events: TurnEvent[] = [
 		{type: 'user', text: 'plain typed prompt'},
@@ -342,7 +343,7 @@ test('replayed user prompts fail closed for history unless provenance is typed-o
 		[true, true],
 	);
 
-	// With persisted turn provenance (as committed by live turns), only typed-only turns are recallable; with-attachments stays excluded.
+	const key = Buffer.alloc(32, 7);
 	const withProvenance: ThreadHistory = {
 		revision: 1,
 		generation: 1,
@@ -354,6 +355,11 @@ test('replayed user prompts fail closed for history unless provenance is typed-o
 				ordinal: 0,
 				outcome: 'completed',
 				promptProvenance: 'typed-only',
+				promptTag: promptTag(
+					key,
+					{...input.scope, turnId: randomUUID()},
+					'plain typed prompt',
+				),
 			},
 			{
 				id: randomUUID(),
@@ -368,12 +374,51 @@ test('replayed user prompts fail closed for history unless provenance is typed-o
 		...input,
 		events,
 		history: withProvenance,
+		promptKey: key,
 		generation: 3,
 		firstSequence: 20,
 	});
 	const replayedUsers = replayed.events.filter(event => event.type === 'user');
 	t.deepEqual(
 		replayedUsers.map(event => event.excludeFromHistory),
+		[true, true],
+	);
+	const trusted = {
+		...withProvenance,
+		turns: withProvenance.turns.map((turn, i) => ({
+			...turn,
+			promptTag:
+				i === 0
+					? promptTag(
+							key,
+							{...input.scope, turnId: turn.id},
+							events[0].type === 'user' ? events[0].text : '',
+						)
+					: undefined,
+		})),
+	};
+	const matching = mapThreadReplay({
+		...input,
+		events,
+		history: trusted,
+		promptKey: key,
+	});
+	t.deepEqual(
+		matching.events
+			.filter(event => event.type === 'user')
+			.map(event => event.excludeFromHistory),
 		[undefined, true],
+	);
+	const swapped = mapThreadReplay({
+		...input,
+		events: [events[2], events[3], events[0], events[1]],
+		history: {...trusted, complete: false},
+		promptKey: key,
+	});
+	t.deepEqual(
+		swapped.events
+			.filter(event => event.type === 'user')
+			.map(event => event.excludeFromHistory),
+		[true, true],
 	);
 });

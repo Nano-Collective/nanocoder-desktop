@@ -3,7 +3,7 @@
 How each part of the plan is tested, the measurable targets results are judged against, and the cross-platform CI that runs them.
 
 - Status: Draft
-- Last updated: 2026-11-24
+- Last updated: 2026-11-29
 - Drafted by: @akramcodez
 
 ## Conventions
@@ -170,7 +170,7 @@ Decided in [#10](https://github.com/Nano-Collective/nanocoder-desktop/issues/10)
 | Browser view has no preload and no IPC; permission, popup and protocol requests are denied, the file system pickers are removed and the agent cannot choose files (the plain file chooser stays an operating system dialog the user drives, `BRW-07`) | `SEC-10`, `SEC-12` |
 | Git calls never run a pager, external diff, text conversion or `core.fsmonitor` (marker file never created) | `SEC-06` |
 | Launch refuses a runtime inside the project's own `node_modules` | `SEC-05` |
-| Nothing from the ACP stream, stderr or queued follow-ups reaches disk or diagnostics (scan the app data directory and diagnostics capture after a turn for the code word) | `DATA-04`, `DEC-08`, `SEC-07` |
+| Scan the desktop profile, the queued follow-up's own project diagnostics and a successful export for a unique queued-text sentinel | `DATA-04`, `DEC-08`, `SEC-07` |
 | `openExternal` is called only for allowed schemes after a user action | `SEC-16` |
 
 ### Browser security tests (Milestone 3)

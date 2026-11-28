@@ -786,16 +786,19 @@ export function App() {
 		threadId: thread?.id ?? null,
 		scope: threadScope,
 	});
-	followUpScopeRef.current = {
-		projectId,
-		threadId: thread?.id ?? null,
-		scope: threadScope,
-	};
+	if (followUpScopeRef.current.scope !== threadScope)
+		followUpScopeRef.current = {
+			projectId,
+			threadId: thread?.id ?? null,
+			scope: threadScope,
+		};
 	const pendingFollowUpReleaseRef = useRef<{
 		scope: string;
 		userCount: number;
 	} | null>(null);
-	const releasingFollowUpRef = useRef<string | null>(null);
+	const releasingFollowUpRef = useRef<typeof followUpScopeRef.current | null>(
+		null,
+	);
 	const lastUserCountRef = useRef<{scope: string; count: number}>({
 		scope: threadScope,
 		count: userMessageCount,
@@ -814,11 +817,16 @@ export function App() {
 	const queueFollowUp = () => {
 		if (!sending || !editable || sendReason !== null || !draft.trim()) return;
 		const queuedDraft = draft;
-		const queuedScope = threadScope;
+		const queuedScope = followUpScopeRef.current;
+		// The terminal event can arrive before the queue IPC reply.
+		pendingFollowUpReleaseRef.current = {
+			scope: threadScope,
+			userCount: userMessageCount,
+		};
 		void followUp.queue(queuedDraft).then(saved => {
 			if (
 				saved &&
-				followUpScopeRef.current.scope === queuedScope &&
+				followUpScopeRef.current === queuedScope &&
 				draftRef.current === queuedDraft
 			)
 				controls.setDraft('');
@@ -826,23 +834,16 @@ export function App() {
 	};
 	const sendFollowUp = () => {
 		if (sending || !editable || sendReason !== null || rootBusy) return;
+		const selected = followUpScopeRef.current;
 		void followUp.claimManual().then(claimed => {
-			if (
-				claimed.status === 'claimed' &&
-				followUpScopeRef.current.projectId === claimed.projectId &&
-				followUpScopeRef.current.threadId === claimed.threadId
-			)
+			if (claimed.status === 'claimed' && followUpScopeRef.current === selected)
 				void controls
 					.send(undefined, claimed.text, {
 						token: claimed.claimToken,
 						mode: claimed.mode,
 					})
 					.finally(() => {
-						if (
-							followUpScopeRef.current.projectId === claimed.projectId &&
-							followUpScopeRef.current.threadId === claimed.threadId
-						)
-							void followUp.refresh();
+						if (followUpScopeRef.current === selected) void followUp.refresh();
 					});
 		});
 	};
@@ -850,16 +851,16 @@ export function App() {
 		void followUp.clear();
 	};
 	useEffect(() => {
+		const selected = followUpScopeRef.current;
 		if (sending) {
-			if (releasingFollowUpRef.current === threadScope)
-				releasingFollowUpRef.current = null;
-			if (followUp.followUp?.status === 'armed')
+			if (pendingFollowUpReleaseRef.current?.scope === threadScope)
 				pendingFollowUpReleaseRef.current = {
 					scope: threadScope,
 					userCount: userMessageCount,
 				};
 			return;
 		}
+		if (followUp.pending) return;
 		const armed = pendingFollowUpReleaseRef.current;
 		if (
 			armed === null ||
@@ -867,8 +868,7 @@ export function App() {
 			armed.userCount !== userMessageCount
 		) {
 			if (
-				releasingFollowUpRef.current !== threadScope &&
-				!followUp.pending &&
+				releasingFollowUpRef.current !== selected &&
 				thread?.runState !== 'running' &&
 				followUp.followUp?.status === 'armed'
 			) {
@@ -892,23 +892,12 @@ export function App() {
 			sendReason === null &&
 			!rootBusy
 		) {
-			releasingFollowUpRef.current = threadScope;
+			releasingFollowUpRef.current = selected;
 			void followUp.claimAuto().then(claimed => {
+				if (followUpScopeRef.current !== selected) return;
 				if (claimed.status !== 'claimed') {
-					if (releasingFollowUpRef.current === threadScope)
-						releasingFollowUpRef.current = null;
-					return;
-				}
-				if (
-					followUpScopeRef.current.projectId !== claimed.projectId ||
-					followUpScopeRef.current.threadId !== claimed.threadId
-				) {
-					if (releasingFollowUpRef.current === threadScope)
-						releasingFollowUpRef.current = null;
-					void window.desktop.composer.holdFollowUp({
-						projectId: claimed.projectId,
-						threadId: claimed.threadId,
-					});
+					releasingFollowUpRef.current = null;
+					void followUp.hold();
 					return;
 				}
 				void controls
@@ -917,13 +906,9 @@ export function App() {
 						mode: claimed.mode,
 					})
 					.then(result => {
-						if (releasingFollowUpRef.current === threadScope)
+						if (releasingFollowUpRef.current === selected)
 							releasingFollowUpRef.current = null;
-						if (
-							followUpScopeRef.current.projectId !== claimed.projectId ||
-							followUpScopeRef.current.threadId !== claimed.threadId
-						)
-							return;
+						if (followUpScopeRef.current !== selected) return;
 						if (result === null || !result.ok) void followUp.hold();
 						else void followUp.refresh();
 					});

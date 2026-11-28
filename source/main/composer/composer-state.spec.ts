@@ -92,6 +92,22 @@ test('get reports no follow-up until one is queued', t => {
 	t.deepEqual(service.get(ref), {followUp: null});
 });
 
+test('a held follow-up requires a fresh manual claim after an automatic claim', t => {
+	const text = 'wait for a fresh manual claim';
+	const {service} = endedFollowUp(text);
+	const auto = service.claimFollowUp({...ref, mode: 'auto'});
+	if (!auto.claimed) return t.fail('Expected an automatic claim');
+	service.holdFollowUp(ref);
+	const manual = service.claimFollowUp({...ref, mode: 'manual'});
+	if (!manual.claimed) return t.fail('Expected a manual claim');
+	t.not(auto.claimToken, manual.claimToken);
+	const consume = (token: string, mode: 'auto' | 'manual') =>
+		service.consumeClaim(projectA, threadA, {token, mode}, text);
+	t.false(consume(auto.claimToken, 'manual'));
+	t.false(consume(manual.claimToken, 'auto'));
+	t.true(consume(manual.claimToken, 'manual'));
+});
+
 test('queueFollowUp stores trimmed text as armed while its own turn runs', t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');

@@ -3,7 +3,7 @@
 Projects, threads, durable resume, view-only threads, approvals, and model and mode controls.
 
 - Status: Draft
-- Last updated: 2026-11-28
+- Last updated: 2026-11-29
 - Drafted by: @akramcodez
 
 ## Purpose

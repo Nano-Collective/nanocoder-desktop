@@ -31,6 +31,7 @@ export function mapThreadLive(options: {
 	events: TurnEvent[];
 	outcome?: 'completed' | 'failed' | 'cancelled';
 	promptProvenance?: PromptProvenance;
+	promptTag?: string;
 }) {
 	const scope = validate(threadHistoryScopeSchema, options.scope);
 	if (options.events.length > 10000)
@@ -46,6 +47,7 @@ export function mapThreadLive(options: {
 	);
 	if (options.promptProvenance && !turn.promptProvenance)
 		turn.promptProvenance = options.promptProvenance;
+	if (options.promptTag && !turn.promptTag) turn.promptTag = options.promptTag;
 	const executions = new Map<string, ExecutionIdentity>(
 		(previous?.executions ?? [])
 			.filter(row => row.turnId === turn.id)

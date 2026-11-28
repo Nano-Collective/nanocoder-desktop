@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {IpcFailure} from '@/main/ipc/handle-request';
+import {promptTagMatches} from '@/main/store/prompt-authenticator';
 import {
 	type ThreadHistory,
 	type ThreadHistoryPatch,
@@ -60,6 +61,7 @@ export function mapThreadReplay(input: {
 	firstSequence: number;
 	epoch: string;
 	events: TurnEvent[];
+	promptKey?: Uint8Array;
 }) {
 	const scope = validate(threadHistoryScopeSchema, input.scope);
 	const epoch = validate(z.uuid(), input.epoch);
@@ -141,7 +143,18 @@ export function mapThreadReplay(input: {
 	}
 	if (layoutValid && input.history && exactTurnLayout(input.history, shapes)) {
 		for (const [ordinal, shape] of shapes.entries()) {
-			if (input.history.turns[ordinal]?.promptProvenance === 'typed-only')
+			const turn = input.history.turns[ordinal];
+			if (
+				input.promptKey &&
+				turn?.promptProvenance === 'typed-only' &&
+				turn?.promptTag &&
+				promptTagMatches(
+					input.promptKey,
+					{...scope, turnId: turn.id},
+					shape.user.text,
+					turn.promptTag,
+				)
+			)
 				delete shape.user.excludeFromHistory;
 		}
 	}

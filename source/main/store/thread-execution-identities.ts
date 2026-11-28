@@ -33,6 +33,7 @@ export interface TurnIdentity {
 	ordinal: number;
 	outcome: IdentityOutcome;
 	promptProvenance?: PromptProvenance;
+	promptTag?: string;
 }
 
 export interface ExecutionIdentity {
@@ -85,6 +86,10 @@ const turnSchema = z.strictObject({
 	ordinal: counter.max(9999),
 	outcome: outcomeSchema,
 	promptProvenance: promptProvenanceSchema.optional(),
+	promptTag: z
+		.string()
+		.regex(/^[a-f0-9]{64}$/)
+		.optional(),
 });
 const executionSchema = z.strictObject({
 	id: z.uuid(),
@@ -169,6 +174,9 @@ export function threadHistoryRepository(
 							outcome: turn.outcome,
 							...(turn.input_kind && turn.input_kind !== 'unknown'
 								? {promptProvenance: turn.input_kind}
+								: {}),
+							...(typeof turn.prompt_tag === 'string'
+								? {promptTag: turn.prompt_tag}
 								: {}),
 						}));
 					const executions = database
@@ -273,10 +281,15 @@ export function threadHistoryRepository(
 						existingProvenance !== 'unknown'
 							? existingProvenance
 							: (turn.promptProvenance ?? 'unknown');
+					const promptTag =
+						existing?.prompt_tag ??
+						(patch.source === 'live' && promptProvenance === 'typed-only'
+							? (turn.promptTag ?? null)
+							: null);
 					database
 						.prepare(
-							`INSERT INTO thread_turn_identity (id,thread_id,session_id,ordinal,outcome,input_kind)
-					VALUES (?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET outcome=excluded.outcome, input_kind=excluded.input_kind`,
+							`INSERT INTO thread_turn_identity (id,thread_id,session_id,ordinal,outcome,input_kind,prompt_tag)
+					VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET outcome=excluded.outcome, input_kind=excluded.input_kind, prompt_tag=excluded.prompt_tag`,
 						)
 						.run(
 							turn.id,
@@ -285,6 +298,7 @@ export function threadHistoryRepository(
 							turn.ordinal,
 							outcome,
 							promptProvenance,
+							promptTag,
 						);
 				}
 				for (const execution of patch.executions) {

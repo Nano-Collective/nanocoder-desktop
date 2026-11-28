@@ -3,7 +3,7 @@
 How the desktop drives `nanocoder --acp`: methods, capability negotiation, supported versions, known Nanocoder quirks, and the Nanocoder changes the plan depends on.
 
 - Status: Draft
-- Last updated: 2026-11-11
+- Last updated: 2026-11-29
 - Drafted by: @akramcodez
 
 ## Baseline
@@ -267,6 +267,7 @@ At `8a5f4d4`, `setSessionConfigOption` changes the model (or provider) on the on
 - A model change in one thread changes the model for every thread in that project.
 - A resumed thread runs on the process's current model, not the one it last used.
 - Two threads mid-turn at once would share the same client, the same tool approval handler and the same subagent approval routing. This is why one root turn at a time is a hard rule (`CHAT-17`).
+- The renderer may send a queued follow-up after the same selected thread's natural `end_turn`. Main binds the claim to that turn and consumes it at guarded prompt admission. A switch, detach or interrupted turn holds the queued text for explicit send.
 
 The UI says what is true: the model control belongs to the project, not the thread (`CHAT-10`).
 
