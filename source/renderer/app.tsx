@@ -862,8 +862,12 @@ export function App() {
 		projectId
 			? editorFailure(window.desktop.files.reveal({projectId, path}))
 			: Promise.resolve('open a project first');
-	const showPanel = (tab: WorkbenchTab) => setInspector(tab);
+	const showPanel = (tab: WorkbenchTab) => {
+		searchReturn.current = null;
+		setInspector(tab);
+	};
 	const hidePanel = () => {
+		searchReturn.current = null;
 		const was = inspector;
 		setInspector(null);
 		(was === 'browser' ? browserTrigger : filesTrigger).current?.focus();
@@ -1394,6 +1398,7 @@ export function App() {
 								children: (
 									<Workbench
 										tab={inspector}
+										searchProjectId={currentProject?.trusted ? projectId : null}
 										searchInput={searchInput}
 										onSearchSelect={openFromFilePicker}
 										onSearchEscape={leaveFileSearch}

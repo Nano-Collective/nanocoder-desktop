@@ -582,7 +582,7 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 				await page.getByRole('button', {name: 'open fixture panel'}).count(),
 				fixtureErrors.join('\n'),
 			).toBe(1);
-			for (const width of [1240, 1020, 841, 840, 839]) {
+			for (const width of [1240, 1020, 932, 931, 841, 840, 839]) {
 				await page.setViewportSize({width, height: 900});
 				const typedDraft = `typed ${theme} ${width} draft`;
 				await page
@@ -601,13 +601,16 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 					includeHidden: true,
 				});
 				await expect(draft).toHaveValue(typedDraft);
-				if (width <= 840) {
+				if (width < 932) {
 					await expect(chat).toBeHidden();
-					const railWidth = 212;
+					const railWidth = width <= 840 ? 212 : 232;
 					expect((await panel.boundingBox())?.width).toBe(width - railWidth);
-				} else await expect(chat).toBeVisible();
+				} else {
+					await expect(chat).toBeVisible();
+					expect((await chat.boundingBox())?.width).toBeGreaterThanOrEqual(420);
+				}
 				const close = panel.getByRole('button', {
-					name: width <= 840 ? 'back to chat' : 'close panel',
+					name: width < 932 ? 'back to chat' : 'close panel',
 					exact: true,
 				});
 				await close.focus();
