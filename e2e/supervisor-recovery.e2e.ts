@@ -271,8 +271,13 @@ for (const theme of ['dark', 'light'] as const) {
 					);
 				} else {
 					if (action === 'remove') {
-						const confirmation = page.getByRole('dialog', {name: 'remove from desktop', exact: true});
-						await confirmation.getByRole('button', {name: 'remove from desktop', exact: true}).click();
+						const confirmation = page.getByRole('dialog', {
+							name: 'remove from desktop',
+							exact: true,
+						});
+						await confirmation
+							.getByRole('button', {name: 'remove from desktop', exact: true})
+							.click();
 						await expect(confirmation).toBeHidden();
 					}
 					await expect(notice).toHaveCount(0);

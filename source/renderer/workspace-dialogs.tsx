@@ -98,7 +98,16 @@ export function WorkspaceDialogs({
 			);
 		case 'runtime':
 		case 'settings':
-			return <SettingsDialog {...settings} runtime={runtime} initialSection={kind === 'runtime' ? 'runtime' : settings.initialSection} onClose={onClose} />;
+			return (
+				<SettingsDialog
+					{...settings}
+					runtime={runtime}
+					initialSection={
+						kind === 'runtime' ? 'runtime' : settings.initialSection
+					}
+					onClose={onClose}
+				/>
+			);
 		default:
 			return null;
 	}

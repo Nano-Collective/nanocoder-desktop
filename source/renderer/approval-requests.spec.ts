@@ -264,9 +264,7 @@ test('A11Y-03 queued approval landmarks have unique payload-free positions', t =
 	const names = [
 		...markup.matchAll(/aria-label="(permission request[^"]*)"/g),
 	].map(match => match[1]);
-	t.deepEqual(names, [
-		'permission request 1 of 2',
-	]);
+	t.deepEqual(names, ['permission request 1 of 2']);
 	t.false(names.join().includes('private-'));
 	t.false(names.join().includes(request.title));
 	t.is((markup.match(/role="alertdialog"/g) ?? []).length, 1);

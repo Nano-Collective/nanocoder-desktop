@@ -153,7 +153,12 @@ export function Composer(props: ComposerProps) {
 					send();
 				}}
 			>
-				{props.emptyThread && <p className="composer-project"><Icon name="folder" />{props.projectName}</p>}
+				{props.emptyThread && (
+					<p className="composer-project">
+						<Icon name="folder" />
+						{props.projectName}
+					</p>
+				)}
 				<span id={descriptionId} className="sr-only" aria-hidden="true">
 					{description}
 				</span>
@@ -163,13 +168,19 @@ export function Composer(props: ComposerProps) {
 						aria-label="attached to your next message"
 					>
 						{props.attachments.map(chip => (
-							<li key={chip.id} className="composer-chip" data-page={chip.page ? true : undefined}>
+							<li
+								key={chip.id}
+								className="composer-chip"
+								data-page={chip.page ? true : undefined}
+							>
 								{chip.page ? (
 									<span className="composer-page-label">
 										<strong>{chip.page.title}</strong>
 										<span>{chip.page.origin}</span>
 									</span>
-								) : <span className="composer-chip-label">{chip.label}</span>}
+								) : (
+									<span className="composer-chip-label">{chip.label}</span>
+								)}
 								<button
 									type="button"
 									className="composer-chip-remove"
@@ -224,7 +235,11 @@ export function Composer(props: ComposerProps) {
 				/>
 				<div className="composer-control-rail">
 					{props.onOpenFiles && (
-						<Button aria-label="open files to attach context" title="Attach from Files" onClick={props.onOpenFiles}>
+						<Button
+							aria-label="open files to attach context"
+							title="Attach from Files"
+							onClick={props.onOpenFiles}
+						>
 							<Icon name="files" />
 						</Button>
 					)}
@@ -251,7 +266,11 @@ export function Composer(props: ComposerProps) {
 							aria-label={`model and provider for ${modelTarget}`}
 							aria-describedby={noteId}
 						>
-							model<span className="composer-model-hint"> · after first message</span>
+							model
+							<span className="composer-model-hint">
+								{' '}
+								· after first message
+							</span>
 						</Button>
 					)}
 					<Dropdown

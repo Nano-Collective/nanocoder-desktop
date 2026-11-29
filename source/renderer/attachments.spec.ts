@@ -125,5 +125,7 @@ test('UI-12 the page tile keeps its title in the renderer and sends only its URL
 		title: 'Harbor preview',
 		origin: 'http://localhost:5173',
 	});
-	t.deepEqual(promptAttachments([page]), [{kind: 'browser-page', url: page.url}]);
+	t.deepEqual(promptAttachments([page]), [
+		{kind: 'browser-page', url: page.url},
+	]);
 });

@@ -399,7 +399,9 @@ const drivers: CaptureState[] = [
 				.getByRole('region', {name: 'project threads'})
 				.getByRole('button', {name: 'new thread', exact: true})
 				.click();
-			await expect(capture.page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
+			await expect(
+				capture.page.getByRole('textbox', {name: 'message', exact: true}),
+			).toBeFocused();
 		},
 	},
 	{

@@ -55,7 +55,9 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 			closeLabel="close thread actions"
 			onClose={api.close}
 		>
-			<p className="dialog-target">{thread.title} · {data.projectName}</p>
+			<p className="dialog-target">
+				{thread.title} · {data.projectName}
+			</p>
 			<div className="thread-menu-items">
 				<Button
 					className="thread-menu-item"
@@ -293,7 +295,8 @@ export function ThreadDialogs({
 }): React.ReactElement | null {
 	const {close} = api;
 	const thread = data.threads.find(row => row.id === request.threadId);
-	const stale = !thread || (request.kind === 'other-thread' && !isRunning(thread));
+	const stale =
+		!thread || (request.kind === 'other-thread' && !isRunning(thread));
 	React.useEffect(() => {
 		if (stale) close();
 	}, [stale, close]);

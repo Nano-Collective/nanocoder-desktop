@@ -325,7 +325,13 @@ function DiffView({
 			if (scrollPositions.size > 12 && !oldest.done)
 				scrollPositions.delete(oldest.value);
 		};
-	}, [contentWidth.fingerprint, fingerprint, scrollPositions, scrollKey, updateWindow]);
+	}, [
+		contentWidth.fingerprint,
+		fingerprint,
+		scrollPositions,
+		scrollKey,
+		updateWindow,
+	]);
 
 	const showFind = React.useCallback(
 		(opener: HTMLElement | null) => {

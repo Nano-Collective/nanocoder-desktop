@@ -137,7 +137,10 @@ export function Workbench({
 				className="workbench-panel"
 			>
 				{tab === 'files' && (
-					<div className="files-layout" data-preview={Boolean(files.state.preview)}>
+					<div
+						className="files-layout"
+						data-preview={Boolean(files.state.preview)}
+					>
 						<FileSearch
 							key={searchProjectId}
 							projectId={searchProjectId}
@@ -145,28 +148,28 @@ export function Workbench({
 							onSelect={onSearchSelect}
 							onEscape={onSearchEscape}
 						>
-						<p className="files-hint">
-							{keyHint(
-								'↑↓ move · → expand · ← collapse · ↵ open · ⇧↵ attach to chat',
-							)}
-						</p>
-						{files.state.directories['']?.status === 'loading' &&
-							!files.state.directories[''].listing && (
-								<p role="status">reading the project…</p>
-							)}
-						{files.state.directories['']?.status === 'error' &&
-							!files.state.directories[''].listing && (
-								<p role="alert">{files.state.directories[''].error}</p>
-							)}
-						<FileTree
-							rows={files.rows}
-							selected={files.state.selected}
-							attachable={attachReason === null}
-							onToggle={files.toggle}
-							onOpen={files.open}
-							onFocus={files.focus}
-							onAttach={onAttachFile}
-						/>
+							<p className="files-hint">
+								{keyHint(
+									'↑↓ move · → expand · ← collapse · ↵ open · ⇧↵ attach to chat',
+								)}
+							</p>
+							{files.state.directories['']?.status === 'loading' &&
+								!files.state.directories[''].listing && (
+									<p role="status">reading the project…</p>
+								)}
+							{files.state.directories['']?.status === 'error' &&
+								!files.state.directories[''].listing && (
+									<p role="alert">{files.state.directories[''].error}</p>
+								)}
+							<FileTree
+								rows={files.rows}
+								selected={files.state.selected}
+								attachable={attachReason === null}
+								onToggle={files.toggle}
+								onOpen={files.open}
+								onFocus={files.focus}
+								onAttach={onAttachFile}
+							/>
 						</FileSearch>
 						{files.state.preview && (
 							<FilePreview

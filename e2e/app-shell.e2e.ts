@@ -401,7 +401,10 @@ test('project actions support arrow keys, scoped commands and focus return', asy
 	const menu = page.getByRole('menu', {name: 'Project actions'});
 	await trigger.press('ArrowDown');
 	await expect(menu.getByRole('menuitem')).toHaveText([
-		'New thread', 'Show files', 'Import saved sessions…', 'Manage projects…',
+		'New thread',
+		'Show files',
+		'Import saved sessions…',
+		'Manage projects…',
 	]);
 	await expect(menu.getByRole('menuitem').first()).toBeFocused();
 	await page.keyboard.press('End');

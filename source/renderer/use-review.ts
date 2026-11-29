@@ -13,12 +13,15 @@ import {
 	storeInteraction,
 } from '@/renderer/review-interaction';
 
-export type ReviewScrollPositions = Map<string, {
-	fingerprint: string;
-	top: number;
-	left: number;
-	targetRevision: number | null;
-}>;
+export type ReviewScrollPositions = Map<
+	string,
+	{
+		fingerprint: string;
+		top: number;
+		left: number;
+		targetRevision: number | null;
+	}
+>;
 
 export function useReview(
 	projectId: string | null,

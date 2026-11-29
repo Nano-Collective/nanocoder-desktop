@@ -58,23 +58,23 @@ export function FilePreview({
 				<details className="file-preview-menu">
 					<summary>file actions</summary>
 					<div
-					className="file-preview-actions"
-					role="group"
-					aria-label="file actions"
-				>
-					<Button
-						onClick={() => onAttach(preview.path)}
-						disabled={attachReason !== null || preview.value?.kind !== 'text'}
-						title={attachReason ?? undefined}
+						className="file-preview-actions"
+						role="group"
+						aria-label="file actions"
 					>
-						attach to chat
-					</Button>
-					<Button onClick={() => onOpenEditor(preview.path, preview.line)}>
-						open in editor
-					</Button>
-					<Button onClick={() => onReveal(preview.path)}>reveal</Button>
-					<Button onClick={onClose}>close preview</Button>
-				</div>
+						<Button
+							onClick={() => onAttach(preview.path)}
+							disabled={attachReason !== null || preview.value?.kind !== 'text'}
+							title={attachReason ?? undefined}
+						>
+							attach to chat
+						</Button>
+						<Button onClick={() => onOpenEditor(preview.path, preview.line)}>
+							open in editor
+						</Button>
+						<Button onClick={() => onReveal(preview.path)}>reveal</Button>
+						<Button onClick={onClose}>close preview</Button>
+					</div>
 				</details>
 			</header>
 			{attachReason && value?.kind === 'text' && (

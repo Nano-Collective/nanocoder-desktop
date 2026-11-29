@@ -10,19 +10,23 @@ export interface AttachmentChip {
 
 // Attachments belong to one thread and live only in memory until the next
 // prompt carries them (CHAT-16): nothing here is written anywhere.
-export type PendingAttachment = PromptAttachment | {
-	kind: 'browser-page';
-	url: string;
-	displayTitle: string;
-};
+export type PendingAttachment =
+	| PromptAttachment
+	| {
+			kind: 'browser-page';
+			url: string;
+			displayTitle: string;
+	  };
 
 export type AttachmentStore = Record<string, PendingAttachment[]>;
 
 // Rebuild the strict page request. Main resolves the title from the live page.
-export function promptAttachments(items: readonly PendingAttachment[]): PromptAttachment[] {
-	return items.map(item => item.kind === 'browser-page'
-		? {kind: 'browser-page', url: item.url}
-		: item);
+export function promptAttachments(
+	items: readonly PendingAttachment[],
+): PromptAttachment[] {
+	return items.map(item =>
+		item.kind === 'browser-page' ? {kind: 'browser-page', url: item.url} : item,
+	);
 }
 
 export const attachmentKey = (projectId: string, threadId: string): string =>
@@ -52,7 +56,11 @@ export function chips(list: readonly PendingAttachment[]): AttachmentChip[] {
 		if (item.kind === 'browser-page') {
 			try {
 				const origin = new URL(item.url).origin;
-				chip.page = {title: ('displayTitle' in item && item.displayTitle) || 'browser page', origin};
+				chip.page = {
+					title:
+						('displayTitle' in item && item.displayTitle) || 'browser page',
+					origin,
+				};
 			} catch {}
 		}
 		return chip;

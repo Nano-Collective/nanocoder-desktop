@@ -56,7 +56,17 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 					disabled={props.pending}
 					onClick={() => props.onOpen(thread.id)}
 				>
-					<span aria-hidden="true" className={`thread-glyph thread-glyph--${status.tone}`}>{status.glyph}{selected && <span className="overlay-sr-only thread-state-label">{status.label}</span>}</span>
+					<span
+						aria-hidden="true"
+						className={`thread-glyph thread-glyph--${status.tone}`}
+					>
+						{status.glyph}
+						{selected && (
+							<span className="overlay-sr-only thread-state-label">
+								{status.label}
+							</span>
+						)}
+					</span>
 					<span className="thread-copy">
 						<span className="thread-title">{thread.title}</span>
 						{riskLabel && <span className="thread-retention">{riskLabel}</span>}

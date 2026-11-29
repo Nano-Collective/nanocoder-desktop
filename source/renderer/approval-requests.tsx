@@ -125,7 +125,9 @@ function useApprovalFocus(
 						?.scrollIntoView({block: 'nearest'});
 				}
 			} else if (origin.current !== undefined) {
-				const target = canFocus(fallback?.current) ? fallback.current : origin.current;
+				const target = canFocus(fallback?.current)
+					? fallback.current
+					: origin.current;
 				if (canFocus(target)) {
 					origin.current = undefined;
 					target.focus();
@@ -209,18 +211,36 @@ function PermissionCard({
 				tabIndex={-1}
 				onKeyDown={event => {
 					if (
-						answering || event.nativeEvent.isComposing || event.altKey ||
-						event.ctrlKey || event.metaKey || event.shiftKey
-					) return;
-					if (event.target === event.currentTarget && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
+						answering ||
+						event.nativeEvent.isComposing ||
+						event.altKey ||
+						event.ctrlKey ||
+						event.metaKey ||
+						event.shiftKey
+					)
+						return;
+					if (
+						event.target === event.currentTarget &&
+						['ArrowDown', 'ArrowUp'].includes(event.key)
+					) {
 						event.preventDefault();
-						const rows = event.currentTarget.querySelectorAll<HTMLInputElement>('input[type=radio]');
-						const row = event.key === 'ArrowDown' ? rows[0] : rows[rows.length - 1];
+						const rows =
+							event.currentTarget.querySelectorAll<HTMLInputElement>(
+								'input[type=radio]',
+							);
+						const row =
+							event.key === 'ArrowDown' ? rows[0] : rows[rows.length - 1];
 						row?.focus();
 						row?.click();
 						return;
 					}
-					if (event.key === 'Enter' && !event.repeat && choice && (event.target === event.currentTarget || event.target instanceof HTMLInputElement)) {
+					if (
+						event.key === 'Enter' &&
+						!event.repeat &&
+						choice &&
+						(event.target === event.currentTarget ||
+							event.target instanceof HTMLInputElement)
+					) {
 						event.preventDefault();
 						choose(request, choice.id);
 						return;
@@ -255,12 +275,22 @@ function PermissionCard({
 						: APPROVAL_EFFECT}
 				</p>
 				<SourceLine request={request} id={id} className="approval-effect" />
-				<div className="approval-options" role="radiogroup" aria-labelledby={`${id}-title`}>
+				<div
+					className="approval-options"
+					role="radiogroup"
+					aria-labelledby={`${id}-title`}
+				>
 					{request.options.map((option, index) => (
 						<label key={option.id} className="approval-option">
-							<input type="radio" name={id} value={option.id} checked={choice?.id === option.id}
+							<input
+								type="radio"
+								name={id}
+								value={option.id}
+								checked={choice?.id === option.id}
 								aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-								disabled={answering} onChange={() => setSelected(option.id)} />
+								disabled={answering}
+								onChange={() => setSelected(option.id)}
+							/>
 							<span aria-hidden="true">{index + 1}</span>
 							{option.name}
 						</label>
@@ -272,7 +302,11 @@ function PermissionCard({
 						{POLICY_NOTE}
 					</p>
 				)}
-				<Button className="approval-confirm" disabled={!choice || answering} onClick={() => choice && choose(request, choice.id)}>
+				<Button
+					className="approval-confirm"
+					disabled={!choice || answering}
+					onClick={() => choice && choose(request, choice.id)}
+				>
 					Confirm
 				</Button>
 				{error && <p role="alert">{error}</p>}
@@ -430,7 +464,9 @@ export function ApprovalRequests({
 	const [showDraft, setShowDraft] = React.useState(false);
 	const ordered = React.useMemo(() => {
 		const visible = requests.find(request => request.id === visibleId);
-		return visible ? [visible, ...requests.filter(request => request !== visible)] : requests;
+		return visible
+			? [visible, ...requests.filter(request => request !== visible)]
+			: requests;
 	}, [requests, visibleId]);
 	const active = ordered[0];
 	const questionId = openQuestionId(ordered, collapsed);
@@ -478,7 +514,11 @@ export function ApprovalRequests({
 		});
 	};
 	return active ? (
-		<div className="approval-requests" ref={container} data-show-draft={showDraft}>
+		<div
+			className="approval-requests"
+			ref={container}
+			data-show-draft={showDraft}
+		>
 			{questionId ? (
 				<QuestionDialog
 					key={active.id}
@@ -508,18 +548,34 @@ export function ApprovalRequests({
 				<div className="approval-toolbar">
 					{ordered.length > 1 && (
 						<details key={active.id}>
-							<summary>{ordered.length - 1} more {ordered.length === 2 ? 'request' : 'requests'}</summary>
+							<summary>
+								{ordered.length - 1} more{' '}
+								{ordered.length === 2 ? 'request' : 'requests'}
+							</summary>
 							{ordered.slice(1).map(request => (
-								<Button key={request.id} disabled={answering} onClick={() => setVisibleId(request.id)}>
+								<Button
+									key={request.id}
+									disabled={answering}
+									onClick={() => setVisibleId(request.id)}
+								>
 									{request.title}
 								</Button>
 							))}
 						</details>
 					)}
-					{fallbackFocus && <Button aria-expanded={showDraft} onClick={() => setShowDraft(value => !value)}>
-						{showDraft ? 'Hide saved draft' : 'Show saved draft'}
-					</Button>}
-					{onCancel && <Button disabled={stopping || answering} onClick={onCancel}>cancel turn</Button>}
+					{fallbackFocus && (
+						<Button
+							aria-expanded={showDraft}
+							onClick={() => setShowDraft(value => !value)}
+						>
+							{showDraft ? 'Hide saved draft' : 'Show saved draft'}
+						</Button>
+					)}
+					{onCancel && (
+						<Button disabled={stopping || answering} onClick={onCancel}>
+							cancel turn
+						</Button>
+					)}
 				</div>
 			)}
 		</div>

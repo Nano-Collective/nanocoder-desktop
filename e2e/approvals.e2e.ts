@@ -162,11 +162,12 @@ test('permission takes focus, supports only its offered numbered choices and res
 	await expect(dialogs()).toHaveAccessibleDescription(
 		/^Nanocoder · execute_bash · normal mode .+ approval does not guarantee success\.$/,
 	);
-	await expect(cards().getByRole('radio').nth(0)).toHaveAccessibleName(
-		'Allow',
-	);
+	await expect(cards().getByRole('radio').nth(0)).toHaveAccessibleName('Allow');
 	await expect(cards().getByRole('radio').nth(1)).toHaveAccessibleName('Deny');
-	await expect(cards().locator('.approval-option > span')).toHaveText(['1', '2']);
+	await expect(cards().locator('.approval-option > span')).toHaveText([
+		'1',
+		'2',
+	]);
 	await page.keyboard.press('9');
 	await expect(cards()).toBeVisible();
 	await dialogs().dispatchEvent('keydown', {key: '1', repeat: true});

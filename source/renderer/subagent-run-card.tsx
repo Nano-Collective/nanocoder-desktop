@@ -106,7 +106,10 @@ export const SubagentRunCard = React.memo(function SubagentRunCard({
 			)}
 			<details className="subagent-fallback">
 				<summary>Reported details</summary>
-				<p>display-only progress · depth, elapsed time and child tool details were not reported.</p>
+				<p>
+					display-only progress · depth, elapsed time and child tool details
+					were not reported.
+				</p>
 			</details>
 			{canStop && (
 				<div className="subagent-foot">

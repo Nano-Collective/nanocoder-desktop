@@ -96,7 +96,8 @@
 	border-radius: 6px;
 	cursor: pointer;
 }
-.approval-option:has(:checked), .approval-option:hover {
+.approval-option:has(:checked),
+.approval-option:hover {
 	background: var(--colors-surface-elevated);
 }
 .approval-confirm {
@@ -115,7 +116,8 @@
 .approval-toolbar details button {
 	display: block;
 }
-.shell-conversation-footer:has(.approval-requests[data-show-draft="false"]) .shell-composer,
+.shell-conversation-footer:has(.approval-requests[data-show-draft="false"])
+	.shell-composer,
 .shell-conversation-footer:has(.approval-requests) .composer-hint-row {
 	display: none;
 }

@@ -50,7 +50,12 @@ export function RuntimeDialogBody({
 			{reason && <p role="status">{reason}</p>}
 			{runtime?.ok && (
 				<dl className="runtime-rows">
-					{desktopVersion && <div><dt>Desktop</dt><dd>{desktopVersion}</dd></div>}
+					{desktopVersion && (
+						<div>
+							<dt>Desktop</dt>
+							<dd>{desktopVersion}</dd>
+						</div>
+					)}
 					<div>
 						<dt>Nanocoder</dt>
 						<dd>

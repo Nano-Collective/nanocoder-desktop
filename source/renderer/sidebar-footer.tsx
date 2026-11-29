@@ -53,7 +53,10 @@ export function SidebarFooter({
 						onClick={event => onOpenRuntime?.(event.currentTarget)}
 					>
 						<Icon name="info" />
-						<span className="overlay-sr-only"><span aria-hidden="true">{line.glyph} </span>{line.text}</span>
+						<span className="overlay-sr-only">
+							<span aria-hidden="true">{line.glyph} </span>
+							{line.text}
+						</span>
 					</Button>
 				)}
 				{onOpenShortcuts && (

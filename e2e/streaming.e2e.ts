@@ -498,7 +498,9 @@ test('transcript follows only at the end and copies exact message and fence text
 
 	const firstUserRow = await page.locator('.gate-message-user').elementHandle();
 	await page.getByRole('button', {name: 'new thread', exact: true}).click();
-	await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
+	await expect(
+		page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeFocused();
 	await input.fill('different thread fixture');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect.poll(itemCount).toBeGreaterThanOrEqual(20);

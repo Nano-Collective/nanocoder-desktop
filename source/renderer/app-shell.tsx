@@ -133,7 +133,8 @@ export function AppShell({
 	const viewport = useViewport();
 	// A saved size is kept between the limits the handles use, so a stored 1 cannot hide a panel.
 	const railMax = Math.min(420, viewport.width - 420);
-	const defaultRail = viewport.width <= 840 ? 212 : viewport.width <= 1050 ? 232 : 260;
+	const defaultRail =
+		viewport.width <= 840 ? 212 : viewport.width <= 1050 ? 232 : 260;
 	const rail = clampSize(sizes.rail ?? defaultRail, 180, railMax);
 	const workbenchDefault = Math.min(
 		720,
@@ -141,14 +142,23 @@ export function AppShell({
 	);
 	const workbenchMax = viewport.width - rail - 420;
 	const takeover = viewport.width <= 840 || workbenchMax < 280;
-	const workbenchSize = clampSize(sizes.workbench ?? workbenchDefault, 280, workbenchMax);
+	const workbenchSize = clampSize(
+		sizes.workbench ?? workbenchDefault,
+		280,
+		workbenchMax,
+	);
 	const lastFocus = React.useRef<HTMLElement | null>(null);
 	const previousTakeover = React.useRef(takeover);
 	React.useLayoutEffect(() => {
 		const entering = takeover && !previousTakeover.current;
 		previousTakeover.current = takeover;
 		const target = lastFocus.current;
-		if (entering && workbench && target?.isConnected && target.closest('.shell-chat-column')) {
+		if (
+			entering &&
+			workbench &&
+			target?.isConnected &&
+			target.closest('.shell-chat-column')
+		) {
 			workbench.onClose();
 			requestAnimationFrame(() => target.focus({preventScroll: true}));
 		}
@@ -164,7 +174,13 @@ export function AppShell({
 		'--shell-bottom-height': `${bottom}px`,
 	} as React.CSSProperties;
 	return (
-		<div className="app-shell" style={style} onFocusCapture={event => { lastFocus.current = event.target; }}>
+		<div
+			className="app-shell"
+			style={style}
+			onFocusCapture={event => {
+				lastFocus.current = event.target;
+			}}
+		>
 			<aside className="shell-project-rail" aria-label="project rail">
 				<ResizeHandle
 					label="resize sidebar"
@@ -213,121 +229,126 @@ export function AppShell({
 						{palette}
 					</div>
 				</header>
-				<div className="shell-canvas" data-workbench-open={Boolean(workbench)} data-takeover={Boolean(workbench) && takeover}>
+				<div
+					className="shell-canvas"
+					data-workbench-open={Boolean(workbench)}
+					data-takeover={Boolean(workbench) && takeover}
+				>
 					<div className="shell-chat-column">
-					<main
-						className="shell-stream"
-						aria-label="conversation workspace"
-						data-composer-placement={composerPlacement}
-					>
-						{findBar && <div className="shell-find-bar">{findBar}</div>}
-						<div
-							ref={scroller}
-							className="shell-stream-scroll"
-							role="region"
-							aria-label="conversation"
-							tabIndex={0}
-							onScroll={event => {
-								if (followKey === undefined || follow.key !== followKey) return;
-								const element = event.currentTarget;
-								const previous = metrics.current;
-								const resized =
-									previous.height !== element.clientHeight ||
-									previous.width !== element.clientWidth ||
-									previous.content !== element.scrollHeight;
-								if (resized && follow.following) {
-									scrollToEnd();
-									return;
-								}
-								metrics.current = {
-									height: element.clientHeight,
-									width: element.clientWidth,
-									content: element.scrollHeight,
-								};
-								const atBottom =
-									element.scrollHeight -
-										element.scrollTop -
-										element.clientHeight <=
-									2;
-								dispatchFollow({
-									type: 'scroll',
-									atBottom,
-								});
-							}}
+						<main
+							className="shell-stream"
+							aria-label="conversation workspace"
+							data-composer-placement={composerPlacement}
 						>
-							{streamTools && (
-								<div
-									className="shell-stream-tools"
-									data-shell-slot="stream-tools"
-								>
-									{streamTools}
-								</div>
-							)}
-							<div ref={content} className="technical-gate">
-								{children}
-							</div>
-						</div>
-						{showLatest && (
-							<Button
-								className="shell-latest"
-								aria-label="latest"
-								onFocus={() => setLatestFocused(true)}
-								onBlur={() => setLatestFocused(false)}
-								onMouseDown={event => event.preventDefault()}
-								onKeyDown={event => {
-									if (event.key !== 'End') return;
-									event.preventDefault();
-									scroller.current?.focus({preventScroll: true});
-									dispatchFollow({type: 'latest'});
-								}}
-								onClick={event => {
-									const element = scroller.current;
-									const keyboard =
-										document.activeElement === event.currentTarget;
-									dispatchFollow({type: 'latest'});
-									if (keyboard) element?.focus({preventScroll: true});
+							{findBar && <div className="shell-find-bar">{findBar}</div>}
+							<div
+								ref={scroller}
+								className="shell-stream-scroll"
+								role="region"
+								aria-label="conversation"
+								tabIndex={0}
+								onScroll={event => {
+									if (followKey === undefined || follow.key !== followKey)
+										return;
+									const element = event.currentTarget;
+									const previous = metrics.current;
+									const resized =
+										previous.height !== element.clientHeight ||
+										previous.width !== element.clientWidth ||
+										previous.content !== element.scrollHeight;
+									if (resized && follow.following) {
+										scrollToEnd();
+										return;
+									}
+									metrics.current = {
+										height: element.clientHeight,
+										width: element.clientWidth,
+										content: element.scrollHeight,
+									};
+									const atBottom =
+										element.scrollHeight -
+											element.scrollTop -
+											element.clientHeight <=
+										2;
+									dispatchFollow({
+										type: 'scroll',
+										atBottom,
+									});
 								}}
 							>
-								<Icon name="latest" size={14} />
-								latest
-							</Button>
-						)}
-						<div className="shell-conversation-footer">
-							{approvalShelf && (
-								<div
-									className="shell-approval-shelf"
-									aria-label="approval shelf"
-								>
-									{approvalShelf}
+								{streamTools && (
+									<div
+										className="shell-stream-tools"
+										data-shell-slot="stream-tools"
+									>
+										{streamTools}
+									</div>
+								)}
+								<div ref={content} className="technical-gate">
+									{children}
 								</div>
+							</div>
+							{showLatest && (
+								<Button
+									className="shell-latest"
+									aria-label="latest"
+									onFocus={() => setLatestFocused(true)}
+									onBlur={() => setLatestFocused(false)}
+									onMouseDown={event => event.preventDefault()}
+									onKeyDown={event => {
+										if (event.key !== 'End') return;
+										event.preventDefault();
+										scroller.current?.focus({preventScroll: true});
+										dispatchFollow({type: 'latest'});
+									}}
+									onClick={event => {
+										const element = scroller.current;
+										const keyboard =
+											document.activeElement === event.currentTarget;
+										dispatchFollow({type: 'latest'});
+										if (keyboard) element?.focus({preventScroll: true});
+									}}
+								>
+									<Icon name="latest" size={14} />
+									latest
+								</Button>
 							)}
-							{composer && <div className="shell-composer">{composer}</div>}
-						</div>
-					</main>
-				{bottomPanel && (
-					<section
-						className="shell-bottom-panel"
-						aria-label="project tools"
-						data-shell-slot="bottom-panel"
-					>
-						<ResizeHandle
-							label="resize bottom panel"
-							axis="y"
-							direction={-1}
-							className="shell-bottom-resize"
-							size={bottom}
-							min={160}
-							max={bottomMax}
-							onResize={size =>
-								setSize('bottom', saved =>
-									size === bottomHeight(saved) ? saved : size,
-								)
-							}
-							onReset={() => setSize('bottom', undefined)}
-						/>
-						{bottomPanel}
-					</section>
-				)}
+							<div className="shell-conversation-footer">
+								{approvalShelf && (
+									<div
+										className="shell-approval-shelf"
+										aria-label="approval shelf"
+									>
+										{approvalShelf}
+									</div>
+								)}
+								{composer && <div className="shell-composer">{composer}</div>}
+							</div>
+						</main>
+						{bottomPanel && (
+							<section
+								className="shell-bottom-panel"
+								aria-label="project tools"
+								data-shell-slot="bottom-panel"
+							>
+								<ResizeHandle
+									label="resize bottom panel"
+									axis="y"
+									direction={-1}
+									className="shell-bottom-resize"
+									size={bottom}
+									min={160}
+									max={bottomMax}
+									onResize={size =>
+										setSize('bottom', saved =>
+											size === bottomHeight(saved) ? saved : size,
+										)
+									}
+									onReset={() => setSize('bottom', undefined)}
+								/>
+								{bottomPanel}
+							</section>
+						)}
 					</div>
 					{workbench && (
 						<aside
@@ -350,9 +371,7 @@ export function AppShell({
 								<h2>{workbench.title}</h2>
 								<Button
 									className="close-button"
-									aria-label={
-										takeover ? 'back to chat' : 'close panel'
-									}
+									aria-label={takeover ? 'back to chat' : 'close panel'}
 									onClick={workbench.onClose}
 								>
 									<Icon name="close" size={16} />
@@ -362,7 +381,6 @@ export function AppShell({
 						</aside>
 					)}
 				</div>
-
 			</div>
 		</div>
 	);

@@ -86,7 +86,9 @@ test('the rail uses the body stack and code faces load from bundled app resource
 			loaded: [...document.fonts].some(
 				face => face.family === 'Fira Code' && face.status === 'loaded',
 			),
-			family: getComputedStyle(document.querySelector('.shell-project-rail') ?? document.body).fontFamily,
+			family: getComputedStyle(
+				document.querySelector('.shell-project-rail') ?? document.body,
+			).fontFamily,
 			resources: sources,
 			bundledFont: {
 				status: response.status,
@@ -100,7 +102,9 @@ test('the rail uses the body stack and code faces load from bundled app resource
 	expect(fonts.bundledFont.status).toBe(200);
 	expect(fonts.bundledFont.bytes).toBeGreaterThan(1000);
 	for (const resource of fonts.resources) {
-		expect(resource).toMatch(/^app:\/\/renderer\/(?:assets\/fira-code-|fonts\/[a-z]+\.woff2$)/);
+		expect(resource).toMatch(
+			/^app:\/\/renderer\/(?:assets\/fira-code-|fonts\/[a-z]+\.woff2$)/,
+		);
 	}
 	expect(requests.filter(url => /^https?:/.test(url))).toEqual([]);
 	await expect(page.locator('html')).toHaveCSS(

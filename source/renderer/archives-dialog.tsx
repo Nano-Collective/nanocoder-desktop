@@ -32,7 +32,9 @@ export function ArchivedThreads({
 }: ArchivesProps): React.ReactElement {
 	const root = React.useRef<HTMLDivElement>(null);
 	const back = React.useRef<HTMLButtonElement>(null);
-	React.useLayoutEffect(() => { back.current?.focus(); }, []);
+	React.useLayoutEffect(() => {
+		back.current?.focus();
+	}, []);
 	const rows = threads.length;
 	// Disabling the clicked button drops focus, so move it to a neighbouring row.
 	const focusIndex = React.useRef<number | null>(null);
@@ -49,45 +51,51 @@ export function ArchivedThreads({
 			[Math.min(index, rows - 1)]?.focus();
 	}, [pending, rows]);
 	return (
-		<section className="archive-page" aria-label="archived threads" onKeyDown={event => {
-			if (event.key === 'Escape') onBack();
-		}}>
-			<Button ref={back} onClick={onBack}>Back to conversation</Button>
+		<section
+			className="archive-page"
+			aria-label="archived threads"
+			onKeyDown={event => {
+				if (event.key === 'Escape') onBack();
+			}}
+		>
+			<Button ref={back} onClick={onBack}>
+				Back to conversation
+			</Button>
 			<h2>Archived threads</h2>
 			<p>{projectName}</p>
 			<div ref={root}>
-			<p>
-				desktop metadata only. restoring a row does not select, resume or send
-				to Nanocoder.
-			</p>
-			{rows === 0 ? (
-				<p>no archived threads</p>
-			) : (
-				<ol className="archives-dialog-list" aria-label="archived threads">
-					{threads.map((thread, index) => (
-						<li key={thread.id} className="archives-dialog-row">
-							<span className="archives-dialog-text">
-								<span className="archives-dialog-title">{thread.title}</span>
-								<span className="archives-dialog-meta">
-									{[projectName, archivedAge(thread.lastActivityAt, now)]
-										.filter(Boolean)
-										.join(' · ')}
+				<p>
+					desktop metadata only. restoring a row does not select, resume or send
+					to Nanocoder.
+				</p>
+				{rows === 0 ? (
+					<p>no archived threads</p>
+				) : (
+					<ol className="archives-dialog-list" aria-label="archived threads">
+						{threads.map((thread, index) => (
+							<li key={thread.id} className="archives-dialog-row">
+								<span className="archives-dialog-text">
+									<span className="archives-dialog-title">{thread.title}</span>
+									<span className="archives-dialog-meta">
+										{[projectName, archivedAge(thread.lastActivityAt, now)]
+											.filter(Boolean)
+											.join(' · ')}
+									</span>
 								</span>
-							</span>
-							<Button
-								aria-label={`unarchive ${thread.title}`}
-								disabled={pending}
-								onClick={() => {
-									focusIndex.current = index;
-									onUnarchive(thread.id);
-								}}
-							>
-								unarchive
-							</Button>
-						</li>
-					))}
-				</ol>
-			)}
+								<Button
+									aria-label={`unarchive ${thread.title}`}
+									disabled={pending}
+									onClick={() => {
+										focusIndex.current = index;
+										onUnarchive(thread.id);
+									}}
+								>
+									unarchive
+								</Button>
+							</li>
+						))}
+					</ol>
+				)}
 			</div>
 		</section>
 	);

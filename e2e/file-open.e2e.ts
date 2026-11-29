@@ -379,13 +379,18 @@ test('FILE-01 SEC-04 Cmd/Ctrl+P displays an honest truncation notice when result
 
 test('UI-10 inline search keeps the explorer beside a long nested preview', async () => {
 	await start();
-	const name = 'reconciliation-summary-for-cross-region-batch-processing-with-audit-metadata.ts';
+	const name =
+		'reconciliation-summary-for-cross-region-batch-processing-with-audit-metadata.ts';
 	const path = `src/international-reconciliation-services/${name}`;
 	put(path, 'export const reconciled = true;\n');
 	await page.keyboard.press(shortcut);
-	const search = page.getByRole('combobox', {name: 'find a file in this project'});
+	const search = page.getByRole('combobox', {
+		name: 'find a file in this project',
+	});
 	await search.fill('reconciliation-summary');
-	await expect(page.getByRole('option', {name: new RegExp(name)})).toBeVisible();
+	await expect(
+		page.getByRole('option', {name: new RegExp(name)}),
+	).toBeVisible();
 	await search.press('Enter');
 	const preview = page.getByRole('region', {name: `preview of ${name}`});
 	await expect(preview).toBeFocused();
@@ -393,7 +398,9 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	await expect(preview.locator('.file-preview-path')).toHaveText(path);
 	const explorer = await page.locator('.files-explorer').boundingBox();
 	const document = await preview.boundingBox();
-	expect(explorer && document && explorer.x + explorer.width <= document.x + 1).toBe(true);
+	expect(
+		explorer && document && explorer.x + explorer.width <= document.x + 1,
+	).toBe(true);
 });
 
 test('FILE-05 collapsed folders refresh when re-expanded after on-disk changes', async () => {

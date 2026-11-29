@@ -286,7 +286,9 @@ test('#72 transcript find searches user, Markdown, tool and folded detail text',
 		await expect(transcriptStatus(page)).toHaveText(transcriptScope);
 		await expect(transcriptBar(page).locator('.find-bar-count')).toHaveCount(0);
 		await transcriptInput(page).fill('zephyr');
-		await expect(transcriptBar(page).locator('.find-bar-count')).toHaveText('1/7');
+		await expect(transcriptBar(page).locator('.find-bar-count')).toHaveText(
+			'1/7',
+		);
 		await expect(transcriptStatus(page)).toHaveText(
 			`1 of 7 · ${transcriptScope}`,
 		);
@@ -738,7 +740,9 @@ test('#106 a failed turn row stays beside its turn after the thread is rebuilt f
 
 		// Leaving the thread and coming back asks main for a fresh snapshot.
 		await page.getByRole('button', {name: 'new thread', exact: true}).click();
-		await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
+		await expect(
+			page.getByRole('textbox', {name: 'message', exact: true}),
+		).toBeFocused();
 		await page
 			.getByRole('region', {name: 'project threads'})
 			.getByRole('button', {name: /^failed turn one · /})

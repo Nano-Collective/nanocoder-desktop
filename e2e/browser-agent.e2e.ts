@@ -463,7 +463,9 @@ test("BRW-18 Nanocoder's own browser is off by default, and the browser tab turn
 		.getByRole('region', {name: 'project threads'})
 		.getByRole('button', {name: 'new thread', exact: true})
 		.click();
-	await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
+	await expect(
+		page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeFocused();
 	const composer = page.getByRole('textbox', {name: 'message', exact: true});
 	await composer.fill('second chat');
 	await page.getByRole('button', {name: 'send', exact: true}).click();

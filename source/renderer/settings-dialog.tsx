@@ -1,7 +1,11 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {Dropdown} from '@/renderer/dropdown';
-import {RuntimeDialogBody, RuntimeDialogFooter, type RuntimeDialogProps} from '@/renderer/runtime-dialog';
+import {
+	RuntimeDialogBody,
+	RuntimeDialogFooter,
+	type RuntimeDialogProps,
+} from '@/renderer/runtime-dialog';
 import {validateBrowserDefaultInput} from '@/renderer/settings-controller';
 import {ShortcutsList} from '@/renderer/shortcuts-list';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
@@ -106,7 +110,10 @@ function Appearance({
 	effectiveTheme,
 	onChangeTheme,
 	onUpdateSettings,
-}: Pick<SettingsDialogProps, 'settings' | 'effectiveTheme' | 'onChangeTheme' | 'onUpdateSettings'>) {
+}: Pick<
+	SettingsDialogProps,
+	'settings' | 'effectiveTheme' | 'onChangeTheme' | 'onUpdateSettings'
+>) {
 	const {theme} = settings;
 	return (
 		<>
@@ -140,18 +147,42 @@ function Appearance({
 			</p>
 			<h4>Typography</h4>
 			<div className="font-choices">
-				<label>Body font
-					<select value={settings.bodyFont} onChange={event =>
-						void onUpdateSettings({bodyFont: bodyFonts[event.currentTarget.selectedIndex]})
-					}>{bodyFonts.map(font => <option key={font}>{font}</option>)}</select>
+				<label>
+					Body font
+					<select
+						value={settings.bodyFont}
+						onChange={event =>
+							void onUpdateSettings({
+								bodyFont: bodyFonts[event.currentTarget.selectedIndex],
+							})
+						}
+					>
+						{bodyFonts.map(font => (
+							<option key={font}>{font}</option>
+						))}
+					</select>
 				</label>
-				<label>Code font
-					<select value={settings.codeFont} onChange={event =>
-						void onUpdateSettings({codeFont: codeFonts[event.currentTarget.selectedIndex]})
-					}>{codeFonts.map(font => <option key={font}>{font}</option>)}</select>
+				<label>
+					Code font
+					<select
+						value={settings.codeFont}
+						onChange={event =>
+							void onUpdateSettings({
+								codeFont: codeFonts[event.currentTarget.selectedIndex],
+							})
+						}
+					>
+						{codeFonts.map(font => (
+							<option key={font}>{font}</option>
+						))}
+					</select>
 				</label>
 			</div>
-			<p>Review the changes before sending.<br /><code>const changedFiles = 3;</code></p>
+			<p>
+				Review the changes before sending.
+				<br />
+				<code>const changedFiles = 3;</code>
+			</p>
 		</>
 	);
 }
@@ -609,8 +640,22 @@ export function SettingsDialog(props: SettingsDialogProps) {
 	return (
 		<div className="settings-layout dialog-shell--settings">
 			<aside className="settings-sidebar">
-				{props.logoSrc && <div className="settings-brand"><img src={props.logoSrc} alt="Nanocoder" width="32" height="32" /><span>Nanocoder Desktop</span></div>}
-				<button className="settings-back" type="button" onClick={onClose} aria-label="back to workspace" title="Back to workspace"><Icon name="back" /><span>Back to workspace</span></button>
+				{props.logoSrc && (
+					<div className="settings-brand">
+						<img src={props.logoSrc} alt="Nanocoder" width="32" height="32" />
+						<span>Nanocoder Desktop</span>
+					</div>
+				)}
+				<button
+					className="settings-back"
+					type="button"
+					onClick={onClose}
+					aria-label="back to workspace"
+					title="Back to workspace"
+				>
+					<Icon name="back" />
+					<span>Back to workspace</span>
+				</button>
 				<div
 					className="settings-nav"
 					role="tablist"
@@ -638,76 +683,91 @@ export function SettingsDialog(props: SettingsDialogProps) {
 								setSection(SECTIONS[next]);
 							}}
 						>
-							<Icon name={({appearance: 'sun', browser: 'files', sessions: 'archive', terminal: 'expand', runtime: 'info', shortcuts: 'keyboard'} as const)[name]} />
+							<Icon
+								name={
+									(
+										{
+											appearance: 'sun',
+											browser: 'files',
+											sessions: 'archive',
+											terminal: 'expand',
+											runtime: 'info',
+											shortcuts: 'keyboard',
+										} as const
+									)[name]
+								}
+							/>
 							<span>{name}</span>
 						</button>
 					))}
 				</div>
 			</aside>
-				<div
-					className="settings-body"
-					role="tabpanel"
-					id={panelId}
-					aria-labelledby={tabId(section)}
-					tabIndex={0}
-				>
-					<h3>{section}</h3>
-					{props.saving && (
-						<p className="settings-note" role="status">
-							saving…
-						</p>
-					)}
-					{props.error && (
-						<p className="settings-alert" role="alert">
-							{props.error}
-						</p>
-					)}
-					{section === 'appearance' && (
-						<Appearance
+			<div
+				className="settings-body"
+				role="tabpanel"
+				id={panelId}
+				aria-labelledby={tabId(section)}
+				tabIndex={0}
+			>
+				<h3>{section}</h3>
+				{props.saving && (
+					<p className="settings-note" role="status">
+						saving…
+					</p>
+				)}
+				{props.error && (
+					<p className="settings-alert" role="alert">
+						{props.error}
+					</p>
+				)}
+				{section === 'appearance' && (
+					<Appearance
+						settings={settings}
+						effectiveTheme={props.effectiveTheme}
+						onChangeTheme={props.onChangeTheme}
+						onUpdateSettings={onUpdateSettings}
+					/>
+				)}
+				{section === 'browser' && (
+					<>
+						{browser.error && (
+							<p className="settings-alert" role="alert">
+								{browser.error}
+							</p>
+						)}
+						<DefaultAddress
 							settings={settings}
-							effectiveTheme={props.effectiveTheme}
-							onChangeTheme={props.onChangeTheme}
 							onUpdateSettings={onUpdateSettings}
 						/>
-					)}
-					{section === 'browser' && (
-						<>
-							{browser.error && (
-								<p className="settings-alert" role="alert">
-									{browser.error}
-								</p>
-							)}
-							<DefaultAddress
-								settings={settings}
-								onUpdateSettings={onUpdateSettings}
-							/>
-							<PublicSites
-								settings={settings}
-								gates={props.gates}
-								onUpdateSettings={onUpdateSettings}
-							/>
-							<AgentControl settings={settings} browser={browser} />
-							<Profiles settings={settings} browser={browser} />
-						</>
-					)}
-					{section === 'sessions' && <Sessions retention={props.retention} />}
-					{section === 'terminal' && (
-						<Terminal settings={settings} onUpdateSettings={onUpdateSettings} />
-					)}
-					{section === 'runtime' && props.runtime && (
-						<>
-							<h4>Agent connection</h4>
-							<RuntimeDialogBody {...props.runtime} />
-							<div className="settings-row"><RuntimeDialogFooter {...props.runtime} onClose={onClose} /></div>
-						</>
-					)}
-					{section === 'shortcuts' && (
-						<ShortcutsList
-							mac={props.mac}
-							note="actions remain available as labelled buttons. custom shortcut editing is planned in a follow-up."
+						<PublicSites
+							settings={settings}
+							gates={props.gates}
+							onUpdateSettings={onUpdateSettings}
 						/>
-					)}
-				</div>
+						<AgentControl settings={settings} browser={browser} />
+						<Profiles settings={settings} browser={browser} />
+					</>
+				)}
+				{section === 'sessions' && <Sessions retention={props.retention} />}
+				{section === 'terminal' && (
+					<Terminal settings={settings} onUpdateSettings={onUpdateSettings} />
+				)}
+				{section === 'runtime' && props.runtime && (
+					<>
+						<h4>Agent connection</h4>
+						<RuntimeDialogBody {...props.runtime} />
+						<div className="settings-row">
+							<RuntimeDialogFooter {...props.runtime} onClose={onClose} />
+						</div>
+					</>
+				)}
+				{section === 'shortcuts' && (
+					<ShortcutsList
+						mac={props.mac}
+						note="actions remain available as labelled buttons. custom shortcut editing is planned in a follow-up."
+					/>
+				)}
 			</div>
+		</div>
 	);
 }

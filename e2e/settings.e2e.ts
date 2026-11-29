@@ -165,15 +165,24 @@ test('appearance persists body and code choices independently', async () => {
 	await dialog.getByLabel('Body font').selectOption('Geist');
 	await expect(page.locator('html')).toHaveAttribute('data-body-font', 'Geist');
 	await dialog.getByLabel('Code font').selectOption('IBM Plex Mono');
-	await expect(page.locator('html')).toHaveAttribute('data-code-font', 'IBM Plex Mono');
+	await expect(page.locator('html')).toHaveAttribute(
+		'data-code-font',
+		'IBM Plex Mono',
+	);
 	await page.keyboard.press('Escape');
 	await openSettingsFromFooter();
 	await expect(dialog.getByLabel('Body font')).toHaveValue('Geist');
 	await expect(dialog.getByLabel('Code font')).toHaveValue('IBM Plex Mono');
 	await dialog.getByLabel('Body font').selectOption('SF Pro');
-	await expect(page.locator('html')).toHaveAttribute('data-body-font', 'SF Pro');
+	await expect(page.locator('html')).toHaveAttribute(
+		'data-body-font',
+		'SF Pro',
+	);
 	await dialog.getByLabel('Code font').selectOption('Fira Code');
-	await expect(page.locator('html')).toHaveAttribute('data-code-font', 'Fira Code');
+	await expect(page.locator('html')).toHaveAttribute(
+		'data-code-font',
+		'Fira Code',
+	);
 	await page.keyboard.press('Escape');
 });
 

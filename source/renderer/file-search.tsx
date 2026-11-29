@@ -124,7 +124,9 @@ export function FileSearch({
 					{truncation}
 				</p>
 			)}
-			{!state.open ? children : state.error ? (
+			{!state.open ? (
+				children
+			) : state.error ? (
 				<p className="palette-empty" role="alert">
 					{state.error}
 				</p>

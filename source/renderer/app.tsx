@@ -378,7 +378,10 @@ export function App() {
 	const openTranscriptFind = (opener: HTMLElement | null) => {
 		if (!thread || !readingChat) return;
 		// Return to the conversation when the workbench occupies the canvas.
-		if (inspectorOpen && document.querySelector('.shell-canvas[data-takeover="true"]'))
+		if (
+			inspectorOpen &&
+			document.querySelector('.shell-canvas[data-takeover="true"]')
+		)
 			setInspector(null);
 		if (!transcriptFind.open) findOpener.current = opener;
 		setTranscriptFind(openFind(liveFind));
@@ -424,7 +427,10 @@ export function App() {
 		return route !== 'ignore';
 	};
 	const searchInput = useRef<HTMLInputElement>(null);
-	const searchReturn = useRef<{panel: WorkbenchTab | null; opener: HTMLElement | null} | null>(null);
+	const searchReturn = useRef<{
+		panel: WorkbenchTab | null;
+		opener: HTMLElement | null;
+	} | null>(null);
 	const openFileSearch = () => {
 		if (document.activeElement !== searchInput.current || !searchReturn.current)
 			searchReturn.current = {panel: inspector, opener: focusedElement()};
@@ -439,7 +445,9 @@ export function App() {
 			return;
 		}
 		setInspector(origin.panel);
-		requestAnimationFrame(() => focusReturn(origin.opener, filesTrigger.current ?? document.body)());
+		requestAnimationFrame(() =>
+			focusReturn(origin.opener, filesTrigger.current ?? document.body)(),
+		);
 	};
 	const onQuickOpen = (event: KeyboardEvent, dialogOpen: boolean) => {
 		const allowed = canTriggerFilePicker({
@@ -805,7 +813,9 @@ export function App() {
 	const openInBrowser = (url: string) => {
 		browserOpen.consumeNextOpen();
 		showPanel('browser');
-		requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.browser-address')?.focus());
+		requestAnimationFrame(() =>
+			document.querySelector<HTMLInputElement>('.browser-address')?.focus(),
+		);
 		void browser.open(url);
 	};
 	const openProjectFile = (location: ProjectFileLocation) => {
@@ -846,7 +856,9 @@ export function App() {
 		if (!projectId || !currentProject?.trusted) return;
 		++fileOpenToken.current;
 		files.openInProject(projectId, filePath);
-		requestAnimationFrame(() => document.querySelector<HTMLElement>('.file-preview')?.focus());
+		requestAnimationFrame(() =>
+			document.querySelector<HTMLElement>('.file-preview')?.focus(),
+		);
 		showPanel('files');
 	};
 	const editorFailure = async (
@@ -918,7 +930,8 @@ export function App() {
 	const openPaletteThread = (id: string) => {
 		const target = workspace.threads.find(row => row.id === id);
 		if (!target) return;
-		if (document.querySelector('.shell-canvas[data-takeover="true"]')) setInspector(null);
+		if (document.querySelector('.shell-canvas[data-takeover="true"]'))
+			setInspector(null);
 		const request = {
 			projectId,
 			threadId: id,
@@ -939,8 +952,12 @@ export function App() {
 		setImportFor(null);
 		if (!projectId || workspace.pending || workspace.loading) return;
 		if (window.matchMedia('(max-width: 840px)').matches) setInspector(null);
-		const reuse = thread?.runState === 'new' && thread.archiveState === 'active' &&
-			!draft && !attached.length && !transcript.items.length;
+		const reuse =
+			thread?.runState === 'new' &&
+			thread.archiveState === 'active' &&
+			!draft &&
+			!attached.length &&
+			!transcript.items.length;
 		const request = {projectId, threadId: thread?.id ?? '', settled: false};
 		paletteFocus.current = request;
 		void (reuse ? Promise.resolve(thread.id) : controls.create()).then(id => {
@@ -1307,7 +1324,13 @@ export function App() {
 						Nanocoder <span className="brand-desktop">Desktop</span>
 					</>
 				}
-				threadTitle={archivesOpen ? 'archived threads' : importOpen ? 'saved sessions' : thread?.title}
+				threadTitle={
+					archivesOpen
+						? 'archived threads'
+						: importOpen
+							? 'saved sessions'
+							: thread?.title
+				}
 				onOpenThreadMenu={
 					readingChat && thread
 						? () => openOverlay({kind: 'thread-menu', threadId: thread.id})
@@ -1446,12 +1469,28 @@ export function App() {
 												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
-												pageAttached={attached.some(item => item.kind === 'browser-page' && item.url === browser.snapshot?.url)}
+												pageAttached={attached.some(
+													item =>
+														item.kind === 'browser-page' &&
+														item.url === browser.snapshot?.url,
+												)}
 												onSendToChat={url => {
-													attach({kind: 'browser-page', url, displayTitle: browser.snapshot?.title?.trim().slice(0, 200) ?? ''});
-													if (document.querySelector('.shell-canvas[data-takeover="true"]'))
+													attach({
+														kind: 'browser-page',
+														url,
+														displayTitle:
+															browser.snapshot?.title?.trim().slice(0, 200) ??
+															'',
+													});
+													if (
+														document.querySelector(
+															'.shell-canvas[data-takeover="true"]',
+														)
+													)
 														setInspector(null);
-													requestAnimationFrame(() => composerInput.current?.focus());
+													requestAnimationFrame(() =>
+														composerInput.current?.focus(),
+													);
 												}}
 											/>
 										}
@@ -1468,7 +1507,11 @@ export function App() {
 						pending={pending}
 						importReady={sessionImports.ready}
 						shortcut={newShortcut}
-						onToggle={() => setCollapsedProject(collapsedProject === projectId ? null : projectId)}
+						onToggle={() =>
+							setCollapsedProject(
+								collapsedProject === projectId ? null : projectId,
+							)
+						}
 						onNew={onNew}
 						onFiles={() => showPanel('files')}
 						onImport={openImportPage}
@@ -1477,24 +1520,31 @@ export function App() {
 				}
 				threadRail={
 					<>
-						{collapsedProject !== projectId && <ThreadRail
-							key={`threads:${projectId}`}
-							projectId={projectId}
-							threads={workspace.threads}
-							activeThreadId={workspace.activeThreadId}
-							pending={pending}
-							now={new Date()}
-							retention={retentionView}
-							onOpen={id => {
-								void openThread(id);
-							}}
-							onOpenArchives={opener => {
-								archiveOpener.current = opener;
-								setImportFor(null);
-								setArchiveFor(projectId);
-								if (document.querySelector('.shell-canvas[data-takeover="true"]')) setInspector(null);
-							}}
-						/>}
+						{collapsedProject !== projectId && (
+							<ThreadRail
+								key={`threads:${projectId}`}
+								projectId={projectId}
+								threads={workspace.threads}
+								activeThreadId={workspace.activeThreadId}
+								pending={pending}
+								now={new Date()}
+								retention={retentionView}
+								onOpen={id => {
+									void openThread(id);
+								}}
+								onOpenArchives={opener => {
+									archiveOpener.current = opener;
+									setImportFor(null);
+									setArchiveFor(projectId);
+									if (
+										document.querySelector(
+											'.shell-canvas[data-takeover="true"]',
+										)
+									)
+										setInspector(null);
+								}}
+							/>
+						)}
 						{projectId && (
 							<BackgroundProjects
 								items={background}
@@ -1513,7 +1563,9 @@ export function App() {
 						)}
 					</>
 				}
-				statusBadges={readingChat && thread && <StatusBadge status={turnStatus} />}
+				statusBadges={
+					readingChat && thread && <StatusBadge status={turnStatus} />
+				}
 				streamTools={
 					<>
 						<TrustFeedback feedback={projectControls.feedback} />
@@ -1648,7 +1700,9 @@ export function App() {
 			>
 				{archivesOpen && (
 					<ArchivedThreads
-						threads={workspace.threads.filter(row => row.archiveState === 'archived')}
+						threads={workspace.threads.filter(
+							row => row.archiveState === 'archived',
+						)}
 						projectName={currentProject?.displayName}
 						now={new Date()}
 						pending={pending}
@@ -1679,7 +1733,8 @@ export function App() {
 						backLabel={thread ? 'back to selected thread' : 'back to start'}
 						onBack={() => {
 							setImportFor(null);
-							if (importOpener.current?.isConnected) importOpener.current.focus();
+							if (importOpener.current?.isConnected)
+								importOpener.current.focus();
 						}}
 						onRefresh={sessionImports.refresh}
 						onImport={importSession}
