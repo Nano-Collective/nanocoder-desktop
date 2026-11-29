@@ -415,6 +415,24 @@ export function App() {
 		if (route === 'transcript') openTranscriptFind(focusedElement());
 		return route !== 'ignore';
 	};
+	const searchInput = useRef<HTMLInputElement>(null);
+	const searchReturn = useRef<{panel: WorkbenchTab | null; opener: HTMLElement | null} | null>(null);
+	const openFileSearch = () => {
+		if (document.activeElement !== searchInput.current || !searchReturn.current)
+			searchReturn.current = {panel: inspector, opener: focusedElement()};
+		setInspector('files');
+		requestAnimationFrame(() => searchInput.current?.focus());
+	};
+	const leaveFileSearch = () => {
+		const origin = searchReturn.current;
+		searchReturn.current = null;
+		if (!origin) {
+			document.getElementById('workbench-tab-files')?.focus();
+			return;
+		}
+		setInspector(origin.panel);
+		requestAnimationFrame(() => focusReturn(origin.opener, filesTrigger.current ?? document.body)());
+	};
 	const onQuickOpen = (event: KeyboardEvent, dialogOpen: boolean) => {
 		const allowed = canTriggerFilePicker({
 			modalOpen: modalOpen || dialogOpen,
@@ -422,13 +440,13 @@ export function App() {
 			hasTrustedProject: Boolean(projectId && currentProject?.trusted),
 		});
 		if (!allowed) return false;
-		openDialog('file-picker', focusedElement());
+		openFileSearch();
 		return true;
 	};
 	useEffect(() => {
 		void projectId;
 		++fileOpenToken.current;
-		overlays.current?.closeIf('file-picker');
+		searchReturn.current = null;
 	}, [projectId]);
 	// What is happening in other projects, kept apart from the one in view (CHAT-22).
 	const activity = useProjectActivity(id => {
@@ -814,10 +832,11 @@ export function App() {
 			});
 	};
 	const openFromFilePicker = (filePath: string) => {
-		overlays.current?.closeIf('file-picker');
+		searchReturn.current = null;
 		if (!projectId || !currentProject?.trusted) return;
 		++fileOpenToken.current;
 		files.openInProject(projectId, filePath);
+		requestAnimationFrame(() => document.querySelector<HTMLElement>('.file-preview')?.focus());
 		showPanel('files');
 	};
 	const editorFailure = async (
@@ -1071,10 +1090,6 @@ export function App() {
 					onExport: review.exportSnapshot,
 				}
 			: null,
-		filePicker: {
-			projectId: currentProject?.trusted ? projectId : null,
-			onSelect: openFromFilePicker,
-		},
 		settings: {
 			settings: workspaceSettings.settings,
 			saving: workspaceSettings.saving,
@@ -1167,12 +1182,11 @@ export function App() {
 					glyph: '▤',
 					shortcut: `${commandModifier(navigator.platform)}P`,
 					keywords: 'open quick file search path preview',
-					opensDialog: true,
 					disabledReason:
 						projectId && currentProject?.trusted
 							? undefined
 							: 'open a trusted project first',
-					run: () => openDialog('file-picker'),
+					run: openFileSearch,
 				},
 				...(['files', 'review'] as const).map(tab => ({
 					id: `panel-${tab}`,
@@ -1378,6 +1392,9 @@ export function App() {
 								children: (
 									<Workbench
 										tab={inspector}
+										searchInput={searchInput}
+										onSearchSelect={openFromFilePicker}
+										onSearchEscape={leaveFileSearch}
 										onTab={showPanel}
 										reviewRef={reviewPanelRef}
 										files={files}

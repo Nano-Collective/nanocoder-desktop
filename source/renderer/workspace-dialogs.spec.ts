@@ -103,7 +103,6 @@ function dialogs(kind: WorkspaceDialog) {
 			onUnarchive() {},
 		},
 		diagnostics: null,
-		filePicker: {projectId: null, onSelect() {}},
 		settings: {
 			settings: defaultWorkspaceSettings,
 			saving: false,

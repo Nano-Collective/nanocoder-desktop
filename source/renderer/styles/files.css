@@ -539,3 +539,58 @@
 .composer-chip-remove:focus-visible {
 	outline: 2px solid var(--colors-primary);
 }
+
+#workbench-panel-files {
+	flex: 1;
+}
+
+.files-layout {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	flex: 1;
+	min-height: 0;
+}
+
+.files-layout[data-preview="true"] {
+	grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+}
+
+.files-explorer,
+.files-layout .file-preview {
+	min-width: 0;
+	overflow: auto;
+}
+
+.files-explorer input {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	padding: 6px;
+}
+
+.files-explorer .file-picker-option {
+	grid-template-columns: minmax(0, 1fr);
+	gap: 0;
+}
+
+.files-explorer .file-picker-dir {
+	text-align: start;
+}
+
+.files-layout .file-preview {
+	border-top: 0;
+	border-left: 1px solid var(--colors-stroke);
+	padding: 4px 0 4px 8px;
+}
+
+.file-preview-title,
+.files-explorer .file-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+	white-space: normal;
+}
+
+.file-preview-title summary {
+	color: var(--colors-on-surface-muted);
+	cursor: pointer;
+}

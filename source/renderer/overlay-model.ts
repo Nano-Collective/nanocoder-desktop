@@ -38,7 +38,6 @@ export const workspaceDialogLabels = {
 	capabilities: 'capabilities, with reasons',
 	archives: 'archived threads',
 	diagnostics: 'review captured diagnostics',
-	'file-picker': 'go to file',
 	settings: 'settings',
 } as const;
 

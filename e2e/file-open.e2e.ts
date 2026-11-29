@@ -318,7 +318,7 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 	await composer.focus();
 	await page.keyboard.press(shortcut);
 
-	const dialog = page.getByRole('dialog', {name: 'go to file'});
+	const dialog = page.locator('#workbench-panel-files');
 	await expect(dialog).toBeVisible();
 	const search = dialog.getByRole('combobox', {
 		name: 'find a file in this project',
@@ -345,7 +345,7 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 	await search.fill('long.ts');
 	await expect(dialog.getByRole('option', {name: /long\.ts/i})).toBeVisible();
 	await search.press('Enter');
-	await expect(dialog).toBeHidden();
+	await expect(page.locator('.file-preview')).toBeFocused();
 	await expect(page.locator('.file-preview-path')).toHaveText('src/long.ts');
 
 	// While terminal owns input, Cmd/Ctrl+P must not open the file picker.
@@ -354,7 +354,7 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 	await expect(terminalArea).toBeAttached();
 	await terminalArea.focus();
 	await page.keyboard.press(shortcut);
-	await expect(dialog).toBeHidden();
+	await expect(terminalArea).toBeFocused();
 });
 
 test('FILE-01 SEC-04 Cmd/Ctrl+P displays an honest truncation notice when results hit the cap', async () => {
@@ -367,7 +367,7 @@ test('FILE-01 SEC-04 Cmd/Ctrl+P displays an honest truncation notice when result
 
 	await page.getByRole('textbox', {name: 'message'}).focus();
 	await page.keyboard.press(shortcut);
-	const dialog = page.getByRole('dialog', {name: 'go to file'});
+	const dialog = page.locator('#workbench-panel-files');
 	await expect(dialog).toBeVisible();
 	await dialog
 		.getByRole('combobox', {name: 'find a file in this project'})
@@ -415,10 +415,11 @@ test('A11Y-01 transcript file buttons and file picker pass contrast in both them
 		}, theme);
 		expect(await visibleTextContrast(page, theme)).toEqual([]);
 		await page.keyboard.press(shortcut);
-		const dialog = page.getByRole('dialog', {name: 'go to file'});
+		const dialog = page.locator('#workbench-panel-files');
+		await dialog.getByRole('combobox').fill('long.ts');
 		await expect(dialog.getByRole('option').first()).toBeVisible();
 		expect(await visibleTextContrast(page, theme)).toEqual([]);
 		await page.keyboard.press('Escape');
-		await expect(dialog).toBeHidden();
+		await expect(dialog.getByRole('tree')).toBeVisible();
 	}
 });

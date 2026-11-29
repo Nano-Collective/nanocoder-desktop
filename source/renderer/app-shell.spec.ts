@@ -160,8 +160,11 @@ test.serial(
 			t.true(ordinary.includes('--shell-rail-width:300px'));
 			t.true(ordinary.includes('--shell-workbench-width:400px'));
 			t.true(ordinary.includes('--shell-bottom-height:400px'));
-			t.false(render({}).includes('--shell-rail-width'));
+			t.true(render({}).includes('--shell-rail-width:260px'));
+			Object.assign(globalThis, {innerWidth: 841});
+			t.regex(render({}), /aria-label="resize sidebar"[^>]*aria-valuenow="232"/);
 		} finally {
+			Reflect.deleteProperty(globalThis, 'innerWidth');
 			Reflect.deleteProperty(globalThis, 'localStorage');
 		}
 	},

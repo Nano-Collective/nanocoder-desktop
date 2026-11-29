@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {FilePreview} from '@/renderer/file-preview';
+import {FileSearch} from '@/renderer/file-search';
 import {FileTree} from '@/renderer/file-tree';
 import {keyHint} from '@/renderer/overlay-model';
 import {ReviewPanel, type ReviewPanelHandle} from '@/renderer/review-panel';
@@ -18,6 +19,9 @@ const TABS: Array<{id: WorkbenchTab; label: string}> = [
 
 export interface WorkbenchProps {
 	tab: WorkbenchTab;
+	searchInput?: React.Ref<HTMLInputElement>;
+	onSearchSelect?(path: string): void;
+	onSearchEscape?(): void;
 	onTab(tab: WorkbenchTab): void;
 	files: ReturnType<typeof useFiles>;
 	review: ReturnType<typeof useReview>;
@@ -35,6 +39,9 @@ export interface WorkbenchProps {
 
 export function Workbench({
 	tab,
+	searchInput,
+	onSearchSelect,
+	onSearchEscape,
 	onTab,
 	files,
 	review,
@@ -128,7 +135,14 @@ export function Workbench({
 				className="workbench-panel"
 			>
 				{tab === 'files' && (
-					<>
+					<div className="files-layout" data-preview={Boolean(files.state.preview)}>
+						<FileSearch
+							key={files.state.projectId}
+							projectId={files.state.projectId}
+							inputRef={searchInput ?? null}
+							onSelect={onSearchSelect ?? files.open}
+							onEscape={onSearchEscape ?? (() => {})}
+						>
 						<p className="files-hint">
 							{keyHint(
 								'↑↓ move · → expand · ← collapse · ↵ open · ⇧↵ attach to chat',
@@ -151,6 +165,7 @@ export function Workbench({
 							onFocus={files.focus}
 							onAttach={onAttachFile}
 						/>
+						</FileSearch>
 						{files.state.preview && (
 							<FilePreview
 								preview={files.state.preview}
@@ -162,7 +177,7 @@ export function Workbench({
 								onClose={files.closePreview}
 							/>
 						)}
-					</>
+					</div>
 				)}
 			</div>
 			<div

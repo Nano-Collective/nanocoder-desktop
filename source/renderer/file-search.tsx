@@ -1,19 +1,12 @@
 import * as React from 'react';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {DialogShell} from '@/renderer/dialog-shell';
 import {
 	emptyFilePickerState,
 	FilePickerController,
 	type FilePickerState,
 	formatTruncationNotice,
 } from '@/renderer/file-picker-controller';
-import {keyHint} from '@/renderer/overlay-model';
 import {displayName} from '@/shared/files';
-
-export interface FilePickerDialogProps {
-	projectId: string | null;
-	onSelect(path: string): void;
-}
 
 function splitDirectory(filePath: string): {name: string; directory: string} {
 	const index = filePath.lastIndexOf('/');
@@ -24,11 +17,19 @@ function splitDirectory(filePath: string): {name: string; directory: string} {
 	};
 }
 
-export function FilePickerDialog({
+export function FileSearch({
 	projectId,
 	onSelect,
-	onClose,
-}: FilePickerDialogProps & {onClose(): void}): React.ReactElement {
+	onEscape,
+	inputRef,
+	children,
+}: {
+	projectId: string | null;
+	onSelect(path: string): void;
+	onEscape(): void;
+	inputRef: React.Ref<HTMLInputElement>;
+	children: React.ReactNode;
+}): React.ReactElement {
 	const [state, setState] = useState<FilePickerState>(() =>
 		emptyFilePickerState(projectId),
 	);
@@ -47,8 +48,6 @@ export function FilePickerDialog({
 		const current = controller.current;
 		if (!current) return;
 		current.setProject(projectId);
-		if (projectId) current.open();
-		else current.close();
 		return () => current.close();
 	}, [projectId]);
 
@@ -64,21 +63,17 @@ export function FilePickerDialog({
 
 	const choose = (path: string | undefined) => {
 		if (!path) return;
+		controller.current?.close();
 		onSelect(path);
 	};
 
 	const truncation = formatTruncationNotice(state.reasons);
 
 	return (
-		<DialogShell
-			title="go to file"
-			closeLabel="close file picker"
-			onClose={onClose}
-			className="dialog-shell--palette"
-		>
+		<div className="files-explorer">
 			<div className="palette-search">
 				<input
-					data-autofocus
+					ref={inputRef}
 					role="combobox"
 					aria-label="find a file in this project"
 					aria-expanded={state.entries.length > 0}
@@ -89,14 +84,23 @@ export function FilePickerDialog({
 					aria-activedescendant={activeId}
 					value={state.query}
 					placeholder="find a file in this project…"
-					onChange={event => controller.current?.setQuery(event.target.value)}
+					onChange={event => {
+						const query = event.target.value;
+						if (!query) controller.current?.close();
+						else if (state.open) controller.current?.setQuery(query);
+						else controller.current?.open(query);
+					}}
 					onKeyDown={event => {
 						if (
 							event.nativeEvent.isComposing ||
 							event.nativeEvent.keyCode === 229
 						)
 							return;
-						if (event.key === 'ArrowDown') {
+						if (event.key === 'Escape') {
+							event.preventDefault();
+							controller.current?.close();
+							onEscape();
+						} else if (event.key === 'ArrowDown') {
 							event.preventDefault();
 							controller.current?.move(1);
 						} else if (event.key === 'ArrowUp') {
@@ -120,7 +124,7 @@ export function FilePickerDialog({
 					{truncation}
 				</p>
 			)}
-			{state.error ? (
+			{!state.open ? children : state.error ? (
 				<p className="palette-empty" role="alert">
 					{state.error}
 				</p>
@@ -168,7 +172,6 @@ export function FilePickerDialog({
 					no matching files in this project.
 				</p>
 			)}
-			<p className="overlay-hint">{keyHint('↑↓ move · ↵ open · esc close')}</p>
-		</DialogShell>
+		</div>
 	);
 }

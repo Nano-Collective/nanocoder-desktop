@@ -44,12 +44,16 @@ export function FilePreview({
 	return (
 		<section
 			className="file-preview"
+			tabIndex={-1}
 			aria-label={`preview of ${displayName(name)}`}
 		>
 			<header className="file-preview-header">
 				<div className="file-preview-title">
 					<h3>{displayName(name)}</h3>
-					<p className="file-preview-path">{displayName(preview.path)}</p>
+					<details>
+						<summary>full path</summary>
+						<p className="file-preview-path">{displayName(preview.path)}</p>
+					</details>
 				</div>
 				<div
 					className="file-preview-actions"
