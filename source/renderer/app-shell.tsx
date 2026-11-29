@@ -337,7 +337,9 @@ export function AppShell({
 							size={bottom}
 							min={160}
 							max={bottomMax}
-							onResize={size => setSize('bottom', size)}
+							onResize={size => {
+								if (size !== bottom) setSize('bottom', size);
+							}}
 							onReset={() => setSize('bottom', undefined)}
 						/>
 						{bottomPanel}

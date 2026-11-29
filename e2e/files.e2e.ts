@@ -776,7 +776,8 @@ test('terminal dock keeps the transcript and composer usable in short windows', 
 	await start({repository: false});
 	await send('Check the fixture layout.');
 	const message = composer();
-	await message.fill('draft kept while resizing');
+	const draft = Array(10).fill('draft kept while resizing').join('\n');
+	await message.fill(draft);
 	const open = page.getByRole('button', {name: 'open terminal', exact: true});
 	const close = page.getByRole('button', {name: 'close terminal panel'});
 	const resize = page.getByRole('separator', {name: 'resize bottom panel'});
@@ -787,7 +788,7 @@ test('terminal dock keeps the transcript and composer usable in short windows', 
 		// Intersection includes the clip from the independently scrollable composer footer.
 		// Check before a click or focus can scroll a control into view.
 		await expect(message).toBeInViewport({ratio: 1});
-		await expect(message).toHaveValue('draft kept while resizing');
+		await expect(message).toHaveValue(draft);
 		const form = page.getByRole('form', {name: 'composer'});
 		const controls = form.getByRole('button').or(form.getByRole('combobox'));
 		for (const control of await controls.all())
@@ -830,6 +831,7 @@ test('terminal dock keeps the transcript and composer usable in short windows', 
 	await expect.poll(height).toBeLessThan(maximum);
 	await expectUsable();
 	await expect(resize).toBeFocused();
+	await resize.press('ArrowUp');
 	await page.setViewportSize({width: 1240, height: 900});
 	await expect.poll(height).toBe(maximum);
 });

@@ -73,6 +73,15 @@
 	line-height: 1.7;
 }
 
+.app-shell:has(.shell-bottom-panel) .composer textarea {
+	/* Grow the draft only into space above the dock's 300px chat reserve. */
+	max-height: clamp(
+		56px,
+		calc(56px + 100dvh - var(--shell-bottom-height) - 300px),
+		160px
+	);
+}
+
 .composer textarea::placeholder {
 	color: var(--colors-on-surface-muted);
 	opacity: 1;
