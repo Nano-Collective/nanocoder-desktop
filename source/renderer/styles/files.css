@@ -41,7 +41,6 @@
 }
 
 .workbench-tab[aria-selected="true"] {
-	border-color: var(--colors-stroke);
 	background: var(--colors-primary-soft);
 	color: var(--colors-on-surface);
 }
@@ -640,10 +639,6 @@
 
 .workbench-tab {
 	padding-inline: 6px;
-}
-
-.workbench-tab[aria-selected="true"] {
-	border-color: transparent;
 }
 
 .ui-button.workbench-refresh {

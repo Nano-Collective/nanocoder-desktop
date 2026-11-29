@@ -305,19 +305,6 @@
 	color: var(--colors-on-surface);
 }
 
-.footer-versions {
-	margin: 0;
-	padding: 0 8px 4px;
-	color: var(--colors-on-surface-muted);
-	font-size: 11px;
-	line-height: 18px;
-	overflow-wrap: anywhere;
-}
-
-.footer-versions > span + span::before {
-	content: " · ";
-}
-
 .footer-alert {
 	display: grid;
 	gap: 4px;
@@ -338,13 +325,6 @@
 	padding: 2px 7px;
 	font-size: 12px;
 	line-height: 18px;
-}
-
-.footer-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: 5px;
-	min-height: 29px;
 }
 
 .shell-brand .brand-desktop {
