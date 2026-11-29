@@ -141,8 +141,7 @@
 	color: var(--colors-on-surface);
 }
 
-.shell-header-actions > .workspace-tool-button,
-.shell-header-actions > .theme-toggle {
+.shell-header-actions > .workspace-tool-button {
 	justify-content: center;
 	width: 36px;
 	padding: 0;
@@ -298,8 +297,7 @@
 	.shell-header-actions > .ui-button {
 		padding-inline: 5px;
 	}
-	.shell-header-actions > .workspace-tool-button,
-.shell-header-actions > .theme-toggle {
+	.shell-header-actions > .workspace-tool-button {
 		width: 30px;
 	}
 	/* the reference reading column is inset 27px, the composer 24px */

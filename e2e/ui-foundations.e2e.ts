@@ -18,6 +18,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {openFolderFromPalette} from './qa/open-folder';
+import {expectRuntimeProcess, openRuntimeSettings} from './qa/runtime-settings';
 import {turnEnded} from './qa/turn-state';
 import {contrast, themedColor, visibleTextContrast} from './qa/ui-contrast';
 
@@ -192,7 +193,7 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 	await expect(open).toHaveCSS('outline-style', 'solid');
 	await expect(open).toHaveCSS('outline-width', '2px');
 	await page.keyboard.press('Enter');
-	await expect(page.locator('.footer-acp--success')).toBeVisible();
+	await expectRuntimeProcess(page, '✓ ACP connected');
 	const switcher = page.getByRole('button', {
 		name: 'switch project',
 		exact: true,
@@ -239,14 +240,12 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 		page.getByRole('button', {name: 'Project actions'}),
 		rail.locator('.thread-open'),
 		rail.locator('.sidebar-link', {hasText: 'archived'}),
-		page.getByRole('button', {name: 'runtime details', exact: true}),
 		page.getByRole('button', {name: 'keyboard shortcuts', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
 		page.getByRole('button', {name: 'thread actions', exact: true}),
 		page.getByRole('button', {name: 'open project files', exact: true}),
 		page.getByRole('button', {name: 'open browser', exact: true}),
 		terminal,
-		page.getByRole('button', {name: /^switch to (light|dark) theme$/}),
 		palette,
 		page.getByRole('region', {name: 'conversation', exact: true}),
 		input,
@@ -308,14 +307,12 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		page.getByRole('button', {name: 'Project actions'}),
 		rail.locator('.thread-open'),
 		rail.locator('.sidebar-link', {hasText: 'archived'}),
-		page.getByRole('button', {name: 'runtime details', exact: true}),
 		page.getByRole('button', {name: 'keyboard shortcuts', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
 		page.getByRole('button', {name: 'thread actions', exact: true}),
 		page.getByRole('button', {name: 'open project files', exact: true}),
 		page.getByRole('button', {name: 'open browser', exact: true}),
 		terminal,
-		page.getByRole('button', {name: /^switch to (light|dark) theme$/}),
 		page.getByRole('button', {name: 'command palette', exact: true}),
 		page.getByRole('region', {name: 'conversation', exact: true}),
 		...(await page.getByRole('button', {name: 'copy text', exact: true}).all()),
@@ -478,10 +475,7 @@ test('a child exit shows a failed turn without a stale ACP readiness claim in ei
 			document.documentElement.dataset.theme = theme;
 		}, theme);
 		await openFolderFromPalette(page, folder);
-		await page
-			.getByRole('button', {name: 'runtime details', exact: true})
-			.click();
-		const setup = page.getByRole('dialog', {name: 'runtime details'});
+		const setup = await openRuntimeSettings(page);
 		await expect(setup.locator('.runtime-rows')).toContainText(folder);
 		await page.keyboard.press('Escape');
 		await expect(setup).toBeHidden();

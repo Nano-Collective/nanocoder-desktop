@@ -279,6 +279,8 @@ test('runtime details name the runtime source and report a failure', t => {
 	const failed = renderToStaticMarkup(
 		createElement(RuntimeDialogBody, {
 			...runtimeProps,
+			desktopVersion: '1.2.3',
+			acp: {status: 'acp-exited', exitCode: 3},
 			runtime: {
 				ok: false as const,
 				error: {code: 'UNAVAILABLE', message: 'Nanocoder was not found'},
@@ -288,6 +290,8 @@ test('runtime details name the runtime source and report a failure', t => {
 	t.true(failed.includes('role="alert"'));
 	t.true(failed.includes('Nanocoder was not found'));
 	t.true(failed.includes('check again'));
+	t.true(failed.includes('<dd>1.2.3</dd>'));
+	t.true(failed.includes('× ACP exited (3)'));
 });
 
 test('diagnostics review shows the captured lines escaped and says nothing is sent', t => {

@@ -53,7 +53,6 @@ import {
 	type OverlayHandle,
 	OverlayProvider,
 	PaletteButton,
-	ThemeButton,
 } from '@/renderer/overlays';
 import {backgroundItems} from '@/renderer/project-activity';
 import {controlsForThread} from '@/renderer/project-controls';
@@ -76,7 +75,7 @@ import {
 	shouldAutoStartTerminal,
 	shouldOpenBrowserDefault,
 } from '@/renderer/settings-controller';
-import {type FooterAcpState, SidebarFooter} from '@/renderer/sidebar-footer';
+import {SidebarFooter} from '@/renderer/sidebar-footer';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
 import {
 	acpBadge,
@@ -196,6 +195,7 @@ export function App() {
 	const readingChat = !importOpen && !archivesOpen;
 	const archiveOpener = useRef<HTMLElement | null>(null);
 	const [collapsedProject, setCollapsedProject] = useState<string | null>(null);
+	const paletteTrigger = useRef<HTMLButtonElement>(null);
 	const importOpener = useRef<HTMLElement | null>(null);
 	const [importFocus, setImportFocus] = useState(0);
 	const thread =
@@ -325,13 +325,6 @@ export function App() {
 					: thread?.runState === 'view-only'
 						? 'view-only'
 						: 'ready';
-	const footerAcp: FooterAcpState =
-		processBadge ??
-		(processState?.status === 'starting'
-			? {status: 'acp-starting'}
-			: processState?.status === 'failed'
-				? {status: 'acp-exited'}
-				: null);
 	const composerInput = useRef<HTMLTextAreaElement>(null);
 	const retryFocus = useRef(false);
 	const retryScope = useRef<string | null>(null);
@@ -988,10 +981,10 @@ export function App() {
 	const importSession = notifyImported(sessionImports.importSession, message =>
 		overlays.current?.notify(message),
 	);
-	const openImportPage = () => {
+	const openImportPage = (opener: HTMLElement | null) => {
 		revealChat();
 		setArchiveFor(null);
-		importOpener.current = focusedElement() ?? null;
+		importOpener.current = opener;
 		setImportFocus(request => request + 1);
 		setImportFor(projectId);
 	};
@@ -1112,6 +1105,7 @@ export function App() {
 		},
 		runtime: {
 			desktopVersion: info?.version,
+			acp: processBadge,
 			runtime,
 			processState,
 			projectRoot: currentProject?.canonicalRoot ?? null,
@@ -1221,7 +1215,7 @@ export function App() {
 				}),
 				...importPalette({
 					ready: sessionImports.ready,
-					onImport: openImportPage,
+					onImport: () => openImportPage(paletteTrigger.current),
 				}),
 				{
 					id: 'file-picker',
@@ -1351,12 +1345,10 @@ export function App() {
 				}
 				sidebarFooter={
 					<SidebarFooter
-						acp={footerAcp}
 						runtimeError={
 							runtime && !runtime.ok ? runtime.error.message : undefined
 						}
 						onCheckRuntime={checkRuntime}
-						onOpenRuntime={opener => openDialog('runtime', opener)}
 						onOpenShortcuts={opener => openOverlay('shortcuts', opener)}
 						onOpenSettings={opener => openDialog('settings', opener)}
 					/>
@@ -1409,8 +1401,7 @@ export function App() {
 								<Icon name="terminal" />
 							</Button>
 						)}
-						<ThemeButton />
-						<PaletteButton />
+						<PaletteButton ref={paletteTrigger} />
 					</>
 				}
 				bottomPanel={

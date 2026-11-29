@@ -12,7 +12,7 @@ interface ProjectSwitchProps {
 	onToggle(): void;
 	onNew(): void;
 	onFiles(): void;
-	onImport(): void;
+	onImport(opener: HTMLElement): void;
 	onOpen(opener: HTMLElement): void;
 }
 
@@ -55,7 +55,7 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 		{
 			label: 'Import saved sessions…',
 			icon: 'import',
-			run: props.onImport,
+			run: () => trigger.current && props.onImport(trigger.current),
 			disabled: !props.importReady,
 		},
 		{
