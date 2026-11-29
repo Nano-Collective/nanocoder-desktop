@@ -125,5 +125,7 @@ test('UI-12 the page tile sends its reviewed title and URL for revalidation', t 
 		title: 'Harbor preview',
 		origin: 'http://localhost:5173',
 	});
-	t.deepEqual(promptAttachments([page]), [{kind: 'browser-page', url: page.url, expectedTitle: page.displayTitle}]);
+	t.deepEqual(promptAttachments([page]), [
+		{kind: 'browser-page', url: page.url, expectedTitle: page.displayTitle},
+	]);
 });

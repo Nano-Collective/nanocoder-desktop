@@ -145,9 +145,9 @@ export function AppShell({
 	const workbenchMax = viewport.width - rail - 420;
 	const takeover = viewport.width <= 840 || workbenchMax < 280;
 	React.useLayoutEffect(() => {
-    onTakeoverChange?.(takeover);
-  }, [onTakeoverChange, takeover]);
-  const workbenchSize = clampSize(
+		onTakeoverChange?.(takeover);
+	}, [onTakeoverChange, takeover]);
+	const workbenchSize = clampSize(
 		sizes.workbench ?? workbenchDefault,
 		280,
 		workbenchMax,

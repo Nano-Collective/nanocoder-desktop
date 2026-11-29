@@ -81,8 +81,10 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 		const selectedRow = (id: string) =>
 			page.locator(`.thread-row[data-thread-id="${id}"]`);
 		const message = page.getByRole('textbox', {name: 'message', exact: true});
-		const newThreadButton = page
-			.getByRole('button', {name: 'new thread', exact: true});
+		const newThreadButton = page.getByRole('button', {
+			name: 'new thread',
+			exact: true,
+		});
 		const draft = 'draft for the second new thread';
 
 		await expect.poll(rowIds).toHaveLength(1);

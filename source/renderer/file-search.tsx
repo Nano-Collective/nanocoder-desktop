@@ -74,9 +74,12 @@ export function FileSearch({
 
 	return (
 		<div className="files-explorer">
-			<div className="palette-search" onBlur={event => {
-				if (!event.currentTarget.contains(event.relatedTarget)) onBlur();
-			}}>
+			<div
+				className="palette-search"
+				onBlur={event => {
+					if (!event.currentTarget.contains(event.relatedTarget)) onBlur();
+				}}
+			>
 				<input
 					ref={inputRef}
 					role="combobox"
@@ -124,7 +127,10 @@ export function FileSearch({
 					}}
 				/>
 				{state.query && (
-					<button type="button" aria-label="clear file search" className="file-search-clear"
+					<button
+						type="button"
+						aria-label="clear file search"
+						className="file-search-clear"
 						onClick={() => {
 							controller.current?.close();
 							inputRef.current?.focus();

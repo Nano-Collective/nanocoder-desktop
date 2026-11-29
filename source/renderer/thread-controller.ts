@@ -501,7 +501,11 @@ export function createThreadController(options: {
 		create: (reuseDraftId?: string) =>
 			run(
 				null,
-				projectId => options.bridge.createThread({projectId, ...(reuseDraftId && {reuseDraftId})}),
+				projectId =>
+					options.bridge.createThread({
+						projectId,
+						...(reuseDraftId && {reuseDraftId}),
+					}),
 				(thread, started) => {
 					if (!accept(thread, started)) return false;
 					update({activeThreadId: thread.id});

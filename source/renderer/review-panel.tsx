@@ -841,9 +841,7 @@ export function ReviewPanel({
 			{state.diff?.status === 'loading' && !state.diff.value && (
 				<p role="status">reading the diff…</p>
 			)}
-			{state.diff?.status === 'error' && (
-				<p role="alert">{state.diff.error}</p>
-			)}
+			{state.diff?.status === 'error' && <p role="alert">{state.diff.error}</p>}
 			{state.diff?.value?.kind === 'text' && interactionIdentity && (
 				<DiffView
 					key={interactionKey(interactionIdentity)}
@@ -945,10 +943,16 @@ export function ReviewPanel({
 				<ul className="review-list" aria-label="changed files">
 					{entries.map((entry, index) => {
 						const expanded = selected?.path === entry.path;
-						const side = expanded ? selected.staged : defaultSide(entry, state.filter);
+						const side = expanded
+							? selected.staged
+							: defaultSide(entry, state.filter);
 						const rowCounts = side ? entry.stagedCounts : entry.unstagedCounts;
 						const loaded = expanded ? state.diff?.value : null;
-						const counts = loaded ? (loaded.kind === 'text' ? loaded : null) : rowCounts;
+						const counts = loaded
+							? loaded.kind === 'text'
+								? loaded
+								: null
+							: rowCounts;
 						return (
 							<li key={entry.path}>
 								<button
@@ -997,7 +1001,9 @@ export function ReviewPanel({
 									{counts && (
 										<span className="diff-counts">
 											<span className="diff-count--add">+{counts.added}</span>{' '}
-											<span className="diff-count--remove">−{counts.removed}</span>
+											<span className="diff-count--remove">
+												−{counts.removed}
+											</span>
 										</span>
 									)}
 								</button>

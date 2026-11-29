@@ -3184,12 +3184,21 @@ test('New Thread reuses only an untouched selected draft, including when a manua
 	const draft = await service.createThread({projectId});
 	const request = {projectId, reuseDraftId: draft.id};
 	t.deepEqual(await service.createThread(request), draft);
-	await service.renameThread({projectId, threadId: draft.id, title: draft.title});
+	await service.renameThread({
+		projectId,
+		threadId: draft.id,
+		title: draft.title,
+	});
 	const next = await service.createThread(request);
 	t.not(next.id, draft.id);
 	t.is(next.mode, project.defaultMode);
 	t.is(next.nanocoderSessionId, null);
-	t.deepEqual((await service.listThreads({projectId, archiveState: 'active'})).map(row => row.id).sort(), [draft.id, next.id].sort());
+	t.deepEqual(
+		(await service.listThreads({projectId, archiveState: 'active'}))
+			.map(row => row.id)
+			.sort(),
+		[draft.id, next.id].sort(),
+	);
 	t.deepEqual(calls, []);
 });
 

@@ -180,9 +180,15 @@ test('New Thread from the palette keeps a renamed empty draft and focuses its ne
 	await page.keyboard.press('Enter');
 	await expect(rows).toHaveCount(before + 1);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
-	await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
-	await expect(page.locator(`[data-thread-id="${currentId}"]`)).toContainText('keyboard current');
-	await expect(page.locator('.thread-row[data-selected="true"] .thread-title')).toHaveText('new thread');
+	await expect(
+		page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeFocused();
+	await expect(page.locator(`[data-thread-id="${currentId}"]`)).toContainText(
+		'keyboard current',
+	);
+	await expect(
+		page.locator('.thread-row[data-selected="true"] .thread-title'),
+	).toHaveText('new thread');
 });
 
 test('returning to a pending approval preserves its focus and numbered shortcuts', async () => {
@@ -206,10 +212,16 @@ test('project pages hide the selected thread approval and return focus to it wit
 	await composer.fill('fake approval turn');
 	await composer.press('Enter');
 	const approval = page.getByRole('alertdialog');
-	const draft = page.getByRole('button', {name: 'Show saved draft', exact: true});
+	const draft = page.getByRole('button', {
+		name: 'Show saved draft',
+		exact: true,
+	});
 	await expect(approval).toBeFocused();
 	await page.getByRole('button', {name: /^archived/}).click();
-	const archive = page.getByRole('region', {name: 'archived threads', exact: true});
+	const archive = page.getByRole('region', {
+		name: 'archived threads',
+		exact: true,
+	});
 	const back = archive.getByRole('button', {name: 'Back to conversation'});
 	await expect(back).toBeFocused();
 	await expect(approval).toHaveCount(0);
@@ -221,7 +233,10 @@ test('project pages hide the selected thread approval and return focus to it wit
 	await page.keyboard.press(paletteKey);
 	await paletteSearch().fill('import saved sessions');
 	await page.keyboard.press('Enter');
-	const imports = page.getByRole('region', {name: 'import saved sessions', exact: true});
+	const imports = page.getByRole('region', {
+		name: 'import saved sessions',
+		exact: true,
+	});
 	await expect(imports).toBeVisible();
 	await expect(approval).toHaveCount(0);
 	await expect(draft).toHaveCount(0);

@@ -43,7 +43,10 @@ export async function resolveAttachments(
 			if (!current)
 				throw refuse('browser page', 'no page is open in the browser');
 			const title = reviewedPageTitle(current.title);
-			if (current.url !== item.url || (item.expectedTitle !== undefined && item.expectedTitle !== title))
+			if (
+				current.url !== item.url ||
+				(item.expectedTitle !== undefined && item.expectedTitle !== title)
+			)
 				throw refuse('browser page', 'the page changed, so send it again');
 			blocks.push({
 				type: 'text',

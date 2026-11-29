@@ -361,7 +361,9 @@ test('quick open returns to Browser and Review controls and forgets an abandoned
 	await start();
 	await page.getByRole('button', {name: 'open browser', exact: true}).click();
 	const address = page.locator('.browser-toolbar .browser-address');
-	const search = page.getByRole('combobox', {name: 'find a file in this project'});
+	const search = page.getByRole('combobox', {
+		name: 'find a file in this project',
+	});
 	await address.focus();
 	await page.keyboard.press(shortcut);
 	await expect(search).toBeFocused();
@@ -369,7 +371,9 @@ test('quick open returns to Browser and Review controls and forgets an abandoned
 	await expect(address).toBeFocused();
 
 	await page.getByRole('tab', {name: 'review'}).click();
-	const refresh = page.getByRole('group', {name: 'filter changes'}).getByRole('button', {name: 'refresh'});
+	const refresh = page
+		.getByRole('group', {name: 'filter changes'})
+		.getByRole('button', {name: 'refresh'});
 	await refresh.focus();
 	await page.keyboard.press(shortcut);
 	await expect(search).toBeFocused();

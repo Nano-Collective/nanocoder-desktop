@@ -460,9 +460,7 @@ test("BRW-18 Nanocoder's own browser is off by default, and the browser tab turn
 	).toBe(true);
 
 	rmSync(record());
-	await page
-		.getByRole('button', {name: 'new thread', exact: true})
-		.click();
+	await page.getByRole('button', {name: 'new thread', exact: true}).click();
 	await expect(
 		page.getByRole('textbox', {name: 'message', exact: true}),
 	).toBeFocused();

@@ -52,7 +52,9 @@ test('composer names model/provider scope for every thread and explains missing 
 test('the attach-from-files control exposes the trusted-project requirement', t => {
 	const reason = 'open a trusted project first';
 	const html = render({onOpenFiles() {}, filesDisabledReason: reason});
-	const button = html.match(/<button[^>]*aria-label="open files to attach context"[^>]*>/)?.[0];
+	const button = html.match(
+		/<button[^>]*aria-label="open files to attach context"[^>]*>/,
+	)?.[0];
 	t.truthy(button?.includes('disabled=""'));
 	t.truthy(button?.includes(`aria-description="${reason}"`));
 });

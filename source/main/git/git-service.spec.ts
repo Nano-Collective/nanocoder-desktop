@@ -119,11 +119,17 @@ test('review counts distinguish staged and unstaged text and omit unknown binary
 	git(f.root, 'add', 'binary');
 	const result = await f.service.reviewStatus(f.project.id);
 	if (!result.available) throw new Error(result.reason);
-	t.like(result.entries.find(entry => entry.path === 'file.ts'), {
-		stagedCounts: {added: 2, removed: 1},
-		unstagedCounts: {added: 1, removed: 0},
-	});
-	t.is(result.entries.find(entry => entry.path === 'binary')?.stagedCounts, undefined);
+	t.like(
+		result.entries.find(entry => entry.path === 'file.ts'),
+		{
+			stagedCounts: {added: 2, removed: 1},
+			unstagedCounts: {added: 1, removed: 0},
+		},
+	);
+	t.is(
+		result.entries.find(entry => entry.path === 'binary')?.stagedCounts,
+		undefined,
+	);
 });
 
 test('GIT-02 names with spaces and newlines come back exactly', async t => {

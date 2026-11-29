@@ -62,7 +62,10 @@ const ANSI = /\u001b\[[0-9;]*[A-Za-z]/gu;
 
 export class GitService {
 	private readonly cache = new Map<string, Cached>();
-	private readonly reviewCache = new WeakMap<GitStatus & {available: true}, Promise<GitStatus>>();
+	private readonly reviewCache = new WeakMap<
+		GitStatus & {available: true},
+		Promise<GitStatus>
+	>();
 	private readonly pending = new Map<string, Promise<GitStatus>>();
 	private lookup: {at: number; value: GitLookup} | undefined;
 
@@ -129,8 +132,25 @@ export class GitService {
 			const paths = new Map<string, LineCounts>();
 			if (!status.entries.some(entry => entry[side] !== 'none')) return paths;
 			const result = await this.run()(
-				{git: status.git.path, cwd, timeoutMs: GIT_LIMITS.diffMilliseconds, maxBytes: GIT_LIMITS.diffBytes},
-				['diff', '--numstat', '-z', '-M', '--relative', '--no-ext-diff', '--no-textconv', '--ignore-submodules=all', ...(side === 'staged' ? ['--cached'] : []), '--', '.'],
+				{
+					git: status.git.path,
+					cwd,
+					timeoutMs: GIT_LIMITS.diffMilliseconds,
+					maxBytes: GIT_LIMITS.diffBytes,
+				},
+				[
+					'diff',
+					'--numstat',
+					'-z',
+					'-M',
+					'--relative',
+					'--no-ext-diff',
+					'--no-textconv',
+					'--ignore-submodules=all',
+					...(side === 'staged' ? ['--cached'] : []),
+					'--',
+					'.',
+				],
 			).catch(() => null);
 			if (result?.code !== 0) return paths;
 			const fields = result.stdout.toString('utf8').split('\0');
@@ -144,18 +164,23 @@ export class GitService {
 					path = fields[i];
 				}
 				if (path && record[1] !== '-' && record[2] !== '-')
-					paths.set(path, {added: Number(record[1]), removed: Number(record[2])});
+					paths.set(path, {
+						added: Number(record[1]),
+						removed: Number(record[2]),
+					});
 			}
 			return paths;
 		};
-		const work = Promise.all([counts('staged'), counts('unstaged')]).then(([staged, unstaged]) => ({
-			...status,
-			entries: status.entries.map(entry => ({
-				...entry,
-				stagedCounts: staged.get(entry.path),
-				unstagedCounts: unstaged.get(entry.path),
-			})),
-		}));
+		const work = Promise.all([counts('staged'), counts('unstaged')]).then(
+			([staged, unstaged]) => ({
+				...status,
+				entries: status.entries.map(entry => ({
+					...entry,
+					stagedCounts: staged.get(entry.path),
+					unstagedCounts: unstaged.get(entry.path),
+				})),
+			}),
+		);
 		this.reviewCache.set(status, work);
 		return work;
 	}

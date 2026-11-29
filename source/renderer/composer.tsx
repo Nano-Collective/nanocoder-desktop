@@ -236,7 +236,13 @@ export function Composer(props: ComposerProps) {
 				/>
 				<div className="composer-control-rail">
 					{props.onOpenFiles && (
-						<Button aria-label="open files to attach context" disabled={!!props.filesDisabledReason} aria-description={props.filesDisabledReason} title={props.filesDisabledReason ?? 'Attach from Files'} onClick={props.onOpenFiles}>
+						<Button
+							aria-label="open files to attach context"
+							disabled={!!props.filesDisabledReason}
+							aria-description={props.filesDisabledReason}
+							title={props.filesDisabledReason ?? 'Attach from Files'}
+							onClick={props.onOpenFiles}
+						>
 							<Icon name="files" />
 						</Button>
 					)}

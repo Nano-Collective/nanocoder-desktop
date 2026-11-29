@@ -1348,7 +1348,10 @@ export function createThreadService(
 		},
 		createThread: async ({projectId, reuseDraftId}) => {
 			const project = getProject(projectId);
-			if (reuseDraftId && options.store.getUiState().activeThreadId === reuseDraftId) {
+			if (
+				reuseDraftId &&
+				options.store.getUiState().activeThreadId === reuseDraftId
+			) {
 				const row = options.store.threads.get(projectId, reuseDraftId);
 				if (
 					row?.runState === 'new' &&
@@ -1356,9 +1359,15 @@ export function createThreadService(
 					row.nanocoderSessionId === null &&
 					row.mode === project.defaultMode &&
 					row.title === 'new thread' &&
-					options.resolveLiveMode?.(projectId, row.id, null, connectionBinding(projectId)) === undefined &&
+					options.resolveLiveMode?.(
+						projectId,
+						row.id,
+						null,
+						connectionBinding(projectId),
+					) === undefined &&
 					options.store.threads.getTitleManuallySet(projectId, row.id) === false
-				) return row;
+				)
+					return row;
 			}
 			const thread: ThreadInfo = {
 				id: randomUUID(),

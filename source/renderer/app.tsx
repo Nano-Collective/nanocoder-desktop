@@ -275,15 +275,15 @@ export function App() {
 		projectId !== null &&
 		currentProject?.trusted === true;
 	const inspectorOpen = browserTabOpen || filesTabOpen;
-  const [takeover, setTakeover] = useState(false);
-  const chatCovered = takeover && inspectorOpen;
-  const revealChat = () => {
-    if (chatCovered) setInspector(null);
-  };
-  const openTerminal = () => {
-    revealChat();
-    setTerminalOpen(true);
-  };
+	const [takeover, setTakeover] = useState(false);
+	const chatCovered = takeover && inspectorOpen;
+	const revealChat = () => {
+		if (chatCovered) setInspector(null);
+	};
+	const openTerminal = () => {
+		revealChat();
+		setTerminalOpen(true);
+	};
 	const files = useFiles(projectId, filesTabOpen);
 	const reviewPanel = useReview(
 		projectId,
@@ -418,7 +418,9 @@ export function App() {
 		const route = routeFindShortcut({
 			modalOpen: modalOpen || dialogOpen,
 			...detectFindFocusContext(event.target),
-			hasDiff: inspector === 'review' && (reviewPanelRef.current?.hasOpenDiff() ?? false),
+			hasDiff:
+				inspector === 'review' &&
+				(reviewPanelRef.current?.hasOpenDiff() ?? false),
 			hasTranscript: !!thread && readingChat,
 		});
 		if (route === 'diff') reviewPanelRef.current?.openFind(focusedElement());
@@ -1319,7 +1321,7 @@ export function App() {
 			]}
 		>
 			<AppShell
-                onTakeoverChange={setTakeover}
+				onTakeoverChange={setTakeover}
 				logoSrc={logoUrl}
 				title={
 					<>
@@ -1358,8 +1360,8 @@ export function App() {
 						{projectId && currentProject?.trusted && (
 							<Button
 								ref={filesTrigger}
-                                className="workspace-tool-button"
-                                title="open project files"
+								className="workspace-tool-button"
+								title="open project files"
 								aria-label="open project files"
 								aria-expanded={filesTabOpen}
 								onClick={() =>
@@ -1378,8 +1380,8 @@ export function App() {
 						{projectId && (
 							<Button
 								ref={browserTrigger}
-                                className="workspace-tool-button"
-                                title="open browser"
+								className="workspace-tool-button"
+								title="open browser"
 								aria-label="open browser"
 								aria-expanded={browserTabOpen}
 								onClick={() =>
@@ -1392,11 +1394,15 @@ export function App() {
 						{projectId && (
 							<Button
 								ref={terminalTrigger}
-                                className="workspace-tool-button"
-                                title="open terminal"
+								className="workspace-tool-button"
+								title="open terminal"
 								aria-label="open terminal"
 								aria-expanded={terminalOpen && !chatCovered}
-								onClick={() => terminalOpen && !chatCovered ? setTerminalOpen(false) : openTerminal()}
+								onClick={() =>
+									terminalOpen && !chatCovered
+										? setTerminalOpen(false)
+										: openTerminal()
+								}
 							>
 								<Icon name="terminal" />
 							</Button>
@@ -1475,11 +1481,26 @@ export function App() {
 												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
-												pageAttached={attached.some(item => item.kind === 'browser-page' && item.url === browser.snapshot?.url && 'displayTitle' in item && item.displayTitle === reviewedPageTitle(browser.snapshot.title ?? ''))}
+												pageAttached={attached.some(
+													item =>
+														item.kind === 'browser-page' &&
+														item.url === browser.snapshot?.url &&
+														'displayTitle' in item &&
+														item.displayTitle ===
+															reviewedPageTitle(browser.snapshot.title ?? ''),
+												)}
 												onSendToChat={url => {
-													attach({kind: 'browser-page', url, displayTitle: reviewedPageTitle(browser.snapshot?.title ?? '')});
+													attach({
+														kind: 'browser-page',
+														url,
+														displayTitle: reviewedPageTitle(
+															browser.snapshot?.title ?? '',
+														),
+													});
 													revealChat();
-													requestAnimationFrame(() => composerInput.current?.focus());
+													requestAnimationFrame(() =>
+														composerInput.current?.focus(),
+													);
 												}}
 											/>
 										}
@@ -1600,7 +1621,8 @@ export function App() {
 				}
 				followContent={transcript.items}
 				approvalShelf={
-					readingChat && thread && (
+					readingChat &&
+					thread && (
 						<ApprovalRequests
 							key={`${projectId}:${thread.id}`}
 							requests={transcript.permissions}
@@ -1625,7 +1647,11 @@ export function App() {
 							<Composer
 								emptyThread={centredComposer}
 								onOpenFiles={() => showPanel('files')}
-								filesDisabledReason={projectId && currentProject?.trusted ? undefined : 'open a trusted project first'}
+								filesDisabledReason={
+									projectId && currentProject?.trusted
+										? undefined
+										: 'open a trusted project first'
+								}
 								draft={draft}
 								editable={editable}
 								sendReason={sendReason}
