@@ -706,6 +706,36 @@ test('GIT-01 a lookup that failed is retried soon, and one that worked is kept',
 	t.is(lookups, 2);
 });
 
+test('plain status skips numstat and concurrent Review reads share staged and unstaged counts', async t => {
+	const {service, calls} = stubbed(t, args => {
+		if (args[0] === 'rev-parse') return {stdout: 'true\n'};
+		if (args[0] === 'status')
+			return {
+				stdout: `1 MM N... 100644 100644 100644 ${'a'.repeat(40)} ${'b'.repeat(40)} app.ts\0`,
+			};
+		return {stdout: '1\t2\tapp.ts\0'};
+	});
+	const numstats = () => calls.filter(args => args.includes('--numstat'));
+	await service.status('project');
+	t.is(numstats().length, 0);
+	await Promise.all([
+		service.reviewStatus('project'),
+		service.reviewStatus('project'),
+	]);
+	await service.reviewStatus('project');
+	t.deepEqual(
+		numstats()
+			.map(args => args.includes('--cached'))
+			.sort(),
+		[false, true],
+	);
+	service.invalidate('project');
+	await service.status('project');
+	t.is(numstats().length, 2);
+	await service.reviewStatus('project');
+	t.is(numstats().length, 4);
+});
+
 test('GIT-06 two reads of the same project at once share one run', async t => {
 	let statusRuns = 0;
 	const {service} = stubbed(t, args => {
