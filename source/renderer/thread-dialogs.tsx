@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {DialogShell} from '@/renderer/dialog-shell';
+import {Icon} from '@/renderer/icons';
 import type {DialogApi, ThreadDialog} from '@/renderer/overlay-model';
 import {threadMenuReasons} from '@/renderer/thread-actions';
 import {Button} from '@/renderer/ui';
@@ -63,21 +64,21 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 					disabled={!!reasons.rename}
 					onClick={() => api.open({kind: 'rename', threadId: thread.id})}
 				>
-					rename…
+					<Icon name="rename" /> rename…
 				</Button>
 				<Button
 					className="thread-menu-item"
 					disabled={!!reasons.archive}
 					onClick={() => api.open({kind: 'archive', threadId: thread.id})}
 				>
-					archive thread…
+					<Icon name="archive" /> archive thread…
 				</Button>
 				<Button
 					className="thread-menu-item"
 					disabled={!!reasons.remove}
 					onClick={() => api.open({kind: 'remove', threadId: thread.id})}
 				>
-					remove from desktop…
+					<Icon name="remove" /> remove from desktop…
 				</Button>
 				<Button
 					className="thread-menu-item thread-menu-item--danger"
@@ -87,7 +88,7 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 						void data.actions.deleteHistory(thread.id);
 					}}
 				>
-					delete Nanocoder history…
+					<Icon name="delete" /> delete Nanocoder history…
 				</Button>
 			</div>
 			{note && (

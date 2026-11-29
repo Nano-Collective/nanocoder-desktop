@@ -12,8 +12,8 @@ import {
 	useState,
 } from 'react';
 import {DialogShell} from '@/renderer/dialog-shell';
+import {Icon} from '@/renderer/icons';
 import {
-	commandModifier,
 	type DialogApi,
 	type DialogRequest,
 	dialogLabel,
@@ -54,7 +54,7 @@ export interface OverlayHandle {
 
 const OverlayContext = createContext<{
 	open(request: OverlayRequest): void;
-	shortcut: string;
+	mac: boolean;
 } | null>(null);
 
 export function PaletteButton({ref}: {ref?: Ref<HTMLButtonElement>}) {
@@ -63,11 +63,14 @@ export function PaletteButton({ref}: {ref?: Ref<HTMLButtonElement>}) {
 	return (
 		<Button
 			ref={ref}
+			className="workspace-tool-button"
+			title={`Command palette (${overlays.mac ? '⌘K' : 'Ctrl+K'})`}
+			aria-keyshortcuts={overlays.mac ? 'Meta+K' : 'Control+K'}
 			aria-label="command palette"
 			aria-haspopup="dialog"
 			onClick={() => overlays.open('palette')}
 		>
-			<kbd>{overlays.shortcut}</kbd>
+			<Icon name="search" />
 		</Button>
 	);
 }
@@ -237,7 +240,6 @@ export function OverlayProvider({
 		}),
 	);
 	const mac = navigator.platform.startsWith('Mac');
-	const shortcut = `${commandModifier(navigator.platform)}K`;
 	const opened = current !== null;
 
 	useEffect(() => {
@@ -339,9 +341,9 @@ export function OverlayProvider({
 	const context = useMemo(
 		() => ({
 			open,
-			shortcut,
+			mac,
 		}),
-		[open, shortcut],
+		[open, mac],
 	);
 	useImperativeHandle(
 		ref,
@@ -501,7 +503,7 @@ export function OverlayProvider({
 				themeChoice === 'system'
 					? `switch to ${nextTheme} theme (currently ${describeTheme(themeChoice, paletteEffectiveTheme)})`
 					: `switch to ${nextTheme} theme`,
-			glyph: '◐',
+			icon: 'sun',
 			keywords: 'appearance colour',
 			run: () => {
 				void changeTheme(nextTheme, 'palette');
@@ -510,7 +512,7 @@ export function OverlayProvider({
 		{
 			id: 'shortcuts',
 			label: 'keyboard shortcuts',
-			glyph: '?',
+			icon: 'keyboard',
 			shortcut: '?',
 			opensDialog: true,
 			run: () => open('shortcuts'),
@@ -676,7 +678,7 @@ export function OverlayProvider({
 														if (event.key === 'Enter') execute(result);
 													}}
 												>
-													<span aria-hidden="true">{result.glyph}</span>
+													<Icon name={result.icon} />
 													<span className="palette-label">
 														{result.label}
 														{result.kind === 'thread' && result.current && (

@@ -688,10 +688,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
 									(
 										{
 											appearance: 'sun',
-											browser: 'files',
+											browser: 'browser',
 											sessions: 'archive',
-											terminal: 'expand',
-											runtime: 'info',
+											terminal: 'terminal',
+											runtime: 'runtime',
 											shortcuts: 'keyboard',
 										} as const
 									)[name]

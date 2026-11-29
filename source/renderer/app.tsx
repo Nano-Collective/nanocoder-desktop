@@ -1223,7 +1223,7 @@ export function App() {
 				{
 					id: 'file-picker',
 					label: 'go to file',
-					glyph: '▤',
+					icon: 'file',
 					shortcut: `${commandModifier(navigator.platform)}P`,
 					keywords: 'open quick file search path preview',
 					disabledReason:
@@ -1238,7 +1238,7 @@ export function App() {
 						inspectorOpen && inspector === tab
 							? `hide ${tab === 'files' ? 'project files' : 'review of changes'}`
 							: `show ${tab === 'files' ? 'project files' : 'review of changes'}`,
-					glyph: tab === 'files' ? '▤' : '±',
+					icon: tab,
 					keywords:
 						tab === 'files'
 							? 'browse tree folder preview'
@@ -1255,7 +1255,7 @@ export function App() {
 					label: browserTabOpen
 						? 'hide the in-app browser'
 						: 'show the in-app browser',
-					glyph: '◫',
+					icon: 'browser',
 					keywords: 'preview localhost web page url address',
 					disabledReason: projectId ? undefined : 'open a project first',
 					run: () => (browserTabOpen ? hidePanel() : showPanel('browser')),
@@ -1263,7 +1263,7 @@ export function App() {
 				{
 					id: 'find-conversation',
 					label: 'find in conversation',
-					glyph: '⌕',
+					icon: 'search',
 					shortcut: `${commandModifier(navigator.platform)}F`,
 					keywords: 'search text transcript messages tools output',
 					disabledReason:
@@ -1275,7 +1275,7 @@ export function App() {
 				{
 					id: 'find-diff',
 					label: 'find in open diff',
-					glyph: '⌕',
+					icon: 'search',
 					keywords: 'search review changes text git',
 					disabledReason: reviewDiffOpen
 						? undefined
@@ -1291,7 +1291,7 @@ export function App() {
 				{
 					id: 'open-terminal',
 					label: 'open your project terminal',
-					glyph: '$_',
+					icon: 'terminal',
 					keywords: 'shell pty',
 					disabledReason: projectId ? undefined : 'open a project first',
 					run: openTerminal,
@@ -1299,7 +1299,7 @@ export function App() {
 				{
 					id: 'open-folder',
 					label: 'open a project folder',
-					glyph: '⌗',
+					icon: 'folder',
 					keywords: 'add directory',
 					disabledReason:
 						connecting || projectControls.pending
@@ -1314,7 +1314,7 @@ export function App() {
 				{
 					id: 'open-settings',
 					label: 'settings',
-					glyph: '⚙',
+					icon: 'settings',
 					keywords: 'preferences workspace browser terminal sessions',
 					opensDialog: true,
 					run: () => openDialog('settings'),
@@ -1324,11 +1324,7 @@ export function App() {
 			<AppShell
 				onTakeoverChange={setTakeover}
 				logoSrc={logoUrl}
-				title={
-					<>
-						Nanocoder <span className="brand-desktop">Desktop</span>
-					</>
-				}
+				title="Nanocoder Desktop"
 				threadTitle={
 					archivesOpen
 						? 'archived threads'

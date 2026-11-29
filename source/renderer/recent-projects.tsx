@@ -42,7 +42,7 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 	const actions = [
 		{
 			label: 'New thread',
-			icon: 'plus',
+			icon: 'newThread',
 			run: props.onNew,
 			disabled: props.pending,
 		},
@@ -75,7 +75,7 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				keyHint={props.shortcut}
 				onClick={props.onNew}
 			>
-				<Icon name="plus" /> New thread
+				<Icon name="newThread" /> New thread
 			</Button>
 			<h2>Projects</h2>
 			<div

@@ -236,23 +236,26 @@ export function AppShell({
 			<div className="shell-main-area">
 				<header className="shell-title-bar">
 					<div className="shell-identity">
-						<h2>{inThread ? threadTitle : 'your projects'}</h2>
+						<h2 title={inThread ? threadTitle : undefined}>
+							{inThread ? threadTitle : 'your projects'}
+						</h2>
+						{inThread && onOpenThreadMenu && (
+							<button
+								type="button"
+								className="shell-menu-button"
+								title="Thread actions"
+								aria-label="thread actions"
+								aria-haspopup="dialog"
+								onClick={onOpenThreadMenu}
+							>
+								<Icon name="more" />
+							</button>
+						)}
 						<p className="shell-breadcrumb">
 							{inThread
 								? (projectName ?? 'selected project')
 								: 'local workspace'}
 						</p>
-						{inThread && onOpenThreadMenu && (
-							<button
-								type="button"
-								className="shell-menu-button"
-								aria-label="thread actions"
-								aria-haspopup="dialog"
-								onClick={onOpenThreadMenu}
-							>
-								more
-							</button>
-						)}
 					</div>
 					<div className="shell-header-actions">
 						{statusBadges}

@@ -18,7 +18,7 @@ import {
 } from '@/renderer/overlay-model';
 
 function action(id: string, label: string, keywords = ''): PaletteAction {
-	return {id, label, glyph: '○', keywords, run() {}};
+	return {id, label, icon: 'thread', keywords, run() {}};
 }
 
 test('palette filtering matches every query word without case sensitivity', t => {

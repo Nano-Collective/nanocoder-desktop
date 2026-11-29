@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {Icon} from '@/renderer/icons';
 import {Button} from '@/renderer/ui';
 import type {ProjectInfo} from '@/shared/ipc';
 
@@ -35,7 +36,7 @@ export function ProjectsDialogBody({
 							const body = (
 								<>
 									<span className="projects-dialog-glyph" aria-hidden="true">
-										⌗
+										<Icon name="folder" />
 									</span>
 									<span className="projects-dialog-text">
 										<span className="projects-dialog-name">

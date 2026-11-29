@@ -43,9 +43,7 @@
 
 .project-navigation .thread-new .ui-key-hint {
 	margin-left: auto;
-	padding: 2px 5px;
-	border-radius: 4px;
-	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface-muted);
 }
 
 .thread-rail .thread-group,
@@ -280,7 +278,7 @@
 
 .footer-navigation {
 	display: flex;
-	flex-wrap: wrap;
+	justify-content: space-between;
 	align-items: center;
 	gap: 2px;
 	min-width: 0;
@@ -325,20 +323,6 @@
 	padding: 2px 7px;
 	font-size: 12px;
 	line-height: 18px;
-}
-
-.shell-brand .brand-desktop {
-	margin-left: auto;
-	color: var(--colors-on-surface-muted);
-	font-size: 11px;
-	font-weight: 400;
-	text-transform: lowercase;
-}
-
-@media (max-width: 840px) {
-	.shell-brand .brand-desktop {
-		display: none;
-	}
 }
 
 .session-imports {

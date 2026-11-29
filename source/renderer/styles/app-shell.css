@@ -74,8 +74,8 @@
 .shell-identity {
 	display: flex;
 	flex: 1;
-	align-items: baseline;
-	gap: 10px;
+	align-items: center;
+	gap: 4px;
 	min-width: 0;
 }
 
@@ -99,12 +99,19 @@
 	white-space: nowrap;
 	color: var(--colors-on-surface);
 	font-size: 14px;
+	font-weight: 600;
+	font-synthesis: weight;
 	line-height: 24px;
 }
 
 .shell-menu-button {
+	display: grid;
+	place-items: center;
 	flex: none;
-	padding: 0 4px;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: var(--components-button-rounded);
 	border: 0;
 	background: none;
 	color: var(--colors-on-surface-muted);
@@ -114,6 +121,7 @@
 }
 
 .shell-menu-button:hover {
+	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 }
 
@@ -145,15 +153,6 @@
 	justify-content: center;
 	width: 36px;
 	padding: 0;
-}
-
-.shell-header-actions kbd {
-	padding: 2px 5px;
-	border-radius: 4px;
-	background: var(--colors-surface-elevated);
-	color: var(--colors-on-surface-muted);
-	font-size: 13px;
-	line-height: 20px;
 }
 
 .shell-header-actions .ui-badge {
