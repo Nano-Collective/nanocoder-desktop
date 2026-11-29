@@ -649,6 +649,7 @@
 }
 
 .workbench {
+	container-type: inline-size;
 	padding-inline: 8px;
 }
 
@@ -660,6 +661,17 @@
 
 .workbench-tabs {
 	gap: 2px;
+}
+
+@container (max-width: 300px) {
+	.workbench-tab {
+		padding-inline: 2px;
+		gap: 2px;
+	}
+
+	.workbench-bar {
+		gap: 2px;
+	}
 }
 
 .workbench-tab:hover:not([aria-selected="true"]) {
