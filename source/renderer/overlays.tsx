@@ -601,7 +601,7 @@ export function OverlayProvider({
 			>
 				{current === 'palette' && (
 					<DialogShell
-						title="command palette"
+						title="Find a thread or action"
 						closeLabel="close command palette"
 						onClose={close}
 						className="dialog-shell--palette"
@@ -620,7 +620,7 @@ export function OverlayProvider({
 										: undefined
 								}
 								value={query}
-								placeholder="find a thread or action…"
+								placeholder="Search threads and actions…"
 								onChange={event => {
 									setQuery(event.target.value);
 									setSelectedId(null);
