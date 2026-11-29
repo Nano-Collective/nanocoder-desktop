@@ -73,7 +73,8 @@ queue. They add no IPC channels or preload capabilities.
   states beside the browser controls that public browsing applies only to the
   desktop's in-app browser while Nanocoder's own browser follows Nanocoder's
   approval policy (`RISK-12`).
-- Notifications never take focus. A persistent polite, atomic live region
+- Workspace notifications sit below the conversation header. Visible notices reserve space above the canvas and the native browser. An empty region uses zero layout height.
+  A persistent polite, atomic live region
   announces one queued notification at a time. Each has 2400ms to read before
   its 180ms exit. An injected clock tests time without sleeps. Reduced motion
   disables the transition.

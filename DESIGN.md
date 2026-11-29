@@ -379,8 +379,8 @@ A compact full-height sidebar beside the conversation canvas. The title bar belo
 
 - The sidebar groups threads under their project. Its disclosure toggles the thread list. The project menu offers New thread, Show files, Import saved sessions and Manage projects. New thread focuses a local composer. Sending the first message starts the session.
 - The header shows the project, active thread, turn state and command palette. Files, Browser and Terminal use named icon buttons. Settings contains Appearance and Runtime.
-- Conversation: constrained to 740px, centred in spare space. Transcript scrolls independently. The approval shelf sits above the composer within that same column, not in scrollback.
-- Empty workspace: a centred useful first action, choose a folder. After opening a new thread, centre the draft composer until there is conversation content. Never invent prompt starters.
+- The transcript scrolls above the docked composer. The composer and approval shelf use 24px side insets and a maximum width of 1120px. The transcript uses a maximum width of 1088px. Assistant prose wraps at 78ch and short user messages fit their contents against the right edge.
+- Empty workspace: a centred useful first action, choose a folder. After opening a new thread, centre the draft composer at up to 672px wide until there is conversation content. Never invent prompt starters.
 - Files, Review and Browser share the right workbench. A split requires 420px for chat and 280px for the workbench. At 840px and below, or whenever the current sidebar makes that split too narrow, the workbench takes the conversation canvas and offers Back to chat.
 - The terminal opens beneath chat and shares its column with the composer. An open browser preview keeps the full height of the adjacent workbench. Opening Terminal during workbench takeover reveals the chat column.
 
@@ -390,7 +390,7 @@ Files search opens inside the workbench. Review expands the selected diff beneat
 
 ## Elevation & Depth
 
-Flat tonal surfaces and hairlines. Cards use panel; dialogs use elevated. Only overlays cast shadows. Dialog scrims use the window surface at 80%. Avoid colour transitions on theme changes so text and its background change together.
+Flat tonal surfaces and hairlines. Cards use panel; dialogs use elevated. Only overlays cast shadows. Light floating dialogs dim the workspace using a 29% neutral overlay. The dark appearance retains its surface scrim. Avoid colour transitions on theme changes so text and its background change together.
 
 ## Shapes
 
@@ -402,7 +402,7 @@ Small control radii, comfortable message and composer radii. User messages have 
 
 The project row exposes its full root to assistive technology. Manage projects opens the recent folders dialog, including actions for adding or relocating a project. Thread actions belong to the active project and explain busy refusals.
 
-The header names the active thread and shows its turn state. Runtime in Settings reports the selected project’s connection, independently of the current turn. A process error exposes recovery actions.
+The header emphasises the active thread title and places its actions behind an adjacent horizontal ellipsis. Related controls use the same icons in the header, settings and command palette. The header also shows the thread’s turn state. Runtime in Settings reports the selected project’s connection, independently of the current turn. A process error exposes recovery actions.
 
 ### Conversation
 
@@ -442,7 +442,7 @@ Projects, Archive and Remove use the shared dialog shell.
 
 Archive and remove return focus to the opener when they close. Delete chat history keeps its separate native confirmation and its existing safe default.
 
-The command palette has one search field, a scrollable results list and an explicit empty state. The active result follows keyboard or pointer input. Shortcuts use the shared dialog shell. Toasts sit at the bottom right and preserve keyboard focus.
+The command palette has one search field, a scrollable results list and an explicit empty state. The active result follows keyboard or pointer input. Shortcuts use the shared dialog shell. Workspace notifications use a row directly below the header so Undo, the composer, Review actions and the native browser can remain visible together. The row takes up space while a notice is visible. Dialogs keep their own notification region. Notifications preserve keyboard focus.
 
 ### Workbench and terminal
 
