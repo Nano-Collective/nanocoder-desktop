@@ -551,18 +551,18 @@ test('title metadata refuses cross-project targets and non-allowlisted fields (C
 	t.false(store.threads.getTitleManuallySet(owner.id, saved.id));
 });
 
-test('CHAT-08 current schema independently pins version nine, migration ids and the exact metadata tables', async t => {
+test('CHAT-08 current schema independently pins version ten, migration ids and the exact metadata tables', async t => {
 	const f = fixture(t);
 	(await f.open()).close();
 	const db = f.driver.open(f.filename);
 	t.teardown(() => db.close());
-	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 9);
+	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 10);
 	t.deepEqual(
 		db
 			.prepare('SELECT version FROM schema_migration ORDER BY version')
 			.all()
 			.map(row => row.version),
-		[1, 2, 3, 4, 5, 6, 7, 8, 9],
+		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 	);
 	t.deepEqual(
 		db
@@ -587,13 +587,41 @@ test('CHAT-08 current schema independently pins version nine, migration ids and 
 			'ui_state',
 		],
 	);
+	const expiry = db
+		.prepare('PRAGMA table_info(thread)')
+		.all()
+		.find(column => column.name === 'removal_expires_at');
+	t.truthy(expiry);
+	t.is(expiry?.type, 'INTEGER');
+	t.is(expiry?.notnull, 0);
+	t.regex(
+		String(
+			db
+				.prepare(
+					"SELECT sql FROM sqlite_schema WHERE type = 'table' AND name = 'thread'",
+				)
+				.get()?.sql,
+		),
+		/9007199254740991/,
+	);
+	t.truthy(
+		db
+			.prepare(
+				"SELECT name FROM sqlite_schema WHERE type = 'index' AND name = 'thread_removal_expiry'",
+			)
+			.get(),
+	);
 });
 
-test('a workspace-settings version eight profile upgrades to prompt provenance without losing settings', async t => {
+test('a version nine profile upgrades to prompt provenance and preserves settings and pending removal', async t => {
 	const f = fixture(t);
+	const owner = project(f.root);
+	const saved = thread(owner, {nanocoderSessionId: 'workspace-v9'});
+	const pending = thread(owner);
+	const removalDeadline = Number.MAX_SAFE_INTEGER;
 	const previous = f.driver.open(f.filename);
 	try {
-		for (const migration of migrations.slice(0, 8)) {
+		for (const migration of migrations.slice(0, 9)) {
 			transaction(previous, () => {
 				previous.exec(migration.sql);
 				previous
@@ -605,27 +633,29 @@ test('a workspace-settings version eight profile upgrades to prompt provenance w
 		previous
 			.prepare('INSERT INTO setting VALUES (?, ?)')
 			.run('terminalAutoStart', 'true');
-		const owner = project(f.root);
-		const saved = thread(owner, {nanocoderSessionId: 'workspace-v8'});
 		const repo = repositories(previous);
 		repo.projects.save(owner);
 		repo.threads.save(saved);
+		repo.threads.save(pending);
+		repo.threads.softRemove(owner.id, pending.id, removalDeadline);
 		previous
 			.prepare('INSERT INTO thread_history VALUES (?, ?, 1, 0, 0, 1)')
-			.run(saved.id, 'workspace-v8');
+			.run(saved.id, 'workspace-v9');
 		previous
 			.prepare(
 				'INSERT INTO thread_turn_identity (id, thread_id, session_id, ordinal, outcome) VALUES (?, ?, ?, ?, ?)',
 			)
-			.run(randomUUID(), saved.id, 'workspace-v8', 0, 'completed');
+			.run(randomUUID(), saved.id, 'workspace-v9', 0, 'completed');
 	} finally {
 		previous.close();
 	}
 	const store = await f.open();
 	t.true(store.getSettings().terminalAutoStart);
+	t.is(store.threads.get(owner.id, pending.id), undefined);
+	t.is(store.threads.nextRemovalExpiry(), removalDeadline);
 	const upgraded = f.driver.open(f.filename);
 	t.teardown(() => upgraded.close());
-	t.is(schemaVersion(upgraded), 9);
+	t.is(schemaVersion(upgraded), 10);
 	t.like(
 		upgraded
 			.prepare('SELECT input_kind, prompt_tag FROM thread_turn_identity')
@@ -654,7 +684,7 @@ test('all migrated tables are introspected and have no content-bearing column', 
 		t.true(fields.length > 0);
 		for (const field of fields) {
 			columns++;
-			// Migration 009's scoped HMAC is fixed-width proof, not prompt text.
+			// The scoped HMAC is fixed-width proof, not prompt text.
 			if (table.name === 'thread_turn_identity' && field.name === 'prompt_tag')
 				continue;
 			t.notRegex(
@@ -1935,6 +1965,149 @@ test('CHAT-23 a pin belongs to one session: saving the same session keeps it, a 
 	store.threads.setSessionPinned(owner.id, row.id, true);
 	t.true(store.threads.getSessionPinned(owner.id, row.id));
 	t.is(store.threads.getSessionPinned(owner.id, randomUUID()), undefined);
+});
+
+test('issue 66 removal expiry hides metadata, preserves session ownership, and restores exact title state', async t => {
+	const f = fixture(t);
+	const store = await f.open();
+	const owner = project(f.root);
+	store.projects.save(owner);
+	const sessionId = randomUUID();
+	const row = thread(owner, {
+		nanocoderSessionId: sessionId,
+		title: 'title before removal',
+	});
+	store.threads.save(row);
+	store.threads.setTitle({
+		projectId: owner.id,
+		threadId: row.id,
+		title: 'temporary manual title',
+		manuallySet: true,
+	});
+	store.threads.setSessionPinned(owner.id, row.id, true);
+	const expiresAt = 2_000_000_000_000;
+	for (const invalid of [-1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])
+		t.throws(() => store.threads.softRemove(owner.id, row.id, invalid), {
+			code: 'VALIDATION',
+		});
+	store.threads.softRemove(owner.id, row.id, expiresAt);
+	const database = f.driver.open(f.filename);
+	t.teardown(() => database.close());
+	for (const invalid of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1])
+		t.throws(() =>
+			database
+				.prepare('UPDATE thread SET removal_expires_at = ? WHERE id = ?')
+				.run(invalid, row.id),
+		);
+	t.is(store.threads.nextRemovalExpiry(), expiresAt);
+	t.deepEqual(store.threads.list(owner.id, 'active'), []);
+	t.is(store.threads.get(owner.id, row.id), undefined);
+	t.is(store.threads.getTitleManuallySet(owner.id, row.id), undefined);
+	t.is(store.threads.getSessionPinned(owner.id, row.id), undefined);
+	t.deepEqual(store.threads.listUnpinnedSessions(), []);
+	t.throws(() => store.threads.save({...row, title: 'hidden update'}), {
+		code: 'NOT_FOUND',
+	});
+	t.throws(
+		() =>
+			store.threads.setTitle({
+				projectId: owner.id,
+				threadId: row.id,
+				title: 'hidden update',
+				manuallySet: true,
+			}),
+		{code: 'NOT_FOUND'},
+	);
+	t.throws(() => store.threads.setSessionPinned(owner.id, row.id, false), {
+		code: 'NOT_FOUND',
+	});
+	t.deepEqual(store.threads.getBySessionId(sessionId), {
+		...row,
+		title: 'temporary manual title',
+	});
+	t.throws(
+		() =>
+			store.threads.restoreRemoved(
+				owner.id,
+				row.id,
+				expiresAt + 1,
+				expiresAt - 1,
+			),
+		{code: 'NOT_FOUND'},
+	);
+	t.throws(
+		() => store.threads.restoreRemoved(owner.id, row.id, expiresAt, expiresAt),
+		{code: 'NOT_FOUND'},
+	);
+	const restored = store.threads.restoreRemoved(
+		owner.id,
+		row.id,
+		expiresAt,
+		expiresAt - 1,
+	);
+	t.deepEqual(restored, {...row, title: 'temporary manual title'});
+	t.deepEqual(
+		store.threads.restoreTitle({
+			projectId: owner.id,
+			threadId: row.id,
+			title: row.title,
+			manuallySet: false,
+		}),
+		row,
+	);
+	t.false(store.threads.getTitleManuallySet(owner.id, row.id));
+	t.true(store.threads.getSessionPinned(owner.id, row.id));
+	t.is(store.threads.nextRemovalExpiry(), undefined);
+});
+
+test('issue 66 expired removals purge child metadata with cascades and startup keeps unexpired removals', async t => {
+	const f = fixture(t);
+	let store = await f.open();
+	const owner = project(f.root);
+	store.projects.save(owner);
+	const expiredSessionId = randomUUID();
+	const keptSessionId = randomUUID();
+	const expired = thread(owner, {nanocoderSessionId: expiredSessionId});
+	const kept = thread(owner, {nanocoderSessionId: keptSessionId});
+	store.threads.save(expired);
+	store.threads.save(kept);
+	store.threads.softRemove(owner.id, expired.id, 100);
+	const keptExpiry = Date.now() + 86_400_000;
+	store.threads.softRemove(owner.id, kept.id, keptExpiry);
+	const historyScope = {
+		projectId: owner.id,
+		threadId: expired.id,
+		sessionId: expiredSessionId,
+	};
+	store.threadHistory.apply(historyScope, {
+		expectedRevision: null,
+		generation: 1,
+		sequence: 1,
+		complete: true,
+		turns: [],
+		executions: [],
+		agentRuns: [],
+		source: 'live',
+	});
+	store.threads.purgeExpiredRemovals(100);
+	t.is(store.threads.getBySessionId(expiredSessionId), undefined);
+	t.is(store.threadHistory.read(historyScope), undefined);
+	t.is(store.threads.getBySessionId(keptSessionId)?.id, kept.id);
+	t.is(store.threads.nextRemovalExpiry(), keptExpiry);
+	store.close();
+	store = await f.open();
+	t.is(store.threads.get(owner.id, kept.id), undefined);
+	t.is(store.threads.getBySessionId(keptSessionId)?.id, kept.id);
+	t.is(store.threads.nextRemovalExpiry(), keptExpiry);
+	store.close();
+	const database = f.driver.open(f.filename);
+	t.teardown(() => database.close());
+	database
+		.prepare('UPDATE thread SET removal_expires_at = 100 WHERE id = ?')
+		.run(kept.id);
+	store = await f.open();
+	t.is(store.threads.getBySessionId(keptSessionId), undefined);
+	t.is(store.threads.nextRemovalExpiry(), undefined);
 });
 
 test('DEC-45 the retention limits Nanocoder reported are kept across a restart and refuse values it could not have sent', async t => {

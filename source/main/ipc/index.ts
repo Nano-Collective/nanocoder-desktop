@@ -717,11 +717,12 @@ export function registerIpcHandlers(
 			})
 		: undefined;
 	threads =
-		!services.threads && services.store && supervisor
+		!services.threads && services.store && snapshotSupervisor
 			? createThreadService({
 					store: services.store,
-					supervisor,
+					supervisor: snapshotSupervisor,
 					promptRecallKey,
+					onUndoOffered: offer => snapshotSupervisor.publishThreadUndo(offer),
 					onEvent: event => {
 						sendProjectEvent(event);
 						filesRuntime?.tracker.observe(event);

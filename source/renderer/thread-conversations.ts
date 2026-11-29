@@ -566,6 +566,9 @@ export function createThreadConversations(options: {
 			if (activeThreadId === threadId) activeThreadId = null;
 			emit();
 		},
+		restore(threadId: string) {
+			if (!disposed && projectId !== null) removed.delete(key(threadId));
+		},
 		dispose() {
 			disposed = true;
 			batcher.dispose();

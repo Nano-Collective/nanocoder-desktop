@@ -40,6 +40,7 @@ import type {
 	ProjectInfo,
 	SupervisorState,
 	ThreadInfo,
+	ThreadUndoOffer,
 	TurnEvent,
 } from '@/shared/ipc';
 
@@ -268,6 +269,14 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			projectId: thread.projectId,
 			sequence: this.sequence(thread.projectId),
 			thread,
+		});
+	}
+
+	publishThreadUndo(offer: ThreadUndoOffer): void {
+		this.emit({
+			...offer,
+			type: 'thread-undo',
+			sequence: this.sequence(offer.projectId),
 		});
 	}
 
