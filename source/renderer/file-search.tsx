@@ -6,6 +6,7 @@ import {
 	type FilePickerState,
 	formatTruncationNotice,
 } from '@/renderer/file-picker-controller';
+import {Icon} from '@/renderer/icons';
 import {displayName} from '@/shared/files';
 
 function splitDirectory(filePath: string): {name: string; directory: string} {
@@ -27,7 +28,7 @@ export function FileSearch({
 	projectId: string | null;
 	onSelect(path: string): void;
 	onEscape(): void;
-	inputRef: React.Ref<HTMLInputElement>;
+	inputRef: React.RefObject<HTMLInputElement | null>;
 	children: React.ReactNode;
 }): React.ReactElement {
 	const [state, setState] = useState<FilePickerState>(() =>
@@ -83,7 +84,7 @@ export function FileSearch({
 					}
 					aria-activedescendant={activeId}
 					value={state.query}
-					placeholder="find a file in this project…"
+					placeholder="search files"
 					onChange={event => {
 						const query = event.target.value;
 						if (!query) controller.current?.close();
@@ -118,6 +119,16 @@ export function FileSearch({
 						}
 					}}
 				/>
+				{state.query && (
+					<button type="button" aria-label="clear file search" className="file-search-clear"
+						onClick={() => {
+							controller.current?.close();
+							inputRef.current?.focus();
+						}}
+					>
+						<Icon name="close" size={14} />
+					</button>
+				)}
 			</div>
 			{truncation && (
 				<p className="file-picker-notice" role="status">
