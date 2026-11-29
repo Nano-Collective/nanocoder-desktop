@@ -121,10 +121,24 @@ const withSettings = (
 
 const count = (html: string, part: string) => html.split(part).length - 1;
 
-const checkbox = (html: string, label: string) =>
-	html.match(
-		new RegExp(`<input type="checkbox"([^>]*)/>${label}</label>`),
-	)?.[1];
+const checkbox = (html: string, label: string) => {
+	for (const match of html.matchAll(
+		/<input type="checkbox"([^>]*)\/>([^<]*)<\/label>/g,
+	)) {
+		if (match[2] === label) return match[1];
+	}
+	return undefined;
+};
+
+const findTab = (html: string, name: string) => {
+	for (const match of html.matchAll(/role="tab"([^>]*)>([^<]*)<\/button>/g)) {
+		if (match[2] === name) return match[1];
+	}
+	return undefined;
+};
+
+const options = (html: string) =>
+	[...html.matchAll(/role="option"[^>]*>([^<]*)<\/li>/g)].map(m => m[1]);
 
 test('the dialog is the shared shell with a close action and five section tabs', t => {
 	const html = render('appearance');
@@ -144,7 +158,7 @@ test('the dialog is the shared shell with a close action and five section tabs',
 		'terminal',
 		'shortcuts',
 	])
-		t.regex(html, new RegExp(`role="tab"[^>]*>${name}</button>`));
+		t.truthy(findTab(html, name), name);
 });
 
 for (const section of [
@@ -158,15 +172,12 @@ for (const section of [
 		const html = render(section);
 		t.is(count(html, 'role="tabpanel"'), 1);
 		t.is(count(html, 'aria-selected="true"'), 1);
-		const tab = html.match(
-			new RegExp(`role="tab" id="([^"]+)"[^>]*>${section}</button>`),
-		);
-		t.truthy(tab);
-		t.true(html.includes(`aria-labelledby="${tab?.[1]}"`));
-		t.regex(
-			html,
-			new RegExp(`id="${tab?.[1]}"[^>]*aria-selected="true"[^>]*tabindex="0"`),
-		);
+		const attrs = findTab(html, section);
+		const tabId = attrs?.match(/id="([^"]+)"/)?.[1];
+		t.truthy(tabId);
+		t.true(html.includes(`aria-labelledby="${tabId}"`));
+		t.true(attrs?.includes('aria-selected="true"') ?? false);
+		t.true(attrs?.includes('tabindex="0"') ?? false);
 		t.true(html.includes(`<h3>${section}</h3>`));
 		t.is(count(html, 'tabindex="-1"'), section === 'appearance' ? 6 : 4);
 	});
@@ -386,13 +397,14 @@ test('browser in a project falls back to the saved sites before the snapshot arr
 test('browser in a project offers the profile choice, a new profile and clear data', t => {
 	const html = render('browser', {browser: inProject()});
 	t.regex(html, /role="combobox"[^>]*aria-label="browser profile"/);
+	const labels = options(html);
 	for (const label of [
 		"this project's own",
 		'shared default',
 		'work',
 		'incognito, not saved',
 	])
-		t.regex(html, new RegExp(`role="option"[^>]*>${label}</li>`));
+		t.true(labels.includes(label), label);
 	t.true(html.includes('aria-label="new profile name"'));
 	t.regex(html, /<button[^>]*disabled=""[^>]*>add profile<\/button>/);
 	t.regex(html, /<button[^>]*>clear data<\/button>/);
