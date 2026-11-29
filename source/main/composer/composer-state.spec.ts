@@ -3,6 +3,7 @@ import {
 	type ComposerStateOptions,
 	createComposerStateService,
 } from '@/main/composer/composer-state';
+import {createMarkdownQuoteMatcher} from '@/main/composer/markdown-text';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ClaimFollowUpResult,
@@ -33,6 +34,14 @@ const uuid =
 	/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
 // Four UTF-8 bytes and two UTF-16 units per emoji.
 const emoji = '😀'.repeat(MAX_FOLLOW_UP_LENGTH / 2);
+
+const markdownQuoteHost = {
+	matches: async ({markdown, quote}: {markdown: string; quote: string}) =>
+		createMarkdownQuoteMatcher(markdown).matchesAsync(quote),
+	clearThread: () => {},
+	clearProject: () => {},
+	dispose: () => {},
+};
 
 interface Run {
 	projectId: string;
@@ -66,6 +75,7 @@ function fixture(
 	const viewOnly = new Set<string>();
 	const runs = new Map<string, Run>();
 	const options: ComposerStateOptions = {
+		markdownQuoteHost,
 		hasThread: (projectId, threadId) => known.has(keyOf(projectId, threadId)),
 		isThreadMutable: (projectId, threadId) =>
 			!viewOnly.has(keyOf(projectId, threadId)),
@@ -125,15 +135,22 @@ function endedFollowUp(text: string) {
 	return f;
 }
 
-function refused(
+async function refused(
 	t: ExecutionContext,
 	code: IpcFailure['code'],
-	work: () => unknown,
+	work: () => unknown | Promise<unknown>,
 ) {
-	t.is(t.throws(work, {instanceOf: IpcFailure})?.code, code);
+	let error: unknown;
+	try {
+		await work();
+	} catch (caught) {
+		error = caught;
+	}
+	t.true(error instanceof IpcFailure);
+	t.is((error as IpcFailure | undefined)?.code, code);
 }
 
-test('the citation and stash limits are the ones set for issue #73', t => {
+test('the citation and stash limits are the ones set for issue #73', async t => {
 	t.deepEqual(
 		{
 			quote: MAX_CITATION_QUOTE_LENGTH,
@@ -154,12 +171,12 @@ test('the citation and stash limits are the ones set for issue #73', t => {
 	);
 });
 
-test('get reports no follow-up until one is queued', t => {
+test('get reports no follow-up until one is queued', async t => {
 	const {service} = fixture();
 	t.deepEqual(service.get(ref), withFollowUp(null));
 });
 
-test('a held follow-up requires a fresh manual claim after an automatic claim', t => {
+test('a held follow-up requires a fresh manual claim after an automatic claim', async t => {
 	const text = 'wait for a fresh manual claim';
 	const f = endedFollowUp(text);
 	const {service} = f;
@@ -176,7 +193,7 @@ test('a held follow-up requires a fresh manual claim after an automatic claim', 
 	t.true(consume(manual.claimToken, 'manual'));
 });
 
-test('queueFollowUp stores trimmed text as armed while its own turn runs', t => {
+test('queueFollowUp stores trimmed text as armed while its own turn runs', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	const state = f.service.queueFollowUp({...ref, text: '  next step\n'});
@@ -184,7 +201,7 @@ test('queueFollowUp stores trimmed text as armed while its own turn runs', t => 
 	t.deepEqual(f.service.get(ref), state);
 });
 
-test('queueFollowUp stores a held follow-up when no turn is running', t => {
+test('queueFollowUp stores a held follow-up when no turn is running', async t => {
 	const {service} = fixture();
 	t.deepEqual(
 		service.queueFollowUp({...ref, text: 'next step'}),
@@ -192,7 +209,7 @@ test('queueFollowUp stores a held follow-up when no turn is running', t => {
 	);
 });
 
-test('a new follow-up replaces the previous one for the same thread', t => {
+test('a new follow-up replaces the previous one for the same thread', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'first'});
@@ -202,31 +219,33 @@ test('a new follow-up replaces the previous one for the same thread', t => {
 	);
 });
 
-test('unknown threads are refused with NOT_FOUND and store nothing', t => {
+test('unknown threads are refused with NOT_FOUND and store nothing', async t => {
 	const {service} = fixture();
 	const unknown = {projectId: projectB, threadId: threadA};
-	refused(t, 'NOT_FOUND', () =>
+	await refused(t, 'NOT_FOUND', () =>
 		service.queueFollowUp({...unknown, text: 'next step'}),
 	);
-	refused(t, 'NOT_FOUND', () =>
+	await refused(t, 'NOT_FOUND', () =>
 		service.claimFollowUp({...unknown, mode: 'manual'}),
 	);
 	t.deepEqual(service.get(unknown), withFollowUp(null));
 });
 
-test('a view-only thread is refused with DENIED and keeps its follow-up', t => {
+test('a view-only thread is refused with DENIED and keeps its follow-up', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'kept'});
 	f.makeViewOnly(projectA, threadA);
-	refused(t, 'DENIED', () => f.service.queueFollowUp({...ref, text: 'new'}));
+	await refused(t, 'DENIED', () =>
+		f.service.queueFollowUp({...ref, text: 'new'}),
+	);
 	t.deepEqual(
 		f.service.get(ref),
 		withFollowUp({text: 'kept', status: 'armed'}),
 	);
 });
 
-test('a view-only thread cannot release its follow-up, but the user can discard it', t => {
+test('a view-only thread cannot release its follow-up, but the user can discard it', async t => {
 	const f = endedFollowUp('kept');
 	f.makeViewOnly(projectA, threadA);
 	const kept = withFollowUp({text: 'kept', status: 'armed'});
@@ -241,20 +260,24 @@ test('a view-only thread cannot release its follow-up, but the user can discard 
 	t.deepEqual(f.service.clearFollowUp(ref), withFollowUp(null));
 });
 
-test('empty or whitespace-only follow-ups are refused with VALIDATION', t => {
+test('empty or whitespace-only follow-ups are refused with VALIDATION', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	for (const text of ['', ' ', '\n\t  ']) {
-		refused(t, 'VALIDATION', () => f.service.queueFollowUp({...ref, text}));
+		await refused(t, 'VALIDATION', () =>
+			f.service.queueFollowUp({...ref, text}),
+		);
 	}
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('follow-ups over the limit after trimming are refused, never truncated', t => {
+test('follow-ups over the limit after trimming are refused, never truncated', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	const tooLong = 'x'.repeat(MAX_FOLLOW_UP_LENGTH + 1);
-	refused(t, 'LIMIT', () => f.service.queueFollowUp({...ref, text: tooLong}));
+	await refused(t, 'LIMIT', () =>
+		f.service.queueFollowUp({...ref, text: tooLong}),
+	);
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 	const padded = `  ${'x'.repeat(MAX_FOLLOW_UP_LENGTH)}  `;
 	t.is(
@@ -263,16 +286,16 @@ test('follow-ups over the limit after trimming are refused, never truncated', t 
 	);
 });
 
-test('a thread cannot queue while another thread in its project runs (CHAT-17)', t => {
+test('a thread cannot queue while another thread in its project runs (CHAT-17)', async t => {
 	const f = fixture();
 	f.start(projectA, threadB, 'turn-b');
-	refused(t, 'BUSY', () =>
+	await refused(t, 'BUSY', () =>
 		f.service.queueFollowUp({...ref, text: 'next step'}),
 	);
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('a running turn in another project does not block a follow-up', t => {
+test('a running turn in another project does not block a follow-up', async t => {
 	const f = fixture();
 	f.start(projectB, threadC, 'turn-c');
 	f.start(projectA, threadA, 'turn-1');
@@ -282,7 +305,7 @@ test('a running turn in another project does not block a follow-up', t => {
 	);
 });
 
-test('follow-ups are keyed by project as well as thread', t => {
+test('follow-ups are keyed by project as well as thread', async t => {
 	const f = fixture([
 		[projectA, threadA],
 		[projectB, threadA],
@@ -295,7 +318,7 @@ test('follow-ups are keyed by project as well as thread', t => {
 	);
 });
 
-test('no more than 128 threads hold a follow-up at once', t => {
+test('no more than 128 threads hold a follow-up at once', async t => {
 	const threadIds = Array.from(
 		{length: MAX_COMPOSER_THREADS + 1},
 		(_, index) => `thread-${index}`,
@@ -310,7 +333,7 @@ test('no more than 128 threads hold a follow-up at once', t => {
 		projectId: projectA,
 		threadId: `thread-${MAX_COMPOSER_THREADS}`,
 	};
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.queueFollowUp({...extra, text: 'next step'}),
 	);
 	t.deepEqual(f.service.get(extra), withFollowUp(null));
@@ -325,7 +348,7 @@ test('no more than 128 threads hold a follow-up at once', t => {
 	);
 });
 
-test('stored follow-ups are capped by UTF-8 bytes across threads', t => {
+test('stored follow-ups are capped by UTF-8 bytes across threads', async t => {
 	const bytesEach = Buffer.byteLength(emoji);
 	const fits = Math.floor(MAX_COMPOSER_BYTES / bytesEach);
 	// Counting characters instead of bytes would let every thread fit.
@@ -339,7 +362,7 @@ test('stored follow-ups are capped by UTF-8 bytes across threads', t => {
 		f.service.queueFollowUp({projectId, threadId, text: emoji});
 	}
 	const [lastProject, lastThread] = threads[fits];
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.queueFollowUp({
 			projectId: lastProject,
 			threadId: lastThread,
@@ -356,7 +379,7 @@ test('stored follow-ups are capped by UTF-8 bytes across threads', t => {
 	);
 });
 
-test('the byte cap is inclusive, and a replacement counts only its size change', t => {
+test('the byte cap is inclusive, and a replacement counts only its size change', async t => {
 	const bytesEach = Buffer.byteLength(emoji);
 	const fits = Math.floor(MAX_COMPOSER_BYTES / bytesEach);
 	const spare = MAX_COMPOSER_BYTES - fits * bytesEach;
@@ -375,14 +398,14 @@ test('the byte cap is inclusive, and a replacement counts only its size change',
 	// The spare bytes are filled exactly, in two texts that each fit the limit.
 	queue(fits, 'y'.repeat(MAX_FOLLOW_UP_LENGTH));
 	queue(fits + 1, 'z'.repeat(spare - MAX_FOLLOW_UP_LENGTH));
-	refused(t, 'LIMIT', () => queue(fits + 2, 'w'));
+	await refused(t, 'LIMIT', () => queue(fits + 2, 'w'));
 	t.deepEqual(
 		f.service.get({projectId: projectA, threadId: `thread-${fits + 2}`}),
 		withFollowUp(null),
 	);
 });
 
-test('an auto claim returns a token and preserves the follow-up until consumed at admission', t => {
+test('an auto claim returns a token and preserves the follow-up until consumed at admission', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -426,7 +449,7 @@ test('an auto claim returns a token and preserves the follow-up until consumed a
 	);
 });
 
-test('an auto claim waits for a natural end even when the project looks idle', t => {
+test('an auto claim waits for a natural end even when the project looks idle', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -437,7 +460,7 @@ test('an auto claim waits for a natural end even when the project looks idle', t
 	});
 });
 
-test('a turn waiting for approval keeps its follow-up in both modes', t => {
+test('a turn waiting for approval keeps its follow-up in both modes', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -450,7 +473,7 @@ test('a turn waiting for approval keeps its follow-up in both modes', t => {
 	t.deepEqual(f.service.get(ref), kept.state);
 });
 
-test('claims wait while any thread in the project runs', t => {
+test('claims wait while any thread in the project runs', async t => {
 	const f = endedFollowUp('next step');
 	f.start(projectA, threadB, 'turn-b');
 	const kept: ClaimFollowUpResult = {
@@ -475,7 +498,7 @@ test('claims wait while any thread in the project runs', t => {
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('a manual claim releases an armed follow-up only once the project is idle', t => {
+test('a manual claim releases an armed follow-up only once the project is idle', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -496,7 +519,7 @@ test('a manual claim releases an armed follow-up only once the project is idle',
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('an interrupted turn holds its follow-up, so only a manual claim releases it', t => {
+test('an interrupted turn holds its follow-up, so only a manual claim releases it', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -523,7 +546,7 @@ test('an interrupted turn holds its follow-up, so only a manual claim releases i
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('an interruption only holds an armed follow-up for the same turn', t => {
+test('an interruption only holds an armed follow-up for the same turn', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -539,7 +562,7 @@ test('an interruption only holds an armed follow-up for the same turn', t => {
 	);
 });
 
-test('a natural end for another turn does not arm an auto claim', t => {
+test('a natural end for another turn does not arm an auto claim', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -548,7 +571,7 @@ test('a natural end for another turn does not arm an auto claim', t => {
 	t.false(f.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
 });
 
-test('a replacement follow-up is bound to the turn running when it was queued', t => {
+test('a replacement follow-up is bound to the turn running when it was queued', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'first'});
@@ -573,7 +596,7 @@ test('a replacement follow-up is bound to the turn running when it was queued', 
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('an auto claim consumed once prevents a later manual claim', t => {
+test('an auto claim consumed once prevents a later manual claim', async t => {
 	const f = endedFollowUp('next step');
 	const autoClaim = f.service.claimFollowUp({...ref, mode: 'auto'});
 	t.true(autoClaim.claimed);
@@ -592,7 +615,7 @@ test('an auto claim consumed once prevents a later manual claim', t => {
 	});
 });
 
-test('a manual claim consumed once prevents a later auto claim', t => {
+test('a manual claim consumed once prevents a later auto claim', async t => {
 	const f = endedFollowUp('next step');
 	const manualClaim = f.service.claimFollowUp({...ref, mode: 'manual'});
 	t.true(manualClaim.claimed);
@@ -611,7 +634,7 @@ test('a manual claim consumed once prevents a later auto claim', t => {
 	});
 });
 
-test('duplicate auto claim tokens can only be consumed once', t => {
+test('duplicate auto claim tokens can only be consumed once', async t => {
 	const f = endedFollowUp('next step');
 	const first = f.service.claimFollowUp({...ref, mode: 'auto'});
 	const second = f.service.claimFollowUp({...ref, mode: 'auto'});
@@ -636,7 +659,7 @@ test('duplicate auto claim tokens can only be consumed once', t => {
 	);
 });
 
-test('holdFollowUp and onTurnStarted hold a stale armed follow-up so it cannot auto-send later', t => {
+test('holdFollowUp and onTurnStarted hold a stale armed follow-up so it cannot auto-send later', async t => {
 	const f = endedFollowUp('next step');
 	const claim = f.service.claimFollowUp({...ref, mode: 'auto'});
 	t.true(claim.claimed);
@@ -662,7 +685,7 @@ test('holdFollowUp and onTurnStarted hold a stale armed follow-up so it cannot a
 	t.false(g.service.claimFollowUp({...ref, mode: 'auto'}).claimed);
 });
 
-test('claims without a follow-up release nothing in either mode', t => {
+test('claims without a follow-up release nothing in either mode', async t => {
 	const {service} = fixture();
 	t.deepEqual(service.claimFollowUp({...ref, mode: 'auto'}), {
 		claimed: false,
@@ -674,7 +697,7 @@ test('claims without a follow-up release nothing in either mode', t => {
 	});
 });
 
-test('a reload after a natural end holds the follow-up for a manual claim only', t => {
+test('a reload after a natural end holds the follow-up for a manual claim only', async t => {
 	const f = endedFollowUp('next step');
 	f.service.holdProject(projectA);
 	const held = withFollowUp({text: 'next step', status: 'held'});
@@ -698,7 +721,7 @@ test('a reload after a natural end holds the follow-up for a manual claim only',
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('a natural end reported after a reload does not arm a held follow-up', t => {
+test('a natural end reported after a reload does not arm a held follow-up', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -712,7 +735,7 @@ test('a natural end reported after a reload does not arm a held follow-up', t =>
 	);
 });
 
-test('holdProject and holdAll keep the text and only change armed follow-ups', t => {
+test('holdProject and holdAll keep the text and only change armed follow-ups', async t => {
 	const f = fixture();
 	const other = {projectId: projectB, threadId: threadC};
 	f.start(projectA, threadA, 'turn-1');
@@ -735,7 +758,7 @@ test('holdProject and holdAll keep the text and only change armed follow-ups', t
 	);
 });
 
-test('clearFollowUp removes the follow-up and can be repeated', t => {
+test('clearFollowUp removes the follow-up and can be repeated', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
@@ -744,7 +767,7 @@ test('clearFollowUp removes the follow-up and can be repeated', t => {
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('clearThread and clearProject remove only their own follow-ups', t => {
+test('clearThread and clearProject remove only their own follow-ups', async t => {
 	const f = fixture();
 	const sibling = {projectId: projectA, threadId: threadB};
 	const other = {projectId: projectB, threadId: threadC};
@@ -765,7 +788,7 @@ test('clearThread and clearProject remove only their own follow-ups', t => {
 	);
 });
 
-test('dispose clears every follow-up', t => {
+test('dispose clears every follow-up', async t => {
 	const f = fixture();
 	f.service.queueFollowUp({...ref, text: 'first'});
 	f.service.queueFollowUp({
@@ -781,7 +804,7 @@ test('dispose clears every follow-up', t => {
 	);
 });
 
-test('turn events for unknown threads are ignored', t => {
+test('turn events for unknown threads are ignored', async t => {
 	const {service} = fixture();
 	t.notThrows(() => {
 		service.onTurnEndedNatural(projectB, threadA, 'turn-1');
@@ -793,10 +816,10 @@ test('turn events for unknown threads are ignored', t => {
 	);
 });
 
-test('addCitation keeps the passage exactly and returns it with an id', t => {
+test('addCitation keeps the passage exactly and returns it with an id', async t => {
 	const {service} = fixture();
 	const quote = '  first line\n\tsecond line  ';
-	const state = service.addCitation({...ref, rowKey: 'message-1', quote});
+	const state = await service.addCitation({...ref, rowKey: 'message-1', quote});
 	t.deepEqual(state.followUp, null);
 	t.is(state.citations.length, 1);
 	const [citation] = state.citations;
@@ -805,15 +828,15 @@ test('addCitation keeps the passage exactly and returns it with an id', t => {
 	t.deepEqual(service.get(ref), state);
 });
 
-test('a citation comment is trimmed, and a blank one is stored as none', t => {
+test('a citation comment is trimmed, and a blank one is stored as none', async t => {
 	const {service} = fixture();
-	service.addCitation({
+	await service.addCitation({
 		...ref,
 		rowKey: 'message-1',
 		quote: 'alpha',
 		comment: '  why this  ',
 	});
-	const state = service.addCitation({
+	const state = await service.addCitation({
 		...ref,
 		rowKey: 'message-2',
 		quote: 'beta',
@@ -825,7 +848,7 @@ test('a citation comment is trimmed, and a blank one is stored as none', t => {
 	t.deepEqual(blank, {id: blank.id, rowKey: 'message-2', quote: 'beta'});
 });
 
-test('a citation needs a message and a non-blank passage', t => {
+test('a citation needs a message and a non-blank passage', async t => {
 	const {service} = fixture();
 	for (const input of [
 		{rowKey: '', quote: 'passage'},
@@ -833,21 +856,23 @@ test('a citation needs a message and a non-blank passage', t => {
 		{rowKey: 'message-1', quote: ''},
 		{rowKey: 'message-1', quote: ' \n\t '},
 	]) {
-		refused(t, 'VALIDATION', () => service.addCitation({...ref, ...input}));
+		await refused(t, 'VALIDATION', () =>
+			service.addCitation({...ref, ...input}),
+		);
 	}
 	t.deepEqual(service.get(ref), withFollowUp(null));
 });
 
-test('a passage or comment over its limit is refused with LIMIT, never cut', t => {
+test('a passage or comment over its limit is refused with LIMIT, never cut', async t => {
 	const {service} = fixture();
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		service.addCitation({
 			...ref,
 			rowKey: 'message-1',
 			quote: 'x'.repeat(MAX_CITATION_QUOTE_LENGTH + 1),
 		}),
 	);
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		service.addCitation({
 			...ref,
 			rowKey: 'message-1',
@@ -857,20 +882,22 @@ test('a passage or comment over its limit is refused with LIMIT, never cut', t =
 	);
 	t.deepEqual(service.get(ref), withFollowUp(null));
 	// The comment is measured after trimming, so padding does not count.
-	const [citation] = service.addCitation({
-		...ref,
-		rowKey: 'message-1',
-		quote: 'x'.repeat(MAX_CITATION_QUOTE_LENGTH),
-		comment: `  ${'y'.repeat(MAX_CITATION_COMMENT_LENGTH)}  `,
-	}).citations;
+	const [citation] = (
+		await service.addCitation({
+			...ref,
+			rowKey: 'message-1',
+			quote: 'x'.repeat(MAX_CITATION_QUOTE_LENGTH),
+			comment: `  ${'y'.repeat(MAX_CITATION_COMMENT_LENGTH)}  `,
+		})
+	).citations;
 	t.is(citation.quote.length, MAX_CITATION_QUOTE_LENGTH);
 	t.is(citation.comment, 'y'.repeat(MAX_CITATION_COMMENT_LENGTH));
 });
 
-test('a thread holds at most 10 citations, and the 11th is refused', t => {
+test('a thread holds at most 10 citations, and the 11th is refused', async t => {
 	const f = fixture();
 	for (let index = 0; index < MAX_CITATIONS_PER_THREAD; index++) {
-		f.service.addCitation({
+		await f.service.addCitation({
 			...ref,
 			rowKey: `message-${index}`,
 			quote: `passage ${index}`,
@@ -878,7 +905,7 @@ test('a thread holds at most 10 citations, and the 11th is refused', t => {
 	}
 	const full = f.service.get(ref);
 	t.is(full.citations.length, MAX_CITATIONS_PER_THREAD);
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.addCitation({
 			...ref,
 			rowKey: 'message-extra',
@@ -889,16 +916,21 @@ test('a thread holds at most 10 citations, and the 11th is refused', t => {
 	// The sibling thread has its own allowance.
 	const sibling = {projectId: projectA, threadId: threadB};
 	t.is(
-		f.service.addCitation({...sibling, rowKey: 'message-1', quote: 'fine'})
-			.citations.length,
+		(
+			await f.service.addCitation({
+				...sibling,
+				rowKey: 'message-1',
+				quote: 'fine',
+			})
+		).citations.length,
 		1,
 	);
 });
 
-test('removeCitation drops only the named citation, and unknown ids change nothing', t => {
+test('removeCitation drops only the named citation, and unknown ids change nothing', async t => {
 	const f = fixture();
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'first'});
-	f.service.addCitation({...ref, rowKey: 'message-2', quote: 'second'});
+	await f.service.addCitation({...ref, rowKey: 'message-1', quote: 'first'});
+	await f.service.addCitation({...ref, rowKey: 'message-2', quote: 'second'});
 	const [first, second] = f.service.get(ref).citations;
 	t.deepEqual(
 		f.service.get(ref).citations.map(citation => citation.quote),
@@ -922,13 +954,13 @@ test('removeCitation drops only the named citation, and unknown ids change nothi
 	);
 });
 
-test('citations and stashes are kept per project and thread', t => {
+test('citations and stashes are kept per project and thread', async t => {
 	const f = fixture([
 		[projectA, threadA],
 		[projectA, threadB],
 		[projectB, threadA],
 	]);
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
+	await f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
 	f.service.stashDraft({...ref, text: 'alpha draft'});
 	const [citation] = f.service.get(ref).citations;
 	const [stash] = f.service.get(ref).stashes;
@@ -953,15 +985,15 @@ test('citations and stashes are kept per project and thread', t => {
 	t.is(f.service.get(ref).stashes.length, 1);
 });
 
-test('citations resolve and reserve by exact id list, all or nothing', t => {
+test('citations resolve and reserve by exact id list, all or nothing', async t => {
 	const f = fixture();
-	f.service.addCitation({
+	await f.service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'alpha',
 		comment: 'keep this',
 	});
-	f.service.addCitation({...ref, rowKey: 'assistant:1', quote: 'beta'});
+	await f.service.addCitation({...ref, rowKey: 'assistant:1', quote: 'beta'});
 	const [withComment, plain] = f.service.get(ref).citations;
 	const exact = [withComment.id, plain.id];
 	const badLists = [
@@ -993,9 +1025,9 @@ test('citations resolve and reserve by exact id list, all or nothing', t => {
 	t.is(f.service.reserveCitations(projectA, threadA, [withComment.id]), null);
 });
 
-test('an empty citation id list resolves and reserves nothing', t => {
+test('an empty citation id list resolves and reserves nothing', async t => {
 	const f = fixture();
-	f.service.addCitation({...ref, rowKey: 'assistant:0', quote: 'alpha'});
+	await f.service.addCitation({...ref, rowKey: 'assistant:0', quote: 'alpha'});
 	const before = f.service.get(ref);
 	t.deepEqual(f.service.resolveCitations(projectA, threadA, []), []);
 	const reservation = f.service.reserveCitations(projectA, threadA, []);
@@ -1005,9 +1037,9 @@ test('an empty citation id list resolves and reserves nothing', t => {
 	t.deepEqual(f.service.get(ref), before);
 });
 
-test('a view-only thread cannot reserve its citations, but the user can discard them', t => {
+test('a view-only thread cannot reserve its citations, but the user can discard them', async t => {
 	const f = fixture();
-	f.service.addCitation({...ref, rowKey: 'assistant:0', quote: 'alpha'});
+	await f.service.addCitation({...ref, rowKey: 'assistant:0', quote: 'alpha'});
 	const [citation] = f.service.get(ref).citations;
 	f.makeViewOnly(projectA, threadA);
 	t.is(f.service.resolveCitations(projectA, threadA, [citation.id]), null);
@@ -1019,11 +1051,12 @@ test('a view-only thread cannot reserve its citations, but the user can discard 
 	);
 });
 
-test('citations reject multiline comments and forged provenance when transcript lookup is wired', t => {
+test('citations reject multiline comments and forged provenance when transcript lookup is wired', async t => {
 	const messages = new Map<string, string>([
 		['assistant:0', 'Use **exponential** backoff\nwith a configurable cap.'],
 	]);
 	const service = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: () => true,
 		isThreadMutable: () => true,
 		activeTurnId: () => null,
@@ -1031,7 +1064,7 @@ test('citations reject multiline comments and forged provenance when transcript 
 		getAssistantMessage: (_projectId, _threadId, rowKey) =>
 			messages.get(rowKey),
 	});
-	refused(t, 'VALIDATION', () =>
+	await refused(t, 'VALIDATION', () =>
 		service.addCitation({
 			...ref,
 			rowKey: 'assistant:0',
@@ -1039,21 +1072,21 @@ test('citations reject multiline comments and forged provenance when transcript 
 			comment: 'line 1\nline 2',
 		}),
 	);
-	refused(t, 'NOT_FOUND', () =>
+	await refused(t, 'NOT_FOUND', () =>
 		service.addCitation({
 			...ref,
 			rowKey: 'assistant:99',
 			quote: 'backoff',
 		}),
 	);
-	refused(t, 'VALIDATION', () =>
+	await refused(t, 'VALIDATION', () =>
 		service.addCitation({
 			...ref,
 			rowKey: 'assistant:0',
 			quote: 'forged text never said by assistant',
 		}),
 	);
-	const state = service.addCitation({
+	const state = await service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'exponential backoff',
@@ -1063,10 +1096,10 @@ test('citations reject multiline comments and forged provenance when transcript 
 	t.is(state.citations[0].quote, 'exponential backoff');
 });
 
-test('queueing a follow-up binds attached citations and exposes them through claim and consume', t => {
+test('queueing a follow-up binds attached citations and exposes them through claim and consume', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
-	f.service.addCitation({
+	await f.service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'quoted context',
@@ -1105,22 +1138,28 @@ test('queueing a follow-up binds attached citations and exposes them through cla
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('stashDraft keeps the draft exactly and lists the newest stash first', t => {
+test('stash snapshots expose only id and preview, newest first; claims return full text', async t => {
 	const f = fixture();
 	f.service.stashDraft({...ref, text: '  first draft\n'});
 	const state = f.service.stashDraft({...ref, text: 'second draft'});
 	t.deepEqual(
-		state.stashes.map(stash => stash.text),
-		['second draft', '  first draft\n'],
+		state.stashes.map(stash => Object.keys(stash).sort()),
+		[
+			['id', 'preview'],
+			['id', 'preview'],
+		],
 	);
 	t.deepEqual(
 		state.stashes.map(stash => stash.preview),
 		['second draft', 'first draft'],
 	);
+	const claim = f.service.claimStash({...ref, stashId: state.stashes[1].id});
+	t.true(claim.claimed);
+	if (claim.claimed) t.is(claim.text, '  first draft\n');
 	t.deepEqual(f.service.get(ref), state);
 });
 
-test('a stash preview is the first non-empty line, collapsed and cut to 80 characters', t => {
+test('a stash preview is the first non-empty line, collapsed and cut to 80 characters', async t => {
 	const f = fixture();
 	const cases: Array<[text: string, preview: string]> = [
 		['\n\n   alpha    beta\n gamma', 'alpha beta'],
@@ -1144,34 +1183,34 @@ test('a stash preview is the first non-empty line, collapsed and cut to 80 chara
 	}
 });
 
-test('a blank draft is refused with VALIDATION and an over-long draft with LIMIT', t => {
+test('a blank draft is refused with VALIDATION and an over-long draft with LIMIT', async t => {
 	const f = fixture();
 	for (const text of ['', ' ', '\n\t  ']) {
-		refused(t, 'VALIDATION', () => f.service.stashDraft({...ref, text}));
+		await refused(t, 'VALIDATION', () => f.service.stashDraft({...ref, text}));
 	}
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.stashDraft({...ref, text: 'x'.repeat(MAX_STASH_LENGTH + 1)}),
 	);
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 	const longest = 'x'.repeat(MAX_STASH_LENGTH);
 	const [stash] = f.service.stashDraft({...ref, text: longest}).stashes;
-	t.is(stash.text, longest);
+	t.is(stash.preview, 'x'.repeat(MAX_STASH_PREVIEW_LENGTH - 1) + '…');
 });
 
-test('a thread holds at most 10 stashed drafts, and the 11th is refused', t => {
+test('a thread holds at most 10 stashed drafts, and the 11th is refused', async t => {
 	const f = fixture();
 	for (let index = 0; index < MAX_STASHES_PER_THREAD; index++) {
 		f.service.stashDraft({...ref, text: `draft ${index}`});
 	}
 	const full = f.service.get(ref);
 	t.is(full.stashes.length, MAX_STASHES_PER_THREAD);
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.stashDraft({...ref, text: 'one too many'}),
 	);
 	t.deepEqual(f.service.get(ref), full);
 });
 
-test('claimStash keeps the stash until consumeStash confirms with the matching token', t => {
+test('claimStash keeps the stash until consumeStash confirms with the matching token', async t => {
 	const f = fixture();
 	f.service.stashDraft({...ref, text: 'older draft'});
 	f.service.stashDraft({...ref, text: 'newer draft'});
@@ -1202,7 +1241,7 @@ test('claimStash keeps the stash until consumeStash confirms with the matching t
 	t.deepEqual(f.service.get(ref).stashes, [newer]);
 });
 
-test('claimStash without an id claims only when exactly one stash is stored', t => {
+test('claimStash without an id claims only when exactly one stash is stored', async t => {
 	const f = fixture();
 	t.deepEqual(f.service.claimStash(ref), {
 		claimed: false,
@@ -1237,7 +1276,7 @@ test('claimStash without an id claims only when exactly one stash is stored', t 
 	});
 });
 
-test('claimStash with an unknown id claims nothing, and a consumed stash is gone', t => {
+test('claimStash with an unknown id claims nothing, and a consumed stash is gone', async t => {
 	const f = fixture();
 	const state = f.service.stashDraft({...ref, text: 'draft'});
 	const [draft] = state.stashes;
@@ -1275,34 +1314,36 @@ test('claimStash with an unknown id claims nothing, and a consumed stash is gone
 	});
 });
 
-test('citation and stash changes are refused for unknown or view-only threads', t => {
+test('citation and stash changes are refused for unknown or view-only threads', async t => {
 	const f = fixture();
 	const unknown = {projectId: projectB, threadId: threadA};
-	refused(t, 'NOT_FOUND', () =>
+	await refused(t, 'NOT_FOUND', () =>
 		f.service.addCitation({...unknown, rowKey: 'message-1', quote: 'alpha'}),
 	);
-	refused(t, 'NOT_FOUND', () =>
+	await refused(t, 'NOT_FOUND', () =>
 		f.service.stashDraft({...unknown, text: 'draft'}),
 	);
-	refused(t, 'NOT_FOUND', () =>
+	await refused(t, 'NOT_FOUND', () =>
 		f.service.claimStash({...unknown, stashId: unknownId}),
 	);
-	refused(t, 'NOT_FOUND', () =>
+	await refused(t, 'NOT_FOUND', () =>
 		f.service.consumeStash({
 			...unknown,
 			stashId: unknownId,
 			claimToken: unknownId,
 		}),
 	);
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
+	await f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
 	f.service.stashDraft({...ref, text: 'draft'});
 	f.makeViewOnly(projectA, threadA);
-	refused(t, 'DENIED', () =>
+	await refused(t, 'DENIED', () =>
 		f.service.addCitation({...ref, rowKey: 'message-2', quote: 'beta'}),
 	);
-	refused(t, 'DENIED', () => f.service.stashDraft({...ref, text: 'more'}));
-	refused(t, 'DENIED', () => f.service.claimStash(ref));
-	refused(t, 'DENIED', () =>
+	await refused(t, 'DENIED', () =>
+		f.service.stashDraft({...ref, text: 'more'}),
+	);
+	await refused(t, 'DENIED', () => f.service.claimStash(ref));
+	await refused(t, 'DENIED', () =>
 		f.service.consumeStash({
 			...ref,
 			stashId: unknownId,
@@ -1313,11 +1354,11 @@ test('citation and stash changes are refused for unknown or view-only threads', 
 	t.is(f.service.get(ref).stashes.length, 1);
 });
 
-test('holds and turn events never drop citations or stashes', t => {
+test('holds and turn events never drop citations or stashes', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
 	f.service.queueFollowUp({...ref, text: 'next step'});
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
+	await f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
 	f.service.stashDraft({...ref, text: 'draft'});
 	const {citations, stashes} = f.service.get(ref);
 	const held = withFollowUp({text: 'next step', status: 'held'});
@@ -1331,9 +1372,9 @@ test('holds and turn events never drop citations or stashes', t => {
 	t.deepEqual(f.service.get(ref), {...held, citations, stashes});
 });
 
-test('a reload keeps citations and stashes, which stay usable afterwards', t => {
+test('a reload keeps citations and stashes, which stay usable afterwards', async t => {
 	const f = fixture();
-	f.service.addCitation({
+	await f.service.addCitation({
 		...ref,
 		rowKey: 'message-1',
 		quote: 'alpha',
@@ -1354,12 +1395,16 @@ test('a reload keeps citations and stashes, which stay usable afterwards', t => 
 	t.is(f.service.get(ref).stashes.length, 1);
 });
 
-test('clearThread removes its citations and stashes and leaves its siblings', t => {
+test('clearThread removes its citations and stashes and leaves its siblings', async t => {
 	const f = fixture();
 	const sibling = {projectId: projectA, threadId: threadB};
 	const other = {projectId: projectB, threadId: threadC};
 	for (const target of [ref, sibling, other]) {
-		f.service.addCitation({...target, rowKey: 'message-1', quote: 'alpha'});
+		await f.service.addCitation({
+			...target,
+			rowKey: 'message-1',
+			quote: 'alpha',
+		});
 		f.service.stashDraft({...target, text: 'draft'});
 	}
 	f.service.clearThread(projectA, threadA);
@@ -1370,12 +1415,16 @@ test('clearThread removes its citations and stashes and leaves its siblings', t 
 	t.is(f.service.get(other).stashes.length, 1);
 });
 
-test('clearProject removes every citation and stash in that project only', t => {
+test('clearProject removes every citation and stash in that project only', async t => {
 	const f = fixture();
 	const sibling = {projectId: projectA, threadId: threadB};
 	const other = {projectId: projectB, threadId: threadC};
 	for (const target of [ref, sibling, other]) {
-		f.service.addCitation({...target, rowKey: 'message-1', quote: 'alpha'});
+		await f.service.addCitation({
+			...target,
+			rowKey: 'message-1',
+			quote: 'alpha',
+		});
 		f.service.stashDraft({...target, text: 'draft'});
 	}
 	f.service.clearProject(projectA);
@@ -1385,10 +1434,10 @@ test('clearProject removes every citation and stash in that project only', t => 
 	t.is(f.service.get(other).stashes.length, 1);
 });
 
-test('dispose clears every citation and stash, and the service keeps working', t => {
+test('dispose clears every citation and stash, and the service keeps working', async t => {
 	const f = fixture();
 	const other = {projectId: projectB, threadId: threadC};
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
+	await f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
 	f.service.stashDraft({...other, text: 'draft'});
 	const [citation] = f.service.get(ref).citations;
 	f.service.dispose();
@@ -1396,13 +1445,13 @@ test('dispose clears every citation and stash, and the service keeps working', t
 	t.deepEqual(f.service.get(other), withFollowUp(null));
 	t.is(f.service.resolveCitations(projectA, threadA, [citation.id]), null);
 	t.is(
-		f.service.addCitation({...ref, rowKey: 'message-2', quote: 'after'})
+		(await f.service.addCitation({...ref, rowKey: 'message-2', quote: 'after'}))
 			.citations.length,
 		1,
 	);
 });
 
-test('removing the last citation frees its thread for a new one', t => {
+test('removing the last citation frees its thread for a new one', async t => {
 	const threadIds = Array.from(
 		{length: MAX_COMPOSER_THREADS + 1},
 		(_, index) => `thread-${index}`,
@@ -1411,7 +1460,7 @@ test('removing the last citation frees its thread for a new one', t => {
 		threadIds.map((threadId): [string, string] => [projectA, threadId]),
 	);
 	for (const threadId of threadIds.slice(0, MAX_COMPOSER_THREADS)) {
-		f.service.addCitation({
+		await f.service.addCitation({
 			projectId: projectA,
 			threadId,
 			rowKey: 'message-1',
@@ -1422,7 +1471,9 @@ test('removing the last citation frees its thread for a new one', t => {
 		projectId: projectA,
 		threadId: threadIds[MAX_COMPOSER_THREADS],
 	};
-	refused(t, 'LIMIT', () => f.service.stashDraft({...extra, text: 'draft'}));
+	await refused(t, 'LIMIT', () =>
+		f.service.stashDraft({...extra, text: 'draft'}),
+	);
 	const first = {projectId: projectA, threadId: threadIds[0]};
 	const [citation] = f.service.get(first).citations;
 	t.deepEqual(
@@ -1432,7 +1483,7 @@ test('removing the last citation frees its thread for a new one', t => {
 	t.is(f.service.stashDraft({...extra, text: 'draft'}).stashes.length, 1);
 });
 
-test('consuming the last citation frees its thread for a new one', t => {
+test('consuming the last citation frees its thread for a new one', async t => {
 	const threadIds = Array.from(
 		{length: MAX_COMPOSER_THREADS + 1},
 		(_, index) => `thread-${index}`,
@@ -1441,7 +1492,7 @@ test('consuming the last citation frees its thread for a new one', t => {
 		threadIds.map((threadId): [string, string] => [projectA, threadId]),
 	);
 	for (const threadId of threadIds.slice(0, MAX_COMPOSER_THREADS)) {
-		f.service.addCitation({
+		await f.service.addCitation({
 			projectId: projectA,
 			threadId,
 			rowKey: 'message-1',
@@ -1452,7 +1503,9 @@ test('consuming the last citation frees its thread for a new one', t => {
 		projectId: projectA,
 		threadId: threadIds[MAX_COMPOSER_THREADS],
 	};
-	refused(t, 'LIMIT', () => f.service.stashDraft({...extra, text: 'draft'}));
+	await refused(t, 'LIMIT', () =>
+		f.service.stashDraft({...extra, text: 'draft'}),
+	);
 	const first = {projectId: projectA, threadId: threadIds[0]};
 	const [citation] = f.service.get(first).citations;
 	const reservation = f.service.reserveCitations(projectA, first.threadId, [
@@ -1464,7 +1517,7 @@ test('consuming the last citation frees its thread for a new one', t => {
 	t.is(f.service.stashDraft({...extra, text: 'draft'}).stashes.length, 1);
 });
 
-test('consuming the last stash frees its thread for a new one', t => {
+test('consuming the last stash frees its thread for a new one', async t => {
 	const threadIds = Array.from(
 		{length: MAX_COMPOSER_THREADS + 1},
 		(_, index) => `thread-${index}`,
@@ -1479,7 +1532,7 @@ test('consuming the last stash frees its thread for a new one', t => {
 		projectId: projectA,
 		threadId: threadIds[MAX_COMPOSER_THREADS],
 	};
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.addCitation({...extra, rowKey: 'message-1', quote: 'alpha'}),
 	);
 	const first = {projectId: projectA, threadId: threadIds[0]};
@@ -1493,13 +1546,18 @@ test('consuming the last stash frees its thread for a new one', t => {
 		claimToken: claimed.claimToken,
 	});
 	t.is(
-		f.service.addCitation({...extra, rowKey: 'message-1', quote: 'alpha'})
-			.citations.length,
+		(
+			await f.service.addCitation({
+				...extra,
+				rowKey: 'message-1',
+				quote: 'alpha',
+			})
+		).citations.length,
 		1,
 	);
 });
 
-test('stashed drafts count their UTF-8 bytes toward the shared cap', t => {
+test('stashed drafts count their UTF-8 bytes toward the shared cap', async t => {
 	const threadIds = Array.from({length: 64}, (_, index) => `thread-${index}`);
 	const f = fixture(
 		threadIds.map((threadId): [string, string] => [projectA, threadId]),
@@ -1512,18 +1570,18 @@ test('stashed drafts count their UTF-8 bytes toward the shared cap', t => {
 		});
 	const [sample] = stash(0).stashes;
 	const bytesEach =
-		Buffer.byteLength(sample.text) + Buffer.byteLength(sample.preview);
+		Buffer.byteLength(emoji) + Buffer.byteLength(sample.preview);
 	// Counting characters instead of bytes would fit about twice as many.
 	const fits = Math.floor(MAX_COMPOSER_BYTES / bytesEach);
 	for (let index = 1; index < fits; index++) stash(index);
-	refused(t, 'LIMIT', () => stash(fits));
+	await refused(t, 'LIMIT', () => stash(fits));
 	t.deepEqual(
 		f.service.get({projectId: projectA, threadId: threadIds[fits]}),
 		withFollowUp(null),
 	);
 });
 
-test('citation bytes count exactly toward the shared cap, with follow-ups', t => {
+test('citation bytes count exactly toward the shared cap, with follow-ups', async t => {
 	// A passage of 8,000 UTF-8 bytes and a one-byte row key make 8,001 bytes.
 	const passage = emoji.slice(0, MAX_CITATION_QUOTE_LENGTH);
 	const bytesEach = 1 + Buffer.byteLength(passage);
@@ -1541,9 +1599,9 @@ test('citation bytes count exactly toward the shared cap, with follow-ups', t =>
 	const f = fixture(
 		threadIds.map((threadId): [string, string] => [projectA, threadId]),
 	);
-	const add = (index: number, count: number) => {
+	const add = async (index: number, count: number) => {
 		for (let added = 0; added < count; added++) {
-			f.service.addCitation({
+			await f.service.addCitation({
 				projectId: projectA,
 				threadId: threadIds[index],
 				rowKey: 'r',
@@ -1552,20 +1610,25 @@ test('citation bytes count exactly toward the shared cap, with follow-ups', t =>
 		}
 	};
 	for (let index = 0; index < full; index++) {
-		add(index, MAX_CITATIONS_PER_THREAD);
+		await add(index, MAX_CITATIONS_PER_THREAD);
 	}
-	add(full, partial);
+	await add(full, partial);
 	// The last bytes fit exactly, and one more byte is refused.
 	const last = {projectId: projectA, threadId: threadIds[full]};
 	t.is(
-		f.service.addCitation({...last, rowKey: 'r', quote: 'x'.repeat(left - 1)})
-			.citations.length,
+		(
+			await f.service.addCitation({
+				...last,
+				rowKey: 'r',
+				quote: 'x'.repeat(left - 1),
+			})
+		).citations.length,
 		partial + 1,
 	);
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.addCitation({...last, rowKey: 'r', quote: 'x'}),
 	);
-	refused(t, 'LIMIT', () =>
+	await refused(t, 'LIMIT', () =>
 		f.service.queueFollowUp({
 			projectId: projectA,
 			threadId: threadIds[full + 1],
@@ -1574,8 +1637,9 @@ test('citation bytes count exactly toward the shared cap, with follow-ups', t =>
 	);
 });
 
-test('addCitation matches decoded Markdown HTML entities while still rejecting forged text (#73)', t => {
+test('addCitation matches decoded Markdown HTML entities while still rejecting forged text (#73)', async t => {
 	const service = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: () => true,
 		isThreadMutable: () => true,
 		activeTurnId: () => null,
@@ -1585,7 +1649,7 @@ test('addCitation matches decoded Markdown HTML entities while still rejecting f
 				? 'The value is &lt;10. See **foo_bar_baz** &amp; `raw &lt; code`.'
 				: undefined,
 	});
-	const saved = service.addCitation({
+	const saved = await service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'The value is <10. See foo_bar_baz & raw &lt; code.',
@@ -1595,7 +1659,7 @@ test('addCitation matches decoded Markdown HTML entities while still rejecting f
 		saved.citations[0].quote,
 		'The value is <10. See foo_bar_baz & raw &lt; code.',
 	);
-	refused(t, 'VALIDATION', () =>
+	await refused(t, 'VALIDATION', () =>
 		service.addCitation({
 			...ref,
 			rowKey: 'assistant:0',
@@ -1604,10 +1668,10 @@ test('addCitation matches decoded Markdown HTML entities while still rejecting f
 	);
 });
 
-test('releasing a follow-up reservation restores it as held with its bound citations (#73)', t => {
+test('releasing a follow-up reservation restores it as held with its bound citations (#73)', async t => {
 	const f = fixture();
 	f.start(projectA, threadA, 'turn-1');
-	f.service.addCitation({
+	await f.service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'quoted context',
@@ -1658,8 +1722,9 @@ test('releasing a follow-up reservation restores it as held with its bound citat
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
-test('citations match HTML5 named entities rendered by AgentMarkdown and reject hidden Markdown link destinations (#73)', t => {
+test('citations match HTML5 named entities rendered by AgentMarkdown and reject hidden Markdown link destinations (#73)', async t => {
 	const service = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: () => true,
 		isThreadMutable: () => true,
 		activeTurnId: () => null,
@@ -1670,7 +1735,7 @@ test('citations match HTML5 named entities rendered by AgentMarkdown and reject 
 				: undefined,
 	});
 	// HTML5 entities render as α and β in AgentMarkdown.
-	const entityCited = service.addCitation({
+	const entityCited = await service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'Use α and β here.',
@@ -1679,7 +1744,7 @@ test('citations match HTML5 named entities rendered by AgentMarkdown and reject 
 	t.is(entityCited.citations[0].quote, 'Use α and β here.');
 
 	// Visible link label and rendered image placeholder are accepted.
-	const labelCited = service.addCitation({
+	const labelCited = await service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'Read docs or see [image not loaded: architecture diagram].',
@@ -1687,7 +1752,7 @@ test('citations match HTML5 named entities rendered by AgentMarkdown and reject 
 	t.is(labelCited.citations.length, 2);
 
 	// Hidden Markdown link destination and image URL are not visible in AgentMarkdown and are rejected.
-	t.throws(
+	await t.throwsAsync(
 		() =>
 			service.addCitation({
 				...ref,
@@ -1696,7 +1761,7 @@ test('citations match HTML5 named entities rendered by AgentMarkdown and reject 
 			}),
 		{instanceOf: IpcFailure, code: 'VALIDATION'},
 	);
-	t.throws(
+	await t.throwsAsync(
 		() =>
 			service.addCitation({
 				...ref,
@@ -1710,13 +1775,21 @@ test('citations match HTML5 named entities rendered by AgentMarkdown and reject 
 test('async citation validation rechecks assistant-row provenance after yielding (#73)', async t => {
 	let assistantText = `${'Long visible assistant prose. '.repeat(30_000)}END-OF-ROW`;
 	const service = createComposerStateService({
+		markdownQuoteHost: {
+			...markdownQuoteHost,
+			matches: async () => {
+				await new Promise<void>(resolve => setImmediate(resolve));
+				await new Promise<void>(resolve => setImmediate(resolve));
+				return true;
+			},
+		},
 		hasThread: () => true,
 		isThreadMutable: () => true,
 		activeTurnId: () => null,
 		isProjectBusy: () => false,
 		getAssistantMessage: () => assistantText,
 	});
-	const pending = service.addCitationAsync({
+	const pending = service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: 'END-OF-ROW',
@@ -1760,7 +1833,7 @@ test('async citation validation delegates main-owned passage and scope to its ma
 		isProjectBusy: () => false,
 		getAssistantMessage: () => 'Visible assistant text',
 	});
-	const cited = await service.addCitationAsync({
+	const cited = await service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: '  Visible\nassistant text  ',
@@ -1785,12 +1858,12 @@ test('a direct send reservation still counts against the citation limit (#73)', 
 	const {service} = fixture();
 	const citation = {...ref, rowKey: 'assistant:0', quote: 'quoted context'};
 	for (let index = 0; index < MAX_CITATIONS_PER_THREAD; index++)
-		service.addCitation(citation);
+		await service.addCitation(citation);
 	const ids = service.get(ref).citations.map(item => item.id);
 	const reservation = service.reserveCitations(projectA, threadA, ids);
 	if (!reservation) return t.fail('Expected a citation reservation');
 	t.is(service.get(ref).citations.length, 0);
-	await t.throwsAsync(service.addCitationAsync(citation), {code: 'LIMIT'});
+	await t.throwsAsync(service.addCitation(citation), {code: 'LIMIT'});
 	service.releaseCitationReservation(reservation);
 	t.deepEqual(
 		service.get(ref).citations.map(item => item.id),
@@ -1798,8 +1871,9 @@ test('a direct send reservation still counts against the citation limit (#73)', 
 	);
 });
 
-test('citations share AgentMarkdown block splitting for list-nested link references (#73)', t => {
+test('citations share AgentMarkdown block splitting for list-nested link references (#73)', async t => {
 	const service = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: () => true,
 		isThreadMutable: () => true,
 		activeTurnId: () => null,
@@ -1810,14 +1884,14 @@ test('citations share AgentMarkdown block splitting for list-nested link referen
 				: undefined,
 	});
 	// AgentMarkdown splits blocks here, so the second block renders literal "[Visible label][ref]".
-	const cited = service.addCitation({
+	const cited = await service.addCitation({
 		...ref,
 		rowKey: 'assistant:0',
 		quote: '[Visible label][ref]',
 	});
 	t.is(cited.citations.length, 1);
 	t.is(cited.citations[0].quote, '[Visible label][ref]');
-	t.throws(
+	await t.throwsAsync(
 		() =>
 			service.addCitation({
 				...ref,
@@ -1828,7 +1902,7 @@ test('citations share AgentMarkdown block splitting for list-nested link referen
 	);
 });
 
-test('collectAssistantMessages scales linearly on tool-heavy transcripts and preserves plan removal grouping (#73)', t => {
+test('collectAssistantMessages scales linearly on tool-heavy transcripts and preserves plan removal grouping (#73)', async t => {
 	const events: TurnEvent[] = [
 		{type: 'user', text: 'run many tools'},
 		{type: 'text', text: 'first part '},

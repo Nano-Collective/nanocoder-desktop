@@ -127,6 +127,12 @@ export function Composer(props: ComposerProps) {
 		};
 	}, [props.stashMenuOpen, props.onCloseStashMenu]);
 	React.useEffect(() => {
+		if (props.stashMenuOpen)
+			stashListRef.current?.children[
+				Math.min(activeStash, stashes.length - 1)
+			]?.scrollIntoView({block: 'nearest'});
+	}, [activeStash, props.stashMenuOpen, stashes.length]);
+	React.useEffect(() => {
 		setHistoryState({
 			scope: props.historyScope,
 			walk: idlePromptHistoryWalk,
@@ -337,7 +343,6 @@ export function Composer(props: ComposerProps) {
 									aria-selected={active}
 									data-active={active || undefined}
 									className="composer-stash-option"
-									title={stash.text}
 									onPointerMove={() => setActiveStash(index)}
 									onMouseDown={event => event.preventDefault()}
 									onClick={() => {

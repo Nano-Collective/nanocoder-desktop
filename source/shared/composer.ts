@@ -52,7 +52,6 @@ export interface PassageCitation {
 
 export interface DraftStash {
 	id: string;
-	text: string;
 	preview: string;
 }
 

@@ -3,10 +3,6 @@ import type {
 	MarkdownQuoteHost,
 	MarkdownQuoteRequest,
 } from '@/main/composer/markdown-quote-host';
-import {
-	createMarkdownQuoteMatcher,
-	type MarkdownQuoteMatcher,
-} from '@/main/composer/markdown-text';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ClaimFollowUpResult,
@@ -28,7 +24,7 @@ import {
 } from '@/shared/composer';
 
 export interface ComposerStateOptions {
-	markdownQuoteHost?: MarkdownQuoteHost;
+	markdownQuoteHost: MarkdownQuoteHost;
 	hasThread(projectId: string, threadId: string): boolean;
 	isThreadMutable(projectId: string, threadId: string): boolean;
 	activeTurnId(projectId: string, threadId: string): string | null;
@@ -88,8 +84,7 @@ export interface ComposerStateService {
 	): {reservation: FollowUpReservation; citations: PassageCitation[]} | null;
 	commitFollowUpReservation(reservation: FollowUpReservation): void;
 	releaseFollowUpReservation(reservation: FollowUpReservation): void;
-	addCitation(request: ComposerRequests['addCitation']): ComposerThreadState;
-	addCitationAsync(
+	addCitation(
 		request: ComposerRequests['addCitation'],
 	): Promise<ComposerThreadState>;
 	removeCitation(
@@ -139,6 +134,7 @@ interface FollowUpEntry {
 }
 
 interface StashEntry extends DraftStash {
+	text: string;
 	bytes: number;
 	claimToken: string | null;
 }
@@ -183,7 +179,7 @@ function viewOf(entry: ThreadEntry | undefined): ComposerThreadState {
 		citations: entry.citations
 			.filter(item => item.reservedToken === null)
 			.map(toPassageCitation),
-		stashes: entry.stashes.map(({id, text, preview}) => ({id, text, preview})),
+		stashes: entry.stashes.map(({id, preview}) => ({id, preview})),
 	};
 }
 
@@ -213,8 +209,6 @@ function citationBytes(
 	);
 }
 
-const MAX_CACHED_ROW_MATCHERS = 8;
-
 function normalizeWhitespace(text: string): string {
 	return text.replace(/\s+/gu, ' ').trim();
 }
@@ -223,61 +217,7 @@ export function createComposerStateService(
 	options: ComposerStateOptions,
 ): ComposerStateService {
 	const entries = new Map<string, ThreadEntry>();
-	// Bounded LRU of lazy Markdown quote matchers per (project, thread, rowKey)
-	// so repeated citations on large assistant replies avoid reparsing.
-	const rowMatchers = new Map<
-		string,
-		{projectId: string; threadId: string; matcher: MarkdownQuoteMatcher}
-	>();
 	let storedBytes = 0;
-
-	const clearRowMatchersForThread = (projectId: string, threadId: string) => {
-		for (const [cacheKey, cached] of rowMatchers) {
-			if (cached.projectId === projectId && cached.threadId === threadId)
-				rowMatchers.delete(cacheKey);
-		}
-	};
-	const clearRowMatchersForProject = (projectId: string) => {
-		for (const [cacheKey, cached] of rowMatchers) {
-			if (cached.projectId === projectId) rowMatchers.delete(cacheKey);
-		}
-	};
-	const getQuoteMatcher = (
-		projectId: string,
-		threadId: string,
-		rowKey: string,
-		assistantText: string,
-	): MarkdownQuoteMatcher => {
-		const cacheKey = `${projectId}\u0000${threadId}\u0000${rowKey}`;
-		const existing = rowMatchers.get(cacheKey);
-		if (existing && existing.matcher.source === assistantText) {
-			rowMatchers.delete(cacheKey);
-			rowMatchers.set(cacheKey, existing);
-			return existing.matcher;
-		}
-		const matcher = createMarkdownQuoteMatcher(assistantText);
-		rowMatchers.delete(cacheKey);
-		rowMatchers.set(cacheKey, {projectId, threadId, matcher});
-		while (rowMatchers.size > MAX_CACHED_ROW_MATCHERS) {
-			const oldest = rowMatchers.keys().next().value;
-			if (oldest === undefined) break;
-			rowMatchers.delete(oldest);
-		}
-		return matcher;
-	};
-	const quoteMatchesAssistantMessage = (
-		projectId: string,
-		threadId: string,
-		rowKey: string,
-		assistantText: string,
-		quote: string,
-	): boolean => {
-		const target = normalizeWhitespace(quote);
-		if (target.length === 0) return false;
-		return getQuoteMatcher(projectId, threadId, rowKey, assistantText).matches(
-			target,
-		);
-	};
 	const quoteMatchesAssistantMessageAsync = async (
 		projectId: string,
 		threadId: string,
@@ -287,21 +227,13 @@ export function createComposerStateService(
 	): Promise<boolean> => {
 		const target = normalizeWhitespace(quote);
 		if (target.length === 0) return false;
-		if (options.markdownQuoteHost) {
-			return options.markdownQuoteHost.matches({
-				projectId,
-				threadId,
-				rowKey,
-				markdown: assistantText,
-				quote: target,
-			} satisfies MarkdownQuoteRequest);
-		}
-		return getQuoteMatcher(
+		return options.markdownQuoteHost.matches({
 			projectId,
 			threadId,
 			rowKey,
-			assistantText,
-		).matchesAsync(target);
+			markdown: assistantText,
+			quote: target,
+		} satisfies MarkdownQuoteRequest);
 	};
 
 	const pruneIfEmpty = (key: string) => {
@@ -659,21 +591,7 @@ export function createComposerStateService(
 				pruneIfEmpty(key);
 			}
 		},
-		addCitation(request) {
-			const citation = prepareCitation(request);
-			const {projectId, threadId, rowKey, assistantText, quote} = citation;
-			requireMatchingPassage(
-				quoteMatchesAssistantMessage(
-					projectId,
-					threadId,
-					rowKey,
-					assistantText,
-					quote,
-				),
-			);
-			return saveCitation(citation);
-		},
-		async addCitationAsync(request) {
+		async addCitation(request) {
 			const citation = prepareCitation(request);
 			const {projectId, threadId, rowKey, assistantText, quote} = citation;
 			requireMatchingPassage(
@@ -878,20 +796,17 @@ export function createComposerStateService(
 		},
 		clearThread(projectId, threadId) {
 			removeThread(keyOf(projectId, threadId));
-			clearRowMatchersForThread(projectId, threadId);
-			options.markdownQuoteHost?.clearThread(projectId, threadId);
+			options.markdownQuoteHost.clearThread(projectId, threadId);
 		},
 		clearProject(projectId) {
 			for (const [key, entry] of entries)
 				if (entry.projectId === projectId) removeThread(key);
-			clearRowMatchersForProject(projectId);
-			options.markdownQuoteHost?.clearProject(projectId);
+			options.markdownQuoteHost.clearProject(projectId);
 		},
 		dispose() {
 			entries.clear();
-			rowMatchers.clear();
 			storedBytes = 0;
-			options.markdownQuoteHost?.dispose();
+			options.markdownQuoteHost.dispose();
 		},
 	};
 }

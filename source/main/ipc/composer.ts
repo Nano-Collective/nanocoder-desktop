@@ -99,7 +99,7 @@ export function registerComposerHandlers(
 	handle('clearFollowUp', (active, request) => active.clearFollowUp(request));
 	handle('holdFollowUp', (active, request) => active.holdFollowUp(request));
 	handle('claimFollowUp', (active, request) => active.claimFollowUp(request));
-	handle('addCitation', (active, request) => active.addCitationAsync(request));
+	handle('addCitation', (active, request) => active.addCitation(request));
 	handle('removeCitation', (active, request) => active.removeCitation(request));
 	handle('stashDraft', (active, request) => active.stashDraft(request));
 	handle('claimStash', (active, request) => active.claimStash(request));

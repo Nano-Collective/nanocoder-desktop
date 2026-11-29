@@ -1108,8 +1108,8 @@ export function App() {
 		comment?: string;
 	}) => {
 		const saved = await followUp.addCitation(rowKey, quote, comment);
-		if (saved)
-			overlays.current?.notify('cited passage attached to your next message');
+		// The citation chip is the inline success state. Keeping this scoped to the
+		// composer avoids a global toast covering controls after a thread switch.
 		return saved;
 	};
 	const stashCurrentDraft = () => {

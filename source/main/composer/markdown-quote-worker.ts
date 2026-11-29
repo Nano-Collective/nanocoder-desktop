@@ -36,7 +36,7 @@ function clearWhere(
 	}
 }
 
-port.on('message', ({data}: {data: WorkerCommand}) => {
+port.on('message', async ({data}: {data: WorkerCommand}) => {
 	if (data.type === 'clear-thread') {
 		clearWhere(
 			entry =>
@@ -70,7 +70,10 @@ port.on('message', ({data}: {data: WorkerCommand}) => {
 		matchers.delete(oldest);
 	}
 	try {
-		port.postMessage({requestId, matched: cached.matcher.matches(quote)});
+		port.postMessage({
+			requestId,
+			matched: await cached.matcher.matchesAsync(quote),
+		});
 	} catch {
 		port.postMessage({requestId, failed: true});
 	}

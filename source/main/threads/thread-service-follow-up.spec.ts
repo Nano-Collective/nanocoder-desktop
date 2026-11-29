@@ -11,6 +11,7 @@ import path from 'node:path';
 import type {ContentBlock} from '@agentclientprotocol/sdk';
 import test, {type ExecutionContext} from 'ava';
 import {createComposerStateService} from '@/main/composer/composer-state';
+import {createMarkdownQuoteMatcher} from '@/main/composer/markdown-text';
 import {resolveAttachments} from '@/main/files/attachments';
 import {FileService} from '@/main/files/file-service';
 import {
@@ -24,6 +25,14 @@ import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
 import {createThreadService} from '@/main/threads/thread-service';
 import type {ComposerThreadState, QueuedFollowUp} from '@/shared/composer';
 import type {PermissionRequestInfo, ProjectInfo} from '@/shared/ipc';
+
+const markdownQuoteHost = {
+	matches: async ({markdown, quote}: {markdown: string; quote: string}) =>
+		createMarkdownQuoteMatcher(markdown).matchesAsync(quote),
+	clearThread: () => {},
+	clearProject: () => {},
+	dispose: () => {},
+};
 
 const threadState = (
 	followUp: QueuedFollowUp | null = null,
@@ -79,6 +88,7 @@ async function setup(t: ExecutionContext, onUserEvent?: () => void) {
 	});
 	let service!: ReturnType<typeof createThreadService>;
 	const composer = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: (projectId, threadId) =>
 			store.threads.get(projectId, threadId) !== undefined,
 		isThreadMutable: (projectId, threadId) => {
@@ -521,7 +531,7 @@ test('attached citations ride once with a prompt, stay out of SQLite, and refuse
 
 	const sentinelQuote = 'CITATION-SENTINEL-QUOTE-73';
 	const sentinelComment = 'CITATION-SENTINEL-COMMENT-73';
-	const added = composer.addCitation({
+	const added = await composer.addCitation({
 		...scope,
 		rowKey: 'assistant:0',
 		quote: sentinelQuote,
@@ -602,7 +612,7 @@ test('#73 queued follow-up carries bound citations on release and consumes them 
 	const firstTurn = service.promptThread({...scope, text: 'first turn'});
 	await firstReady.promise;
 
-	composer.addCitation({
+	await composer.addCitation({
 		...scope,
 		rowKey: 'assistant:0',
 		quote: 'BOUND-CITATION-73',
@@ -662,7 +672,7 @@ test('#73 pre-dispatch prompt failure releases the citation reservation for retr
 		return {stopReason: 'end_turn'};
 	};
 
-	const added = composer.addCitation({
+	const added = await composer.addCitation({
 		...scope,
 		rowKey: 'assistant:0',
 		quote: 'RETRY-SURVIVES-73',
@@ -736,7 +746,7 @@ test('#73 live history write failure before dispatch releases the direct citatio
 		return {stopReason: 'end_turn'};
 	};
 
-	const added = composer.addCitation({
+	const added = await composer.addCitation({
 		...scope,
 		rowKey: 'assistant:0',
 		quote: 'RETRY-SURVIVES-73',
@@ -815,7 +825,7 @@ test('#73 pre-dispatch failure releases a queued follow-up and its bound citatio
 	const firstTurn = service.promptThread({...scope, text: 'first turn'});
 	await firstReady.promise;
 
-	composer.addCitation({
+	await composer.addCitation({
 		...scope,
 		rowKey: 'assistant:0',
 		quote: 'BOUND-CITATION-73',
@@ -893,7 +903,7 @@ test('#73 queueing a follow-up while prompt preparation awaits ensureProcess doe
 		return {stopReason: 'end_turn'};
 	};
 
-	const added = composer.addCitation({
+	const added = await composer.addCitation({
 		...scope,
 		rowKey: 'assistant:0',
 		quote: 'BOUND-CITATION-73',

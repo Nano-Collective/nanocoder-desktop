@@ -3,6 +3,7 @@ import {
 	type ComposerStateService,
 	createComposerStateService,
 } from '@/main/composer/composer-state';
+import {createMarkdownQuoteMatcher} from '@/main/composer/markdown-text';
 import {registerComposerHandlers} from '@/main/ipc/composer';
 import {
 	handleRequest,
@@ -27,6 +28,14 @@ const threadId = '33333333-3333-4333-8333-333333333333';
 const citationId = '66666666-6666-4666-8666-666666666666';
 const stashId = '77777777-7777-4777-8777-777777777777';
 const sender: Sender = {url: `${APP_ORIGIN}/index.html`, isMainFrame: true};
+
+const markdownQuoteHost = {
+	matches: async ({markdown, quote}: {markdown: string; quote: string}) =>
+		createMarkdownQuoteMatcher(markdown).matchesAsync(quote),
+	clearThread: () => {},
+	clearProject: () => {},
+	dispose: () => {},
+};
 
 type Channel = keyof typeof COMPOSER_CHANNELS;
 type Handler = (
@@ -247,6 +256,7 @@ test('the composer registers its ten channels', t => {
 test('queue, read, claim, hold and clear work through IPC with the real service', async t => {
 	const running = new Set<string>();
 	const service = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: (project, thread) =>
 			project === projectId && thread === threadId,
 		isThreadMutable: () => true,
@@ -502,6 +512,7 @@ test('unexpected citation or stash errors return a generic failure with no passa
 
 test('citation and stash refusals keep their codes through IPC', async t => {
 	const viewOnly = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: (project, thread) =>
 			project === projectId && thread === threadId,
 		isThreadMutable: () => false,
@@ -524,6 +535,7 @@ test('citation and stash refusals keep their codes through IPC', async t => {
 
 test('citations and stashes work through IPC with the real service', async t => {
 	const service = createComposerStateService({
+		markdownQuoteHost,
 		hasThread: (project, thread) =>
 			project === projectId && thread === threadId,
 		isThreadMutable: () => true,

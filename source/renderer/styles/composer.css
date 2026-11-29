@@ -242,13 +242,28 @@
 }
 
 .composer .composer-model {
-	width: 210px;
+	flex: 1 1 120px;
+	width: min(210px, 36vw);
 	padding: 0;
 }
 
 .composer .composer-mode {
-	width: 140px;
+	flex: 0 1 140px;
+	width: min(140px, 24vw);
 	padding: 0;
+}
+
+.composer .composer-model .dropdown-trigger,
+.composer .composer-mode .dropdown-trigger {
+	min-width: 0;
+	white-space: nowrap;
+}
+
+.composer .composer-stash-trigger {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 112px;
+	white-space: nowrap;
 }
 
 .composer .dropdown.composer-pill {

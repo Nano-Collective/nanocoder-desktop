@@ -292,6 +292,25 @@ test('Cmd/Ctrl+S stashes drafts, restores single or multi-stash via keyboard men
 		page.getByRole('button', {name: '1 stashed draft'}),
 	).toBeVisible();
 
+	// Fill the shelf to its ten item limit and walk to the last option. The
+	// active option must remain visible as keyboard navigation scrolls the list.
+	await input().press(`${modKey}+s`);
+	for (let index = 0; index < 8; index++) {
+		await input().fill(`keyboard stash ${index}`);
+		await input().press(`${modKey}+s`);
+	}
+	await expect(
+		page.getByRole('button', {name: '10 stashed drafts'}),
+	).toBeVisible();
+	await input().press(`${modKey}+s`);
+	const options = stashListbox().getByRole('option');
+	for (let index = 0; index < 9; index++)
+		await stashListbox().press('ArrowDown');
+	const lastOption = options.nth(9);
+	await expect(lastOption).toHaveAttribute('aria-selected', 'true');
+	await expect(lastOption).toBeInViewport();
+	await stashListbox().press('Escape');
+
 	// Over-limit draft is refused visibly without truncating or clearing.
 	const oversized = 's'.repeat(MAX_STASH_LENGTH + 5);
 	await input().fill(oversized);
