@@ -74,6 +74,7 @@ export function AppShell({
 	const scroller = React.useRef<HTMLDivElement>(null);
 	const content = React.useRef<HTMLDivElement>(null);
 	const metrics = React.useRef({height: 0, width: 0, content: 0});
+	const lastFollowedTop = React.useRef(0);
 	const [latestFocused, setLatestFocused] = React.useState(false);
 	const [follow, dispatchFollow] = React.useReducer(
 		reduceFollow,
@@ -86,14 +87,33 @@ export function AppShell({
 		const element = scroller.current;
 		if (!element) return;
 		element.scrollTop = element.scrollHeight;
+		lastFollowedTop.current = element.scrollTop;
 		metrics.current = {
 			height: element.clientHeight,
 			width: element.clientWidth,
 			content: element.scrollHeight,
 		};
 	}, []);
+	// Chromium can apply a reader scroll before it dispatches the scroll event.
+	// A concurrent stream update must observe that position before following again.
+	const followStream = React.useCallback(() => {
+		const element = scroller.current;
+		if (!element || !followRef.current.following) return;
+		const maxTop = element.scrollHeight - element.clientHeight;
+		if (
+			element.clientHeight === metrics.current.height &&
+			element.clientWidth === metrics.current.width &&
+			element.scrollTop + 2 < Math.min(maxTop, lastFollowedTop.current)
+		) {
+			followRef.current = {...followRef.current, following: false};
+			dispatchFollow({type: 'scroll', atBottom: false});
+			return;
+		}
+		scrollToEnd();
+	}, [scrollToEnd]);
 	React.useLayoutEffect(() => {
 		if (followKey !== undefined && follow.key !== followKey) {
+			lastFollowedTop.current = 0;
 			setLatestFocused(false);
 			dispatchFollow({type: 'thread', key: followKey});
 		}
@@ -108,8 +128,8 @@ export function AppShell({
 			!follow.following
 		)
 			return;
-		scrollToEnd();
-	}, [follow.following, follow.key, followContent, followKey, scrollToEnd]);
+		followStream();
+	}, [follow.following, follow.key, followContent, followKey, followStream]);
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
 		if (!element || followKey === undefined) return;
@@ -126,7 +146,7 @@ export function AppShell({
 		observer.observe(element);
 		if (content.current) observer.observe(content.current);
 		return () => observer.disconnect();
-	}, [followKey, scrollToEnd]);
+	}, [followKey, followStream]);
 	const showLatest =
 		followKey !== undefined &&
 		follow.key === followKey &&
@@ -261,8 +281,8 @@ export function AppShell({
 										previous.height !== element.clientHeight ||
 										previous.width !== element.clientWidth ||
 										previous.content !== element.scrollHeight;
-									if (resized && follow.following) {
-										scrollToEnd();
+									if (resized && followRef.current.following) {
+										followStream();
 										return;
 									}
 									metrics.current = {
@@ -304,13 +324,15 @@ export function AppShell({
 										if (event.key !== 'End') return;
 										event.preventDefault();
 										scroller.current?.focus({preventScroll: true});
-										dispatchFollow({type: 'latest'});
+										scrollToEnd();
+									dispatchFollow({type: 'latest'});
 									}}
 									onClick={event => {
 										const element = scroller.current;
 										const keyboard =
 											document.activeElement === event.currentTarget;
-										dispatchFollow({type: 'latest'});
+										scrollToEnd();
+									dispatchFollow({type: 'latest'});
 										if (keyboard) element?.focus({preventScroll: true});
 									}}
 								>
