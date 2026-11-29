@@ -166,6 +166,37 @@ export function validateBrowserDefaultInput(raw: string): BrowserDefaultInput {
 	return {ok: true, url: candidate, isPublic: !isLoopbackHost(url.hostname)};
 }
 
+export class OpenCycleGate {
+	#cycle = 0;
+	#open = false;
+	#attempted: number | null = null;
+
+	claim(open: boolean, ready: boolean): boolean {
+		if (!open) {
+			this.#open = false;
+			this.#attempted = null;
+			return false;
+		}
+		if (!this.#open) {
+			this.#open = true;
+			this.#cycle += 1;
+		}
+		if (!ready || this.#attempted === this.#cycle) return false;
+		this.#attempted = this.#cycle;
+		return true;
+	}
+
+	consume(): void {
+		this.#attempted = this.#cycle;
+	}
+
+	consumeNextOpen(): void {
+		this.#open = true;
+		this.#cycle += 1;
+		this.#attempted = this.#cycle;
+	}
+}
+
 export function shouldOpenBrowserDefault(input: {
 	browserTabOpen: boolean;
 	projectId: string | null;
@@ -178,7 +209,6 @@ export function shouldOpenBrowserDefault(input: {
 	} | null;
 	pending: boolean;
 	loading: boolean;
-	alreadyAttempted: boolean;
 }): boolean {
 	const {snapshot} = input;
 	return Boolean(
@@ -187,7 +217,6 @@ export function shouldOpenBrowserDefault(input: {
 			input.defaultUrl &&
 			!input.pending &&
 			!input.loading &&
-			!input.alreadyAttempted &&
 			snapshot &&
 			snapshot.projectId === input.projectId &&
 			snapshot.status === 'closed' &&
@@ -204,7 +233,6 @@ export function shouldAutoStartTerminal(input: {
 	snapshot: {projectId: string; status: string} | null;
 	pending: boolean;
 	loading: boolean;
-	alreadyAttempted: boolean;
 }): boolean {
 	const {snapshot} = input;
 	return Boolean(
@@ -214,7 +242,6 @@ export function shouldAutoStartTerminal(input: {
 			!input.disabledReason &&
 			!input.pending &&
 			!input.loading &&
-			!input.alreadyAttempted &&
 			snapshot &&
 			snapshot.projectId === input.projectId &&
 			snapshot.status === 'stopped',

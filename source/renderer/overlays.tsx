@@ -35,9 +35,7 @@ import {
 	describeTheme,
 	type EffectiveTheme,
 	nextToggleTheme,
-	resolveTheme,
 	type ThemeChoice,
-	watchSystemTheme,
 } from '@/renderer/theme';
 import {Button} from '@/renderer/ui';
 
@@ -137,8 +135,8 @@ export function OverlayProvider({
 	actions,
 	threads = [],
 	pendingApprovalCount = 0,
-	themeChoice: controlledThemeChoice,
-	effectiveTheme: controlledEffectiveTheme,
+	themeChoice = 'dark',
+	effectiveTheme = 'dark',
 	onSelectTheme,
 	canClose = () => true,
 	onClosed,
@@ -154,7 +152,7 @@ export function OverlayProvider({
 	pendingApprovalCount?: number;
 	themeChoice?: ThemeChoice;
 	effectiveTheme?: EffectiveTheme;
-	onSelectTheme?(theme: ThemeChoice): Promise<boolean>;
+	onSelectTheme?(theme: ThemeChoice): Promise<EffectiveTheme | null>;
 	// A dismissal or replacement is refused when this returns false; the dialog stays open.
 	canClose?(request: OverlayRequest): boolean;
 	onClosed?(request: OverlayRequest): void;
@@ -171,14 +169,6 @@ export function OverlayProvider({
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [toast, setToast] = useState<Toast | null>(null);
 	const [themeError, setThemeError] = useState('');
-	const [storedTheme, setStoredTheme] = useState<ThemeChoice>('dark');
-	const [prefersLight, setPrefersLight] = useState(() =>
-		typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-			? window.matchMedia('(prefers-color-scheme: light)').matches
-			: false,
-	);
-	const prefersLightRef = useRef(prefersLight);
-	prefersLightRef.current = prefersLight;
 	const dialog = useRef<HTMLDialogElement>(null);
 	const latestHooks = useRef({
 		canClose,
@@ -191,7 +181,6 @@ export function OverlayProvider({
 	const returnFocus = useRef<(() => void) | null>(null);
 	const closingFocus = useRef<Element | null>(null);
 	const notifications = useRef<ReturnType<typeof toastQueue> | null>(null);
-	const themeChanged = useRef(false);
 	const latestActions = useRef(actions);
 	const [rules] = useState(() =>
 		overlayRules({
@@ -230,41 +219,10 @@ export function OverlayProvider({
 		return () => queue.dispose();
 	}, []);
 
-	useEffect(() => {
-		if (
-			typeof window === 'undefined' ||
-			typeof window.matchMedia !== 'function'
-		)
-			return;
-		const media = window.matchMedia('(prefers-color-scheme: light)');
-		setPrefersLight(media.matches);
-		return watchSystemTheme(media, setPrefersLight);
-	}, []);
-
-	useEffect(() => {
-		if (controlledThemeChoice !== undefined) return;
-		let live = true;
-		void window.desktop.getSettings({}).then(result => {
-			if (!live || themeChanged.current || !result.ok) return;
-			const theme = result.value.theme;
-			setStoredTheme(theme);
-			document.documentElement.dataset.theme = resolveTheme(
-				theme,
-				prefersLightRef.current,
-			);
-		});
-		return () => {
-			live = false;
-		};
-	}, [controlledThemeChoice]);
-
-	const activeThemeChoice: ThemeChoice = controlledThemeChoice ?? storedTheme;
-	const activeTheme: EffectiveTheme =
-		controlledEffectiveTheme ?? resolveTheme(activeThemeChoice, prefersLight);
-	const activeThemeRef = useRef(activeTheme);
-	activeThemeRef.current = activeTheme;
-	const activeThemeChoiceRef = useRef(activeThemeChoice);
-	activeThemeChoiceRef.current = activeThemeChoice;
+	const activeThemeRef = useRef(effectiveTheme);
+	activeThemeRef.current = effectiveTheme;
+	const activeThemeChoiceRef = useRef(themeChoice);
+	activeThemeChoiceRef.current = themeChoice;
 	const [paletteThemeOverride, setPaletteThemeOverride] = useState<{
 		forTheme: EffectiveTheme;
 		domTheme: EffectiveTheme;
@@ -286,12 +244,6 @@ export function OverlayProvider({
 			setPaletteThemeOverride(null);
 		}
 	}, [current]);
-
-	useEffect(() => {
-		if (controlledThemeChoice !== undefined) return;
-		if (storedTheme === 'system')
-			document.documentElement.dataset.theme = activeTheme;
-	}, [controlledThemeChoice, storedTheme, activeTheme]);
 
 	const notify = useCallback((message: string) => {
 		notifications.current?.push(message);
@@ -341,11 +293,11 @@ export function OverlayProvider({
 		() => ({
 			open,
 			shortcut,
-			theme: activeTheme,
-			themeChoice: activeThemeChoice,
+			theme: effectiveTheme,
+			themeChoice,
 			toggleTheme: () => toggleTheme.current(),
 		}),
-		[open, shortcut, activeTheme, activeThemeChoice],
+		[open, shortcut, effectiveTheme, themeChoice],
 	);
 	useImperativeHandle(
 		ref,
@@ -437,21 +389,12 @@ export function OverlayProvider({
 	}, [close, mac, open, runNewThread]);
 
 	const changeTheme = async (theme: ThemeChoice): Promise<boolean> => {
-		themeChanged.current = true;
 		setThemeError('');
-		const handler = latestHooks.current.onSelectTheme;
-		const ok = handler
-			? await handler(theme)
-			: (await window.desktop.updateSettings({patch: {theme}})).ok;
-		if (!ok) {
+		const resolved = (await latestHooks.current.onSelectTheme?.(theme)) ?? null;
+		if (!resolved) {
 			setThemeError('theme could not be saved. try again.');
 			notifications.current?.push('theme could not be saved. try again.');
 			return false;
-		}
-		const resolved = resolveTheme(theme, prefersLightRef.current);
-		if (!handler) {
-			document.documentElement.dataset.theme = resolved;
-			setStoredTheme(theme);
 		}
 		notifications.current?.push(
 			theme === 'system'
@@ -462,20 +405,20 @@ export function OverlayProvider({
 	};
 	selectThemeRef.current = changeTheme;
 	const paletteEffectiveTheme =
-		paletteThemeOverride && paletteThemeOverride.forTheme === activeTheme
+		paletteThemeOverride && paletteThemeOverride.forTheme === effectiveTheme
 			? paletteThemeOverride.domTheme
-			: activeTheme;
+			: effectiveTheme;
 	const nextTheme = nextToggleTheme(paletteEffectiveTheme);
 	toggleTheme.current = () => {
-		void changeTheme(nextToggleTheme(activeTheme));
+		void changeTheme(nextToggleTheme(effectiveTheme));
 	};
 	const commands: PaletteAction[] = [
 		...actions,
 		{
 			id: `theme-${nextTheme}`,
 			label:
-				activeThemeChoice === 'system'
-					? `switch to ${nextTheme} theme (currently ${describeTheme(activeThemeChoice, paletteEffectiveTheme)})`
+				themeChoice === 'system'
+					? `switch to ${nextTheme} theme (currently ${describeTheme(themeChoice, paletteEffectiveTheme)})`
 					: `switch to ${nextTheme} theme`,
 			glyph: '◐',
 			keywords: 'appearance colour',

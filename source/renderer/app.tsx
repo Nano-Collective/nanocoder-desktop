@@ -81,7 +81,6 @@ import {
 	type SupervisorIndex,
 } from '@/renderer/supervisor-state';
 import {TerminalPanel} from '@/renderer/terminal-panel';
-import {resolveTheme, watchSystemTheme} from '@/renderer/theme';
 import {threadComposerState} from '@/renderer/thread-composer-state';
 import {type ThreadDialogData, ThreadDialogs} from '@/renderer/thread-dialogs';
 import {
@@ -113,8 +112,9 @@ import {useProjects} from '@/renderer/use-projects';
 import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
 import {useReview} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
-import {useSettings} from '@/renderer/use-settings';
+import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
 import {useTerminal} from '@/renderer/use-terminal';
+import {useEffectiveTheme} from '@/renderer/use-theme';
 import {useThreads} from '@/renderer/use-threads';
 import {WelcomePage} from '@/renderer/welcome-page';
 import {Workbench, type WorkbenchTab} from '@/renderer/workbench';
@@ -167,31 +167,10 @@ export function App() {
 	const activeProjectRef = useRef<string | null>(projectId);
 	activeProjectRef.current = projectId;
 	const workspaceSettings = useSettings();
-	const [prefersLight, setPrefersLight] = useState(() =>
-		typeof window !== 'undefined' && typeof window.matchMedia === 'function'
-			? window.matchMedia('(prefers-color-scheme: light)').matches
-			: false,
-	);
-	const prefersLightRef = useRef(prefersLight);
-	prefersLightRef.current = prefersLight;
-	useEffect(() => {
-		if (
-			typeof window === 'undefined' ||
-			typeof window.matchMedia !== 'function'
-		)
-			return;
-		const media = window.matchMedia('(prefers-color-scheme: light)');
-		setPrefersLight(media.matches);
-		return watchSystemTheme(media, setPrefersLight);
-	}, []);
-	const effectiveTheme = resolveTheme(
+	const {effectiveTheme, applyChoice} = useEffectiveTheme(
 		workspaceSettings.settings.theme,
-		prefersLight,
+		workspaceSettings.loaded,
 	);
-	useLayoutEffect(() => {
-		if (!workspaceSettings.loaded) return;
-		document.documentElement.dataset.theme = effectiveTheme;
-	}, [workspaceSettings.loaded, effectiveTheme]);
 	const terminal = useTerminal(projectId);
 	const [terminalOpen, setTerminalOpen] = useState(false);
 	const terminalTrigger = useRef<HTMLButtonElement>(null);
@@ -706,127 +685,73 @@ export function App() {
 			message => overlays.current?.notify(message),
 		);
 	}, []);
-	const browserOpenCycle = useRef(0);
-	const wasBrowserOpen = useRef(false);
-	const browserDefaultAttempted = useRef<number | null>(null);
-	const terminalOpenCycle = useRef(0);
-	const wasTerminalOpen = useRef(false);
-	const terminalAutoStartAttempted = useRef<number | null>(null);
 	const terminalDisabledReason =
 		!currentProject?.trusted || currentProject.availability !== 'available'
 			? 'trust and open the project before starting its terminal'
 			: null;
-	const consumeBrowserDefaultCycle = () => {
-		browserDefaultAttempted.current = browserOpenCycle.current;
-	};
-	const consumeTerminalAutoStartCycle = () => {
-		terminalAutoStartAttempted.current = terminalOpenCycle.current;
-	};
-	useEffect(() => {
-		if (!browserTabOpen) {
-			wasBrowserOpen.current = false;
-			browserDefaultAttempted.current = null;
-			return;
-		}
-		if (!wasBrowserOpen.current) {
-			wasBrowserOpen.current = true;
-			browserOpenCycle.current += 1;
-		}
-		if (!workspaceSettings.loaded) return;
-		const cycle = browserOpenCycle.current;
-		const settled =
+	const browserOpen = useOncePerOpen({
+		open: browserTabOpen,
+		ready:
+			workspaceSettings.loaded &&
 			!browser.loading &&
 			browser.snapshot !== null &&
-			browser.snapshot.projectId === projectId;
-		if (!settled || browserDefaultAttempted.current === cycle) return;
-		browserDefaultAttempted.current = cycle;
-		if (
-			shouldOpenBrowserDefault({
-				browserTabOpen,
-				projectId,
-				defaultUrl: workspaceSettings.settings.browserDefaultUrl,
-				snapshot: browser.snapshot,
-				pending: browser.pending,
-				loading: browser.loading,
-				alreadyAttempted: false,
-			})
-		) {
+			browser.snapshot.projectId === projectId,
+		run: () => {
 			const targetUrl = workspaceSettings.settings.browserDefaultUrl;
-			if (targetUrl) void browser.open(targetUrl);
-		}
-	}, [
-		browserTabOpen,
-		projectId,
-		workspaceSettings.loaded,
-		workspaceSettings.settings.browserDefaultUrl,
-		browser.snapshot,
-		browser.pending,
-		browser.loading,
-		browser.open,
-	]);
-	useEffect(() => {
-		if (!terminalOpen) {
-			wasTerminalOpen.current = false;
-			terminalAutoStartAttempted.current = null;
-			return;
-		}
-		if (!wasTerminalOpen.current) {
-			wasTerminalOpen.current = true;
-			terminalOpenCycle.current += 1;
-		}
-		if (!workspaceSettings.loaded) return;
-		const cycle = terminalOpenCycle.current;
-		const settled =
+			if (
+				targetUrl &&
+				shouldOpenBrowserDefault({
+					browserTabOpen,
+					projectId,
+					defaultUrl: targetUrl,
+					snapshot: browser.snapshot,
+					pending: browser.pending,
+					loading: browser.loading,
+				})
+			)
+				void browser.open(targetUrl);
+		},
+	});
+	const terminalOpenCycle = useOncePerOpen({
+		open: terminalOpen,
+		ready:
+			workspaceSettings.loaded &&
 			!terminal.loading &&
 			terminal.snapshot !== null &&
-			terminal.snapshot.projectId === projectId;
-		if (!settled || terminalAutoStartAttempted.current === cycle) return;
-		terminalAutoStartAttempted.current = cycle;
-		if (
-			shouldAutoStartTerminal({
-				terminalOpen,
-				autoStart: workspaceSettings.settings.terminalAutoStart,
-				projectId,
-				disabledReason: terminalDisabledReason ?? undefined,
-				snapshot: terminal.snapshot,
-				pending: terminal.pending,
-				loading: terminal.loading,
-				alreadyAttempted: false,
-			})
-		) {
-			terminal.action('start');
-		}
-	}, [
-		terminalOpen,
-		projectId,
-		workspaceSettings.loaded,
-		workspaceSettings.settings.terminalAutoStart,
-		terminalDisabledReason,
-		terminal.snapshot,
-		terminal.pending,
-		terminal.loading,
-		terminal.action,
-	]);
+			terminal.snapshot.projectId === projectId,
+		run: () => {
+			if (
+				shouldAutoStartTerminal({
+					terminalOpen,
+					autoStart: workspaceSettings.settings.terminalAutoStart,
+					projectId,
+					disabledReason: terminalDisabledReason ?? undefined,
+					snapshot: terminal.snapshot,
+					pending: terminal.pending,
+					loading: terminal.loading,
+				})
+			)
+				terminal.action('start');
+		},
+	});
 	const onTerminalAction = (action: Parameters<typeof terminal.action>[0]) => {
-		consumeTerminalAutoStartCycle();
+		terminalOpenCycle.consume();
 		return terminal.action(action);
 	};
 	const onBrowserSetProfile = (profile: string) => {
-		consumeBrowserDefaultCycle();
+		browserOpen.consume();
 		browser.setProfile(profile);
 	};
 	const onBrowserDeleteProfile = (id: string) => {
-		consumeBrowserDefaultCycle();
+		browserOpen.consume();
 		return browser.deleteProfile(id);
 	};
 	const onBrowserClearData = (profile: string) => {
-		consumeBrowserDefaultCycle();
+		browserOpen.consume();
 		return browser.clearData(profile);
 	};
 	const openInBrowser = (url: string) => {
-		wasBrowserOpen.current = true;
-		browserOpenCycle.current += 1;
-		browserDefaultAttempted.current = browserOpenCycle.current;
+		browserOpen.consumeNextOpen();
 		showPanel('browser');
 		void browser.open(url);
 	};
@@ -1163,12 +1088,8 @@ export function App() {
 			effectiveTheme={effectiveTheme}
 			onSelectTheme={async theme => {
 				const result = await workspaceSettings.update({theme});
-				if (!result.ok) return false;
-				document.documentElement.dataset.theme = resolveTheme(
-					workspaceSettings.current().theme,
-					prefersLightRef.current,
-				);
-				return true;
+				if (!result.ok) return null;
+				return applyChoice(workspaceSettings.current().theme);
 			}}
 			canClose={request => request !== 'diagnostics' || !review.busy}
 			onClosed={request => {

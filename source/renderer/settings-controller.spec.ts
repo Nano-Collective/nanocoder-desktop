@@ -1,6 +1,7 @@
 import test from 'ava';
 import {
 	defaultWorkspaceSettings,
+	OpenCycleGate,
 	type SettingsBridge,
 	SettingsController,
 	shouldAutoStartTerminal,
@@ -295,7 +296,6 @@ const browserReady = {
 	snapshot: {projectId: 'p1', status: 'closed', url: null, blocked: null},
 	pending: false,
 	loading: false,
-	alreadyAttempted: false,
 };
 
 test('the default address opens once in an empty browser tab', t => {
@@ -311,7 +311,6 @@ test('the default address does not open when any guard fails', t => {
 		['no snapshot yet', {snapshot: null as never}],
 		['pending', {pending: true}],
 		['loading', {loading: true}],
-		['already attempted', {alreadyAttempted: true}],
 		['wrong project', {snapshot: {...snapshot, projectId: 'p2'}}],
 		['page loading', {snapshot: {...snapshot, status: 'loading'}}],
 		['page open', {snapshot: {...snapshot, status: 'ready'}}],
@@ -345,7 +344,6 @@ const terminalReady = {
 	snapshot: {projectId: 'p1', status: 'stopped'},
 	pending: false,
 	loading: false,
-	alreadyAttempted: false,
 };
 
 test('the terminal does not start by default', t => {
@@ -389,7 +387,32 @@ test('the terminal does not start when any guard fails', t => {
 		t.false(shouldAutoStartTerminal(input), name);
 });
 
-test('stopping the terminal while the drawer stays open does not restart it', t => {
-	t.true(shouldAutoStartTerminal(terminalReady));
-	t.false(shouldAutoStartTerminal({...terminalReady, alreadyAttempted: true}));
+test('OpenCycleGate claims once per open cycle after settling and resets on close', t => {
+	const gate = new OpenCycleGate();
+	t.false(gate.claim(false, true));
+	t.false(gate.claim(true, false));
+	t.true(gate.claim(true, true));
+	t.false(gate.claim(true, true));
+	// Switching projects drops readiness and restores it without reopening.
+	t.false(gate.claim(true, false));
+	t.false(gate.claim(true, true));
+	t.false(gate.claim(false, true));
+	t.true(gate.claim(true, true));
+});
+
+test('OpenCycleGate.consume blocks the active cycle after a user action', t => {
+	const gate = new OpenCycleGate();
+	t.false(gate.claim(true, false));
+	gate.consume();
+	t.false(gate.claim(true, true));
+	t.false(gate.claim(false, false));
+	t.true(gate.claim(true, true));
+});
+
+test('OpenCycleGate.consumeNextOpen skips an explicit open until closed again', t => {
+	const gate = new OpenCycleGate();
+	gate.consumeNextOpen();
+	t.false(gate.claim(true, true));
+	t.false(gate.claim(false, true));
+	t.true(gate.claim(true, true));
 });

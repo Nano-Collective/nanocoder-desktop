@@ -1,5 +1,15 @@
-import {useCallback, useEffect, useState, useSyncExternalStore} from 'react';
-import {SettingsController} from '@/renderer/settings-controller';
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from 'react';
+import {
+	OpenCycleGate,
+	SettingsController,
+} from '@/renderer/settings-controller';
 import type {SettingsPatch} from '@/shared/ipc';
 
 export function useSettings() {
@@ -24,4 +34,25 @@ export function useSettings() {
 			[controller],
 		),
 	};
+}
+
+export function useOncePerOpen(options: {
+	open: boolean;
+	ready: boolean;
+	run: () => void;
+}) {
+	const [gate] = useState(() => new OpenCycleGate());
+	const runRef = useRef(options.run);
+	runRef.current = options.run;
+	const {open, ready} = options;
+	useEffect(() => {
+		if (gate.claim(open, ready)) runRef.current();
+	}, [gate, open, ready]);
+	return useMemo(
+		() => ({
+			consume: () => gate.consume(),
+			consumeNextOpen: () => gate.consumeNextOpen(),
+		}),
+		[gate],
+	);
 }
