@@ -588,7 +588,7 @@ test('SP-09 GIT-07 a diff line range can be chosen from the keyboard', async () 
 	await expect(page.getByRole('form', {name: 'review comment'})).toHaveCount(0);
 });
 
-test('SP-08 GIT-04 one text change opens with its diff visible and a bounded file list', async () => {
+test('SP-08 GIT-04 one text change opens inline with signed counts in its row', async () => {
 	await start();
 	writeFileSync(path.join(project, 'README.md'), '# demo\nvisible now\n');
 	await filesButton().click();
@@ -601,19 +601,9 @@ test('SP-08 GIT-04 one text change opens with its diff visible and a bounded fil
 	await expect(
 		lines.getByRole('option', {name: /added line 2: visible now/}),
 	).toBeVisible();
-	const sizes = await page.evaluate(() => {
-		const panel = document.querySelector('.review-panel') as HTMLElement;
-		const list = document.querySelector('.review-list') as HTMLElement;
-		const workbench = document.querySelector('.shell-workbench') as HTMLElement;
-		return {
-			panel: panel.clientHeight,
-			list: list.clientHeight,
-			workbenchTop: workbench.scrollTop,
-		};
-	});
-	expect(sizes.list).toBeGreaterThan(0);
-	expect(sizes.list).toBeLessThanOrEqual(sizes.panel * 0.34);
-	expect(sizes.workbenchTop).toBe(0);
+	const row = page.getByRole('button', {name: /README\.md/, expanded: true});
+	await expect(row.locator('.diff-counts')).toHaveText('+1 −0');
+	await expect(row.locator('+ section')).toContainText('visible now');
 });
 
 test('SP-09 GIT-07 file arrows swap the diff without leaving the list and restore each file draft and range', async () => {
@@ -625,7 +615,9 @@ test('SP-09 GIT-07 file arrows swap the diff without leaving the list and restor
 	const list = page.getByRole('list', {name: 'changed files'});
 	const readme = list.getByRole('button', {name: /README\.md/});
 	const source = list.getByRole('button', {name: /src\/a\.ts/});
+	await expect(source.locator('.diff-counts')).toHaveText('+1 −1');
 	await readme.click();
+	await expect(readme.locator('+ section')).toBeVisible();
 	await page.getByRole('option', {name: /added line 2: readme edit/}).click();
 	await page
 		.getByRole('form', {name: 'review comment'})

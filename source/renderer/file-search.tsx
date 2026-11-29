@@ -22,12 +22,14 @@ export function FileSearch({
 	projectId,
 	onSelect,
 	onEscape,
+	onBlur,
 	inputRef,
 	children,
 }: {
 	projectId: string | null;
 	onSelect(path: string): void;
 	onEscape(): void;
+	onBlur(): void;
 	inputRef: React.RefObject<HTMLInputElement | null>;
 	children: React.ReactNode;
 }): React.ReactElement {
@@ -72,7 +74,9 @@ export function FileSearch({
 
 	return (
 		<div className="files-explorer">
-			<div className="palette-search">
+			<div className="palette-search" onBlur={event => {
+				if (!event.currentTarget.contains(event.relatedTarget)) onBlur();
+			}}>
 				<input
 					ref={inputRef}
 					role="combobox"

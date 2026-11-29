@@ -115,7 +115,7 @@ test('a project that leaves the desktop forgets its own threads only (CHAT-16)',
 	t.is(forgetProjectAttachments(store, 'missing'), store);
 });
 
-test('UI-12 the page tile keeps its title in the renderer and sends only its URL for revalidation', t => {
+test('UI-12 the page tile sends its reviewed title and URL for revalidation', t => {
 	const page = {
 		kind: 'browser-page' as const,
 		url: 'http://localhost:5173/detail',
@@ -125,7 +125,5 @@ test('UI-12 the page tile keeps its title in the renderer and sends only its URL
 		title: 'Harbor preview',
 		origin: 'http://localhost:5173',
 	});
-	t.deepEqual(promptAttachments([page]), [
-		{kind: 'browser-page', url: page.url},
-	]);
+	t.deepEqual(promptAttachments([page]), [{kind: 'browser-page', url: page.url, expectedTitle: page.displayTitle}]);
 });

@@ -113,6 +113,7 @@ import {
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useProjects} from '@/renderer/use-projects';
 import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
+import {reviewedPageTitle} from '@/shared/page-title';
 import {useReview} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
 import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
@@ -424,7 +425,7 @@ export function App() {
 		const route = routeFindShortcut({
 			modalOpen: modalOpen || dialogOpen,
 			...detectFindFocusContext(event.target),
-			hasDiff: reviewPanelRef.current?.hasOpenDiff() ?? false,
+			hasDiff: inspector === 'review' && (reviewPanelRef.current?.hasOpenDiff() ?? false),
 			hasTranscript: !!thread && readingChat,
 		});
 		if (route === 'diff') reviewPanelRef.current?.openFind(focusedElement());
@@ -432,19 +433,19 @@ export function App() {
 		return route !== 'ignore';
 	};
 	const searchInput = useRef<HTMLInputElement>(null);
-	const searchReturn = useRef<{
+	const [searchReturn, setSearchReturn] = useState<{
 		panel: WorkbenchTab | null;
 		opener: HTMLElement | null;
 	} | null>(null);
 	const openFileSearch = () => {
-		if (document.activeElement !== searchInput.current || !searchReturn.current)
-			searchReturn.current = {panel: inspector, opener: focusedElement()};
+		if (document.activeElement !== searchInput.current)
+			setSearchReturn({panel: inspector, opener: focusedElement()});
 		setInspector('files');
 		requestAnimationFrame(() => searchInput.current?.focus());
 	};
 	const leaveFileSearch = () => {
-		const origin = searchReturn.current;
-		searchReturn.current = null;
+		const origin = searchReturn;
+		setSearchReturn(null);
 		if (!origin) {
 			document.getElementById('workbench-tab-files')?.focus();
 			return;
@@ -467,7 +468,7 @@ export function App() {
 	useEffect(() => {
 		void projectId;
 		++fileOpenToken.current;
-		searchReturn.current = null;
+		setSearchReturn(null);
 	}, [projectId]);
 	// What is happening in other projects, kept apart from the one in view (CHAT-22).
 	const activity = useProjectActivity(id => {
@@ -858,7 +859,7 @@ export function App() {
 			});
 	};
 	const openFromFilePicker = (filePath: string) => {
-		searchReturn.current = null;
+		setSearchReturn(null);
 		if (!projectId || !currentProject?.trusted) return;
 		++fileOpenToken.current;
 		files.openInProject(projectId, filePath);
@@ -889,11 +890,11 @@ export function App() {
 			? editorFailure(window.desktop.files.reveal({projectId, path}))
 			: Promise.resolve('open a project first');
 	const showPanel = (tab: WorkbenchTab) => {
-		searchReturn.current = null;
+		setSearchReturn(null);
 		setInspector(tab);
 	};
 	const hidePanel = () => {
-		searchReturn.current = null;
+		setSearchReturn(null);
 		const was = inspector;
 		setInspector(null);
 		(was === 'browser' ? browserTrigger : filesTrigger).current?.focus();
@@ -1441,6 +1442,8 @@ export function App() {
 										tab={inspector}
 										searchProjectId={currentProject?.trusted ? projectId : null}
 										searchInput={searchInput}
+										searchOrigin={searchReturn?.panel ?? null}
+										onSearchBlur={() => setSearchReturn(null)}
 										onSearchSelect={openFromFilePicker}
 										onSearchEscape={leaveFileSearch}
 										onTab={showPanel}
@@ -1465,7 +1468,7 @@ export function App() {
 												loading={browser.loading}
 												pending={browser.pending}
 												error={browser.error}
-												suspended={modalOpen}
+												suspended={modalOpen || inspector !== 'browser'}
 												onOpen={browser.open}
 												onNavigate={browser.navigate}
 												onBounds={browser.setBounds}
@@ -1481,23 +1484,11 @@ export function App() {
 												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
-												pageAttached={attached.some(
-													item =>
-														item.kind === 'browser-page' &&
-														item.url === browser.snapshot?.url,
-												)}
+												pageAttached={attached.some(item => item.kind === 'browser-page' && item.url === browser.snapshot?.url && 'displayTitle' in item && item.displayTitle === reviewedPageTitle(browser.snapshot.title ?? ''))}
 												onSendToChat={url => {
-													attach({
-														kind: 'browser-page',
-														url,
-														displayTitle:
-															browser.snapshot?.title?.trim().slice(0, 200) ??
-															'',
-													});
+													attach({kind: 'browser-page', url, displayTitle: reviewedPageTitle(browser.snapshot?.title ?? '')});
 													revealChat();
-													requestAnimationFrame(() =>
-														composerInput.current?.focus(),
-													);
+													requestAnimationFrame(() => composerInput.current?.focus());
 												}}
 											/>
 										}

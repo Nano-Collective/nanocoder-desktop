@@ -12,7 +12,7 @@ export class ReviewService {
 	) {}
 
 	async status(request: {projectId: string}): Promise<ReviewStatus> {
-		const status = await this.git.status(request.projectId);
+		const status = await this.git.reviewStatus(request.projectId);
 		if (!status.available) return {available: false, reason: status.reason};
 		const turn = this.tracker.latest(request.projectId);
 		const touched = new Set(turn?.touched ?? []);

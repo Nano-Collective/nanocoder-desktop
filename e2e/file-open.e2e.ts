@@ -357,6 +357,34 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 	await expect(terminalArea).toBeFocused();
 });
 
+test('quick open returns to Browser and Review controls and forgets an abandoned search', async () => {
+	await start();
+	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	const address = page.locator('.browser-toolbar .browser-address');
+	const search = page.getByRole('combobox', {name: 'find a file in this project'});
+	await address.focus();
+	await page.keyboard.press(shortcut);
+	await expect(search).toBeFocused();
+	await search.press('Escape');
+	await expect(address).toBeFocused();
+
+	await page.getByRole('tab', {name: 'review'}).click();
+	const refresh = page.getByRole('group', {name: 'filter changes'}).getByRole('button', {name: 'refresh'});
+	await refresh.focus();
+	await page.keyboard.press(shortcut);
+	await expect(search).toBeFocused();
+	await search.press('Escape');
+	await expect(refresh).toBeFocused();
+
+	await page.keyboard.press(shortcut);
+	await expect(search).toBeFocused();
+	const filesTab = page.getByRole('tab', {name: 'files'});
+	await filesTab.focus();
+	await search.focus();
+	await search.press('Escape');
+	await expect(filesTab).toBeFocused();
+});
+
 test('FILE-01 SEC-04 Cmd/Ctrl+P displays an honest truncation notice when results hit the cap', async () => {
 	await start();
 	for (let i = 0; i < 205; i++)
