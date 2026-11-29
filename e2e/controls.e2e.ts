@@ -161,9 +161,18 @@ test('typing on the mode dropdown opens it on the matching option without changi
 		.locator('xpath=..')
 		.locator('[role="option"][data-active]');
 	const before = await mode.getAttribute('data-value');
-	await mode.focus();
+	// Park the mouse where architect will appear on the next keyboard open.
+	await mode.click();
+	const architect = page.getByRole('option', {name: 'architect', exact: true});
+	await architect.hover();
+	await expect(active).toHaveAttribute('data-value', 'architect');
+	await page.keyboard.press('Escape');
+	await expect(mode).toBeFocused();
 	await page.keyboard.press('p');
 	await expect(mode).toHaveAttribute('aria-expanded', 'true');
+	await expect
+		.poll(() => architect.evaluate(row => row.matches(':hover')))
+		.toBe(true);
 	await expect(active).toHaveAttribute('data-value', 'plan');
 	await expect(mode).toHaveAttribute('data-value', before ?? '');
 	await page.keyboard.press('Enter');
