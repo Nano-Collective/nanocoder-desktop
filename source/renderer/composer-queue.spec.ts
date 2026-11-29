@@ -283,6 +283,8 @@ test('selecting a thread loads its queued follow-up', async t => {
 		citations: [],
 		stashes: [],
 		pending: false,
+		citationPending: false,
+		stashPending: false,
 		claiming: null,
 		error: null,
 	});
@@ -646,4 +648,74 @@ test('citations and stashes update controller state and respect thread switches 
 	t.deepEqual(await staleClaim, {status: 'unavailable'});
 	await switching;
 	t.is(controller.getState().threadId, 'thread-b');
+});
+
+test('citationPending stays true until deferred addCitation and removeCitation settle (#73)', async t => {
+	const {controller, waiting} = fixture();
+	await openThread(controller, waiting, 'thread-a', null);
+	t.false(controller.getState().citationPending);
+
+	const citation: PassageCitation = {
+		id: 'cit-deferred',
+		rowKey: 'assistant:0',
+		quote: 'deferred passage',
+	};
+	const adding = controller.addCitation(citation.rowKey, citation.quote);
+	t.true(controller.getState().citationPending);
+	t.deepEqual(controller.getState().citations, []);
+
+	next(waiting.addCitation).answer(ok(composerState(null, [citation], [])));
+	t.true(await adding);
+	t.false(controller.getState().citationPending);
+	t.deepEqual(controller.getState().citations, [citation]);
+
+	const removing = controller.removeCitation(citation.id);
+	t.true(controller.getState().citationPending);
+	t.deepEqual(controller.getState().citations, [citation]);
+
+	next(waiting.removeCitation).answer(ok(composerState(null, [], [])));
+	t.true(await removing);
+	t.false(controller.getState().citationPending);
+	t.deepEqual(controller.getState().citations, []);
+});
+
+test('overlapping stashDraft and claimStash calls on the same thread are guarded while pending (#73)', async t => {
+	const {controller, waiting} = fixture();
+	await openThread(controller, waiting, 'thread-a', null);
+	t.false(controller.getState().stashPending);
+
+	const stash: DraftStash = {
+		id: 'stash-1',
+		text: 'draft one',
+		preview: 'draft one',
+	};
+	const firstStash = controller.stashDraft(stash.text);
+	t.true(controller.getState().stashPending);
+	t.false(await controller.stashDraft('duplicate while pending'));
+	t.deepEqual(await controller.claimStash(), {status: 'unavailable'});
+	t.is(waiting.stashDraft.length, 1);
+	t.is(waiting.claimStash.length, 0);
+
+	next(waiting.stashDraft).answer(ok(composerState(null, [], [stash])));
+	t.true(await firstStash);
+	t.false(controller.getState().stashPending);
+
+	const firstClaim = controller.claimStash(stash.id);
+	t.true(controller.getState().stashPending);
+	t.deepEqual(await controller.claimStash(stash.id), {status: 'unavailable'});
+	t.false(await controller.stashDraft('while claiming'));
+	t.is(waiting.claimStash.length, 1);
+	t.is(waiting.stashDraft.length, 0);
+
+	next(waiting.claimStash).answer(
+		ok<ClaimStashResult>({
+			claimed: true,
+			stashId: stash.id,
+			claimToken: 'tok-1',
+			text: stash.text,
+			state: composerState(null, [], [stash]),
+		}),
+	);
+	t.is((await firstClaim).status, 'claimed');
+	t.false(controller.getState().stashPending);
 });

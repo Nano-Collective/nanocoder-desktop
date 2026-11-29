@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {projectMarkdownText} from '@/main/composer/markdown-text';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ClaimFollowUpResult,
@@ -38,6 +39,12 @@ export interface CitationReservation {
 	readonly ids: readonly string[];
 }
 
+export interface FollowUpReservation {
+	readonly projectId: string;
+	readonly threadId: string;
+	readonly token: string;
+}
+
 export interface ComposerStateService {
 	get(request: ComposerRequests['get']): ComposerThreadState;
 	queueFollowUp(
@@ -64,13 +71,15 @@ export interface ComposerStateService {
 		text: string,
 		admittingTurnId?: string,
 	): PassageCitation[] | null;
-	consumeClaim(
+	reserveFollowUpClaim(
 		projectId: string,
 		threadId: string,
 		claim: FollowUpClaimToken,
 		text: string,
 		admittingTurnId?: string,
-	): boolean;
+	): {reservation: FollowUpReservation; citations: PassageCitation[]} | null;
+	commitFollowUpReservation(reservation: FollowUpReservation): void;
+	releaseFollowUpReservation(reservation: FollowUpReservation): void;
 	addCitation(request: ComposerRequests['addCitation']): ComposerThreadState;
 	removeCitation(
 		request: ComposerRequests['removeCitation'],
@@ -127,6 +136,7 @@ interface StashEntry extends DraftStash {
 interface ThreadEntry {
 	projectId: string;
 	followUp: FollowUpEntry | null;
+	reservedFollowUp: {token: string; entry: FollowUpEntry} | null;
 	citations: CitationEntry[];
 	stashes: StashEntry[];
 	bytes: number;
@@ -196,25 +206,9 @@ function normalizeWhitespace(text: string): string {
 	return text.replace(/\s+/gu, ' ').trim();
 }
 
-function stripMarkdownForMatch(text: string): string {
-	return text
-		.replace(/^```[^\n]*$/gmu, '')
-		.replace(/^~~~[^\n]*$/gmu, '')
-		.replace(/!\[([^\]]*)\]\([^)]*\)/gu, '$1')
-		.replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
-		.replace(/`([^`]+)`/gu, '$1')
-		.replace(/^#{1,6}\s+/gmu, '')
-		.replace(/^>\s?/gmu, '')
-		.replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/gmu, '')
-		.replace(/^\s*\|?[\s:-]+(?:\|[\s:-]+)+\|?\s*$/gmu, '')
-		.replace(/\|/gu, ' ')
-		.replace(/(?:\*\*|__|~~|\*|_)/gu, '')
-		.replace(/\\([\\`*_{}[\]()#+\-.!|])/gu, '$1');
-}
-
 // Verifies that the renderer-selected text genuinely occurs inside main's
-// transient assistant message, tolerating CommonMark/GFM formatting stripped
-// during DOM rendering while rejecting forged or cross-message text.
+// transient assistant message, matching AgentMarkdown's visible text projection
+// (including decoded HTML entities, links and code spans) while rejecting forged text.
 function quoteMatchesAssistantMessage(
 	assistantText: string,
 	quote: string,
@@ -222,7 +216,7 @@ function quoteMatchesAssistantMessage(
 	const target = normalizeWhitespace(quote);
 	if (target.length === 0) return false;
 	if (normalizeWhitespace(assistantText).includes(target)) return true;
-	return normalizeWhitespace(stripMarkdownForMatch(assistantText)).includes(
+	return normalizeWhitespace(projectMarkdownText(assistantText)).includes(
 		target,
 	);
 }
@@ -238,6 +232,7 @@ export function createComposerStateService(
 		if (
 			entry &&
 			entry.followUp === null &&
+			entry.reservedFollowUp === null &&
 			entry.citations.length === 0 &&
 			entry.stashes.length === 0
 		) {
@@ -268,6 +263,7 @@ export function createComposerStateService(
 			entry = {
 				projectId,
 				followUp: null,
+				reservedFollowUp: null,
 				citations: [],
 				stashes: [],
 				bytes: 0,
@@ -465,7 +461,7 @@ export function createComposerStateService(
 			);
 			return matched ? matched.followUp.citations.map(toPassageCitation) : null;
 		},
-		consumeClaim(projectId, threadId, claim, text, admittingTurnId) {
+		reserveFollowUpClaim(projectId, threadId, claim, text, admittingTurnId) {
 			const matched = matchingFollowUp(
 				projectId,
 				threadId,
@@ -473,12 +469,38 @@ export function createComposerStateService(
 				text,
 				admittingTurnId,
 			);
-			if (!matched) return false;
-			matched.entry.bytes -= matched.followUp.bytes;
-			storedBytes -= matched.followUp.bytes;
+			if (!matched || matched.entry.reservedFollowUp !== null) return null;
+			const token = randomUUID();
+			matched.entry.reservedFollowUp = {token, entry: matched.followUp};
 			matched.entry.followUp = null;
-			pruneIfEmpty(matched.key);
-			return true;
+			return {
+				reservation: {projectId, threadId, token},
+				citations: matched.followUp.citations.map(toPassageCitation),
+			};
+		},
+		commitFollowUpReservation(reservation) {
+			const key = keyOf(reservation.projectId, reservation.threadId);
+			const entry = entries.get(key);
+			if (!entry || entry.reservedFollowUp?.token !== reservation.token) return;
+			entry.bytes -= entry.reservedFollowUp.entry.bytes;
+			storedBytes -= entry.reservedFollowUp.entry.bytes;
+			entry.reservedFollowUp = null;
+			pruneIfEmpty(key);
+		},
+		releaseFollowUpReservation(reservation) {
+			const key = keyOf(reservation.projectId, reservation.threadId);
+			const entry = entries.get(key);
+			if (!entry || entry.reservedFollowUp?.token !== reservation.token) return;
+			const released = entry.reservedFollowUp.entry;
+			entry.reservedFollowUp = null;
+			if (entry.followUp === null) {
+				hold(released);
+				entry.followUp = released;
+			} else {
+				entry.bytes -= released.bytes;
+				storedBytes -= released.bytes;
+				pruneIfEmpty(key);
+			}
 		},
 		addCitation({projectId, threadId, rowKey, quote, comment: rawComment}) {
 			requireMutableThread(projectId, threadId);

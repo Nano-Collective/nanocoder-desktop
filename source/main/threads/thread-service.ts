@@ -1,5 +1,8 @@
 import {randomUUID} from 'node:crypto';
-import type {CitationReservation} from '@/main/composer/composer-state';
+import type {
+	CitationReservation,
+	FollowUpReservation,
+} from '@/main/composer/composer-state';
 import {
 	formatCitationAttachments,
 	type ResolvedAttachments,
@@ -141,13 +144,15 @@ interface ThreadOptions {
 		text: string,
 		admittingTurnId?: string,
 	): PassageCitation[] | null;
-	consumeFollowUpClaim?(
+	reserveFollowUpClaim?(
 		projectId: string,
 		threadId: string,
 		claim: {token: string; mode: 'auto' | 'manual'},
 		text: string,
 		admittingTurnId: string,
-	): boolean;
+	): {reservation: FollowUpReservation; citations: PassageCitation[]} | null;
+	commitFollowUpReservation?(reservation: FollowUpReservation): void;
+	releaseFollowUpReservation?(reservation: FollowUpReservation): void;
 	resolveCitations?(
 		projectId: string,
 		threadId: string,
@@ -1730,7 +1735,9 @@ export function createThreadService(
 						);
 					if (
 						request.followUpClaim &&
-						(!options.consumeFollowUpClaim ||
+						(!options.reserveFollowUpClaim ||
+							!options.commitFollowUpReservation ||
+							!options.releaseFollowUpReservation ||
 							!options.canConsumeFollowUpClaim?.(
 								request.projectId,
 								request.threadId,
@@ -1774,6 +1781,7 @@ export function createThreadService(
 					const turnId = randomUUID();
 					let turnOutcomeNotified = false;
 					let citationReservation: CitationReservation | null = null;
+					let followUpReservation: FollowUpReservation | null = null;
 					pending.set(thread.projectId, thread.id);
 					promptTurnIds.set(thread.id, {
 						projectId: thread.projectId,
@@ -2024,6 +2032,21 @@ export function createThreadService(
 									'One or more cited passages are no longer attached',
 								);
 						}
+						if (request.followUpClaim) {
+							const reserved = options.reserveFollowUpClaim?.(
+								request.projectId,
+								request.threadId,
+								request.followUpClaim,
+								request.text,
+								turnId,
+							);
+							if (!reserved)
+								throw new IpcFailure(
+									'NOT_FOUND',
+									'No queued follow-up is ready to send',
+								);
+							followUpReservation = reserved.reservation;
+						}
 						const preparation = preparationAborts.get(thread.projectId);
 						if (preparation?.abort === abort) preparation.turnStarted = true;
 						started = true;
@@ -2039,22 +2062,6 @@ export function createThreadService(
 									: {}),
 							},
 						]);
-						// Preparation and the user event must succeed before consuming the
-						// queue. There is no asynchronous work between that commit and dispatch.
-						if (
-							request.followUpClaim &&
-							!options.consumeFollowUpClaim?.(
-								request.projectId,
-								request.threadId,
-								request.followUpClaim,
-								request.text,
-								turnId,
-							)
-						)
-							throw new IpcFailure(
-								'NOT_FOUND',
-								'No queued follow-up is ready to send',
-							);
 						prompted.set(thread.id, connection);
 						dispatched = true;
 						const result = await options.supervisor.prompt(
@@ -2066,6 +2073,10 @@ export function createThreadService(
 						if (citationReservation) {
 							options.commitCitationReservation?.(citationReservation);
 							citationReservation = null;
+						}
+						if (followUpReservation) {
+							options.commitFollowUpReservation?.(followUpReservation);
+							followUpReservation = null;
 						}
 						const liveFailure = liveTurns.get(thread.id)?.failure;
 						if (liveFailure) throw liveFailure;
@@ -2130,11 +2141,18 @@ export function createThreadService(
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
 					} catch (error) {
+						const preDispatch = !dispatched || isPreDispatchFailure(error);
 						if (citationReservation) {
-							if (isPreDispatchFailure(error))
+							if (preDispatch)
 								options.releaseCitationReservation?.(citationReservation);
 							else options.commitCitationReservation?.(citationReservation);
 							citationReservation = null;
+						}
+						if (followUpReservation) {
+							if (preDispatch)
+								options.releaseFollowUpReservation?.(followUpReservation);
+							else options.commitFollowUpReservation?.(followUpReservation);
+							followUpReservation = null;
 						}
 						options.onTurnInterrupted?.(
 							request.projectId,

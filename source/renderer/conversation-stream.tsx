@@ -598,11 +598,16 @@ export function ConversationStream({
 	const citeBar = React.useRef<HTMLDivElement>(null);
 	const mounted = React.useRef(true);
 	const citeAttempt = React.useRef(0);
+	const pendingCiteTarget = React.useRef<{
+		rowKey: string;
+		quote: string;
+	} | null>(null);
 	React.useEffect(() => {
 		mounted.current = true;
 		return () => {
 			mounted.current = false;
 			citeAttempt.current++;
+			pendingCiteTarget.current = null;
 		};
 	}, []);
 	const [selection, setSelection] = React.useState<AssistantSelection | null>(
@@ -775,6 +780,7 @@ export function ConversationStream({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: reset citation draft state when switching threads
 	React.useEffect(() => {
 		citeAttempt.current++;
+		pendingCiteTarget.current = null;
 		setCiting(false);
 		setSelection(null);
 		setPinnedCite(null);
@@ -784,6 +790,7 @@ export function ConversationStream({
 	React.useEffect(() => {
 		if (!canCite || !onCite) {
 			citeAttempt.current++;
+			pendingCiteTarget.current = null;
 			setCiting(false);
 			setSelection(null);
 			setPinnedCite(null);
@@ -816,6 +823,18 @@ export function ConversationStream({
 			);
 			setSelection(resolved);
 			if (resolved) {
+				const pending = pendingCiteTarget.current;
+				if (
+					pending &&
+					(resolved.rowKey !== pending.rowKey ||
+						resolved.quote !== pending.quote)
+				) {
+					// A newer passage superseded the in-flight save; detach its late reply.
+					citeAttempt.current++;
+					pendingCiteTarget.current = null;
+					setCiting(false);
+					setCiteComment('');
+				}
 				setPinnedCite(null);
 				setCiteError(null);
 			} else if (!citeBar.current?.contains(document.activeElement)) {
@@ -849,6 +868,7 @@ export function ConversationStream({
 	};
 	const dismissCite = () => {
 		citeAttempt.current++;
+		pendingCiteTarget.current = null;
 		setCiting(false);
 		clearCiteState(true);
 	};
@@ -861,6 +881,7 @@ export function ConversationStream({
 		}
 		const target = activeCite;
 		const attempt = ++citeAttempt.current;
+		pendingCiteTarget.current = {rowKey: target.rowKey, quote: target.quote};
 		setCiting(true);
 		setCiteError(null);
 		const trimmed = citeComment.trim();
@@ -873,6 +894,7 @@ export function ConversationStream({
 		)
 			.then(saved => {
 				if (!mounted.current || citeAttempt.current !== attempt) return;
+				pendingCiteTarget.current = null;
 				if (saved === false) {
 					setPinnedCite(target);
 					return;
@@ -900,12 +922,15 @@ export function ConversationStream({
 			})
 			.catch(() => {
 				if (!mounted.current || citeAttempt.current !== attempt) return;
+				pendingCiteTarget.current = null;
 				setPinnedCite(target);
 				setCiteError('the citation could not be attached');
 			})
 			.finally(() => {
-				if (mounted.current && citeAttempt.current === attempt)
+				if (mounted.current && citeAttempt.current === attempt) {
+					pendingCiteTarget.current = null;
 					setCiting(false);
+				}
 			});
 	};
 	const context = transcript.context;

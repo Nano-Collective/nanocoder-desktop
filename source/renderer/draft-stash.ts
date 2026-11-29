@@ -14,6 +14,7 @@ export interface StashShortcutEvent {
 	ctrlKey: boolean;
 	altKey: boolean;
 	shiftKey: boolean;
+	repeat?: boolean;
 	isComposing?: boolean;
 	keyCode?: number;
 }
@@ -42,7 +43,7 @@ export function isStashShortcut(
 	event: StashShortcutEvent,
 	_platform?: string,
 ): boolean {
-	if (event.isComposing || event.keyCode === 229) return false;
+	if (event.repeat || event.isComposing || event.keyCode === 229) return false;
 	return (
 		(event.metaKey || event.ctrlKey) &&
 		!event.altKey &&

@@ -758,20 +758,26 @@ export function registerIpcHandlers(
 							text,
 							admittingTurnId,
 						) ?? null,
-					consumeFollowUpClaim: (
+					reserveFollowUpClaim: (
 						projectId,
 						threadId,
 						claim,
 						text,
 						admittingTurnId,
 					) =>
-						composerState?.consumeClaim(
+						composerState?.reserveFollowUpClaim(
 							projectId,
 							threadId,
 							claim,
 							text,
 							admittingTurnId,
-						) ?? false,
+						) ?? null,
+					commitFollowUpReservation: reservation => {
+						composerState?.commitFollowUpReservation(reservation);
+					},
+					releaseFollowUpReservation: reservation => {
+						composerState?.releaseFollowUpReservation(reservation);
+					},
 					resolveCitations: (projectId, threadId, citationIds) =>
 						composerState?.resolveCitations(projectId, threadId, citationIds) ??
 						null,

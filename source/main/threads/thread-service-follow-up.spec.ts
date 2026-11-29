@@ -144,8 +144,18 @@ async function setup(t: ExecutionContext) {
 				text,
 				admittingTurnId,
 			),
-		consumeFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
-			composer.consumeClaim(projectId, threadId, claim, text, admittingTurnId),
+		reserveFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
+			composer.reserveFollowUpClaim(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			),
+		commitFollowUpReservation: reservation =>
+			composer.commitFollowUpReservation(reservation),
+		releaseFollowUpReservation: reservation =>
+			composer.releaseFollowUpReservation(reservation),
 		resolveCitations: (projectId, threadId, citationIds) =>
 			composer.resolveCitations(projectId, threadId, citationIds),
 		reserveCitations: (projectId, threadId, citationIds) =>
@@ -671,4 +681,139 @@ test('#73 pre-dispatch prompt failure releases the citation reservation for retr
 		{type: 'text', text: 'Cited assistant passage:\n> RETRY-SURVIVES-73'},
 	]);
 	t.deepEqual(composer.get(scope).citations, []);
+});
+
+test('#73 live history write failure before dispatch releases the direct citation reservation', async t => {
+	const {scope, service, store, supervisor, composer} = await setup(t);
+	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
+	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
+		received.push({text, blocks});
+		return {stopReason: 'end_turn'};
+	};
+
+	const added = composer.addCitation({
+		...scope,
+		rowKey: 'assistant:0',
+		quote: 'RETRY-SURVIVES-73',
+	});
+	const [citation] = added.citations;
+
+	const originalApply = store.threadHistory.apply.bind(store.threadHistory);
+	let failApplyOnce = true;
+	store.threadHistory.apply = (historyScope, patch) => {
+		if (failApplyOnce) {
+			failApplyOnce = false;
+			throw new Error('simulated sqlite write failure');
+		}
+		return originalApply(historyScope, patch);
+	};
+
+	await t.throwsAsync(() =>
+		service.promptThread({
+			...scope,
+			text: 'fails during append',
+			citationIds: [citation.id],
+		}),
+	);
+	t.is(received.length, 0);
+	t.deepEqual(composer.get(scope).citations, [citation]);
+
+	const retry = await service.promptThread({
+		...scope,
+		text: 'succeeds on retry',
+		citationIds: [citation.id],
+	});
+	t.deepEqual(retry, {stopReason: 'end_turn'});
+	t.is(received.length, 1);
+	t.deepEqual(received[0].blocks, [
+		{type: 'text', text: 'Cited assistant passage:\n> RETRY-SURVIVES-73'},
+	]);
+	t.deepEqual(composer.get(scope).citations, []);
+});
+
+test('#73 pre-dispatch failure releases a queued follow-up and its bound citations back to held', async t => {
+	const {scope, service, supervisor, composer} = await setup(t);
+	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
+	const firstReady = deferred<void>();
+	const releaseFirst = deferred<void>();
+	let callIndex = 0;
+	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
+		callIndex++;
+		if (callIndex === 1) {
+			received.push({text, blocks});
+			firstReady.resolve();
+			await releaseFirst.promise;
+			return {stopReason: 'end_turn'};
+		}
+		if (callIndex === 2) {
+			throw markPreDispatchFailure(
+				new NanocoderFailure(
+					'AGENT_UNAVAILABLE',
+					'Nanocoder refused prompt before dispatch',
+				),
+			);
+		}
+		received.push({text, blocks});
+		return {stopReason: 'end_turn'};
+	};
+
+	const firstTurn = service.promptThread({...scope, text: 'first turn'});
+	await firstReady.promise;
+
+	composer.addCitation({
+		...scope,
+		rowKey: 'assistant:0',
+		quote: 'BOUND-CITATION-73',
+		comment: 'survives pre-dispatch failure',
+	});
+	composer.queueFollowUp({
+		...scope,
+		text: 'queued follow-up survives',
+	});
+
+	releaseFirst.resolve();
+	await firstTurn;
+
+	const autoClaim = composer.claimFollowUp({...scope, mode: 'auto'});
+	t.true(autoClaim.claimed);
+	if (!autoClaim.claimed) return;
+
+	await t.throwsAsync(
+		() =>
+			service.promptThread({
+				...scope,
+				text: autoClaim.text,
+				followUpClaim: {token: autoClaim.claimToken, mode: 'auto'},
+			}),
+		{code: 'AGENT_UNAVAILABLE'},
+	);
+	t.is(received.length, 1);
+	// Queued follow-up and its bound citation remain held for manual retry.
+	t.deepEqual(composer.get(scope).followUp, {
+		text: 'queued follow-up survives',
+		status: 'held',
+		citationCount: 1,
+	});
+
+	const manualClaim = composer.claimFollowUp({...scope, mode: 'manual'});
+	t.true(manualClaim.claimed);
+	if (!manualClaim.claimed) return;
+	const retried = await service.promptThread({
+		...scope,
+		text: manualClaim.text,
+		followUpClaim: {token: manualClaim.claimToken, mode: 'manual'},
+	});
+	t.deepEqual(retried, {stopReason: 'end_turn'});
+	t.is(received.length, 2);
+	t.deepEqual(received[1].blocks, [
+		{
+			type: 'text',
+			text: 'Cited assistant passage:\n> BOUND-CITATION-73\nComment: survives pre-dispatch failure',
+		},
+	]);
+	t.deepEqual(composer.get(scope), {
+		followUp: null,
+		citations: [],
+		stashes: [],
+	});
 });

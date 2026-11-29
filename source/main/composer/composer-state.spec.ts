@@ -74,8 +74,27 @@ function fixture(
 			),
 		getAssistantMessage: () => defaultAssistantMessage,
 	};
+	const service = createComposerStateService(options);
 	return {
-		service: createComposerStateService(options),
+		service,
+		consumeClaim(
+			projectId: string,
+			threadId: string,
+			claim: {token: string; mode: 'auto' | 'manual'},
+			text: string,
+			admittingTurnId?: string,
+		): boolean {
+			const reserved = service.reserveFollowUpClaim(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			);
+			if (!reserved) return false;
+			service.commitFollowUpReservation(reserved.reservation);
+			return true;
+		},
 		start(projectId: string, threadId: string, turnId: string) {
 			runs.set(keyOf(projectId, threadId), {projectId, threadId, turnId});
 		},
@@ -139,7 +158,8 @@ test('get reports no follow-up until one is queued', t => {
 
 test('a held follow-up requires a fresh manual claim after an automatic claim', t => {
 	const text = 'wait for a fresh manual claim';
-	const {service} = endedFollowUp(text);
+	const f = endedFollowUp(text);
+	const {service} = f;
 	const auto = service.claimFollowUp({...ref, mode: 'auto'});
 	if (!auto.claimed) return t.fail('Expected an automatic claim');
 	service.holdFollowUp(ref);
@@ -147,7 +167,7 @@ test('a held follow-up requires a fresh manual claim after an automatic claim', 
 	if (!manual.claimed) return t.fail('Expected a manual claim');
 	t.not(auto.claimToken, manual.claimToken);
 	const consume = (token: string, mode: 'auto' | 'manual') =>
-		service.consumeClaim(projectA, threadA, {token, mode}, text);
+		f.consumeClaim(projectA, threadA, {token, mode}, text);
 	t.false(consume(auto.claimToken, 'manual'));
 	t.false(consume(manual.claimToken, 'auto'));
 	t.true(consume(manual.claimToken, 'manual'));
@@ -377,7 +397,7 @@ test('an auto claim returns a token and preserves the follow-up until consumed a
 		withFollowUp({text: 'next step', status: 'armed'}),
 	);
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -385,7 +405,7 @@ test('an auto claim returns a token and preserves the follow-up until consumed a
 		),
 	);
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -394,7 +414,7 @@ test('an auto claim returns a token and preserves the follow-up until consumed a
 	);
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -442,7 +462,7 @@ test('claims wait while any thread in the project runs', t => {
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -463,7 +483,7 @@ test('a manual claim releases an armed follow-up only once the project is idle',
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'manual'},
@@ -490,7 +510,7 @@ test('an interrupted turn holds its follow-up, so only a manual claim releases i
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'manual'},
@@ -540,7 +560,7 @@ test('a replacement follow-up is bound to the turn running when it was queued', 
 	if (!claim.claimed) return;
 	t.is(claim.text, 'second');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -556,7 +576,7 @@ test('an auto claim consumed once prevents a later manual claim', t => {
 	t.true(autoClaim.claimed);
 	if (!autoClaim.claimed) return;
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: autoClaim.claimToken, mode: 'auto'},
@@ -575,7 +595,7 @@ test('a manual claim consumed once prevents a later auto claim', t => {
 	t.true(manualClaim.claimed);
 	if (!manualClaim.claimed) return;
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: manualClaim.claimToken, mode: 'manual'},
@@ -596,7 +616,7 @@ test('duplicate auto claim tokens can only be consumed once', t => {
 	t.true(second.claimed);
 	if (!first.claimed || !second.claimed) return;
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: first.claimToken, mode: 'auto'},
@@ -604,7 +624,7 @@ test('duplicate auto claim tokens can only be consumed once', t => {
 		),
 	);
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: second.claimToken, mode: 'auto'},
@@ -623,7 +643,7 @@ test('holdFollowUp and onTurnStarted hold a stale armed follow-up so it cannot a
 		withFollowUp({text: 'next step', status: 'held'}),
 	);
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -665,7 +685,7 @@ test('a reload after a natural end holds the follow-up for a manual claim only',
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'manual'},
@@ -1071,7 +1091,7 @@ test('queueing a follow-up binds attached citations and exposes them through cla
 	t.is(bound?.[0].quote, 'quoted context');
 	t.is(bound?.[0].comment, 'check this');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claimed.claimToken, mode: 'auto'},
@@ -1549,4 +1569,88 @@ test('citation bytes count exactly toward the shared cap, with follow-ups', t =>
 			text: 'x',
 		}),
 	);
+});
+
+test('addCitation matches decoded Markdown HTML entities while still rejecting forged text (#73)', t => {
+	const service = createComposerStateService({
+		hasThread: () => true,
+		isThreadMutable: () => true,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+		getAssistantMessage: (_projectId, _threadId, rowKey) =>
+			rowKey === 'assistant:0'
+				? 'The value is &lt;10. See **foo_bar_baz** &amp; `raw &lt; code`.'
+				: undefined,
+	});
+	const saved = service.addCitation({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: 'The value is <10. See foo_bar_baz & raw &lt; code.',
+	});
+	t.is(saved.citations.length, 1);
+	t.is(
+		saved.citations[0].quote,
+		'The value is <10. See foo_bar_baz & raw &lt; code.',
+	);
+	refused(t, 'VALIDATION', () =>
+		service.addCitation({
+			...ref,
+			rowKey: 'assistant:0',
+			quote: 'The value is >10.',
+		}),
+	);
+});
+
+test('releasing a follow-up reservation restores it as held with its bound citations (#73)', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.addCitation({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: 'quoted context',
+		comment: 'keep bound',
+	});
+	f.service.queueFollowUp({...ref, text: 'follow-up text'});
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-1');
+	f.end(projectA, threadA);
+
+	const claimed = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(claimed.claimed);
+	if (!claimed.claimed) return;
+
+	const reserved = f.service.reserveFollowUpClaim(
+		projectA,
+		threadA,
+		{token: claimed.claimToken, mode: 'auto'},
+		'follow-up text',
+		'turn-2',
+	);
+	t.truthy(reserved);
+	if (!reserved) return;
+	t.is(reserved.citations.length, 1);
+	t.deepEqual(f.service.get(ref), withFollowUp(null));
+
+	f.service.releaseFollowUpReservation(reserved.reservation);
+	t.deepEqual(
+		f.service.get(ref),
+		withFollowUp({text: 'follow-up text', status: 'held', citationCount: 1}),
+	);
+
+	// Releasing held it; manual claim still carries the bound citation.
+	const manual = f.service.claimFollowUp({...ref, mode: 'manual'});
+	t.true(manual.claimed);
+	if (!manual.claimed) return;
+	const retried = f.service.reserveFollowUpClaim(
+		projectA,
+		threadA,
+		{token: manual.claimToken, mode: 'manual'},
+		'follow-up text',
+		'turn-3',
+	);
+	t.truthy(retried);
+	if (!retried) return;
+	t.is(retried.citations.length, 1);
+	t.is(retried.citations[0].quote, 'quoted context');
+	f.service.commitFollowUpReservation(retried.reservation);
+	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });

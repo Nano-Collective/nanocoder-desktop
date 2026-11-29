@@ -759,7 +759,9 @@ export function App() {
 							? CONFIG_UNCERTAINTY_REASON
 							: thread !== null && !followUp.loaded
 								? (followUp.error ?? 'loading composer state…')
-								: null);
+								: followUp.citationPending
+									? 'updating citations…'
+									: null);
 	const promptHistory = useMemo(
 		() => extractPromptHistory(transcript.items),
 		[transcript.items],
@@ -890,6 +892,7 @@ export function App() {
 		if (
 			editable &&
 			followUp.loaded &&
+			!followUp.citationPending &&
 			!replayReason &&
 			!rootBusy &&
 			!modelControls.pending &&
@@ -931,25 +934,39 @@ export function App() {
 			overlays.current?.notify('cited passage attached to your next message');
 		return saved;
 	};
+	const stashBusyRef = useRef<typeof followUpScopeRef.current | null>(null);
 	const stashCurrentDraft = () => {
 		const currentDraft = draftRef.current;
-		if (!currentDraft.trim()) return;
 		const selected = followUpScopeRef.current;
+		if (
+			!currentDraft.trim() ||
+			followUp.stashPending ||
+			stashBusyRef.current === selected
+		)
+			return;
+		stashBusyRef.current = selected;
 		setStashError(null);
-		void followUp.stashDraft(currentDraft).then(saved => {
-			if (
-				saved &&
-				followUpScopeRef.current === selected &&
-				draftRef.current === currentDraft
-			) {
-				controls.setDraft('');
-				setStashMenuOpen(false);
-				overlays.current?.notify('draft stashed');
-				composerInput.current?.focus();
-			}
-		});
+		void followUp
+			.stashDraft(currentDraft)
+			.then(saved => {
+				if (
+					saved &&
+					followUpScopeRef.current === selected &&
+					draftRef.current === currentDraft
+				) {
+					controls.setDraft('');
+					setStashMenuOpen(false);
+					overlays.current?.notify('draft stashed');
+					composerInput.current?.focus();
+				}
+			})
+			.finally(() => {
+				if (stashBusyRef.current === selected) stashBusyRef.current = null;
+			});
 	};
 	const restoreStash = (stashId?: string) => {
+		const selected = followUpScopeRef.current;
+		if (followUp.stashPending || stashBusyRef.current === selected) return;
 		if (draftRef.current.trim() !== '') {
 			setStashMenuOpen(false);
 			setStashError(
@@ -957,30 +974,40 @@ export function App() {
 			);
 			return;
 		}
-		const selected = followUpScopeRef.current;
+		stashBusyRef.current = selected;
 		const beforeDraft = draftRef.current;
 		setStashError(null);
-		void followUp.claimStash(stashId).then(result => {
-			if (result.status === 'failed') {
-				if (followUpScopeRef.current === selected)
-					setStashError(result.message);
-				return;
-			}
-			if (result.status !== 'claimed') return;
-			// Leave the stash intact in main if the thread changed or the user started typing.
-			if (
-				followUpScopeRef.current !== selected ||
-				draftRef.current !== beforeDraft
-			)
-				return;
-			controls.setDraft(result.text);
-			setStashMenuOpen(false);
-			overlays.current?.notify('stashed draft restored');
-			composerInput.current?.focus();
-			void followUp.consumeStash(result.stashId, result.claimToken);
-		});
+		void followUp
+			.claimStash(stashId)
+			.then(async result => {
+				if (result.status === 'failed') {
+					if (followUpScopeRef.current === selected)
+						setStashError(result.message);
+					return;
+				}
+				if (result.status !== 'claimed') return;
+				// Leave the stash intact in main if the thread changed or the user started typing.
+				if (
+					followUpScopeRef.current !== selected ||
+					draftRef.current !== beforeDraft
+				)
+					return;
+				controls.setDraft(result.text);
+				setStashMenuOpen(false);
+				overlays.current?.notify('stashed draft restored');
+				composerInput.current?.focus();
+				await followUp.consumeStash(result.stashId, result.claimToken);
+			})
+			.finally(() => {
+				if (stashBusyRef.current === selected) stashBusyRef.current = null;
+			});
 	};
 	const toggleStashMenu = () => {
+		if (
+			followUp.stashPending ||
+			stashBusyRef.current === followUpScopeRef.current
+		)
+			return;
 		if (stashMenuOpen) {
 			setStashMenuOpen(false);
 			return;
@@ -999,7 +1026,13 @@ export function App() {
 	const stashHandlerRef = useRef({
 		stashCurrentDraft,
 		restoreStash,
-		openMenu: () => setStashMenuOpen(true),
+		openMenu: () => {
+			if (
+				!followUp.stashPending &&
+				stashBusyRef.current !== followUpScopeRef.current
+			)
+				setStashMenuOpen(true);
+		},
 		refuseLimit: () =>
 			setStashError(
 				`draft is over ${MAX_STASH_LENGTH.toLocaleString('en-US')} characters · shorten it to stash`,
@@ -1011,7 +1044,13 @@ export function App() {
 	stashHandlerRef.current = {
 		stashCurrentDraft,
 		restoreStash,
-		openMenu: () => setStashMenuOpen(true),
+		openMenu: () => {
+			if (
+				!followUp.stashPending &&
+				stashBusyRef.current !== followUpScopeRef.current
+			)
+				setStashMenuOpen(true);
+		},
 		refuseLimit: () =>
 			setStashError(
 				`draft is over ${MAX_STASH_LENGTH.toLocaleString('en-US')} characters · shorten it to stash`,

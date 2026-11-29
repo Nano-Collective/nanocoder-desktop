@@ -14,6 +14,8 @@ const emptyFollowUp: FollowUpViewState = {
 	citations: [],
 	stashes: [],
 	pending: false,
+	citationPending: false,
+	stashPending: false,
 	claiming: null,
 	error: null,
 };
@@ -101,6 +103,8 @@ export function useFollowUp(projectId: string | null, threadId: string | null) {
 		citations: matches ? state.citations : [],
 		stashes: matches ? state.stashes : [],
 		pending: matches && state.pending,
+		citationPending: matches && state.citationPending,
+		stashPending: matches && state.stashPending,
 		error: matches ? state.error : null,
 		refresh,
 		queue,

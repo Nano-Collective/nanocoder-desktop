@@ -98,11 +98,13 @@ test('Alt or Shift with the key does not match', t => {
 	t.false(isStashShortcut(keyEvent('S', {metaKey: true, shiftKey: true})));
 });
 
-test('other keys, IME composition and the key without a modifier do not match', t => {
+test('other keys, key repeat, IME composition and the key without a modifier do not match', t => {
 	t.false(isStashShortcut(keyEvent('a', {metaKey: true})));
 	t.false(isStashShortcut(keyEvent('Enter', {ctrlKey: true})));
 	t.false(isStashShortcut(keyEvent('s')));
 	t.false(isStashShortcut(keyEvent('S')));
+	t.false(isStashShortcut(keyEvent('s', {metaKey: true, repeat: true})));
+	t.false(isStashShortcut(keyEvent('s', {ctrlKey: true, repeat: true})));
 	t.false(isStashShortcut(keyEvent('s', {metaKey: true, isComposing: true})));
 	t.false(isStashShortcut(keyEvent('s', {ctrlKey: true, keyCode: 229})));
 });

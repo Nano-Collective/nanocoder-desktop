@@ -89,6 +89,8 @@ export interface FollowUpViewState {
 	citations: PassageCitation[];
 	stashes: DraftStash[];
 	pending: boolean;
+	citationPending: boolean;
+	stashPending: boolean;
 	claiming: FollowUpTrigger | null;
 	error: string | null;
 }
@@ -101,6 +103,8 @@ const initialView = (): FollowUpViewState => ({
 	citations: [],
 	stashes: [],
 	pending: false,
+	citationPending: false,
+	stashPending: false,
 	claiming: null,
 	error: null,
 });
@@ -114,9 +118,12 @@ export function createFollowUpController(options: {
 	// Bumped on every thread switch and on dispose; answers from older generations never touch the view.
 	let generation = 0;
 	let pendingWrites = 0;
+	let pendingCitationWrites = 0;
+	let pendingStashWrites = 0;
 	// Reads that started before a write settled are stale and dropped.
 	let settledWrites = 0;
 	let claimGeneration: number | null = null;
+	let stashBusyGeneration: number | null = null;
 
 	const update = (patch: Partial<FollowUpViewState>) => {
 		if (disposed) return;
@@ -141,15 +148,39 @@ export function createFollowUpController(options: {
 	const fail = (token: number, message: string) => {
 		if (current(token)) update({error: message});
 	};
-	const begin = (token: number, patch: Partial<FollowUpViewState> = {}) => {
+	const begin = (
+		token: number,
+		patch: Partial<FollowUpViewState> = {},
+		kind?: 'citation' | 'stash',
+	) => {
 		pendingWrites++;
-		if (current(token)) update({pending: true, error: null, ...patch});
+		if (kind === 'citation') pendingCitationWrites++;
+		if (kind === 'stash') pendingStashWrites++;
+		if (current(token))
+			update({
+				pending: true,
+				citationPending: pendingCitationWrites > 0,
+				stashPending: pendingStashWrites > 0,
+				error: null,
+				...patch,
+			});
 	};
-	const finish = (token: number, patch: Partial<FollowUpViewState> = {}) => {
+	const finish = (
+		token: number,
+		patch: Partial<FollowUpViewState> = {},
+		kind?: 'citation' | 'stash',
+	) => {
 		if (!current(token)) return;
 		settledWrites++;
 		pendingWrites--;
-		update({pending: pendingWrites > 0, ...patch});
+		if (kind === 'citation') pendingCitationWrites--;
+		if (kind === 'stash') pendingStashWrites--;
+		update({
+			pending: pendingWrites > 0,
+			citationPending: pendingCitationWrites > 0,
+			stashPending: pendingStashWrites > 0,
+			...patch,
+		});
 	};
 
 	const refresh = async () => {
@@ -175,7 +206,10 @@ export function createFollowUpController(options: {
 			return;
 		generation++;
 		pendingWrites = 0;
+		pendingCitationWrites = 0;
+		pendingStashWrites = 0;
 		settledWrites = 0;
+		stashBusyGeneration = null;
 		update({
 			projectId,
 			threadId,
@@ -184,6 +218,8 @@ export function createFollowUpController(options: {
 			citations: [],
 			stashes: [],
 			pending: false,
+			citationPending: false,
+			stashPending: false,
 			claiming: null,
 			error: null,
 		});
@@ -192,9 +228,10 @@ export function createFollowUpController(options: {
 
 	const writeState = async (
 		write: () => Promise<IpcResult<ComposerThreadState>>,
+		kind?: 'citation' | 'stash',
 	): Promise<boolean> => {
 		const token = generation;
-		begin(token);
+		begin(token, {}, kind);
 		try {
 			const result = await write();
 			if (result.ok) {
@@ -205,7 +242,7 @@ export function createFollowUpController(options: {
 		} catch {
 			fail(token, WRITE_FAILED);
 		} finally {
-			finish(token);
+			finish(token, {}, kind);
 		}
 		return false;
 	};
@@ -235,28 +272,41 @@ export function createFollowUpController(options: {
 	): Promise<boolean> => {
 		const target = scope();
 		if (disposed || !target || quote.trim() === '') return false;
-		return writeState(() =>
-			options.bridge.addCitation({
-				...target,
-				rowKey,
-				quote,
-				...(comment !== undefined ? {comment} : {}),
-			}),
+		return writeState(
+			() =>
+				options.bridge.addCitation({
+					...target,
+					rowKey,
+					quote,
+					...(comment !== undefined ? {comment} : {}),
+				}),
+			'citation',
 		);
 	};
 
 	const removeCitation = async (citationId: string): Promise<boolean> => {
 		const target = scope();
 		if (disposed || !target) return false;
-		return writeState(() =>
-			options.bridge.removeCitation({...target, citationId}),
+		return writeState(
+			() => options.bridge.removeCitation({...target, citationId}),
+			'citation',
 		);
 	};
 
 	const stashDraft = async (text: string): Promise<boolean> => {
 		const target = scope();
 		if (disposed || !target || text.trim() === '') return false;
-		return writeState(() => options.bridge.stashDraft({...target, text}));
+		if (stashBusyGeneration === generation) return false;
+		const token = generation;
+		stashBusyGeneration = token;
+		try {
+			return await writeState(
+				() => options.bridge.stashDraft({...target, text}),
+				'stash',
+			);
+		} finally {
+			if (stashBusyGeneration === token) stashBusyGeneration = null;
+		}
 	};
 
 	const dropCitations = (citationIds: readonly string[]) => {
@@ -270,8 +320,10 @@ export function createFollowUpController(options: {
 	const claimStash = async (stashId?: string): Promise<StashClaim> => {
 		const target = scope();
 		if (disposed || !target) return {status: 'unavailable'};
+		if (stashBusyGeneration === generation) return {status: 'unavailable'};
 		const token = generation;
-		begin(token);
+		stashBusyGeneration = token;
+		begin(token, {}, 'stash');
 		try {
 			const result = await options.bridge.claimStash({
 				...target,
@@ -296,7 +348,8 @@ export function createFollowUpController(options: {
 			fail(token, WRITE_FAILED);
 			return {status: 'failed', message: WRITE_FAILED};
 		} finally {
-			finish(token);
+			if (stashBusyGeneration === token) stashBusyGeneration = null;
+			finish(token, {}, 'stash');
 		}
 	};
 
@@ -306,8 +359,9 @@ export function createFollowUpController(options: {
 	): Promise<boolean> => {
 		const target = scope();
 		if (disposed || !target) return false;
-		return writeState(() =>
-			options.bridge.consumeStash({...target, stashId, claimToken}),
+		return writeState(
+			() => options.bridge.consumeStash({...target, stashId, claimToken}),
+			'stash',
 		);
 	};
 
