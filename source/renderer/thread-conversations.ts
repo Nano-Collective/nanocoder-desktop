@@ -37,7 +37,9 @@ interface TurnTicket {
 	text: string;
 	draft?: string;
 	userCount: number;
-	preDispatchHandled?: boolean;
+	echoRemoved?: boolean;
+	draftRestored?: boolean;
+	eventHandled?: boolean;
 }
 
 interface UnconfirmedFailure {
@@ -82,11 +84,14 @@ export function createThreadConversations(options: {
 	let activeThreadId: string | null = null;
 	let disposed = false;
 	let generation = 0;
+	let nextDraftRevision = 0;
+	let evictionRevision = 0;
+	const emptyView = (): View => ({...empty, draftRevision: evictionRevision});
 	const scopedKey = (targetProjectId: string | null, threadId: string) =>
 		JSON.stringify([targetProjectId, threadId]);
 	const key = (threadId: string) => scopedKey(projectId, threadId);
 	const view = (threadId: string | null) =>
-		threadId ? (views.get(key(threadId)) ?? empty) : empty;
+		threadId ? (views.get(key(threadId)) ?? emptyView()) : empty;
 	const state = (): ThreadConversationState => {
 		const {transcript, draft, turn, cancellation} = view(activeThreadId);
 		return {projectId, activeThreadId, transcript, draft, turn, cancellation};
@@ -120,21 +125,23 @@ export function createThreadConversations(options: {
 				replaying.has(viewKey) ||
 				streaming.has(viewKey) ||
 				held.draft !== '' ||
+				held.pendingPreDispatch !== undefined ||
 				held.transcript.permissions.length > 0
 			)
 				continue;
 			remember(viewKey, held.transcript);
 			views.delete(viewKey);
+			evictionRevision = ++nextDraftRevision;
 		}
 	};
 	const putKey = (viewKey: string, patch: Partial<View>) => {
-		const previous = views.get(viewKey) ?? empty;
+		const previous = views.get(viewKey) ?? emptyView();
 		const draftChanged =
 			patch.draft !== undefined && patch.draft !== previous.draft;
 		const next: View = {
 			...previous,
 			...patch,
-			...(draftChanged && {draftRevision: previous.draftRevision + 1}),
+			...(draftChanged && {draftRevision: ++nextDraftRevision}),
 		};
 		// Deleting first moves the view to the newest end of the map.
 		views.delete(viewKey);
@@ -148,31 +155,42 @@ export function createThreadConversations(options: {
 		threadId: string,
 		result: Extract<IpcResult<TurnResult>, {ok: false}>,
 		ticket: TurnTicket,
+		source: 'finish' | 'event',
 	) => {
-		if (ticket.preDispatchHandled) return;
-		ticket.preDispatchHandled = true;
+		if (source === 'event') ticket.eventHandled = true;
 		const currentView = view(threadId);
 		let baseTranscript = currentView.transcript;
 		let nextDraft = currentView.draft;
-		const items = baseTranscript.items;
-		const userRows = items.filter(item => item.kind === 'user').length;
-		const trailing = items.at(-1);
-		const beforeTrailing = items.at(-2);
-		if (userRows > ticket.userCount) {
-			if (trailing?.kind === 'user' && trailing.text === ticket.text) {
-				baseTranscript = {...baseTranscript, items: items.slice(0, -1)};
-			} else if (
-				trailing?.kind === 'failure' &&
-				beforeTrailing?.kind === 'user' &&
-				beforeTrailing.text === ticket.text
-			) {
-				baseTranscript = {...baseTranscript, items: items.slice(0, -2)};
+		if (!ticket.echoRemoved) {
+			const items = baseTranscript.items;
+			const userRows = items.filter(item => item.kind === 'user').length;
+			const trailing = items.at(-1);
+			const beforeTrailing = items.at(-2);
+			if (userRows > ticket.userCount) {
+				if (trailing?.kind === 'user' && trailing.text === ticket.text) {
+					baseTranscript = {...baseTranscript, items: items.slice(0, -1)};
+					ticket.echoRemoved = true;
+				} else if (
+					trailing?.kind === 'failure' &&
+					beforeTrailing?.kind === 'user' &&
+					beforeTrailing.text === ticket.text
+				) {
+					baseTranscript = {...baseTranscript, items: items.slice(0, -2)};
+					ticket.echoRemoved = true;
+				}
 			}
 		}
-		if (ticket.draft !== undefined && !nextDraft) nextDraft = ticket.draft;
+		if (!ticket.draftRestored) {
+			ticket.draftRestored = true;
+			if (ticket.draft !== undefined && !nextDraft) nextDraft = ticket.draft;
+		}
+		// Keep the ticket until either the buffered echo is stripped or the
+		// ordered pre-dispatch terminal event has drained from the stream.
+		const keepPending =
+			source === 'finish' && !ticket.echoRemoved && !ticket.eventHandled;
 		put(threadId, {
 			draft: nextDraft,
-			pendingPreDispatch: undefined,
+			pendingPreDispatch: keepPending ? ticket : undefined,
 			unconfirmedFailure: undefined,
 			...terminal(baseTranscript, result, false),
 		});
@@ -332,11 +350,12 @@ export function createThreadConversations(options: {
 						const activeTicket =
 							tickets.get(key(event.threadId)) ??
 							currentView.pendingPreDispatch;
-						if (activeTicket && !activeTicket.preDispatchHandled) {
+						if (activeTicket) {
 							applyPreDispatchRollback(
 								event.threadId,
 								event.result,
 								activeTicket,
+								'event',
 							);
 						} else {
 							put(event.threadId, {
@@ -406,6 +425,10 @@ export function createThreadConversations(options: {
 			put(threadId, {
 				draft: next.draft,
 				unconfirmedFailure: next.unconfirmedFailure,
+				...(snapshot.result &&
+					(snapshot.result.ok || !snapshot.result.error.preDispatch) && {
+						pendingPreDispatch: undefined,
+					}),
 				...(snapshot.result
 					? terminal(transcript, snapshot.result)
 					: {transcript, turn: moved ? next.turn : null}),
@@ -444,7 +467,8 @@ export function createThreadConversations(options: {
 			return ticket;
 		},
 		readDraft(targetProjectId: string, threadId: string) {
-			const held = views.get(scopedKey(targetProjectId, threadId)) ?? empty;
+			const held =
+				views.get(scopedKey(targetProjectId, threadId)) ?? emptyView();
 			return {text: held.draft, revision: held.draftRevision};
 		},
 		clearDraftIfMatch(
@@ -454,7 +478,7 @@ export function createThreadConversations(options: {
 		): boolean {
 			const targetKey = scopedKey(targetProjectId, threadId);
 			if (disposed || removed.has(targetKey)) return false;
-			const held = views.get(targetKey) ?? empty;
+			const held = views.get(targetKey) ?? emptyView();
 			if (held.draftRevision !== revision) return false;
 			if (held.draft === '') return true;
 			putKey(targetKey, {draft: ''});
@@ -468,7 +492,7 @@ export function createThreadConversations(options: {
 		): boolean {
 			const targetKey = scopedKey(targetProjectId, threadId);
 			if (disposed || removed.has(targetKey)) return false;
-			const held = views.get(targetKey) ?? empty;
+			const held = views.get(targetKey) ?? emptyView();
 			if (held.draftRevision !== revision) return false;
 			if (held.draft === text) return true;
 			putKey(targetKey, {draft: text});
@@ -485,7 +509,7 @@ export function createThreadConversations(options: {
 			tickets.delete(key(ticket.threadId));
 			if (result !== null) streaming.delete(key(ticket.threadId));
 			if (result && !result.ok && result.error.preDispatch) {
-				applyPreDispatchRollback(ticket.threadId, result, ticket);
+				applyPreDispatchRollback(ticket.threadId, result, ticket, 'finish');
 				return true;
 			}
 			const current = view(ticket.threadId);
@@ -495,7 +519,7 @@ export function createThreadConversations(options: {
 					.slice(ticket.userCount)
 					.includes(ticket.text);
 				if (
-					!ticket.preDispatchHandled &&
+					!ticket.draftRestored &&
 					ticket.draft !== undefined &&
 					(!result || !result.ok) &&
 					!displayed &&

@@ -136,18 +136,35 @@ interface AssistantStreamRow {
 	id?: string | null;
 	messageId?: string;
 	text?: string;
+	citeKey?: string;
+	removed?: boolean;
+}
+
+export interface AssistantMessageCollector {
+	push(event: TurnEvent): void;
+	messages(): Map<string, string>;
 }
 
 // Reproduces the renderer's assistant-row grouping over a thread's TurnEvent
-// stream (matching applyOne in source/renderer/transcript.ts) so main verifies
-// cited passages against the exact assistant row shown on screen.
-export function collectAssistantMessages(
-	events: readonly TurnEvent[],
-): Map<string, string> {
-	let rows: AssistantStreamRow[] = [];
-	const hasRow = (kind: AssistantStreamRow['kind'], id: string | null) =>
-		rows.some(row => row.kind === kind && row.id === id);
-	for (const event of events) {
+// stream (matching applyOne in source/renderer/transcript.ts) in O(1) amortised
+// work per event so main verifies cited passages against the exact assistant
+// row shown on screen without blocking on tool-heavy transcripts.
+export function createAssistantMessageCollector(): AssistantMessageCollector {
+	const rows: AssistantStreamRow[] = [];
+	const turnToolIds = new Set<string>();
+	const planRows = new Map<string | null, AssistantStreamRow>();
+	const seenCompactions = new Set<string | null>();
+	const seenSubagents = new Set<string | null>();
+	const seenSessionMessages = new Set<string | null>();
+	const messages = new Map<string, string>();
+	let turnHasAgentOrMeta = false;
+	let nextOrdinal = 0;
+
+	const popRemoved = () => {
+		while (rows.length > 0 && rows[rows.length - 1].removed) rows.pop();
+	};
+
+	const push = (event: TurnEvent) => {
 		switch (event.type) {
 			case 'user':
 			case 'text':
@@ -160,34 +177,45 @@ export function collectAssistantMessages(
 					(kind !== 'user' || event.messageId !== undefined);
 				if (join && last) {
 					last.text = (last.text ?? '') + event.text;
+					if (kind === 'agent' && last.citeKey !== undefined)
+						messages.set(last.citeKey, last.text);
 				} else {
-					rows.push({kind, messageId: event.messageId, text: event.text});
+					const citeKey =
+						kind === 'agent' ? assistantCiteKey(nextOrdinal++) : undefined;
+					rows.push({
+						kind,
+						messageId: event.messageId,
+						text: event.text,
+						citeKey,
+					});
+					if (kind === 'user') {
+						turnToolIds.clear();
+						turnHasAgentOrMeta = false;
+					} else if (kind === 'agent' && citeKey !== undefined) {
+						turnHasAgentOrMeta = true;
+						messages.set(citeKey, event.text);
+					}
 				}
 				break;
 			}
-			case 'tool': {
-				let turnStart = -1;
-				for (let index = rows.length - 1; index >= 0; index--) {
-					if (rows[index].kind === 'user') {
-						turnStart = index;
-						break;
-					}
+			case 'tool':
+				if (!turnToolIds.has(event.id)) {
+					turnToolIds.add(event.id);
+					rows.push({kind: 'tool', id: event.id});
 				}
-				let exists = false;
-				for (let index = turnStart + 1; index < rows.length; index++) {
-					if (rows[index].kind === 'tool' && rows[index].id === event.id) {
-						exists = true;
-						break;
-					}
-				}
-				if (!exists) rows.push({kind: 'tool', id: event.id});
 				break;
-			}
 			case 'plan':
 				if (event.content === null) {
-					rows = rows.filter(row => row.kind !== 'plan' || row.id !== event.id);
-				} else if (!hasRow('plan', event.id)) {
-					rows.push({kind: 'plan', id: event.id});
+					const existing = planRows.get(event.id);
+					if (existing) {
+						existing.removed = true;
+						planRows.delete(event.id);
+						popRemoved();
+					}
+				} else if (!planRows.has(event.id)) {
+					const row: AssistantStreamRow = {kind: 'plan', id: event.id};
+					planRows.set(event.id, row);
+					rows.push(row);
 				}
 				break;
 			case 'notice':
@@ -195,38 +223,42 @@ export function collectAssistantMessages(
 				break;
 			case 'compaction':
 			case 'compaction-chunk':
-				if (!hasRow('compaction', event.id))
+				if (!seenCompactions.has(event.id)) {
+					seenCompactions.add(event.id);
 					rows.push({kind: 'compaction', id: event.id});
+				}
 				break;
 			case 'subagent':
-				if (!hasRow('subagent', event.id))
+				if (!seenSubagents.has(event.id)) {
+					seenSubagents.add(event.id);
 					rows.push({kind: 'subagent', id: event.id});
+				}
 				break;
 			case 'session-message':
-				if (!hasRow('session-message', event.id))
+				if (!seenSessionMessages.has(event.id)) {
+					seenSessionMessages.add(event.id);
 					rows.push({kind: 'session-message', id: event.id});
+				}
 				break;
 			default:
 				break;
 		}
-		if (event.metadata) {
-			let attached = false;
-			for (let pos = rows.length - 1; pos >= 0; pos--) {
-				const {kind} = rows[pos];
-				if (kind === 'user') break;
-				if (kind === 'turn-metadata' || kind === 'agent') {
-					attached = true;
-					break;
-				}
-			}
-			if (!attached) rows.push({kind: 'turn-metadata'});
+		if (event.metadata && !turnHasAgentOrMeta) {
+			turnHasAgentOrMeta = true;
+			rows.push({kind: 'turn-metadata'});
 		}
-	}
-	const messages = new Map<string, string>();
-	let ordinal = 0;
-	for (const row of rows) {
-		if (row.kind === 'agent')
-			messages.set(assistantCiteKey(ordinal++), row.text ?? '');
-	}
-	return messages;
+	};
+
+	return {
+		push,
+		messages: () => messages,
+	};
+}
+
+export function collectAssistantMessages(
+	events: readonly TurnEvent[],
+): Map<string, string> {
+	const collector = createAssistantMessageCollector();
+	for (const event of events) collector.push(event);
+	return collector.messages();
 }

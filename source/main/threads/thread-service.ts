@@ -49,7 +49,8 @@ import {createThreadHistoryObserver} from '@/main/threads/thread-history-observe
 import {mapThreadLive} from '@/main/threads/thread-live-mapping';
 import {createThreadSequence} from '@/main/threads/thread-sequence';
 import {
-	collectAssistantMessages,
+	type AssistantMessageCollector,
+	createAssistantMessageCollector,
 	type PassageCitation,
 } from '@/shared/composer';
 import type {
@@ -274,6 +275,14 @@ export function createThreadService(
 	const snapshots = new Map<
 		string,
 		Pick<ThreadSnapshot, 'sequence' | 'events' | 'result'>
+	>();
+	const assistantMessageIndex = new Map<
+		string,
+		{
+			events: readonly TurnEvent[];
+			processed: number;
+			collector: AssistantMessageCollector;
+		}
 	>();
 	const replays = new Map<
 		string,
@@ -843,6 +852,7 @@ export function createThreadService(
 		if (currentSessions.get(request.projectId)?.thread.id === request.threadId)
 			currentSessions.delete(request.projectId);
 		snapshots.delete(request.threadId);
+		assistantMessageIndex.delete(request.threadId);
 		if (replays.get(request.projectId)?.threadId === request.threadId)
 			replays.delete(request.projectId);
 		const history = historyObservers.get(request.threadId);
@@ -1201,7 +1211,23 @@ export function createThreadService(
 			if (!options.store.threads.get(projectId, threadId)) return undefined;
 			const current = snapshots.get(threadId);
 			if (!current) return undefined;
-			return collectAssistantMessages(current.events).get(rowKey);
+			let cached = assistantMessageIndex.get(threadId);
+			if (
+				!cached ||
+				cached.events !== current.events ||
+				current.events.length < cached.processed
+			) {
+				cached = {
+					events: current.events,
+					processed: 0,
+					collector: createAssistantMessageCollector(),
+				};
+				assistantMessageIndex.set(threadId, cached);
+			}
+			for (let index = cached.processed; index < current.events.length; index++)
+				cached.collector.push(current.events[index]);
+			cached.processed = current.events.length;
+			return cached.collector.messages().get(rowKey);
 		},
 		isProjectBusy: (projectId: string, excludeThreadId: string) => {
 			const owner = activeLeases.get(projectId);
@@ -1388,6 +1414,7 @@ export function createThreadService(
 			liveTurns.clear();
 			promptTurnIds.clear();
 			replays.clear();
+			assistantMessageIndex.clear();
 		},
 		settlePins: async () => {
 			await Promise.all([...pinning]);
@@ -1407,6 +1434,7 @@ export function createThreadService(
 			liveTurns.clear();
 			promptTurnIds.clear();
 			replays.clear();
+			assistantMessageIndex.clear();
 		},
 		getRetentionWarnings: async () =>
 			retentionWarningsFromStore(options.store, options.now?.() ?? new Date()),
@@ -1752,37 +1780,66 @@ export function createThreadService(
 							'No queued follow-up is ready to send',
 						);
 					const citationIds = request.citationIds ?? [];
-					if (
-						citationIds.length > 0 &&
-						(!options.reserveCitations ||
+					let directCitations: PassageCitation[] = [];
+					let citationReservation: CitationReservation | null = null;
+					if (citationIds.length > 0) {
+						if (
+							!options.reserveCitations ||
 							!options.commitCitationReservation ||
-							!options.releaseCitationReservation ||
-							!options.resolveCitations?.(
-								request.projectId,
-								request.threadId,
-								citationIds,
-							))
-					)
-						throw new IpcFailure(
-							'NOT_FOUND',
-							'One or more cited passages are no longer attached',
+							!options.releaseCitationReservation
+						)
+							throw new IpcFailure(
+								'NOT_FOUND',
+								'One or more cited passages are no longer attached',
+							);
+						const direct = options.resolveCitations?.(
+							request.projectId,
+							request.threadId,
+							citationIds,
 						);
+						if (!direct)
+							throw new IpcFailure(
+								'NOT_FOUND',
+								'One or more cited passages are no longer attached',
+							);
+						// Reserve immediately before any async preparation so queueing a
+						// follow-up while the process starts cannot steal these citations.
+						const reserved = options.reserveCitations(
+							request.projectId,
+							request.threadId,
+							citationIds,
+						);
+						if (!reserved)
+							throw new IpcFailure(
+								'NOT_FOUND',
+								'One or more cited passages are no longer attached',
+							);
+						directCitations = direct;
+						citationReservation = reserved;
+					}
 					let attached: ResolvedAttachments | undefined;
 					if (request.attachments?.length) {
-						if (!options.resolveAttachments)
-							throw new IpcFailure(
-								'UNSUPPORTED',
-								'Attachments are not available',
+						try {
+							if (!options.resolveAttachments)
+								throw new IpcFailure(
+									'UNSUPPORTED',
+									'Attachments are not available',
+								);
+							attached = await options.resolveAttachments(
+								getProject(thread.projectId),
+								request.attachments,
 							);
-						attached = await options.resolveAttachments(
-							getProject(thread.projectId),
-							request.attachments,
-						);
-						signal.throwIfAborted();
+							signal.throwIfAborted();
+						} catch (error) {
+							if (citationReservation) {
+								options.releaseCitationReservation?.(citationReservation);
+								citationReservation = null;
+							}
+							throw error;
+						}
 					}
 					const turnId = randomUUID();
 					let turnOutcomeNotified = false;
-					let citationReservation: CitationReservation | null = null;
 					let followUpReservation: FollowUpReservation | null = null;
 					pending.set(thread.projectId, thread.id);
 					promptTurnIds.set(thread.id, {
@@ -1944,17 +2001,7 @@ export function createThreadService(
 								);
 							resolvedCitations = bound ?? [];
 						} else if (citationIds.length > 0) {
-							const direct = options.resolveCitations?.(
-								request.projectId,
-								request.threadId,
-								citationIds,
-							);
-							if (!direct)
-								throw new IpcFailure(
-									'NOT_FOUND',
-									'One or more cited passages are no longer attached',
-								);
-							resolvedCitations = direct;
+							resolvedCitations = directCitations;
 						}
 						// Confirm the ACP connection can accept a prompt before recording the
 						// user row or consuming queued follow-ups / citations.
@@ -2023,19 +2070,6 @@ export function createThreadService(
 						}));
 						remember(thread, connection);
 						signal.throwIfAborted();
-						if (citationIds.length > 0) {
-							citationReservation =
-								options.reserveCitations?.(
-									request.projectId,
-									request.threadId,
-									citationIds,
-								) ?? null;
-							if (!citationReservation)
-								throw new IpcFailure(
-									'NOT_FOUND',
-									'One or more cited passages are no longer attached',
-								);
-						}
 						if (request.followUpClaim) {
 							const reserved = options.reserveFollowUpClaim?.(
 								request.projectId,
@@ -2192,8 +2226,10 @@ export function createThreadService(
 										if (
 											trailing?.type === 'user' &&
 											trailing.text === request.text
-										)
+										) {
 											snapshot?.events.pop();
+											assistantMessageIndex.delete(thread.id);
+										}
 										const live = liveTurns.get(thread.id);
 										if (live?.accepted && live.history) {
 											try {
@@ -2263,6 +2299,10 @@ export function createThreadService(
 						}
 						return failure(error);
 					} finally {
+						if (citationReservation) {
+							options.releaseCitationReservation?.(citationReservation);
+							citationReservation = null;
+						}
 						const live = liveTurns.get(thread.id);
 						if (live?.lease === lease) {
 							if (historyObservers.get(thread.id)?.observer !== live.observer)

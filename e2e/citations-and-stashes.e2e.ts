@@ -104,6 +104,8 @@ test.beforeEach(async () => {
 	});
 	appOpen = true;
 	page = await app.firstWindow();
+	// Avoid mid-fade toast opacity transitions during page-wide contrast checks.
+	await page.emulateMedia({reducedMotion: 'reduce'});
 	expect(page.url()).toMatch(/^app:\/\/renderer\//);
 });
 

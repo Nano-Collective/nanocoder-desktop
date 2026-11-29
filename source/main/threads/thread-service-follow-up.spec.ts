@@ -871,3 +871,75 @@ test('#73 pre-dispatch failure releases a queued follow-up and its bound citatio
 		stashes: [],
 	});
 });
+
+test('#73 queueing a follow-up while prompt preparation awaits ensureProcess does not steal the prompt citations', async t => {
+	const {scope, service, supervisor, composer} = await setup(t);
+	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
+	const ensureStarted = deferred<void>();
+	const releaseEnsure = deferred<void>();
+	const baseEnsureProcess = supervisor.ensureProcess.bind(supervisor);
+	let pauseOnce = true;
+	supervisor.ensureProcess = async project => {
+		if (pauseOnce) {
+			pauseOnce = false;
+			ensureStarted.resolve();
+			await releaseEnsure.promise;
+		}
+		return baseEnsureProcess(project);
+	};
+	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
+		received.push({text, blocks});
+		return {stopReason: 'end_turn'};
+	};
+
+	const added = composer.addCitation({
+		...scope,
+		rowKey: 'assistant:0',
+		quote: 'BOUND-CITATION-73',
+		comment: 'belongs to first prompt',
+	});
+	const [citation] = added.citations;
+
+	// Start the first prompt with its citation and pause inside ensureProcess.
+	const firstPrompt = service.promptThread({
+		...scope,
+		text: 'first prompt with citation',
+		citationIds: [citation.id],
+	});
+	await ensureStarted.promise;
+
+	// Queueing a follow-up while ensureProcess is paused must not steal the reserved citation.
+	const queued = composer.queueFollowUp({
+		...scope,
+		text: 'queued during preparation',
+	});
+	t.is(queued.followUp?.status, 'armed');
+	t.is(queued.followUp?.citationCount, undefined);
+	t.deepEqual(queued.citations, []);
+
+	// Resume ensureProcess: first prompt succeeds with its citation intact, and follow-up has none.
+	releaseEnsure.resolve();
+	const firstResult = await firstPrompt;
+	t.deepEqual(firstResult, {stopReason: 'end_turn'});
+	t.is(received.length, 1);
+	t.is(received[0].text, 'first prompt with citation');
+	t.deepEqual(received[0].blocks, [
+		{
+			type: 'text',
+			text: 'Cited assistant passage:\n> BOUND-CITATION-73\nComment: belongs to first prompt',
+		},
+	]);
+
+	const claimed = composer.claimFollowUp({...scope, mode: 'auto'});
+	t.true(claimed.claimed);
+	if (!claimed.claimed) return;
+	const followUpResult = await service.promptThread({
+		...scope,
+		text: claimed.text,
+		followUpClaim: {token: claimed.claimToken, mode: 'auto'},
+	});
+	t.deepEqual(followUpResult, {stopReason: 'end_turn'});
+	t.is(received.length, 2);
+	t.is(received[1].text, 'queued during preparation');
+	t.is(received[1].blocks, undefined);
+});

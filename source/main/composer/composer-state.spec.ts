@@ -7,6 +7,8 @@ import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ClaimFollowUpResult,
 	type ComposerThreadState,
+	collectAssistantMessages,
+	createAssistantMessageCollector,
 	MAX_CITATION_COMMENT_LENGTH,
 	MAX_CITATION_QUOTE_LENGTH,
 	MAX_CITATIONS_PER_THREAD,
@@ -18,6 +20,7 @@ import {
 	MAX_STASHES_PER_THREAD,
 	type QueuedFollowUp,
 } from '@/shared/composer';
+import type {TurnEvent} from '@/shared/ipc';
 
 const projectA = '11111111-1111-4111-8111-111111111111';
 const projectB = '22222222-2222-4222-8222-222222222222';
@@ -1732,4 +1735,46 @@ test('citations share AgentMarkdown block splitting for list-nested link referen
 			}),
 		{instanceOf: IpcFailure, code: 'VALIDATION'},
 	);
+});
+
+test('collectAssistantMessages scales linearly on tool-heavy transcripts and preserves plan removal grouping (#73)', t => {
+	const events: TurnEvent[] = [
+		{type: 'user', text: 'run many tools'},
+		{type: 'text', text: 'first part '},
+		{
+			type: 'plan',
+			id: 'p1',
+			content: {
+				kind: 'items',
+				entries: [{content: 'step', priority: 'medium', status: 'in_progress'}],
+			},
+		},
+		{type: 'plan', id: 'p1', content: null},
+		{type: 'text', text: 'joined after plan removal'},
+	];
+	for (let index = 0; index < 25_000; index++) {
+		events.push({
+			type: 'tool',
+			id: `tool-${index}`,
+			title: `tool ${index}`,
+			status: 'completed',
+		});
+	}
+	events.push({type: 'text', text: 'after 25k tools'});
+
+	const started = performance.now();
+	const collected = collectAssistantMessages(events);
+	const elapsedMs = performance.now() - started;
+
+	t.is(collected.get('assistant:0'), 'first part joined after plan removal');
+	t.is(collected.get('assistant:1'), 'after 25k tools');
+	t.true(
+		elapsedMs < 500,
+		`Expected linear scan under 500ms, got ${elapsedMs.toFixed(1)}ms`,
+	);
+
+	// Incremental collector yields identical results when events arrive in chunks.
+	const incremental = createAssistantMessageCollector();
+	for (const event of events) incremental.push(event);
+	t.deepEqual([...incremental.messages().entries()], [...collected.entries()]);
 });

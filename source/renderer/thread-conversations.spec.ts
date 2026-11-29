@@ -1369,3 +1369,93 @@ test('revision-scoped draft read/clear works across thread switches and prevents
 	);
 	t.is(conversations.readDraft('project-a', 'a').text, '');
 });
+
+test('a buffered user echo and pre-dispatch rollback draining after finishTurn leave one failure and no unsent prompt (#73)', t => {
+	const {conversations} = fixture();
+	conversations.receive({
+		...turn([
+			{type: 'user', text: 'prior prompt'},
+			{type: 'text', text: 'prior reply'},
+		]),
+		result: {ok: true, value: {stopReason: 'end_turn'}},
+	});
+	conversations.setDraft('buffered unsent prompt');
+	const ticket = conversations.beginTurn('a');
+	if (!ticket) return t.fail('Expected turn ticket');
+	const failed: IpcResult<TurnResult> = {
+		ok: false,
+		error: {
+			code: 'AGENT_UNAVAILABLE',
+			message: 'Nanocoder refused before dispatch',
+			retryable: true,
+			preDispatch: true,
+		},
+	};
+	// Marked IPC reply arrives before the buffered echo and terminal event drain.
+	t.true(conversations.finishTurn(ticket, failed));
+	t.is(conversations.getState().draft, 'buffered unsent prompt');
+	t.deepEqual(
+		conversations.getState().transcript.items.map(item => item.kind),
+		['user', 'agent', 'failure'],
+	);
+
+	// User edits the restored draft before the buffered stream events drain.
+	conversations.setDraft('edited after restore');
+
+	// Snapshot settles, then the buffered user echo and preDispatch terminal event drain.
+	conversations.snapshot(
+		snapshot('a', [
+			{type: 'user', text: 'prior prompt'},
+			{type: 'text', text: 'prior reply'},
+		]),
+	);
+	conversations.receive(turn([{type: 'user', text: 'buffered unsent prompt'}]));
+	conversations.receive({
+		...turn([], 'a', 'project-a'),
+		result: failed,
+		preDispatch: true,
+	});
+	const after = conversations.getState();
+	t.is(after.draft, 'edited after restore');
+	t.deepEqual(
+		after.transcript.items.map(item => item.kind),
+		['user', 'agent', 'failure'],
+	);
+	t.is(
+		after.transcript.items.filter(item => item.kind === 'failure').length,
+		1,
+	);
+});
+
+test('draft revisions stay monotonic across view eviction so delayed stash replies never erase newer drafts (#73)', t => {
+	const conversations = createThreadConversations({
+		onChange() {},
+		clock: {schedule: () => () => {}},
+		maxViews: 1,
+	});
+	conversations.selectProject('project-a');
+	conversations.selectThread('a');
+	conversations.setDraft('original draft');
+	const beforeStash = conversations.readDraft('project-a', 'a');
+
+	// User clears thread A, opens other threads to evict A, then returns and types a new draft.
+	conversations.setDraft('');
+	conversations.selectThread('b');
+	conversations.receive({
+		...turn([{type: 'text', text: 'b reply'}], 'b'),
+		result: {ok: true, value: {stopReason: 'end_turn'}},
+	});
+	conversations.selectThread('c');
+	conversations.receive({
+		...turn([{type: 'text', text: 'c reply'}], 'c'),
+		result: {ok: true, value: {stopReason: 'end_turn'}},
+	});
+	conversations.selectThread('a');
+	conversations.setDraft('unrelated newer draft');
+
+	// Delayed stash reply from before eviction must not match the rebuilt view.
+	t.false(
+		conversations.clearDraftIfMatch('project-a', 'a', beforeStash.revision),
+	);
+	t.is(conversations.getState().draft, 'unrelated newer draft');
+});
