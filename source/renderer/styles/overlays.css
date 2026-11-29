@@ -17,6 +17,11 @@
 	background: color-mix(in srgb, var(--colors-surface) 80%, transparent);
 }
 
+[data-theme="light"]
+	.overlay-dialog:not(:has(.dialog-shell--settings))::backdrop {
+	background: color-mix(in srgb, var(--colors-on-surface) 29%, transparent);
+}
+
 .dialog-shell {
 	display: flex;
 	flex-direction: column;
