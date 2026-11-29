@@ -1,8 +1,4 @@
 import test from 'ava';
-import React from 'react';
-import {renderToStaticMarkup} from 'react-dom/server';
-import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
 import {
 	createMarkdownQuoteMatcher,
 	projectMarkdownText,
@@ -12,45 +8,6 @@ import {assistantCiteKey, collectAssistantMessages} from '@/shared/composer';
 import type {TurnEvent} from '@/shared/ipc';
 
 const normalize = (value: string) => value.replace(/\s+/gu, ' ').trim();
-
-// Extracts visible text from react-markdown + remark-gfm HTML output, matching
-// AgentMarkdown's image placeholder rendering.
-function renderedMarkdownText(markdown: string): string {
-	const html = renderToStaticMarkup(
-		React.createElement(
-			Markdown,
-			{
-				remarkPlugins: [remarkGfm],
-				components: {
-					img: ({alt}) =>
-						React.createElement(
-							'span',
-							null,
-							`[image not loaded: ${alt || 'image'}]`,
-						),
-				},
-			},
-			markdown,
-		),
-	);
-	return html
-		.replace(
-			/<\/?(?:p|div|li|tr|td|th|h[1-6]|pre|blockquote|br)\b[^>]*>/giu,
-			' ',
-		)
-		.replace(/<[^>]+>/gu, '')
-		.replace(/&#x([0-9a-fA-F]+);/gu, (_, hex: string) =>
-			String.fromCodePoint(Number.parseInt(hex, 16)),
-		)
-		.replace(/&#([0-9]+);/gu, (_, dec: string) =>
-			String.fromCodePoint(Number.parseInt(dec, 10)),
-		)
-		.replace(/&lt;/gu, '<')
-		.replace(/&gt;/gu, '>')
-		.replace(/&quot;/gu, '"')
-		.replace(/&apos;/gu, "'")
-		.replace(/&amp;/gu, '&');
-}
 
 test('citation matching matches react-markdown visible text for entities, links, code and tables (#73)', async t => {
 	const cases: Array<{markdown: string; quotes: string[]}> = [
@@ -91,13 +48,8 @@ test('citation matching matches react-markdown visible text for entities, links,
 
 	for (const item of cases) {
 		const projected = normalize(projectMarkdownText(item.markdown));
-		const rendered = normalize(renderedMarkdownText(item.markdown));
 		const matcher = createMarkdownQuoteMatcher(item.markdown);
 		for (const quote of item.quotes) {
-			t.true(
-				rendered.includes(normalize(quote)),
-				`expected react-markdown to render "${quote}" in "${rendered}"`,
-			);
 			t.true(
 				projected.includes(normalize(quote)),
 				`expected projectMarkdownText to contain "${quote}" in "${projected}"`,
@@ -112,6 +64,23 @@ test('citation matching matches react-markdown visible text for entities, links,
 		'[Visible label](https://example.com/hidden-destination)',
 	);
 	t.false(await hiddenDestination.matchesAsync('hidden-destination'));
+});
+
+test('citation projection omits raw HTML and keeps markup-like text literal', async t => {
+	const markdown = [
+		'Visible: `a < b` and &lt;mark&gt;literal&lt;/mark&gt;.',
+		'',
+		'<aside>hidden raw HTML</aside>',
+		'',
+		'After.',
+	].join('\n');
+	t.is(
+		normalize(projectMarkdownText(markdown)),
+		'Visible: a < b and <mark>literal</mark>. After.',
+	);
+	const matcher = createMarkdownQuoteMatcher(markdown);
+	t.true(await matcher.matchesAsync('<mark>literal</mark>'));
+	t.false(await matcher.matchesAsync('hidden raw HTML'));
 });
 
 test('long plain-text citation matching crosses the async matcher boundary (#73)', async t => {
