@@ -277,6 +277,8 @@ test('runtime details name the runtime source and report a failure', t => {
 	const failed = renderToStaticMarkup(
 		createElement(RuntimeDialogBody, {
 			...runtimeProps,
+			desktopVersion: '1.2.3',
+			acp: {status: 'acp-exited', exitCode: 3},
 			runtime: {
 				ok: false as const,
 				error: {code: 'UNAVAILABLE', message: 'Nanocoder was not found'},
@@ -286,6 +288,8 @@ test('runtime details name the runtime source and report a failure', t => {
 	t.true(failed.includes('role="alert"'));
 	t.true(failed.includes('Nanocoder was not found'));
 	t.true(failed.includes('check again'));
+	t.true(failed.includes('<dd>1.2.3</dd>'));
+	t.true(failed.includes('× ACP exited (3)'));
 });
 
 test('diagnostics review shows the captured lines escaped and says nothing is sent', t => {
@@ -343,7 +347,9 @@ test('each workspace dialog titles itself in the shared shell', t => {
 	const settingsHtml = renderToStaticMarkup(
 		createElement(WorkspaceDialogs, dialogs('settings')),
 	);
-	t.true(settingsHtml.includes('class="settings-layout dialog-shell--settings"'));
+	t.true(
+		settingsHtml.includes('class="settings-layout dialog-shell--settings"'),
+	);
 	t.true(settingsHtml.includes('>appearance</h3>'));
 	t.true(settingsHtml.includes('aria-label="back to workspace"'));
 });

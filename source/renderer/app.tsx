@@ -50,7 +50,6 @@ import {
 	type OverlayHandle,
 	OverlayProvider,
 	PaletteButton,
-	ThemeButton,
 } from '@/renderer/overlays';
 import {backgroundItems} from '@/renderer/project-activity';
 import {controlsForThread} from '@/renderer/project-controls';
@@ -73,7 +72,7 @@ import {
 	shouldAutoStartTerminal,
 	shouldOpenBrowserDefault,
 } from '@/renderer/settings-controller';
-import {type FooterAcpState, SidebarFooter} from '@/renderer/sidebar-footer';
+import {SidebarFooter} from '@/renderer/sidebar-footer';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
 import {
 	acpBadge,
@@ -189,6 +188,7 @@ export function App() {
 	const importOpen =
 		sessionImports.ready && importFor !== null && importFor === projectId;
 	const [collapsedProject, setCollapsedProject] = useState<string | null>(null);
+	const paletteTrigger = useRef<HTMLButtonElement>(null);
 	const importOpener = useRef<HTMLElement | null>(null);
 	const [importFocus, setImportFocus] = useState(0);
 	const thread =
@@ -309,13 +309,6 @@ export function App() {
 					: thread?.runState === 'view-only'
 						? 'view-only'
 						: 'ready';
-	const footerAcp: FooterAcpState =
-		processBadge ??
-		(processState?.status === 'starting'
-			? {status: 'acp-starting'}
-			: processState?.status === 'failed'
-				? {status: 'acp-exited'}
-				: null);
 	const composerInput = useRef<HTMLTextAreaElement>(null);
 	const retryFocus = useRef(false);
 	const retryScope = useRef<string | null>(null);
@@ -917,8 +910,8 @@ export function App() {
 	const importSession = notifyImported(sessionImports.importSession, message =>
 		overlays.current?.notify(message),
 	);
-	const openImportPage = () => {
-		importOpener.current = focusedElement() ?? null;
+	const openImportPage = (opener: HTMLElement | null) => {
+		importOpener.current = opener;
 		setImportFocus(request => request + 1);
 		setImportFor(projectId);
 	};
@@ -1042,6 +1035,7 @@ export function App() {
 		},
 		runtime: {
 			desktopVersion: info?.version,
+			acp: processBadge,
 			runtime,
 			processState,
 			projectRoot: currentProject?.canonicalRoot ?? null,
@@ -1164,7 +1158,7 @@ export function App() {
 				}),
 				...importPalette({
 					ready: sessionImports.ready,
-					onImport: openImportPage,
+					onImport: () => openImportPage(paletteTrigger.current),
 				}),
 				{
 					id: 'file-picker',
@@ -1288,12 +1282,10 @@ export function App() {
 				}
 				sidebarFooter={
 					<SidebarFooter
-						acp={footerAcp}
 						runtimeError={
 							runtime && !runtime.ok ? runtime.error.message : undefined
 						}
 						onCheckRuntime={checkRuntime}
-						onOpenRuntime={opener => openDialog('runtime', opener)}
 						onOpenShortcuts={opener => openOverlay('shortcuts', opener)}
 						onOpenSettings={opener => openDialog('settings', opener)}
 					/>
@@ -1341,8 +1333,7 @@ export function App() {
 								terminal
 							</Button>
 						)}
-						<ThemeButton />
-						<PaletteButton />
+						<PaletteButton ref={paletteTrigger} />
 					</>
 				}
 				bottomPanel={
@@ -1428,7 +1419,11 @@ export function App() {
 						pending={pending}
 						importReady={sessionImports.ready}
 						shortcut={newShortcut}
-						onToggle={() => setCollapsedProject(collapsedProject === projectId ? null : projectId)}
+						onToggle={() =>
+							setCollapsedProject(
+								collapsedProject === projectId ? null : projectId,
+							)
+						}
 						onNew={onNew}
 						onFiles={() => showPanel('files')}
 						onImport={openImportPage}
@@ -1437,19 +1432,21 @@ export function App() {
 				}
 				threadRail={
 					<>
-						{collapsedProject !== projectId && <ThreadRail
-							key={`threads:${projectId}`}
-							projectId={projectId}
-							threads={workspace.threads}
-							activeThreadId={workspace.activeThreadId}
-							pending={pending}
-							now={new Date()}
-							retention={retentionView}
-							onOpen={id => {
-								void openThread(id);
-							}}
-							onOpenArchives={opener => openDialog('archives', opener)}
-						/>}
+						{collapsedProject !== projectId && (
+							<ThreadRail
+								key={`threads:${projectId}`}
+								projectId={projectId}
+								threads={workspace.threads}
+								activeThreadId={workspace.activeThreadId}
+								pending={pending}
+								now={new Date()}
+								retention={retentionView}
+								onOpen={id => {
+									void openThread(id);
+								}}
+								onOpenArchives={opener => openDialog('archives', opener)}
+							/>
+						)}
 						{projectId && (
 							<BackgroundProjects
 								items={background}
@@ -1616,7 +1613,8 @@ export function App() {
 						backLabel={thread ? 'back to selected thread' : 'back to start'}
 						onBack={() => {
 							setImportFor(null);
-							if (importOpener.current?.isConnected) importOpener.current.focus();
+							if (importOpener.current?.isConnected)
+								importOpener.current.focus();
 						}}
 						onRefresh={sessionImports.refresh}
 						onImport={importSession}

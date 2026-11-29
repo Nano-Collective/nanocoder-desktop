@@ -3,29 +3,9 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {SidebarFooter} from '@/renderer/sidebar-footer';
 
-const props: Parameters<typeof SidebarFooter>[0] = {
-	acp: {status: 'acp-ready'},
-	onOpenRuntime: () => {},
-};
+const props: Parameters<typeof SidebarFooter>[0] = {};
 const render = (patch: Partial<typeof props> = {}) =>
 	renderToStaticMarkup(createElement(SidebarFooter, {...props, ...patch}));
-
-test('footer shows the supervisor ACP state with a glyph and a word (A-02)', t => {
-	const ready = render();
-	t.true(ready.includes('<span aria-hidden="true">✓ </span>acp · ready'));
-	t.true(
-		render({acp: {status: 'acp-exited', exitCode: 3}}).includes(
-			'<span aria-hidden="true">× </span>acp · exited (3)',
-		),
-	);
-	t.true(
-		render({acp: {status: 'acp-exited'}}).includes(
-			'<span aria-hidden="true">× </span>acp · exited<',
-		),
-	);
-	t.true(render({acp: {status: 'acp-starting'}}).includes('acp · starting'));
-	t.true(render({acp: null}).includes('acp · not started'));
-});
 
 test('footer renders one root element for the shell footer slot (A-28)', t => {
 	const html = render({onOpenShortcuts: () => {}});
@@ -47,9 +27,7 @@ test('a runtime error shows its message and a check-again button in the footer',
 	);
 });
 
-test('runtime, shortcut and settings buttons render only when their owner passes a callback (A-29)', t => {
-	t.true(render().includes('aria-label="runtime details"'));
-	t.false(render({onOpenRuntime: undefined}).includes('runtime details'));
+test('shortcut and settings buttons render only when their owner passes a callback (A-29)', t => {
 	t.false(render().includes('aria-label="keyboard shortcuts"'));
 	t.false(render().includes('aria-label="settings"'));
 	const html = render({onOpenShortcuts: () => {}, onOpenSettings: () => {}});

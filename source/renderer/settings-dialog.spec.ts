@@ -156,6 +156,7 @@ test('the dialog is the shared shell with a close action and six section tabs', 
 		'browser',
 		'sessions',
 		'terminal',
+		'runtime',
 		'shortcuts',
 	])
 		t.truthy(findTab(html, name), name);
@@ -166,6 +167,7 @@ for (const section of [
 	'browser',
 	'sessions',
 	'terminal',
+	'runtime',
 	'shortcuts',
 ] as const)
 	test(`the ${section} section shows alone, in a panel named by its selected tab`, t => {
@@ -572,6 +574,7 @@ test('no control is left without a name', t => {
 		'browser',
 		'sessions',
 		'terminal',
+		'runtime',
 		'shortcuts',
 	] as const) {
 		const html = render(section, {

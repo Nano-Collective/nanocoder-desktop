@@ -12,7 +12,6 @@ import {
 	useState,
 } from 'react';
 import {DialogShell} from '@/renderer/dialog-shell';
-import {Icon} from '@/renderer/icons';
 import {
 	commandModifier,
 	type DialogApi,
@@ -56,37 +55,14 @@ export interface OverlayHandle {
 const OverlayContext = createContext<{
 	open(request: OverlayRequest): void;
 	shortcut: string;
-	theme: EffectiveTheme;
-	themeChoice: ThemeChoice;
-	toggleTheme(): void;
 } | null>(null);
 
-export function ThemeButton() {
-	const overlays = useContext(OverlayContext);
-	if (!overlays) return null;
-	const next = nextToggleTheme(overlays.theme);
-	const title =
-		overlays.themeChoice === 'system'
-			? `theme: ${describeTheme(overlays.themeChoice, overlays.theme)} · switch to ${next} theme`
-			: `switch to ${next} theme`;
-	return (
-		<Button
-			className="theme-toggle"
-			aria-label={`switch to ${next} theme`}
-			title={title}
-			data-theme-choice={overlays.themeChoice}
-			onClick={overlays.toggleTheme}
-		>
-			<Icon name={next === 'light' ? 'sun' : 'moon'} size={16} />
-		</Button>
-	);
-}
-
-export function PaletteButton() {
+export function PaletteButton({ref}: {ref?: Ref<HTMLButtonElement>}) {
 	const overlays = useContext(OverlayContext);
 	if (!overlays) return null;
 	return (
 		<Button
+			ref={ref}
 			aria-label="command palette"
 			aria-haspopup="dialog"
 			onClick={() => overlays.open('palette')}
@@ -347,7 +323,6 @@ export function OverlayProvider({
 	);
 
 	const api = useMemo<DialogApi>(() => ({open, close}), [open, close]);
-	const toggleTheme = useRef(() => {});
 	const selectThemeRef = useRef<(theme: ThemeChoice) => Promise<boolean>>(
 		async () => false,
 	);
@@ -359,11 +334,8 @@ export function OverlayProvider({
 		() => ({
 			open,
 			shortcut,
-			theme: effectiveTheme,
-			themeChoice,
-			toggleTheme: () => toggleTheme.current(),
 		}),
-		[open, shortcut, effectiveTheme, themeChoice],
+		[open, shortcut],
 	);
 	useImperativeHandle(
 		ref,
@@ -509,9 +481,6 @@ export function OverlayProvider({
 			? paletteThemeOverride.domTheme
 			: effectiveTheme;
 	const nextTheme = nextToggleTheme(paletteEffectiveTheme);
-	toggleTheme.current = () => {
-		void changeTheme(nextToggleTheme(effectiveTheme));
-	};
 	const commands: PaletteAction[] = [
 		...actions,
 		{
