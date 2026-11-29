@@ -772,6 +772,68 @@ test('SP-09 GIT-04 GIT-07 a 5,000-row diff stays virtual and comments use full-m
 	).toBeVisible();
 });
 
+test('terminal dock keeps the transcript and composer usable in short windows', async () => {
+	await start({repository: false});
+	await send('Check the fixture layout.');
+	const message = composer();
+	await message.fill('draft kept while resizing');
+	const open = page.getByRole('button', {name: 'open terminal', exact: true});
+	const close = page.getByRole('button', {name: 'close terminal panel'});
+	const resize = page.getByRole('separator', {name: 'resize bottom panel'});
+	const panel = page.getByRole('region', {name: 'your project terminal'});
+	const height = () =>
+		panel.evaluate(element => element.getBoundingClientRect().height);
+	const expectUsable = async () => {
+		// Intersection includes the clip from the independently scrollable composer footer.
+		// Check before a click or focus can scroll a control into view.
+		await expect(message).toBeInViewport({ratio: 1});
+		await expect(message).toHaveValue('draft kept while resizing');
+		const form = page.getByRole('form', {name: 'composer'});
+		const controls = form.getByRole('button').or(form.getByRole('combobox'));
+		for (const control of await controls.all())
+			await expect(control).toBeInViewport({ratio: 1});
+		await expect(close).toBeInViewport({ratio: 1});
+		const transcript = page.getByRole('region', {
+			name: 'conversation',
+			exact: true,
+		});
+		await expect(transcript).toBeInViewport({ratio: 1});
+		await expect
+			.poll(() => transcript.evaluate(element => element.clientHeight))
+			.toBeGreaterThanOrEqual(32);
+	};
+	for (const width of [640, 1024]) {
+		await page.setViewportSize({width, height: 480});
+		await open.click();
+		await expectUsable();
+		await close.click();
+		await expect(open).toBeFocused();
+	}
+
+	await page.setViewportSize({width: 1240, height: 900});
+	await open.click();
+	await expect.poll(height).toBe(360);
+	await resize.focus();
+	await resize.press('Home');
+	const minimum = Number(await resize.getAttribute('aria-valuemin'));
+	await expect.poll(height).toBe(minimum);
+	await resize.press('ArrowUp');
+	await expect.poll(height).toBe(minimum + 16);
+	await resize.press('ArrowDown');
+	await expect.poll(height).toBe(minimum);
+	await resize.press('Enter');
+	await expect.poll(height).toBe(360);
+	await resize.press('End');
+	const maximum = Number(await resize.getAttribute('aria-valuemax'));
+	await expect.poll(height).toBe(maximum);
+	await page.setViewportSize({width: 640, height: 480});
+	await expect.poll(height).toBeLessThan(maximum);
+	await expectUsable();
+	await expect(resize).toBeFocused();
+	await page.setViewportSize({width: 1240, height: 900});
+	await expect.poll(height).toBe(maximum);
+});
+
 test('GIT-04 review remains keyboard reachable above a maximised terminal', async () => {
 	await start();
 	put('README.md', '# demo\ncompact fake edit\n');

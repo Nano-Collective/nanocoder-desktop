@@ -142,14 +142,13 @@ export function AppShell({
 	const workbenchSize = sizes.workbench
 		? clampSize(sizes.workbench, 280, workbenchMax)
 		: workbenchDefault;
-	const bottomMax = Math.round(viewport.height * 0.75);
-	const bottom = sizes.bottom
-		? clampSize(sizes.bottom, 160, bottomMax)
-		: defaults.bottom;
+	// Reserve room for the wrapped header, composer and visible transcript rows.
+	const bottomMax = Math.min(viewport.height * 0.75, viewport.height - 300);
+	const bottom = clampSize(sizes.bottom ?? defaults.bottom, 160, bottomMax);
 	const style = {
 		...(sizes.rail && {'--shell-rail-width': `${rail}px`}),
 		...(sizes.workbench && {'--shell-workbench-width': `${workbenchSize}px`}),
-		...(sizes.bottom && {'--shell-bottom-height': `${bottom}px`}),
+		'--shell-bottom-height': `${bottom}px`,
 	} as React.CSSProperties;
 	return (
 		<div className="app-shell" style={style}>

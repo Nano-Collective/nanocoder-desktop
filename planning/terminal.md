@@ -61,6 +61,11 @@ dock. No terminal capability is advertised to Nanocoder (`TERM-08`).
 
 ## Part B: terminal dock and access
 
+The dock opens at 360px when space permits. Its default and saved heights
+leave 300px for the header, composer and transcript, subject to the 160px
+dock minimum and the three-quarter-window maximum. Resizing the window
+preserves the saved preference for when space becomes available again.
+
 The optional dock uses `@xterm/xterm` with locally bundled Fira Code and
 generated theme tokens. Code ligatures and cursor blinking are off.
 Opening or hiding the panel does not start or stop a shell. Start,

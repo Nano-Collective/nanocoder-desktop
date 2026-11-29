@@ -146,7 +146,7 @@ test.serial(
 			);
 		};
 		try {
-			// A viewport of 1280 by 800 gives the rail 180 to 420, the workbench 280 to 440 and the bottom 160 to 600.
+			// A viewport of 1280 by 800 gives the rail 180 to 420, the workbench 280 to 440 and the bottom 160 to 500.
 			const small = render({rail: 1, workbench: 1, bottom: 1});
 			t.true(small.includes('--shell-rail-width:180px'));
 			t.true(small.includes('--shell-workbench-width:280px'));
@@ -155,7 +155,7 @@ test.serial(
 			const large = render({rail: 99999, workbench: 99999, bottom: 99999});
 			t.true(large.includes('--shell-rail-width:420px'));
 			t.true(large.includes('--shell-workbench-width:440px'));
-			t.true(large.includes('--shell-bottom-height:600px'));
+			t.true(large.includes('--shell-bottom-height:500px'));
 			const ordinary = render({rail: 300, workbench: 400, bottom: 400});
 			t.true(ordinary.includes('--shell-rail-width:300px'));
 			t.true(ordinary.includes('--shell-workbench-width:400px'));

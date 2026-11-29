@@ -44,6 +44,7 @@
 	flex-direction: column;
 	min-height: 0;
 	padding: 8px 22px 0;
+	overflow: hidden auto;
 }
 .terminal-identity,
 .terminal-hint,
