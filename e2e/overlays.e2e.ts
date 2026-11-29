@@ -759,7 +759,9 @@ for (const modal of ['closed', 'palette', 'shortcuts'] as const) {
 			await previousRegion.dispose();
 			if (modal === 'closed') {
 				await page.getByRole('button', {name: 'settings', exact: true}).click();
-				await expect(page.getByRole('alert')).toHaveText('fixture save failure');
+				await expect(page.getByRole('alert')).toHaveText(
+					'fixture save failure',
+				);
 				await expect(notification).toBeEmpty();
 				await page.keyboard.press('Escape');
 				await expect(notification).toBeEmpty();
