@@ -49,6 +49,14 @@ test('composer names model/provider scope for every thread and explains missing 
 	t.is(calls, 0);
 });
 
+test('the attach-from-files control exposes the trusted-project requirement', t => {
+	const reason = 'open a trusted project first';
+	const html = render({onOpenFiles() {}, filesDisabledReason: reason});
+	const button = html.match(/<button[^>]*aria-label="open files to attach context"[^>]*>/)?.[0];
+	t.truthy(button?.includes('disabled=""'));
+	t.truthy(button?.includes(`aria-description="${reason}"`));
+});
+
 test('busy composer keeps the editable draft and cancel while blocking controls and send with reasons (CHAT-17)', t => {
 	const html = render({
 		running: true,

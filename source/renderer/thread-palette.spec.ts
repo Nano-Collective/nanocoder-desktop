@@ -56,7 +56,7 @@ test('thread palette exposes the actual new rename and archive callbacks (CHAT-0
 	]);
 });
 
-test('new thread shows the new thread shortcut and opens its dialog (D1, E-12, E-19)', t => {
+test('new thread shows the new thread shortcut and closes the palette for inline composition (D1, E-12, E-19)', t => {
 	const {actions} = fixture();
 	t.is(actions[0]?.shortcut, '⌘N');
 	t.falsy(actions[0]?.opensDialog);

@@ -528,7 +528,7 @@ export interface WorkspaceRequests {
 	exportDiagnostics: ProjectRequest & {snapshotId: string};
 	listThreads: ProjectRequest & {archiveState: 'active' | 'archived'};
 	getRetentionWarnings: Record<string, never>;
-	createThread: ProjectRequest;
+	createThread: ProjectRequest & {reuseDraftId?: string};
 	openThread: ThreadRequest;
 	getThreadSnapshot: ThreadRequest;
 	renameThread: ThreadRequest & {title: string};

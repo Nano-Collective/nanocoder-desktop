@@ -240,7 +240,8 @@ const drivers: CaptureState[] = [
 			const card = capture.page.getByRole('region', {
 				name: 'permission request',
 			});
-			await expect(card.getByRole('button')).toHaveCount(3);
+			await expect(card.getByRole('radio')).toHaveCount(3);
+			await expect(card.getByRole('button', {name: 'Confirm'})).toBeDisabled();
 			await expect(capture.page.getByRole('alertdialog')).toBeFocused();
 		},
 	},
@@ -373,7 +374,7 @@ const drivers: CaptureState[] = [
 		// The modal question makes the transcript inert, so it cannot be wheel-scrolled.
 		async beforeShot(capture) {
 			await capture.page
-				.getByRole('list', {name: 'conversation'})
+				.locator('ol[aria-label="conversation"]')
 				.evaluate(element => {
 					let node: Element | null = element;
 					while (node && node.scrollHeight <= node.clientHeight + 1)

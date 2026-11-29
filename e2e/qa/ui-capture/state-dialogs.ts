@@ -325,7 +325,7 @@ export const states: CaptureState[] = [
 				name: 'archived threads',
 				exact: true,
 			});
-			await expect(dialog).toBeVisible();
+			await expect(dialog.getByRole('button', {name: 'Back to conversation'})).toBeFocused();
 			const archived = dialog.getByRole('list', {
 				name: 'archived threads',
 				exact: true,

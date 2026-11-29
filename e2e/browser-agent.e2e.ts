@@ -14,6 +14,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {
 	type ElectronApplication,
+	type Locator,
 	expect,
 	type Page,
 	test,
@@ -459,7 +460,6 @@ test("BRW-18 Nanocoder's own browser is off by default, and the browser tab turn
 
 	rmSync(record());
 	await page
-		.getByRole('region', {name: 'project threads'})
 		.getByRole('button', {name: 'new thread', exact: true})
 		.click();
 	await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
@@ -477,6 +477,14 @@ test("BRW-18 Nanocoder's own browser is off by default, and the browser tab turn
 const card = (text: string) =>
 	page.getByRole('alertdialog').filter({hasText: text});
 
+async function confirmChoice(question: Locator, name: string) {
+	const confirm = question.getByRole('button', {name: 'Confirm', exact: true});
+	await expect(confirm).toBeDisabled();
+	await question.getByRole('radio', {name, exact: true}).check();
+	await expect(confirm).toBeEnabled();
+	await confirm.click();
+}
+
 test('BRW-13 a sensitive click waits for the user in the chat, and only an approved one sends the form', {
 	tag: '@held-turn',
 }, async () => {
@@ -485,13 +493,12 @@ test('BRW-13 a sensitive click waits for the user in the chat, and only an appro
 	const question = card('it would submit a form');
 	await expect(question).toBeVisible();
 	await expect(question).toContainText('The agent wants to click');
-	await question.getByRole('button', {name: 'reject', exact: true}).click();
+	await confirmChoice(question, 'reject');
 	expect((await refused).text).toContain('did not approve');
 	expect(received).not.toContain('POST /save');
 
 	const approved = agent('desktop_browser_click', {selector: 'form button'});
-	await question.getByRole('radio', {name: 'allow once', exact: true}).click();
-	await question.getByRole('button', {name: 'Confirm', exact: true}).click();
+	await confirmChoice(question, 'allow once');
 	expect((await approved).isError).toBe(false);
 	await expect.poll(() => received.includes('POST /save')).toBe(true);
 });
@@ -503,8 +510,7 @@ test('BRW-13 data the page sends during an agent click is asked about, and typin
 	const ping = agent('desktop_browser_click', {selector: '#ping'});
 	const send = card('The page wants to send data (POST to');
 	await expect(send).toBeVisible();
-	await send.getByRole('radio', {name: 'allow once', exact: true}).click();
-	await send.getByRole('button', {name: 'Confirm', exact: true}).click();
+	await confirmChoice(send, 'allow once');
 	expect((await ping).isError).toBe(false);
 	await expect.poll(() => received.includes('POST /ping')).toBe(true);
 
@@ -515,8 +521,7 @@ test('BRW-13 data the page sends during an agent click is asked about, and typin
 	const password = card('it is a password field');
 	await expect(password).toBeVisible();
 	await expect(password).not.toContainText('hunter2');
-	await password.getByRole('radio', {name: 'allow once', exact: true}).click();
-	await password.getByRole('button', {name: 'Confirm', exact: true}).click();
+	await confirmChoice(password, 'allow once');
 	expect((await typing).isError).toBe(false);
 	expect(await inPage("document.getElementById('pw').value")).toBe('hunter2');
 });
@@ -529,7 +534,7 @@ test('BRW-13 data the page sends on a timer after an agent click is still asked 
 	expect(later.isError).toBe(false);
 	const send = card('The page wants to send data (POST to');
 	await expect(send).toBeVisible();
-	await send.getByRole('button', {name: 'reject', exact: true}).click();
+	await confirmChoice(send, 'reject');
 	await expect.poll(() => inPage('document.title')).toBe('refused');
 	expect(received).not.toContain('POST /later');
 });
@@ -547,7 +552,7 @@ test('BRW-13 data a page sends through its service worker during an agent click 
 	const ping = agent('desktop_browser_click', {selector: '#swping'});
 	const send = card('The page wants to send data (POST to');
 	await expect(send).toBeVisible();
-	await send.getByRole('button', {name: 'reject', exact: true}).click();
+	await confirmChoice(send, 'reject');
 	await ping;
 	expect(received).not.toContain('POST /sw-ping');
 });
@@ -568,9 +573,7 @@ test('DEC-50 BRW-16 a public site is asked about once, always-allowed sites are 
 	const opening = agent('desktop_browser_open', {url: `${site}/`});
 	const question = card(`Let the agent use ${site} in the in-app browser?`);
 	await expect(question).toBeVisible();
-	await question
-		.getByRole('button', {name: 'always allow', exact: true})
-		.click();
+	await confirmChoice(question, 'always allow');
 	expect((await opening).text).toContain(`URL: ${site}/`);
 	const read = await agent('desktop_browser_snapshot');
 	expect(read.isError).toBe(false);
@@ -580,7 +583,7 @@ test('DEC-50 BRW-16 a public site is asked about once, always-allowed sites are 
 	await expect(page.getByText('always allowed sites')).toHaveCount(0);
 
 	const again = agent('desktop_browser_snapshot');
-	await question.getByRole('button', {name: 'block', exact: true}).click();
+	await confirmChoice(question, 'block');
 	expect((await again).text).toContain(
 		`The user blocked ${site} for this chat`,
 	);

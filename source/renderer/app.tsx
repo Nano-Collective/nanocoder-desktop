@@ -916,7 +916,7 @@ export function App() {
 			!draft && !attached.length && !transcript.items.length;
 		const request = {projectId, threadId: thread?.id ?? '', settled: false};
 		paletteFocus.current = request;
-		void (reuse ? Promise.resolve(thread.id) : controls.create()).then(id => {
+		void controls.create(reuse ? thread.id : undefined).then(id => {
 			if (paletteFocus.current !== request) return;
 			if (!id) {
 				paletteFocus.current = null;
@@ -1539,7 +1539,7 @@ export function App() {
 				}
 				followContent={transcript.items}
 				approvalShelf={
-					thread && (
+					readingChat && thread && (
 						<ApprovalRequests
 							key={`${projectId}:${thread.id}`}
 							requests={transcript.permissions}
@@ -1563,7 +1563,8 @@ export function App() {
 						composerState.visible && (
 							<Composer
 								emptyThread={centredComposer}
-								onOpenFiles={() => setInspector('files')}
+								onOpenFiles={() => showPanel('files')}
+								filesDisabledReason={projectId && currentProject?.trusted ? undefined : 'open a trusted project first'}
 								draft={draft}
 								editable={editable}
 								sendReason={sendReason}
