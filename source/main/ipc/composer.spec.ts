@@ -80,6 +80,7 @@ function recorder() {
 		holdFollowUp: record('holdFollowUp', empty),
 		claimFollowUp: record('claimFollowUp', {claimed: false, state: empty}),
 		addCitation: record('addCitation', empty),
+		addCitationAsync: record('addCitation', empty),
 		removeCitation: record('removeCitation', empty),
 		stashDraft: record('stashDraft', empty),
 		claimStash: record('claimStash', {claimed: false, state: empty}),
@@ -461,6 +462,9 @@ test('citation and stash channels answer UNAVAILABLE without a service', async t
 
 test('unexpected citation or stash errors return a generic failure with no passage text', async t => {
 	const service = {
+		addCitationAsync: async () => {
+			throw new Error('quoted passage leaked');
+		},
 		stashDraft: () => {
 			throw new Error('stashed passage leaked');
 		},
@@ -470,16 +474,28 @@ test('unexpected citation or stash errors return a generic failure with no passa
 	console.error = (...args: unknown[]) => {
 		logged.push(args);
 	};
-	const result = await fixture(service)
-		.call('stashDraft', {projectId, threadId, text: 'stashed passage leaked'})
-		.finally(() => {
-			console.error = originalError;
-		});
-	t.false(result.ok);
-	if (!result.ok) {
-		t.is(result.error.code, 'UNAVAILABLE');
-		t.is(result.error.message, 'The composer request could not finish');
-		t.false(result.error.message.includes('leaked'));
+	const results = await Promise.all([
+		fixture(service).call('addCitation', {
+			projectId,
+			threadId,
+			rowKey: 'assistant:0',
+			quote: 'quoted passage leaked',
+		}),
+		fixture(service).call('stashDraft', {
+			projectId,
+			threadId,
+			text: 'stashed passage leaked',
+		}),
+	]).finally(() => {
+		console.error = originalError;
+	});
+	for (const result of results) {
+		t.false(result.ok);
+		if (!result.ok) {
+			t.is(result.error.code, 'UNAVAILABLE');
+			t.is(result.error.message, 'The composer request could not finish');
+			t.false(result.error.message.includes('leaked'));
+		}
 	}
 	t.deepEqual(logged, []);
 });

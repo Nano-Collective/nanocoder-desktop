@@ -3,7 +3,10 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import {projectMarkdownText} from '@/main/composer/markdown-text';
+import {
+	createMarkdownQuoteMatcher,
+	projectMarkdownText,
+} from '@/main/composer/markdown-text';
 import {applyEvents, emptyTranscript} from '@/renderer/transcript';
 import {assistantCiteKey, collectAssistantMessages} from '@/shared/composer';
 import type {TurnEvent} from '@/shared/ipc';
@@ -49,7 +52,7 @@ function renderedMarkdownText(markdown: string): string {
 		.replace(/&amp;/gu, '&');
 }
 
-test('projectMarkdownText matches react-markdown visible text for entities, links, code and tables (#73)', t => {
+test('citation matching matches react-markdown visible text for entities, links, code and tables (#73)', async t => {
 	const cases: Array<{markdown: string; quotes: string[]}> = [
 		{
 			markdown: 'The value is &lt;10.',
@@ -89,6 +92,7 @@ test('projectMarkdownText matches react-markdown visible text for entities, link
 	for (const item of cases) {
 		const projected = normalize(projectMarkdownText(item.markdown));
 		const rendered = normalize(renderedMarkdownText(item.markdown));
+		const matcher = createMarkdownQuoteMatcher(item.markdown);
 		for (const quote of item.quotes) {
 			t.true(
 				rendered.includes(normalize(quote)),
@@ -98,8 +102,47 @@ test('projectMarkdownText matches react-markdown visible text for entities, link
 				projected.includes(normalize(quote)),
 				`expected projectMarkdownText to contain "${quote}" in "${projected}"`,
 			);
+			t.true(
+				await matcher.matchesAsync(normalize(quote)),
+				`expected async citation matching to contain "${quote}"`,
+			);
 		}
 	}
+	const hiddenDestination = createMarkdownQuoteMatcher(
+		'[Visible label](https://example.com/hidden-destination)',
+	);
+	t.false(await hiddenDestination.matchesAsync('hidden-destination'));
+});
+
+test('long plain-text citation matching yields to the main event loop (#73)', async t => {
+	const passage =
+		'Plain assistant prose keeps its exact visible words and spacing. ';
+	const markdown = `${passage.repeat(12_000)}Unique citation near the end.`;
+	const matcher = createMarkdownQuoteMatcher(markdown);
+	let yields = 0;
+	const timer = setInterval(() => yields++, 0);
+	t.true(await matcher.matchesAsync('Unique citation near the end.'));
+	clearInterval(timer);
+	t.true(yields > 1, 'the scan should yield between bounded slices');
+	t.false(await matcher.matchesAsync('not visible in this assistant reply'));
+	// Keep the synchronous API's validation result aligned with the async IPC path.
+	t.true(matcher.matches('Unique citation near the end.'));
+});
+
+test('quote matching does not expose Markdown-only thematic breaks (#73)', t => {
+	const matcher = createMarkdownQuoteMatcher(
+		'Heading text\n---\nVisible paragraph after the rule.',
+	);
+	t.true(matcher.matches('Heading text'));
+	t.true(matcher.matches('Visible paragraph after the rule.'));
+	t.false(matcher.matches('---'));
+	t.false(createMarkdownQuoteMatcher('#\nVisible heading').matches('#'));
+});
+
+test('a numbered line continuing a long paragraph keeps its visible marker (#73)', t => {
+	const markdown = `${'Long assistant prose. '.repeat(220)}\n2. Continue the same paragraph.`;
+	const matcher = createMarkdownQuoteMatcher(markdown);
+	t.true(matcher.matches('2. Continue the same paragraph.'));
 });
 
 test('collectAssistantMessages matches transcript assistant row grouping across cleared plans and metadata (#73)', t => {

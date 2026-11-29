@@ -125,7 +125,6 @@ export function createThreadConversations(options: {
 				replaying.has(viewKey) ||
 				streaming.has(viewKey) ||
 				held.draft !== '' ||
-				held.pendingPreDispatch !== undefined ||
 				held.transcript.permissions.length > 0
 			)
 				continue;

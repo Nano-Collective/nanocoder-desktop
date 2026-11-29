@@ -32,6 +32,7 @@ import {
 	type ComposerStateService,
 	createComposerStateService,
 } from '@/main/composer/composer-state';
+import {createUtilityMarkdownQuoteHost} from '@/main/composer/markdown-quote-host';
 import {createWorkspaceControls} from '@/main/controls/workspace-controls';
 import {confirmYolo} from '@/main/controls/yolo-consent';
 import {resolveAttachments} from '@/main/files/attachments';
@@ -656,6 +657,7 @@ export function registerIpcHandlers(
 	const store = services.store;
 	composerState = store
 		? createComposerStateService({
+				markdownQuoteHost: createUtilityMarkdownQuoteHost(),
 				hasThread: (projectId, threadId) =>
 					store.threads.get(projectId, threadId) !== undefined,
 				isThreadMutable: (projectId, threadId) => {

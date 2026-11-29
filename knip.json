@@ -3,6 +3,7 @@
 	"entry": [
 		"source/main/index.ts",
 		"source/main/terminal/pty-worker.ts",
+		"source/main/composer/markdown-quote-worker.ts",
 		"source/preload/index.ts",
 		"source/renderer/main.tsx",
 		"e2e/**/*.e2e.ts",

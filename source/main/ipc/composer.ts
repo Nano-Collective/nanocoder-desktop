@@ -73,16 +73,16 @@ export function registerComposerHandlers(
 		call: (
 			active: ComposerStateService,
 			request: ComposerRequests[K],
-		) => ComposerResults[K],
+		) => ComposerResults[K] | Promise<ComposerResults[K]>,
 	) =>
 		registerHandler(
 			COMPOSER_CHANNELS[key],
 			schemas[key],
-			(request): ComposerResults[K] => {
+			async (request): Promise<ComposerResults[K]> => {
 				if (!service)
 					throw new IpcFailure('UNAVAILABLE', 'The composer is unavailable');
 				try {
-					return call(service, request);
+					return await call(service, request);
 				} catch (error) {
 					// Only the service's own refusals reach the renderer.
 					if (error instanceof IpcFailure) throw error;
@@ -99,7 +99,7 @@ export function registerComposerHandlers(
 	handle('clearFollowUp', (active, request) => active.clearFollowUp(request));
 	handle('holdFollowUp', (active, request) => active.holdFollowUp(request));
 	handle('claimFollowUp', (active, request) => active.claimFollowUp(request));
-	handle('addCitation', (active, request) => active.addCitation(request));
+	handle('addCitation', (active, request) => active.addCitationAsync(request));
 	handle('removeCitation', (active, request) => active.removeCitation(request));
 	handle('stashDraft', (active, request) => active.stashDraft(request));
 	handle('claimStash', (active, request) => active.claimStash(request));

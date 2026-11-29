@@ -37,6 +37,9 @@ export default defineConfig({
 				input: {
 					index: fromRoot('source/main/index.ts'),
 					'pty-worker': fromRoot('source/main/terminal/pty-worker.ts'),
+					'markdown-quote-worker': fromRoot(
+						'source/main/composer/markdown-quote-worker.ts',
+					),
 				},
 			},
 		},

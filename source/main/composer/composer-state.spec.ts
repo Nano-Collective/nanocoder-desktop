@@ -1707,6 +1707,97 @@ test('citations match HTML5 named entities rendered by AgentMarkdown and reject 
 	);
 });
 
+test('async citation validation rechecks assistant-row provenance after yielding (#73)', async t => {
+	let assistantText = `${'Long visible assistant prose. '.repeat(30_000)}END-OF-ROW`;
+	const service = createComposerStateService({
+		hasThread: () => true,
+		isThreadMutable: () => true,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+		getAssistantMessage: () => assistantText,
+	});
+	const pending = service.addCitationAsync({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: 'END-OF-ROW',
+	});
+	setImmediate(() => {
+		assistantText = 'The assistant row changed while validation was yielding.';
+	});
+	await t.throwsAsync(pending, {
+		instanceOf: IpcFailure,
+		code: 'VALIDATION',
+	});
+	t.deepEqual(service.get(ref).citations, []);
+});
+
+test('async citation validation delegates main-owned passage and scope to its matcher host (#73)', async t => {
+	const requests: Array<{
+		projectId: string;
+		threadId: string;
+		rowKey: string;
+		markdown: string;
+		quote: string;
+	}> = [];
+	const cleared: string[] = [];
+	let disposed = false;
+	const service = createComposerStateService({
+		markdownQuoteHost: {
+			matches: async request => {
+				requests.push(request);
+				return true;
+			},
+			clearThread: (projectId, threadId) =>
+				cleared.push(`${projectId}:${threadId}`),
+			clearProject: projectId => cleared.push(projectId),
+			dispose: () => {
+				disposed = true;
+			},
+		},
+		hasThread: () => true,
+		isThreadMutable: () => true,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+		getAssistantMessage: () => 'Visible assistant text',
+	});
+	const cited = await service.addCitationAsync({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: '  Visible\nassistant text  ',
+	});
+	t.is(cited.citations.length, 1);
+	t.deepEqual(requests, [
+		{
+			...ref,
+			rowKey: 'assistant:0',
+			markdown: 'Visible assistant text',
+			quote: 'Visible assistant text',
+		},
+	]);
+	service.clearThread(projectA, threadA);
+	service.clearProject(projectA);
+	service.dispose();
+	t.deepEqual(cleared, [`${projectA}:${threadA}`, projectA]);
+	t.true(disposed);
+});
+
+test('a direct send reservation still counts against the citation limit (#73)', async t => {
+	const {service} = fixture();
+	const citation = {...ref, rowKey: 'assistant:0', quote: 'quoted context'};
+	for (let index = 0; index < MAX_CITATIONS_PER_THREAD; index++)
+		service.addCitation(citation);
+	const ids = service.get(ref).citations.map(item => item.id);
+	const reservation = service.reserveCitations(projectA, threadA, ids);
+	if (!reservation) return t.fail('Expected a citation reservation');
+	t.is(service.get(ref).citations.length, 0);
+	await t.throwsAsync(service.addCitationAsync(citation), {code: 'LIMIT'});
+	service.releaseCitationReservation(reservation);
+	t.deepEqual(
+		service.get(ref).citations.map(item => item.id),
+		ids,
+	);
+});
+
 test('citations share AgentMarkdown block splitting for list-nested link references (#73)', t => {
 	const service = createComposerStateService({
 		hasThread: () => true,

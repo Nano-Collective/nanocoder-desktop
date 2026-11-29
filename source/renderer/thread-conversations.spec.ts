@@ -1459,3 +1459,30 @@ test('draft revisions stay monotonic across view eviction so delayed stash repli
 	);
 	t.is(conversations.getState().draft, 'unrelated newer draft');
 });
+
+test('a failed undispatched turn leaves its idle view eligible for eviction (#73)', t => {
+	const conversations = createThreadConversations({
+		onChange() {},
+		clock: {schedule: () => () => {}},
+		maxViews: 1,
+	});
+	conversations.selectProject('project-a');
+	conversations.selectThread('a');
+	conversations.setDraft('unsent draft');
+	const ticket = conversations.beginTurn('a');
+	if (!ticket) return t.fail('Expected turn ticket');
+	conversations.finishTurn(ticket, {
+		ok: false,
+		error: {
+			code: 'AGENT_UNAVAILABLE',
+			message: 'Unavailable',
+			preDispatch: true,
+		},
+	});
+	t.is(conversations.getState().draft, 'unsent draft');
+	conversations.setDraft('');
+	conversations.snapshot(snapshot('b', [{type: 'text', text: 'other reply'}]));
+	conversations.selectThread('b');
+	conversations.selectThread('a');
+	t.is(conversations.getState().turn, null);
+});

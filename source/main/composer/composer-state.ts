@@ -1,5 +1,12 @@
 import {randomUUID} from 'node:crypto';
-import {projectMarkdownText} from '@/main/composer/markdown-text';
+import type {
+	MarkdownQuoteHost,
+	MarkdownQuoteRequest,
+} from '@/main/composer/markdown-quote-host';
+import {
+	createMarkdownQuoteMatcher,
+	type MarkdownQuoteMatcher,
+} from '@/main/composer/markdown-text';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ClaimFollowUpResult,
@@ -21,6 +28,7 @@ import {
 } from '@/shared/composer';
 
 export interface ComposerStateOptions {
+	markdownQuoteHost?: MarkdownQuoteHost;
 	hasThread(projectId: string, threadId: string): boolean;
 	isThreadMutable(projectId: string, threadId: string): boolean;
 	activeTurnId(projectId: string, threadId: string): string | null;
@@ -81,6 +89,9 @@ export interface ComposerStateService {
 	commitFollowUpReservation(reservation: FollowUpReservation): void;
 	releaseFollowUpReservation(reservation: FollowUpReservation): void;
 	addCitation(request: ComposerRequests['addCitation']): ComposerThreadState;
+	addCitationAsync(
+		request: ComposerRequests['addCitation'],
+	): Promise<ComposerThreadState>;
 	removeCitation(
 		request: ComposerRequests['removeCitation'],
 	): ComposerThreadState;
@@ -202,29 +213,96 @@ function citationBytes(
 	);
 }
 
+const MAX_CACHED_ROW_MATCHERS = 8;
+
 function normalizeWhitespace(text: string): string {
 	return text.replace(/\s+/gu, ' ').trim();
-}
-
-// Verifies that the renderer-selected text genuinely occurs inside main's
-// rendered assistant message (using the same Markdown parser as AgentMarkdown),
-// rejecting forged text and hidden Markdown syntax such as link destinations.
-function quoteMatchesAssistantMessage(
-	assistantText: string,
-	quote: string,
-): boolean {
-	const target = normalizeWhitespace(quote);
-	if (target.length === 0) return false;
-	return normalizeWhitespace(projectMarkdownText(assistantText)).includes(
-		target,
-	);
 }
 
 export function createComposerStateService(
 	options: ComposerStateOptions,
 ): ComposerStateService {
 	const entries = new Map<string, ThreadEntry>();
+	// Bounded LRU of lazy Markdown quote matchers per (project, thread, rowKey)
+	// so repeated citations on large assistant replies avoid reparsing.
+	const rowMatchers = new Map<
+		string,
+		{projectId: string; threadId: string; matcher: MarkdownQuoteMatcher}
+	>();
 	let storedBytes = 0;
+
+	const clearRowMatchersForThread = (projectId: string, threadId: string) => {
+		for (const [cacheKey, cached] of rowMatchers) {
+			if (cached.projectId === projectId && cached.threadId === threadId)
+				rowMatchers.delete(cacheKey);
+		}
+	};
+	const clearRowMatchersForProject = (projectId: string) => {
+		for (const [cacheKey, cached] of rowMatchers) {
+			if (cached.projectId === projectId) rowMatchers.delete(cacheKey);
+		}
+	};
+	const getQuoteMatcher = (
+		projectId: string,
+		threadId: string,
+		rowKey: string,
+		assistantText: string,
+	): MarkdownQuoteMatcher => {
+		const cacheKey = `${projectId}\u0000${threadId}\u0000${rowKey}`;
+		const existing = rowMatchers.get(cacheKey);
+		if (existing && existing.matcher.source === assistantText) {
+			rowMatchers.delete(cacheKey);
+			rowMatchers.set(cacheKey, existing);
+			return existing.matcher;
+		}
+		const matcher = createMarkdownQuoteMatcher(assistantText);
+		rowMatchers.delete(cacheKey);
+		rowMatchers.set(cacheKey, {projectId, threadId, matcher});
+		while (rowMatchers.size > MAX_CACHED_ROW_MATCHERS) {
+			const oldest = rowMatchers.keys().next().value;
+			if (oldest === undefined) break;
+			rowMatchers.delete(oldest);
+		}
+		return matcher;
+	};
+	const quoteMatchesAssistantMessage = (
+		projectId: string,
+		threadId: string,
+		rowKey: string,
+		assistantText: string,
+		quote: string,
+	): boolean => {
+		const target = normalizeWhitespace(quote);
+		if (target.length === 0) return false;
+		return getQuoteMatcher(projectId, threadId, rowKey, assistantText).matches(
+			target,
+		);
+	};
+	const quoteMatchesAssistantMessageAsync = async (
+		projectId: string,
+		threadId: string,
+		rowKey: string,
+		assistantText: string,
+		quote: string,
+	): Promise<boolean> => {
+		const target = normalizeWhitespace(quote);
+		if (target.length === 0) return false;
+		if (options.markdownQuoteHost) {
+			return options.markdownQuoteHost.matches({
+				projectId,
+				threadId,
+				rowKey,
+				markdown: assistantText,
+				quote: target,
+			} satisfies MarkdownQuoteRequest);
+		}
+		return getQuoteMatcher(
+			projectId,
+			threadId,
+			rowKey,
+			assistantText,
+		).matchesAsync(target);
+	};
 
 	const pruneIfEmpty = (key: string) => {
 		const entry = entries.get(key);
@@ -349,6 +427,86 @@ export function createComposerStateService(
 		)
 			return null;
 		return {key, entry, followUp};
+	};
+
+	const prepareCitation = ({
+		projectId,
+		threadId,
+		rowKey,
+		quote,
+		comment: rawComment,
+	}: ComposerRequests['addCitation']) => {
+		requireMutableThread(projectId, threadId);
+		if (rowKey.trim().length === 0)
+			throw new IpcFailure('VALIDATION', 'The cited message is missing');
+		if (quote.trim().length === 0)
+			throw new IpcFailure('VALIDATION', 'The cited passage is empty');
+		if (quote.length > MAX_CITATION_QUOTE_LENGTH)
+			throw new IpcFailure('LIMIT', 'The cited passage is too long');
+		if (rawComment !== undefined && /[\r\n]/u.test(rawComment))
+			throw new IpcFailure(
+				'VALIDATION',
+				'The citation comment must be a single line',
+			);
+		const trimmedComment = rawComment?.trim();
+		const comment =
+			trimmedComment && trimmedComment.length > 0 ? trimmedComment : undefined;
+		if (comment && comment.length > MAX_CITATION_COMMENT_LENGTH)
+			throw new IpcFailure('LIMIT', 'The citation comment is too long');
+		const assistantText = options.getAssistantMessage(
+			projectId,
+			threadId,
+			rowKey,
+		);
+		if (assistantText === undefined)
+			throw new IpcFailure(
+				'NOT_FOUND',
+				'The cited assistant message was not found',
+			);
+		return {projectId, threadId, rowKey, quote, comment, assistantText};
+	};
+	const requireMatchingPassage = (matched: boolean) => {
+		if (!matched)
+			throw new IpcFailure(
+				'VALIDATION',
+				'The cited passage does not match that assistant message',
+			);
+	};
+	const saveCitation = ({
+		projectId,
+		threadId,
+		rowKey,
+		quote,
+		comment,
+	}: ReturnType<typeof prepareCitation>) => {
+		const key = keyOf(projectId, threadId);
+		const existing = entries.get(key);
+		// Count reserved and unreserved citations together so releasing a
+		// pre-dispatch reservation can never exceed the IPC prompt limit.
+		if ((existing?.citations.length ?? 0) >= MAX_CITATIONS_PER_THREAD)
+			throw new IpcFailure(
+				'LIMIT',
+				'Too many citations are attached to this thread',
+			);
+		const bytes = citationBytes(rowKey, quote, comment);
+		ensureCapacity(
+			key,
+			bytes,
+			'Too many threads have composer items',
+			'Too much composer text is held in memory',
+		);
+		const entry = getOrCreate(key, projectId);
+		entry.citations.push({
+			id: randomUUID(),
+			rowKey,
+			quote,
+			...(comment !== undefined ? {comment} : {}),
+			bytes,
+			reservedToken: null,
+		});
+		entry.bytes += bytes;
+		storedBytes += bytes;
+		return viewOf(entry);
 	};
 
 	return {
@@ -501,70 +659,43 @@ export function createComposerStateService(
 				pruneIfEmpty(key);
 			}
 		},
-		addCitation({projectId, threadId, rowKey, quote, comment: rawComment}) {
+		addCitation(request) {
+			const citation = prepareCitation(request);
+			const {projectId, threadId, rowKey, assistantText, quote} = citation;
+			requireMatchingPassage(
+				quoteMatchesAssistantMessage(
+					projectId,
+					threadId,
+					rowKey,
+					assistantText,
+					quote,
+				),
+			);
+			return saveCitation(citation);
+		},
+		async addCitationAsync(request) {
+			const citation = prepareCitation(request);
+			const {projectId, threadId, rowKey, assistantText, quote} = citation;
+			requireMatchingPassage(
+				await quoteMatchesAssistantMessageAsync(
+					projectId,
+					threadId,
+					rowKey,
+					assistantText,
+					quote,
+				),
+			);
+			// An async match is valid only for the assistant row it inspected.
 			requireMutableThread(projectId, threadId);
-			if (rowKey.trim().length === 0)
-				throw new IpcFailure('VALIDATION', 'The cited message is missing');
-			if (quote.trim().length === 0)
-				throw new IpcFailure('VALIDATION', 'The cited passage is empty');
-			if (quote.length > MAX_CITATION_QUOTE_LENGTH)
-				throw new IpcFailure('LIMIT', 'The cited passage is too long');
-			if (rawComment !== undefined && /[\r\n]/u.test(rawComment))
+			if (
+				options.getAssistantMessage(projectId, threadId, rowKey) !==
+				assistantText
+			)
 				throw new IpcFailure(
 					'VALIDATION',
-					'The citation comment must be a single line',
+					'The cited assistant message changed before the citation was saved',
 				);
-			const trimmedComment = rawComment?.trim();
-			const comment =
-				trimmedComment && trimmedComment.length > 0
-					? trimmedComment
-					: undefined;
-			if (comment && comment.length > MAX_CITATION_COMMENT_LENGTH)
-				throw new IpcFailure('LIMIT', 'The citation comment is too long');
-			const assistantText = options.getAssistantMessage(
-				projectId,
-				threadId,
-				rowKey,
-			);
-			if (assistantText === undefined)
-				throw new IpcFailure(
-					'NOT_FOUND',
-					'The cited assistant message was not found',
-				);
-			if (!quoteMatchesAssistantMessage(assistantText, quote))
-				throw new IpcFailure(
-					'VALIDATION',
-					'The cited passage does not match that assistant message',
-				);
-			const key = keyOf(projectId, threadId);
-			const existing = entries.get(key);
-			const activeCount =
-				existing?.citations.filter(item => item.reservedToken === null)
-					.length ?? 0;
-			if (activeCount >= MAX_CITATIONS_PER_THREAD)
-				throw new IpcFailure(
-					'LIMIT',
-					'Too many citations are attached to this thread',
-				);
-			const bytes = citationBytes(rowKey, quote, comment);
-			ensureCapacity(
-				key,
-				bytes,
-				'Too many threads have composer items',
-				'Too much composer text is held in memory',
-			);
-			const entry = getOrCreate(key, projectId);
-			entry.citations.push({
-				id: randomUUID(),
-				rowKey,
-				quote,
-				...(comment !== undefined ? {comment} : {}),
-				bytes,
-				reservedToken: null,
-			});
-			entry.bytes += bytes;
-			storedBytes += bytes;
-			return viewOf(entry);
+			return saveCitation(citation);
 		},
 		removeCitation({projectId, threadId, citationId}) {
 			const key = keyOf(projectId, threadId);
@@ -747,14 +878,20 @@ export function createComposerStateService(
 		},
 		clearThread(projectId, threadId) {
 			removeThread(keyOf(projectId, threadId));
+			clearRowMatchersForThread(projectId, threadId);
+			options.markdownQuoteHost?.clearThread(projectId, threadId);
 		},
 		clearProject(projectId) {
 			for (const [key, entry] of entries)
 				if (entry.projectId === projectId) removeThread(key);
+			clearRowMatchersForProject(projectId);
+			options.markdownQuoteHost?.clearProject(projectId);
 		},
 		dispose() {
 			entries.clear();
+			rowMatchers.clear();
 			storedBytes = 0;
+			options.markdownQuoteHost?.dispose();
 		},
 	};
 }
