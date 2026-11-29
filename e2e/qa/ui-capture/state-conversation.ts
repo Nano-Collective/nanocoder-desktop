@@ -240,7 +240,7 @@ const drivers: CaptureState[] = [
 			const card = capture.page.getByRole('region', {
 				name: 'permission request',
 			});
-			await expect(card.getByRole('button')).toHaveCount(3);
+			await expect(card.getByRole('radio')).toHaveCount(3);
 			await expect(capture.page.getByRole('alertdialog')).toBeFocused();
 		},
 	},
@@ -391,17 +391,18 @@ const drivers: CaptureState[] = [
 		stem: 'new',
 		manifestId: 'new',
 		fixture: READY_FIXTURE,
-		how: 'open a new thread inline and focus its empty composer',
+		how: 'reach conversation-ready, click "new thread" in the sidebar; the new thread is selected with an empty, focused composer (the session is created on the first send)',
 		fixtureEdits: READY_EDITS,
 		async reach(capture) {
 			await readyConversation(capture);
 			await capture.page
-				.getByRole('region', {name: 'project threads'})
 				.getByRole('button', {name: 'new thread', exact: true})
 				.click();
 			await expect(
-				capture.page.getByRole('textbox', {name: 'message', exact: true}),
-			).toBeFocused();
+				selectedRow(capture.page).locator('.thread-title'),
+			).toHaveText('new thread');
+			await expect(input(capture.page)).toBeFocused();
+			await expect(input(capture.page)).toHaveValue('');
 		},
 	},
 	{
