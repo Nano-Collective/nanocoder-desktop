@@ -328,33 +328,14 @@
 	flex: none;
 }
 
-/* The mockup's view-only page is 850px centred, wider than the 740px reading column. */
-/* The empty conversation row adds an 18px gap above the notice, so 10px here totals 28px. */
+/* Recovery follows the same reading column as the failed turn. */
 .technical-gate:has(> .thread-view-only) {
-	max-width: none;
 	padding-top: 10px;
-}
-@media (max-width: 840px) {
-	.technical-gate:has(> .thread-view-only) {
-		padding-top: 6px;
-	}
 }
 .thread-view-only {
 	display: grid;
 	gap: 14px;
-	width: min(100%, 850px);
 	min-width: 0;
-	margin-inline: auto;
-}
-@media (max-width: 1050px) {
-	.thread-view-only {
-		width: calc(100% - 12px);
-	}
-}
-@media (max-width: 840px) {
-	.thread-view-only {
-		width: 100%;
-	}
 }
 .thread-view-only > .workspace-eyebrow {
 	margin: 0;
