@@ -1,5 +1,6 @@
 @import "@fontsource/fira-code/400.css";
 @import "./tokens.css";
+@import "./fonts.css";
 
 :root {
 	color-scheme: dark;

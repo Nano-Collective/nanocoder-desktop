@@ -160,6 +160,23 @@ test('settings opens from the sidebar footer and palette, traps focus and return
 	await expect(paletteTrigger).toBeFocused();
 });
 
+test('appearance persists body and code choices independently', async () => {
+	const {dialog} = await openSettingsFromFooter();
+	await dialog.getByLabel('Body font').selectOption('Geist');
+	await expect(page.locator('html')).toHaveAttribute('data-body-font', 'Geist');
+	await dialog.getByLabel('Code font').selectOption('IBM Plex Mono');
+	await expect(page.locator('html')).toHaveAttribute('data-code-font', 'IBM Plex Mono');
+	await page.keyboard.press('Escape');
+	await openSettingsFromFooter();
+	await expect(dialog.getByLabel('Body font')).toHaveValue('Geist');
+	await expect(dialog.getByLabel('Code font')).toHaveValue('IBM Plex Mono');
+	await dialog.getByLabel('Body font').selectOption('SF Pro');
+	await expect(page.locator('html')).toHaveAttribute('data-body-font', 'SF Pro');
+	await dialog.getByLabel('Code font').selectOption('Fira Code');
+	await expect(page.locator('html')).toHaveAttribute('data-code-font', 'Fira Code');
+	await page.keyboard.press('Escape');
+});
+
 test('appearance supports dark, light and live system theme in sync with header and palette', async () => {
 	await page.emulateMedia({colorScheme: 'dark'});
 	const {dialog} = await openSettingsFromFooter();

@@ -1076,6 +1076,7 @@ export function App() {
 			onSelect: openFromFilePicker,
 		},
 		settings: {
+			logoSrc: logoUrl,
 			settings: workspaceSettings.settings,
 			saving: workspaceSettings.saving,
 			error: workspaceSettings.error,

@@ -41,43 +41,43 @@ colors:
   logo-tile-light: "#ffffff"
 typography:
   body-md:
-    fontFamily: Fira Code
+    fontFamily: body
     fontSize: 15px
     fontWeight: 400
     lineHeight: 1.8
   body-sm:
-    fontFamily: Fira Code
+    fontFamily: body
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.8
   tab:
-    fontFamily: Fira Code
+    fontFamily: body
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.8
   code-sm:
-    fontFamily: Fira Code
+    fontFamily: code
     fontSize: 13px
     fontWeight: 400
     lineHeight: 1.6
   meta:
-    fontFamily: Fira Code
+    fontFamily: body
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.6
   caption:
-    fontFamily: Fira Code
+    fontFamily: body
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.6
   label-section:
-    fontFamily: Fira Code
+    fontFamily: body
     fontSize: 11px
     fontWeight: 400
     lineHeight: 1.6
     letterSpacing: 0.12em
   label-inline:
-    fontFamily: Fira Code
+    fontFamily: body
     fontSize: 12px
     fontWeight: 400
     lineHeight: 1.6
@@ -229,7 +229,7 @@ components:
     height: "{spacing.bottom-panel-height}"
   terminal:
     textColor: "{colors.on-surface}"
-    typography: "{typography.body-sm}"
+    typography: "{typography.code-sm}"
   browser-address:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.on-surface}"
@@ -320,7 +320,7 @@ How Nanocoder Desktop looks. Behaviour, authority and accessibility requirements
 
 ## Overview
 
-One quiet project workspace, with the conversation at its centre. The official coloured Nano Collective logo is bundled locally, unchanged. Fira Code is the only UI typeface; the logo is artwork, not a recreated wordmark.
+One quiet project workspace, with the conversation at its centre. The official coloured Nano Collective logo is bundled locally, unchanged. Appearance sets body and code fonts independently; the logo is artwork, not a recreated wordmark.
 
 Navigation is compact, reading is comfortable, and secondary work surfaces open only when useful. Nanocoder owns messages, tools, modes and approval options. The desktop never invents activity, context use or capabilities to fill a design.
 
@@ -358,7 +358,7 @@ The twelve previous exceptions are retired. Tests check semantic colours on wind
 
 ## Typography
 
-Only locally bundled Fira Code 400, with Consolas, Menlo and monospace fallbacks. Hierarchy comes from size, spacing and colour, never bold. Code disables ligatures.
+Body defaults to SF Pro on Apple platforms and bundled Inter elsewhere. Code defaults to Fira Code. Appearance choices load locally. Code disables ligatures.
 
 | Token | Size and line height | Used for |
 |---|---|---|

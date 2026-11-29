@@ -1,34 +1,86 @@
-/* The shared dialog is palette width; settings needs room for its section rail. */
 .overlay-dialog:has(.dialog-shell--settings) {
-	width: min(820px, calc(100vw - 48px));
-}
-
-.dialog-shell--settings {
-	max-height: calc(100dvh - 48px);
-}
-
-.dialog-shell--settings .dialog-body {
-	display: flex;
-	flex: 1 1 auto;
-	min-height: 0;
+	width: calc(100vw - 12px);
+	max-width: none;
+	max-height: none;
 }
 
 .settings-layout {
 	display: grid;
-	grid-template-columns: 168px minmax(0, 1fr);
-	gap: var(--spacing-xxl);
-	width: 100%;
-	min-width: 0;
+	grid-template-columns: clamp(200px, 21vw, 264px) minmax(0, 1fr);
+	gap: 6px;
+	height: calc(100dvh - 12px);
+	background: var(--colors-surface);
+}
+
+.settings-sidebar,
+.settings-body {
 	min-height: 0;
+	overflow: auto;
+	border-radius: 10px;
+}
+
+.settings-sidebar {
+	padding: 18px 12px;
+	background: var(--colors-surface-panel);
+}
+
+.settings-brand,
+.settings-back,
+.settings-tab {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.settings-brand {
+	margin: 0 4px 22px;
+	font-weight: 600;
+}
+
+.settings-brand img {
+	border-radius: 6px;
+}
+
+.settings-back {
+	margin-bottom: 20px;
+	padding: 8px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
 }
 
 .settings-nav {
+	display: grid;
+	gap: 2px;
+}
+
+.font-choices {
+	padding: 0 14px;
+	border-radius: 8px;
+	background: var(--colors-surface-panel);
+}
+
+.font-choices label {
 	display: flex;
-	flex-direction: column;
-	gap: var(--spacing-xxs);
-	min-width: 0;
-	padding-right: var(--spacing-xl);
-	border-right: 1px solid var(--colors-stroke-soft);
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 0;
+}
+
+.font-choices label + label {
+	border-top: 1px solid var(--colors-stroke-soft);
+}
+
+.font-choices select {
+	width: min(48%, 220px);
+	padding: 5px;
+	border: 1px solid var(--colors-stroke);
+	border-radius: 5px;
+	background: var(--colors-surface);
+	color: inherit;
+	font: inherit;
 }
 
 .settings-tab {
@@ -69,9 +121,8 @@
 .settings-body {
 	box-sizing: border-box;
 	min-width: 0;
-	height: min(480px, calc(100dvh - 48px - 67px - 62px - 20px));
-	padding: var(--spacing-xxs) var(--spacing-md) var(--spacing-xxs)
-		var(--spacing-xxs);
+	padding: clamp(20px, 5vh, 48px) clamp(16px, 5.7vw, 80px);
+	border: 1px solid var(--colors-stroke);
 	overflow-x: hidden;
 	overflow-y: auto;
 	scroll-behavior: smooth;
@@ -94,7 +145,9 @@
 .settings-body h3 {
 	margin-top: 0;
 	color: var(--colors-on-surface);
-	font-size: var(--typography-body-md-font-size);
+	font-size: 26px;
+	font-weight: 600;
+	text-transform: capitalize;
 	line-height: 1.6;
 }
 
@@ -264,28 +317,21 @@
 	color: var(--colors-on-surface);
 }
 
-@media (max-width: 640px) {
+@media (max-width: 760px) {
 	.settings-layout {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: auto minmax(0, 1fr);
-		gap: var(--spacing-lg);
+		grid-template-columns: 60px minmax(0, 1fr);
 	}
-
-	.settings-nav {
-		flex-direction: row;
-		flex-wrap: wrap;
-		padding-right: 0;
-		padding-bottom: var(--spacing-lg);
-		border-right: 0;
-		border-bottom: 1px solid var(--colors-stroke-soft);
+	.settings-sidebar {
+		padding: 12px 8px;
 	}
-
-	.settings-tab {
-		width: auto;
+	.settings-brand span,
+	.settings-tab span,
+	.settings-back span {
+		display: none;
 	}
-
-	.settings-body {
-		height: min(420px, calc(100dvh - 48px - 67px - 62px - 20px - 96px));
-		min-height: 120px;
+	.settings-tab,
+	.settings-back {
+		width: 100%;
+		justify-content: center;
 	}
 }
