@@ -14,6 +14,8 @@ import {createComposerStateService} from '@/main/composer/composer-state';
 import {createMarkdownQuoteMatcher} from '@/main/composer/markdown-text';
 import {resolveAttachments} from '@/main/files/attachments';
 import {FileService} from '@/main/files/file-service';
+import {TurnTracker} from '@/main/git/turn-tracker';
+import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	markPreDispatchFailure,
 	NanocoderFailure,
@@ -24,7 +26,11 @@ import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
 import {createThreadService} from '@/main/threads/thread-service';
 import type {ComposerThreadState, QueuedFollowUp} from '@/shared/composer';
-import type {PermissionRequestInfo, ProjectInfo} from '@/shared/ipc';
+import type {
+	PermissionRequestInfo,
+	ProjectEvent,
+	ProjectInfo,
+} from '@/shared/ipc';
 
 const markdownQuoteHost = {
 	matches: async ({markdown, quote}: {markdown: string; quote: string}) =>
@@ -50,7 +56,10 @@ function deferred<T>() {
 	return {promise, resolve};
 }
 
-async function setup(t: ExecutionContext, onUserEvent?: () => void) {
+async function setup(
+	t: ExecutionContext,
+	observe?: (event: ProjectEvent) => void,
+) {
 	const root = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-followup-')),
 	);
@@ -133,11 +142,11 @@ async function setup(t: ExecutionContext, onUserEvent?: () => void) {
 		store,
 		supervisor,
 		onEvent: event => {
+			observe?.(event);
 			if (event.type !== 'turn') return;
 			turnEvents.push(event);
 			for (const item of event.events) {
 				if (item.type === 'permission') pushPermission(item.request);
-				if (item.type === 'user') onUserEvent?.();
 			}
 		},
 		onTurnStarted: (projectId, threadId, turnId) =>
@@ -1005,11 +1014,19 @@ test('a queued follow-up rejected before dispatch remains held and leaves no use
 
 test('a failed user-event notification rolls back the queued prompt echo and identity', async t => {
 	let failedNotification = false;
-	const {scope, service, store, supervisor, composer} = await setup(t, () => {
-		if (failedNotification) return;
-		failedNotification = true;
-		throw new Error('The event listener could not publish the user row');
-	});
+	const {scope, service, store, supervisor, composer} = await setup(
+		t,
+		event => {
+			if (
+				failedNotification ||
+				event.type !== 'turn' ||
+				!event.events.some(item => item.type === 'user')
+			)
+				return;
+			failedNotification = true;
+			throw new Error('The event listener could not publish the user row');
+		},
+	);
 	const text = 'keep after publication fails';
 	composer.queueFollowUp({...scope, text});
 	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
@@ -1039,4 +1056,63 @@ test('a failed user-event notification rolls back the queued prompt echo and ide
 	)?.nanocoderSessionId;
 	if (!sessionId) return t.fail('Expected a saved session');
 	t.deepEqual(store.threadHistory.read({...scope, sessionId})?.turns, []);
+});
+
+test('a failed history write reports pre-dispatch refusal and preserves the previous Git review', async t => {
+	const tracker = new TurnTracker({
+		head: async () => null,
+		commits: async () => [],
+		relative: (_project, filename) => filename,
+		changed() {},
+	});
+	const {scope, service, store, supervisor, composer} = await setup(t, event =>
+		tracker.observe(event),
+	);
+	const {projectId, threadId} = scope;
+	await tracker.begin(projectId, threadId);
+	tracker.observe({
+		type: 'turn',
+		...scope,
+		sequence: 1,
+		events: [
+			{
+				type: 'tool',
+				id: 'edit',
+				title: 'edited',
+				status: 'completed',
+				toolKind: 'edit',
+				details: {locations: [{path: 'kept.ts'}]},
+			},
+		],
+	});
+	await tracker.end(projectId, threadId, true);
+	const previous = tracker.latest(projectId);
+	t.deepEqual(previous?.touched, ['kept.ts']);
+
+	const text = 'unsent';
+	composer.queueFollowUp({...scope, text});
+	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!claim.claimed) return t.fail('Expected a manual claim');
+	store.threadHistory.apply = () => {
+		throw new Error('History could not be written');
+	};
+	supervisor.prompt = async () => {
+		t.fail('The prompt must not dispatch');
+		return {stopReason: 'end_turn'};
+	};
+	await tracker.begin(projectId, threadId);
+	const refusal = await t.throwsAsync(
+		service.promptThread({
+			...scope,
+			text,
+			followUpClaim: {token: claim.claimToken, mode: 'manual'},
+		}),
+	);
+	await tracker.end(
+		projectId,
+		threadId,
+		false,
+		refusal instanceof IpcFailure && refusal.preDispatch,
+	);
+	t.deepEqual(tracker.latest(projectId), previous);
 });

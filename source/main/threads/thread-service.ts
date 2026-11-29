@@ -2294,7 +2294,7 @@ export function createThreadService(
 								}));
 							}
 						}
-						if (preDispatch && userAppended) {
+						if (preDispatch && started) {
 							const safe = requestFailure(error);
 							throw new IpcFailure(
 								safe.code,
