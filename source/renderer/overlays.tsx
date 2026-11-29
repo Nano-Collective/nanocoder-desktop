@@ -600,6 +600,10 @@ export function OverlayProvider({
 								label="find in conversation or open diff"
 								keys={<kbd>{`${modifier}F`}</kbd>}
 							/>
+							<ShortcutRow
+								label="stash or restore draft"
+								keys={<kbd>{`${modifier}S`}</kbd>}
+							/>
 							<ShortcutRow label="send message" keys={<kbd>Enter</kbd>} />
 							<ShortcutRow
 								label="insert a newline"

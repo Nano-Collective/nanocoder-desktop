@@ -339,6 +339,8 @@ test('switching threads while a turn finishes holds the queued follow-up on retu
 		ok: true,
 		value: {
 			followUp: {status: 'held', text: 'must stay held after thread switch'},
+			citations: [],
+			stashes: [],
 		},
 	});
 	await expect(conversation()).not.toContainText(

@@ -3,6 +3,7 @@ import {
 	createFollowUpController,
 	type FollowUpClaim,
 	type FollowUpViewState,
+	type StashRestore,
 } from '@/renderer/composer-queue';
 
 const emptyFollowUp: FollowUpViewState = {
@@ -10,6 +11,8 @@ const emptyFollowUp: FollowUpViewState = {
 	threadId: null,
 	loaded: false,
 	followUp: null,
+	citations: [],
+	stashes: [],
 	pending: false,
 	claiming: null,
 	error: null,
@@ -52,6 +55,27 @@ export function useFollowUp(projectId: string | null, threadId: string | null) {
 		() => model.current?.hold() ?? Promise.resolve(false),
 		[],
 	);
+	const addCitation = useCallback(
+		(rowKey: string, quote: string, comment?: string) =>
+			model.current?.addCitation(rowKey, quote, comment) ??
+			Promise.resolve(false),
+		[],
+	);
+	const removeCitation = useCallback(
+		(citationId: string) =>
+			model.current?.removeCitation(citationId) ?? Promise.resolve(false),
+		[],
+	);
+	const stashDraft = useCallback(
+		(text: string) => model.current?.stashDraft(text) ?? Promise.resolve(false),
+		[],
+	);
+	const popStash = useCallback(
+		(stashId?: string): Promise<StashRestore> =>
+			model.current?.popStash(stashId) ??
+			Promise.resolve({status: 'unavailable'}),
+		[],
+	);
 	const claimAuto = useCallback(
 		(): Promise<FollowUpClaim> =>
 			model.current?.claimAuto() ?? Promise.resolve({status: 'unavailable'}),
@@ -64,12 +88,18 @@ export function useFollowUp(projectId: string | null, threadId: string | null) {
 	);
 	return {
 		followUp: matches ? state.followUp : null,
+		citations: matches ? state.citations : [],
+		stashes: matches ? state.stashes : [],
 		pending: matches && state.pending,
 		error: matches ? state.error : null,
 		refresh,
 		queue,
 		clear,
 		hold,
+		addCitation,
+		removeCitation,
+		stashDraft,
+		popStash,
 		claimAuto,
 		claimManual,
 	};

@@ -43,6 +43,85 @@
 	display: flex;
 	justify-content: flex-end;
 	margin-bottom: var(--spacing-xs);
+	user-select: none;
+}
+
+.stream-reported,
+.stream-copy,
+.stream-code-copy {
+	user-select: none;
+}
+
+.stream-cite-bar {
+	position: sticky;
+	bottom: 8px;
+	z-index: 4;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 12px;
+	border: 1px solid var(--colors-primary);
+	border-radius: var(--rounded-lg);
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+	font-size: var(--typography-body-sm-font-size);
+	line-height: 1.5;
+}
+
+.stream-cite-preview {
+	margin: 0;
+	color: var(--colors-on-surface);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.stream-cite-controls {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.stream-cite-comment {
+	flex: 1 1 200px;
+	min-width: 0;
+	min-height: 30px;
+	padding: 4px 8px;
+	border: 1px solid var(--colors-stroke);
+	border-radius: var(--rounded-md);
+	background: var(--colors-surface);
+	color: var(--colors-on-surface);
+	font: inherit;
+	font-size: var(--typography-meta-font-size);
+}
+
+.stream-cite-comment::placeholder {
+	color: var(--colors-on-surface-muted);
+	opacity: 1;
+}
+
+.stream-cite-comment:focus-visible {
+	outline: 2px solid var(--colors-primary);
+	outline-offset: 1px;
+}
+
+.stream-cite-submit {
+	min-height: 30px;
+	padding: 0 12px;
+	border-color: var(--colors-primary);
+	color: var(--colors-on-surface);
+}
+
+.stream-cite-dismiss {
+	min-height: 30px;
+	padding: 0 10px;
+}
+
+.stream-cite-error {
+	margin: 0;
+	color: var(--colors-error);
+	font-size: var(--typography-meta-font-size);
 }
 
 .stream-copy {

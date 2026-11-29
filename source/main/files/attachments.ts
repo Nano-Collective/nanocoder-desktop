@@ -15,6 +15,16 @@ export interface ResolvedAttachments {
 const refuse = (path: string, why: string) =>
 	new IpcFailure('VALIDATION', `${path} cannot be attached: ${why}`);
 
+function compactPreview(text: string, limit: number): string {
+	const collapsed = text.replace(/\s+/gu, ' ').trim();
+	const chars = Array.from(collapsed);
+	if (chars.length <= limit) return collapsed;
+	return `${chars
+		.slice(0, limit - 1)
+		.join('')
+		.trimEnd()}…`;
+}
+
 // Files are checked through the file service, so an attachment gets exactly the
 // same refusals as the browser: nothing outside the project, nothing in .git,
 // no binary or oversized content (FILE-08, SEC-03). With embedded context the
@@ -34,6 +44,25 @@ export async function resolveAttachments(
 	const blocks: ContentBlock[] = [];
 	const summary: string[] = [];
 	for (const item of attachments) {
+		if (item.kind === 'citation') {
+			const quoted = item.quote
+				.replace(/\r?\n$/u, '')
+				.split(/\r?\n/u)
+				.map(line => `> ${line}`)
+				.join('\n');
+			const comment = item.comment?.trim();
+			blocks.push({
+				type: 'text',
+				text: comment
+					? `Cited assistant passage:\n${quoted}\nComment: ${comment}`
+					: `Cited assistant passage:\n${quoted}`,
+			});
+			const preview = compactPreview(item.quote, 60);
+			summary.push(
+				comment ? `cited: “${preview}” (with note)` : `cited: “${preview}”`,
+			);
+			continue;
+		}
 		if (item.kind === 'browser-page') {
 			if (!pages)
 				throw new IpcFailure('VALIDATION', 'The browser page is unavailable');

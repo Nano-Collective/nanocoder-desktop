@@ -1,6 +1,8 @@
 import {
 	type ComposerApi,
 	type ComposerThreadState,
+	type DraftStash,
+	type PassageCitation,
 	type QueuedFollowUp,
 } from '@/shared/composer';
 import {
@@ -17,7 +19,15 @@ export type FollowUpScope = ThreadRequest;
 
 export type FollowUpBridge = Pick<
 	ComposerApi,
-	'get' | 'queueFollowUp' | 'clearFollowUp' | 'holdFollowUp' | 'claimFollowUp'
+	| 'get'
+	| 'queueFollowUp'
+	| 'clearFollowUp'
+	| 'holdFollowUp'
+	| 'claimFollowUp'
+	| 'addCitation'
+	| 'removeCitation'
+	| 'stashDraft'
+	| 'popStash'
 >;
 
 export interface ComposerStatusInput {
@@ -38,8 +48,8 @@ export interface ComposerStatusCopy {
 
 const CANNOT_ACCEPT = 'this thread cannot accept input';
 const OVER_LIMIT = `message is over ${MAX_PROMPT_LENGTH.toLocaleString('en-US')} characters · shorten it to send`;
-const READ_FAILED = 'the follow-up could not be read';
-const WRITE_FAILED = 'the follow-up could not be saved';
+const READ_FAILED = 'the composer state could not be read';
+const WRITE_FAILED = 'the composer update could not be saved';
 const CLAIM_FAILED = 'the follow-up could not be sent';
 
 export function composerStatusCopy(
@@ -65,11 +75,18 @@ export type FollowUpClaim =
 	| {status: 'busy'}
 	| {status: 'failed'; message: string};
 
+export type StashRestore =
+	| {status: 'restored'; text: string}
+	| {status: 'unavailable'}
+	| {status: 'failed'; message: string};
+
 export interface FollowUpViewState {
 	projectId: string | null;
 	threadId: string | null;
 	loaded: boolean;
 	followUp: QueuedFollowUp | null;
+	citations: PassageCitation[];
+	stashes: DraftStash[];
 	pending: boolean;
 	claiming: FollowUpTrigger | null;
 	error: string | null;
@@ -80,6 +97,8 @@ const initialView = (): FollowUpViewState => ({
 	threadId: null,
 	loaded: false,
 	followUp: null,
+	citations: [],
+	stashes: [],
 	pending: false,
 	claiming: null,
 	error: null,
@@ -108,8 +127,15 @@ export function createFollowUpController(options: {
 		state.projectId !== null && state.threadId !== null
 			? {projectId: state.projectId, threadId: state.threadId}
 			: null;
-	const applyState = (token: number, followUp: QueuedFollowUp | null) => {
-		if (current(token)) update({followUp, loaded: true, error: null});
+	const applyState = (token: number, next: ComposerThreadState) => {
+		if (current(token))
+			update({
+				followUp: next.followUp,
+				citations: next.citations,
+				stashes: next.stashes,
+				loaded: true,
+				error: null,
+			});
 	};
 	const fail = (token: number, message: string) => {
 		if (current(token)) update({error: message});
@@ -133,7 +159,7 @@ export function createFollowUpController(options: {
 		try {
 			const result = await options.bridge.get(target);
 			if (settled !== settledWrites) return;
-			if (result.ok) applyState(token, result.value.followUp);
+			if (result.ok) applyState(token, result.value);
 			else fail(token, result.error.message);
 		} catch {
 			if (settled === settledWrites) fail(token, READ_FAILED);
@@ -154,6 +180,8 @@ export function createFollowUpController(options: {
 			threadId,
 			loaded: false,
 			followUp: null,
+			citations: [],
+			stashes: [],
 			pending: false,
 			claiming: null,
 			error: null,
@@ -169,7 +197,7 @@ export function createFollowUpController(options: {
 		try {
 			const result = await write();
 			if (result.ok) {
-				applyState(token, result.value.followUp);
+				applyState(token, result.value);
 				return true;
 			}
 			fail(token, result.error.message);
@@ -199,6 +227,65 @@ export function createFollowUpController(options: {
 		return writeState(() => options.bridge.holdFollowUp(target));
 	};
 
+	const addCitation = async (
+		rowKey: string,
+		quote: string,
+		comment?: string,
+	): Promise<boolean> => {
+		const target = scope();
+		if (disposed || !target || quote.trim() === '') return false;
+		return writeState(() =>
+			options.bridge.addCitation({
+				...target,
+				rowKey,
+				quote,
+				...(comment !== undefined ? {comment} : {}),
+			}),
+		);
+	};
+
+	const removeCitation = async (citationId: string): Promise<boolean> => {
+		const target = scope();
+		if (disposed || !target) return false;
+		return writeState(() =>
+			options.bridge.removeCitation({...target, citationId}),
+		);
+	};
+
+	const stashDraft = async (text: string): Promise<boolean> => {
+		const target = scope();
+		if (disposed || !target || text.trim() === '') return false;
+		return writeState(() => options.bridge.stashDraft({...target, text}));
+	};
+
+	const popStash = async (stashId?: string): Promise<StashRestore> => {
+		const target = scope();
+		if (disposed || !target) return {status: 'unavailable'};
+		const token = generation;
+		begin(token);
+		try {
+			const result = await options.bridge.popStash({
+				...target,
+				...(stashId !== undefined ? {stashId} : {}),
+			});
+			if (!current(token)) return {status: 'unavailable'};
+			if (!result.ok) {
+				fail(token, result.error.message);
+				return {status: 'failed', message: result.error.message};
+			}
+			applyState(token, result.value.state);
+			return result.value.restored
+				? {status: 'restored', text: result.value.text}
+				: {status: 'unavailable'};
+		} catch {
+			if (!current(token)) return {status: 'unavailable'};
+			fail(token, WRITE_FAILED);
+			return {status: 'failed', message: WRITE_FAILED};
+		} finally {
+			finish(token);
+		}
+	};
+
 	const claim = async (trigger: FollowUpTrigger): Promise<FollowUpClaim> => {
 		const target = scope();
 		if (disposed || !target) return {status: 'unavailable'};
@@ -216,7 +303,7 @@ export function createFollowUpController(options: {
 				fail(token, result.error.message);
 				return {status: 'failed', message: result.error.message};
 			}
-			applyState(token, result.value.state.followUp);
+			applyState(token, result.value.state);
 			return result.value.claimed
 				? {
 						status: 'claimed',
@@ -243,6 +330,10 @@ export function createFollowUpController(options: {
 		queue,
 		clear,
 		hold,
+		addCitation,
+		removeCitation,
+		stashDraft,
+		popStash,
 		claimAuto: () => claim('auto'),
 		claimManual: () => claim('manual'),
 		dispose() {

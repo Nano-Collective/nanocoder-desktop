@@ -2,9 +2,11 @@ import * as React from 'react';
 import type {AttachmentChip} from '@/renderer/attachments';
 import {composerEnter} from '@/renderer/composer-key';
 import {composerStatusCopy} from '@/renderer/composer-queue';
-import {Dropdown} from '@/renderer/dropdown';
+import {formatStashMenuLabel} from '@/renderer/draft-stash';
+import {Dropdown, nextIndex} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
 import {keyHint} from '@/renderer/overlay-model';
+import {citationChipLabel} from '@/renderer/passage-citation';
 import {
 	idlePromptHistoryWalk,
 	type PromptHistoryWalk,
@@ -14,7 +16,11 @@ import {
 import {SlashSuggestions} from '@/renderer/stream-commands';
 import type {Transcript} from '@/renderer/transcript';
 import {Button} from '@/renderer/ui';
-import type {QueuedFollowUp} from '@/shared/composer';
+import type {
+	DraftStash,
+	PassageCitation,
+	QueuedFollowUp,
+} from '@/shared/composer';
 import {
 	type DefaultMode,
 	MAX_PROMPT_LENGTH,
@@ -42,6 +48,13 @@ export interface ComposerProps {
 	context?: Transcript['context'];
 	attachments?: readonly AttachmentChip[];
 	onRemoveAttachment?(id: string): void;
+	citations?: readonly PassageCitation[];
+	onRemoveCitation?(id: string): void;
+	stashes?: readonly DraftStash[];
+	stashMenuOpen?: boolean;
+	onToggleStashMenu?(): void;
+	onCloseStashMenu?(): void;
+	onRestoreStash?(stashId?: string): void;
 	followUp?: QueuedFollowUp | null;
 	followUpPending?: boolean;
 	promptHistory?: readonly string[];
@@ -80,12 +93,38 @@ export function Composer(props: ComposerProps) {
 	const helpId = `${id}-help`;
 	const noteId = `${id}-note`;
 	const optionsId = `${id}-options`;
+	const stashListId = `${id}-stashes`;
+	const stashListRef = React.useRef<HTMLUListElement>(null);
+	const stashMenuRef = React.useRef<HTMLDivElement>(null);
 	const [optionsOpen, setOptionsOpen] = React.useState(false);
+	const [activeStash, setActiveStash] = React.useState(0);
 	const [historyState, setHistoryState] = React.useState<{
 		scope: string | undefined;
 		walk: PromptHistoryWalk;
 	}>({scope: props.historyScope, walk: idlePromptHistoryWalk});
-	const hasAttachments = (props.attachments?.length ?? 0) > 0;
+	const citations = props.citations ?? [];
+	const stashes = props.stashes ?? [];
+	const hasAttachments =
+		(props.attachments?.length ?? 0) > 0 || citations.length > 0;
+	React.useEffect(() => {
+		if (!props.stashMenuOpen || stashes.length === 0) return;
+		setActiveStash(0);
+		stashListRef.current?.focus();
+	}, [props.stashMenuOpen, stashes.length]);
+	React.useEffect(() => {
+		if (!props.stashMenuOpen) return;
+		const onPointerDown = (event: PointerEvent) => {
+			if (
+				stashMenuRef.current &&
+				!stashMenuRef.current.contains(event.target as Node)
+			)
+				props.onCloseStashMenu?.();
+		};
+		document.addEventListener('pointerdown', onPointerDown, true);
+		return () => {
+			document.removeEventListener('pointerdown', onPointerDown, true);
+		};
+	}, [props.stashMenuOpen, props.onCloseStashMenu]);
 	React.useEffect(() => {
 		setHistoryState({
 			scope: props.historyScope,
@@ -240,6 +279,75 @@ export function Composer(props: ComposerProps) {
 					</div>
 				</div>
 			)}
+			{props.stashMenuOpen && stashes.length > 0 && (
+				<div
+					ref={stashMenuRef}
+					className="composer-stash-menu"
+					data-stash-ignore="true"
+				>
+					<div className="composer-stash-header">
+						<span>stashed drafts</span>
+						<span>{keyHint('↑↓ move · ↵ restore · esc close')}</span>
+					</div>
+					<ul
+						ref={stashListRef}
+						id={stashListId}
+						className="composer-stash-list"
+						role="listbox"
+						tabIndex={0}
+						aria-label="stashed drafts"
+						aria-activedescendant={`${stashListId}-option-${Math.min(activeStash, stashes.length - 1)}`}
+						onKeyDown={event => {
+							if (event.key === 'Escape') {
+								event.preventDefault();
+								props.onCloseStashMenu?.();
+								input.current?.focus();
+								return;
+							}
+							if (event.key === 'Enter' || event.key === ' ') {
+								event.preventDefault();
+								const chosen =
+									stashes[Math.min(activeStash, stashes.length - 1)];
+								if (chosen) {
+									props.onRestoreStash?.(chosen.id);
+									input.current?.focus();
+								}
+								return;
+							}
+							const next = nextIndex(activeStash, event.key, stashes.length);
+							if (next !== null) {
+								event.preventDefault();
+								setActiveStash(next);
+							}
+						}}
+					>
+						{stashes.map((stash, index) => {
+							const label = formatStashMenuLabel(stash.preview, index);
+							const active =
+								index === Math.min(activeStash, stashes.length - 1);
+							return (
+								<li
+									key={stash.id}
+									id={`${stashListId}-option-${index}`}
+									role="option"
+									aria-selected={active}
+									data-active={active || undefined}
+									className="composer-stash-option"
+									title={stash.text}
+									onPointerMove={() => setActiveStash(index)}
+									onMouseDown={event => event.preventDefault()}
+									onClick={() => {
+										props.onRestoreStash?.(stash.id);
+										input.current?.focus();
+									}}
+								>
+									{label}
+								</li>
+							);
+						})}
+					</ul>
+				</div>
+			)}
 			<form
 				className="gate-composer composer"
 				aria-label="composer"
@@ -252,12 +360,37 @@ export function Composer(props: ComposerProps) {
 				<span id={descriptionId} className="sr-only" aria-hidden="true">
 					{description}
 				</span>
-				{props.attachments && props.attachments.length > 0 && (
+				{((props.attachments && props.attachments.length > 0) ||
+					citations.length > 0) && (
 					<ul
 						className="composer-attachments"
 						aria-label="attached to your next message"
 					>
-						{props.attachments.map(chip => (
+						{citations.map(citation => {
+							const label = citationChipLabel(citation.quote, citation.comment);
+							return (
+								<li
+									key={citation.id}
+									className="composer-chip composer-chip-citation"
+									title={
+										citation.comment
+											? `${citation.quote}\n${citation.comment}`
+											: citation.quote
+									}
+								>
+									<span className="composer-chip-label">{label}</span>
+									<button
+										type="button"
+										className="composer-chip-remove"
+										aria-label={`remove ${label}`}
+										onClick={() => props.onRemoveCitation?.(citation.id)}
+									>
+										remove
+									</button>
+								</li>
+							);
+						})}
+						{props.attachments?.map(chip => (
 							<li key={chip.id} className="composer-chip">
 								<span className="composer-chip-label">{chip.label}</span>
 								<button
@@ -276,6 +409,7 @@ export function Composer(props: ComposerProps) {
 					<span className="sr-only">message</span>
 					<textarea
 						className="composer-inactive-control"
+						data-composer-input="true"
 						ref={input}
 						value={props.draft}
 						onChange={event => {
@@ -309,7 +443,7 @@ export function Composer(props: ComposerProps) {
 								const step = stepPromptHistory(activeWalk, {
 									event: keyEvent,
 									draft: props.draft,
-									hasAttachments: (props.attachments?.length ?? 0) > 0,
+									hasAttachments,
 									history: props.promptHistory,
 								});
 								if (step.handled) {
@@ -395,6 +529,24 @@ export function Composer(props: ComposerProps) {
 					>
 						<Icon name="more" size={16} />
 					</button>
+					{stashes.length > 0 && (
+						<button
+							type="button"
+							className="composer-pill composer-stash-trigger"
+							aria-label={
+								stashes.length === 1
+									? '1 stashed draft'
+									: `${stashes.length} stashed drafts`
+							}
+							aria-haspopup="listbox"
+							aria-expanded={props.stashMenuOpen === true}
+							aria-controls={props.stashMenuOpen ? stashListId : undefined}
+							disabled={!props.editable}
+							onClick={() => props.onToggleStashMenu?.()}
+						>
+							{stashes.length === 1 ? '1 stash' : `${stashes.length} stashes`}
+						</button>
+					)}
 					{context && (
 						<span className="composer-pill composer-context">
 							ctx {percentage}%

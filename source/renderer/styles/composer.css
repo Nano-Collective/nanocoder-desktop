@@ -94,6 +94,82 @@
 	color: var(--colors-on-surface-muted);
 }
 
+.composer-stash-menu {
+	margin-bottom: 8px;
+	padding: 6px;
+	border: 1px solid var(--colors-stroke);
+	border-radius: 10px;
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+}
+
+.composer-stash-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 2px 6px 6px;
+	font-size: 12px;
+	color: var(--colors-on-surface-muted);
+}
+
+.composer-stash-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	max-height: 200px;
+	overflow-y: auto;
+}
+
+.composer-stash-list:focus-visible {
+	outline: 2px solid var(--colors-primary);
+	outline-offset: 1px;
+	border-radius: 6px;
+}
+
+.composer-stash-option {
+	display: block;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 6px 8px;
+	border-radius: 6px;
+	color: var(--colors-on-surface);
+	font-size: 13px;
+	line-height: 1.5;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	cursor: pointer;
+}
+
+.composer-stash-option[data-active="true"],
+.composer-stash-option:hover {
+	background: var(--colors-primary-soft);
+	color: var(--colors-on-surface);
+}
+
+.composer-chip-citation {
+	border-color: var(--colors-primary);
+	background: var(--colors-primary-soft);
+	color: var(--colors-on-surface);
+}
+
+.composer .composer-stash-trigger {
+	cursor: pointer;
+	color: var(--colors-on-surface-muted);
+}
+
+.composer .composer-stash-trigger:hover:not(:disabled),
+.composer .composer-stash-trigger[aria-expanded="true"] {
+	color: var(--colors-on-surface);
+	background: var(--colors-primary-soft);
+}
+
+.composer .composer-stash-trigger:focus-visible {
+	outline: 2px solid var(--colors-primary);
+	outline-offset: 1px;
+}
+
 .composer {
 	position: relative;
 	box-sizing: border-box;

@@ -11,6 +11,12 @@ import {
 	timeStamp,
 	untimedHistoryTitle,
 } from '@/renderer/message-time';
+import {
+	type AssistantSelection,
+	compactText,
+	resolveAssistantSelection,
+	validateCitationDraft,
+} from '@/renderer/passage-citation';
 import {StreamAnnouncements} from '@/renderer/stream-announcements';
 import {SubagentRunCard} from '@/renderer/subagent-run-card';
 import {type Transcript, type TranscriptItem} from '@/renderer/transcript';
@@ -24,6 +30,12 @@ import {
 	clearTranscriptFind,
 	paintTranscriptFind,
 } from '@/renderer/transcript-highlights';
+import {Button} from '@/renderer/ui';
+import {
+	MAX_CITATION_COMMENT_LENGTH,
+	MAX_CITATION_QUOTE_LENGTH,
+	MAX_CITATIONS_PER_THREAD,
+} from '@/shared/composer';
 import type {StreamMetadata, StreamToolDetails} from '@/shared/ipc';
 
 function ReportedMetadata({metadata}: {metadata?: StreamMetadata}) {
@@ -297,7 +309,10 @@ const StreamRow = React.memo(function StreamRow({
 				<>
 					<CopyMessage text={item.text} />
 					<ReportedMetadata metadata={item.metadata} />
-					<div data-find-id={transcriptFieldId(rowKey, 'agent')}>
+					<div
+						data-find-id={transcriptFieldId(rowKey, 'agent')}
+						data-cite-row-key={rowKey}
+					>
 						<AgentMarkdown text={item.text} />
 					</div>
 					{streaming && (
@@ -539,6 +554,9 @@ export function ConversationStream({
 	failureNotice,
 	onOpenLocalUrl,
 	onCopy,
+	canCite = false,
+	citationCount = 0,
+	onCite,
 	find,
 	now = Date.now,
 }: {
@@ -552,6 +570,13 @@ export function ConversationStream({
 	failureNotice?: React.ReactNode;
 	onOpenLocalUrl?: (url: string) => void;
 	onCopy?: (text: string) => void;
+	canCite?: boolean;
+	citationCount?: number;
+	onCite?: (citation: {
+		rowKey: string;
+		quote: string;
+		comment?: string;
+	}) => Promise<boolean> | boolean | void;
 	find?: StreamFind;
 	now?: () => number;
 }) {
@@ -559,6 +584,16 @@ export function ConversationStream({
 	const pending = React.useRef(false);
 	const [localStopping, setLocalStopping] = React.useState(false);
 	const [stopError, setStopError] = React.useState('');
+	const citeBar = React.useRef<HTMLDivElement>(null);
+	const [selection, setSelection] = React.useState<AssistantSelection | null>(
+		null,
+	);
+	const [pinnedCite, setPinnedCite] = React.useState<AssistantSelection | null>(
+		null,
+	);
+	const [citeComment, setCiteComment] = React.useState('');
+	const [citeError, setCiteError] = React.useState<string | null>(null);
+	const [citing, setCiting] = React.useState(false);
 	React.useEffect(() => {
 		stop.current = onStopTurn;
 	}, [onStopTurn]);
@@ -717,6 +752,102 @@ export function ConversationStream({
 		findField,
 	]);
 	React.useEffect(() => clearTranscriptFind, []);
+	React.useEffect(() => {
+		if (!canCite || !onCite) {
+			setSelection(null);
+			setPinnedCite(null);
+			setCiteComment('');
+			setCiteError(null);
+			return;
+		}
+		const syncSelection = () => {
+			const scope = list.current;
+			if (!scope) return;
+			const current = window.getSelection();
+			if (
+				!current ||
+				current.isCollapsed ||
+				current.rangeCount !== 1 ||
+				!scope.contains(current.getRangeAt(0).startContainer) ||
+				!scope.contains(current.getRangeAt(0).endContainer)
+			) {
+				setSelection(null);
+				if (!citeBar.current?.contains(document.activeElement)) {
+					setPinnedCite(null);
+					setCiteComment('');
+					setCiteError(null);
+				}
+				return;
+			}
+			const resolved = resolveAssistantSelection(
+				current,
+				MAX_CITATION_QUOTE_LENGTH,
+			);
+			setSelection(resolved);
+			if (resolved) {
+				setPinnedCite(null);
+				setCiteError(null);
+			} else if (!citeBar.current?.contains(document.activeElement)) {
+				setPinnedCite(null);
+				setCiteComment('');
+				setCiteError(null);
+			}
+		};
+		document.addEventListener('selectionchange', syncSelection);
+		return () => {
+			document.removeEventListener('selectionchange', syncSelection);
+		};
+	}, [canCite, onCite]);
+	const activeCite = canCite && onCite ? (pinnedCite ?? selection) : null;
+	const citationValidation = activeCite
+		? validateCitationDraft({
+				quote: activeCite.quote,
+				comment: citeComment,
+				existingCount: citationCount,
+				maxQuoteLength: MAX_CITATION_QUOTE_LENGTH,
+				maxCommentLength: MAX_CITATION_COMMENT_LENGTH,
+				maxCitations: MAX_CITATIONS_PER_THREAD,
+			})
+		: null;
+	const dismissCite = () => {
+		setSelection(null);
+		setPinnedCite(null);
+		setCiteComment('');
+		setCiteError(null);
+		window.getSelection()?.removeAllRanges();
+	};
+	const submitCite = () => {
+		if (!activeCite || !onCite || citing) return;
+		if (citationValidation) {
+			setPinnedCite(activeCite);
+			setCiteError(citationValidation);
+			return;
+		}
+		setCiting(true);
+		setCiteError(null);
+		const trimmed = citeComment.trim();
+		void Promise.resolve(
+			onCite({
+				rowKey: activeCite.rowKey,
+				quote: activeCite.quote,
+				...(trimmed ? {comment: trimmed} : {}),
+			}),
+		)
+			.then(saved => {
+				if (saved === false) {
+					setPinnedCite(activeCite);
+					return;
+				}
+				dismissCite();
+			})
+			.catch(() => {
+				setPinnedCite(activeCite);
+				setCiteError('the citation could not be attached');
+			})
+			.finally(() => {
+				setCiting(false);
+			});
+	};
 	const context = transcript.context;
 	const percentage = context
 		? Math.min(
@@ -779,6 +910,75 @@ export function ConversationStream({
 							);
 						})}
 					</ol>
+					{activeCite && (
+						<div
+							ref={citeBar}
+							className="stream-cite-bar"
+							role="region"
+							aria-label="cite selected passage"
+							data-stash-ignore="true"
+						>
+							<p className="stream-cite-preview">
+								cite: “{compactText(activeCite.quote, 90)}”
+							</p>
+							{(citationValidation ?? citeError) && (
+								<p className="stream-cite-error" role="alert">
+									{citationValidation ?? citeError}
+								</p>
+							)}
+							<div className="stream-cite-controls">
+								<input
+									type="text"
+									className="stream-cite-comment"
+									aria-label="optional comment on cited passage"
+									placeholder="optional one-line comment…"
+									value={citeComment}
+									disabled={citing || activeCite.overLimit}
+									onFocus={() => {
+										if (selection && !pinnedCite) setPinnedCite(selection);
+									}}
+									onChange={event => {
+										if (selection && !pinnedCite) setPinnedCite(selection);
+										setCiteComment(event.currentTarget.value);
+										setCiteError(null);
+									}}
+									onKeyDown={event => {
+										if (
+											event.key === 'Enter' &&
+											!event.nativeEvent.isComposing
+										) {
+											event.preventDefault();
+											submitCite();
+										} else if (event.key === 'Escape') {
+											event.preventDefault();
+											dismissCite();
+										}
+									}}
+								/>
+								<Button
+									className="stream-cite-submit"
+									disabled={citing || Boolean(citationValidation)}
+									onMouseDown={event => {
+										if (!pinnedCite) event.preventDefault();
+									}}
+									onClick={submitCite}
+								>
+									cite
+								</Button>
+								<Button
+									className="stream-cite-dismiss"
+									aria-label="dismiss citation"
+									disabled={citing}
+									onMouseDown={event => {
+										if (!pinnedCite) event.preventDefault();
+									}}
+									onClick={dismissCite}
+								>
+									cancel
+								</Button>
+							</div>
+						</div>
+					)}
 					<StreamAnnouncements
 						transcript={transcript}
 						running={running}

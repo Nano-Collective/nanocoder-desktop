@@ -320,3 +320,34 @@ test('GIT-12 with autoCommit on, the commit Nanocoder makes during the turn is l
 		files?.dispose();
 	}
 });
+
+test.serial(
+	'#73 cited assistant passage and comment reach Nanocoder as prompt text',
+	async t => {
+		const outcome = await turn(
+			'citation',
+			[{text: 'Noted the cited passage.'}],
+			{
+				text: 'Explain this recommendation.',
+				blocks: root =>
+					attachmentBlocks(
+						root,
+						[
+							{
+								kind: 'citation',
+								id: '00000000-0000-4000-8000-000000000073',
+								quote: 'Keep citations strictly in memory.',
+								comment: 'Check reload semantics too.',
+							},
+						],
+						false,
+					),
+			},
+		);
+		t.is(outcome.result.stopReason, 'end_turn');
+		const prompt = seenByModel(outcome.requests);
+		t.true(prompt.includes('Keep citations strictly in memory.'));
+		t.true(prompt.includes('Check reload semantics too.'));
+		t.true(prompt.includes('Explain this recommendation.'));
+	},
+);

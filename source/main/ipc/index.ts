@@ -756,6 +756,15 @@ export function registerIpcHandlers(
 							text,
 							admittingTurnId,
 						) ?? false,
+					canConsumeCitations: (projectId, threadId, citations) =>
+						composerState?.canConsumeCitations(
+							projectId,
+							threadId,
+							citations,
+						) ?? false,
+					consumeCitations: (projectId, threadId, citations) =>
+						composerState?.consumeCitations(projectId, threadId, citations) ??
+						false,
 					onTurnEndedNatural: (projectId, threadId, turnId) =>
 						composerState?.onTurnEndedNatural(projectId, threadId, turnId),
 					onTurnInterrupted: (projectId, threadId, turnId) =>

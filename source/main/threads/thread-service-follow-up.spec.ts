@@ -1,15 +1,33 @@
 import {randomUUID} from 'node:crypto';
-import {mkdirSync, mkdtempSync, realpathSync, rmSync} from 'node:fs';
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import type {ContentBlock} from '@agentclientprotocol/sdk';
 import test, {type ExecutionContext} from 'ava';
 import {createComposerStateService} from '@/main/composer/composer-state';
+import {resolveAttachments} from '@/main/files/attachments';
+import {FileService} from '@/main/files/file-service';
 import {fakeRuntime} from '@/main/nanocoder/fixtures/fake-project';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
 import {createThreadService} from '@/main/threads/thread-service';
+import type {ComposerThreadState, QueuedFollowUp} from '@/shared/composer';
 import type {PermissionRequestInfo, ProjectInfo} from '@/shared/ipc';
+
+const threadState = (
+	followUp: QueuedFollowUp | null = null,
+): ComposerThreadState => ({
+	followUp,
+	citations: [],
+	stashes: [],
+});
 
 function deferred<T>() {
 	let resolve!: (value: T | PromiseLike<T>) => void;
@@ -113,6 +131,17 @@ async function setup(t: ExecutionContext) {
 			),
 		consumeFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
 			composer.consumeClaim(projectId, threadId, claim, text, admittingTurnId),
+		canConsumeCitations: (projectId, threadId, citations) =>
+			composer.canConsumeCitations(projectId, threadId, citations),
+		consumeCitations: (projectId, threadId, citations) =>
+			composer.consumeCitations(projectId, threadId, citations),
+		resolveAttachments: (targetProject, attachments) =>
+			resolveAttachments(
+				new FileService({project: () => targetProject}),
+				targetProject,
+				attachments,
+				false,
+			),
 		onTurnEndedNatural: (projectId, threadId, turnId) =>
 			composer.onTurnEndedNatural(projectId, threadId, turnId),
 		onTurnInterrupted: (projectId, threadId, turnId) =>
@@ -133,6 +162,7 @@ async function setup(t: ExecutionContext) {
 	const thread = await service.createThread({projectId: project.id});
 	const scope = {projectId: project.id, threadId: thread.id};
 	return {
+		root,
 		project,
 		thread,
 		scope,
@@ -161,14 +191,15 @@ test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)'
 		...scope,
 		text: 'follow-up after natural end',
 	});
-	t.deepEqual(queued, {
-		followUp: {text: 'follow-up after natural end', status: 'armed'},
-	});
+	t.deepEqual(
+		queued,
+		threadState({text: 'follow-up after natural end', status: 'armed'}),
+	);
 
 	// While running, auto-claim must not release.
 	t.deepEqual(composer.claimFollowUp({...scope, mode: 'auto'}), {
 		claimed: false,
-		state: {followUp: {text: 'follow-up after natural end', status: 'armed'}},
+		state: threadState({text: 'follow-up after natural end', status: 'armed'}),
 	});
 
 	await service.answerThreadPermission({
@@ -183,9 +214,10 @@ test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)'
 	if (!claim.claimed) return;
 	t.is(claim.text, 'follow-up after natural end');
 	// Claim does not delete until promptThread admits the follow-up turn.
-	t.deepEqual(composer.get(scope), {
-		followUp: {text: 'follow-up after natural end', status: 'armed'},
-	});
+	t.deepEqual(
+		composer.get(scope),
+		threadState({text: 'follow-up after natural end', status: 'armed'}),
+	);
 	const nextTurn = service.promptThread({
 		...scope,
 		text: claim.text,
@@ -203,7 +235,7 @@ test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)'
 		});
 	}
 	await nextTurn;
-	t.deepEqual(composer.get(scope), {followUp: null});
+	t.deepEqual(composer.get(scope), threadState());
 	// Reusing the old claim token is refused.
 	await t.throwsAsync(
 		() =>
@@ -247,9 +279,10 @@ test('a failed user-event commit leaves the queued follow-up held and unsent', a
 		}),
 	);
 	t.false(dispatched);
-	t.deepEqual(composer.get(scope), {
-		followUp: {text: claim.text, status: 'held'},
-	});
+	t.deepEqual(
+		composer.get(scope),
+		threadState({text: claim.text, status: 'held'}),
+	);
 });
 
 test('switching away and back during prompt preparation invalidates an automatic claim', async t => {
@@ -304,9 +337,10 @@ test('switching away and back during prompt preparation invalidates an automatic
 	}
 	await sending;
 	t.false(dispatched);
-	t.deepEqual(composer.get(scope), {
-		followUp: {text: claim.text, status: 'held'},
-	});
+	t.deepEqual(
+		composer.get(scope),
+		threadState({text: claim.text, status: 'held'}),
+	);
 });
 
 test('cancelling a running turn holds the follow-up so only manual claim releases it (#70)', async t => {
@@ -330,12 +364,13 @@ test('cancelling a running turn holds the follow-up so only manual claim release
 	await service.cancelThread(scope);
 	t.deepEqual(await turn, {stopReason: 'cancelled'});
 
-	t.deepEqual(composer.get(scope), {
-		followUp: {text: 'held after cancel', status: 'held'},
-	});
+	t.deepEqual(
+		composer.get(scope),
+		threadState({text: 'held after cancel', status: 'held'}),
+	);
 	t.deepEqual(composer.claimFollowUp({...scope, mode: 'auto'}), {
 		claimed: false,
-		state: {followUp: {text: 'held after cancel', status: 'held'}},
+		state: threadState({text: 'held after cancel', status: 'held'}),
 	});
 	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
 	t.true(claim.claimed);
@@ -359,7 +394,7 @@ test('cancelling a running turn holds the follow-up so only manual claim release
 		});
 	}
 	await manualTurn;
-	t.deepEqual(composer.get(scope), {followUp: null});
+	t.deepEqual(composer.get(scope), threadState());
 });
 
 test('starting a regular turn holds an unclaimed armed follow-up from an earlier turn (#70)', async t => {
@@ -388,9 +423,10 @@ test('starting a regular turn holds an unclaimed armed follow-up from an earlier
 		await service.promptThread({...scope, text: 'fresh prompt turn two'}),
 		{stopReason: 'end_turn'},
 	);
-	t.deepEqual(composer.get(scope), {
-		followUp: {text: 'stale follow-up from turn one', status: 'held'},
-	});
+	t.deepEqual(
+		composer.get(scope),
+		threadState({text: 'stale follow-up from turn one', status: 'held'}),
+	);
 	t.false(composer.claimFollowUp({...scope, mode: 'auto'}).claimed);
 });
 
@@ -421,13 +457,102 @@ test('a non-end_turn stop reason holds the follow-up instead of auto-claiming it
 	release.resolve();
 	t.deepEqual(await turn, {stopReason: 'max_tokens'});
 
-	t.deepEqual(composer.get(scope), {
-		followUp: {text: 'must stay held on max_tokens', status: 'held'},
-	});
+	t.deepEqual(
+		composer.get(scope),
+		threadState({text: 'must stay held on max_tokens', status: 'held'}),
+	);
 	t.deepEqual(composer.claimFollowUp({...scope, mode: 'auto'}), {
 		claimed: false,
-		state: {
-			followUp: {text: 'must stay held on max_tokens', status: 'held'},
-		},
+		state: threadState({text: 'must stay held on max_tokens', status: 'held'}),
 	});
+});
+
+test('attached citations ride once with a prompt, stay out of SQLite, and refuse replay or forgery (#73)', async t => {
+	const {root, project, scope, service, composer, supervisor} = await setup(t);
+	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
+	supervisor.getConnection(project.id).prompt = async (
+		_sessionId,
+		text,
+		blocks,
+	) => {
+		received.push({text, blocks});
+		return {stopReason: 'end_turn'};
+	};
+
+	const sentinelQuote = 'CITATION-SENTINEL-QUOTE-73';
+	const sentinelComment = 'CITATION-SENTINEL-COMMENT-73';
+	const added = composer.addCitation({
+		...scope,
+		rowKey: 'agent-0',
+		quote: sentinelQuote,
+		comment: sentinelComment,
+	});
+	t.is(added.citations.length, 1);
+	const citation = added.citations[0];
+
+	// Forged quote or unknown citation id is refused before dispatch.
+	await t.throwsAsync(
+		() =>
+			service.promptThread({
+				...scope,
+				text: 'forged attempt',
+				attachments: [
+					{
+						kind: 'citation',
+						id: citation.id,
+						quote: 'tampered quote',
+						comment: sentinelComment,
+					},
+				],
+			}),
+		{code: 'NOT_FOUND'},
+	);
+	t.is(received.length, 0);
+	t.is(composer.get(scope).citations.length, 1);
+
+	// Valid citation dispatches once and is consumed atomically.
+	const result = await service.promptThread({
+		...scope,
+		text: 'explain this passage',
+		attachments: [
+			{
+				kind: 'citation',
+				id: citation.id,
+				quote: citation.quote,
+				comment: citation.comment,
+			},
+		],
+	});
+	t.deepEqual(result, {stopReason: 'end_turn'});
+	t.is(received.length, 1);
+	t.deepEqual(received[0].blocks, [
+		{
+			type: 'text',
+			text: `Cited assistant passage:\n> ${sentinelQuote}\nComment: ${sentinelComment}`,
+		},
+	]);
+	t.deepEqual(composer.get(scope).citations, []);
+
+	// Reusing the consumed citation is refused.
+	await t.throwsAsync(
+		() =>
+			service.promptThread({
+				...scope,
+				text: 'second send',
+				attachments: [
+					{
+						kind: 'citation',
+						id: citation.id,
+						quote: citation.quote,
+						comment: citation.comment,
+					},
+				],
+			}),
+		{code: 'NOT_FOUND'},
+	);
+
+	// Neither citation quote nor comment ever enters SQLite.
+	const dbBytes = readFileSync(path.join(root, 'desktop.sqlite'));
+	t.false(dbBytes.includes(Buffer.from(sentinelQuote)));
+	t.false(dbBytes.includes(Buffer.from(sentinelComment)));
 });

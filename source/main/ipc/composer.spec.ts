@@ -13,12 +13,19 @@ import {APP_ORIGIN} from '@/main/security';
 import {
 	COMPOSER_CHANNELS,
 	type ComposerThreadState,
+	MAX_CITATION_COMMENT_LENGTH,
+	MAX_CITATION_QUOTE_LENGTH,
+	MAX_CITATIONS_PER_THREAD,
 	MAX_FOLLOW_UP_LENGTH,
+	MAX_STASH_LENGTH,
+	type QueuedFollowUp,
 } from '@/shared/composer';
 import type {IpcResult} from '@/shared/ipc';
 
 const projectId = '11111111-1111-4111-8111-111111111111';
 const threadId = '33333333-3333-4333-8333-333333333333';
+const citationId = '66666666-6666-4666-8666-666666666666';
+const stashId = '77777777-7777-4777-8777-777777777777';
 const sender: Sender = {url: `${APP_ORIGIN}/index.html`, isMainFrame: true};
 
 type Channel = keyof typeof COMPOSER_CHANNELS;
@@ -26,6 +33,10 @@ type Handler = (
 	payload: unknown,
 	source?: Sender,
 ) => Promise<IpcResult<unknown>>;
+
+function withFollowUp(followUp: QueuedFollowUp | null): ComposerThreadState {
+	return {followUp, citations: [], stashes: []};
+}
 
 function fixture(service?: ComposerStateService) {
 	const handlers = new Map<string, Handler>();
@@ -57,7 +68,7 @@ function fixture(service?: ComposerStateService) {
 // Records each call and answers with a fixed, empty state.
 function recorder() {
 	const calls: Array<{channel: Channel; request: unknown}> = [];
-	const empty: ComposerThreadState = {followUp: null};
+	const empty = withFollowUp(null);
 	const record = (channel: Channel, answer: unknown) => (request: unknown) => {
 		calls.push({channel, request});
 		return answer;
@@ -66,7 +77,12 @@ function recorder() {
 		get: record('get', empty),
 		queueFollowUp: record('queueFollowUp', empty),
 		clearFollowUp: record('clearFollowUp', empty),
+		holdFollowUp: record('holdFollowUp', empty),
 		claimFollowUp: record('claimFollowUp', {claimed: false, state: empty}),
+		addCitation: record('addCitation', empty),
+		removeCitation: record('removeCitation', empty),
+		stashDraft: record('stashDraft', empty),
+		popStash: record('popStash', {restored: false, state: empty}),
 	} as unknown as ComposerStateService;
 	return {service, calls};
 }
@@ -211,13 +227,17 @@ test('service refusals keep their code and message through IPC', async t => {
 	}
 });
 
-test('the composer registers its five channels', t => {
+test('the composer registers its nine channels', t => {
 	t.deepEqual(fixture(recorder().service).channels(), [
+		'composer:add-citation',
 		'composer:claim-follow-up',
 		'composer:clear-follow-up',
 		'composer:get',
 		'composer:hold-follow-up',
+		'composer:pop-stash',
 		'composer:queue-follow-up',
+		'composer:remove-citation',
+		'composer:stash-draft',
 	]);
 });
 
@@ -232,9 +252,7 @@ test('queue, read, claim, hold and clear work through IPC with the real service'
 			project === projectId && [...running].some(id => id !== exclude),
 	});
 	const f = fixture(service);
-	const armed: ComposerThreadState = {
-		followUp: {text: 'next step', status: 'armed'},
-	};
+	const armed = withFollowUp({text: 'next step', status: 'armed'});
 	running.add(threadId);
 	t.deepEqual(
 		await f.call('queueFollowUp', {projectId, threadId, text: ' next step '}),
@@ -270,10 +288,269 @@ test('queue, read, claim, hold and clear work through IPC with the real service'
 	}
 	t.deepEqual(await f.call('holdFollowUp', {projectId, threadId}), {
 		ok: true,
-		value: {followUp: {text: 'next step', status: 'held'}},
+		value: withFollowUp({text: 'next step', status: 'held'}),
 	});
 	t.deepEqual(await f.call('clearFollowUp', {projectId, threadId}), {
 		ok: true,
-		value: {followUp: null},
+		value: withFollowUp(null),
 	});
+});
+
+test('citation and stash schemas refuse bad input before the service runs', async t => {
+	const recorded = recorder();
+	const f = fixture(recorded.service);
+	const refusals: Array<[Channel, unknown]> = [
+		[
+			'addCitation',
+			{projectId, threadId, rowKey: 'message-1', quote: 'alpha', root: '/x'},
+		],
+		['addCitation', {projectId, threadId, quote: 'alpha'}],
+		['addCitation', {projectId, threadId, rowKey: ' ', quote: 'alpha'}],
+		[
+			'addCitation',
+			{projectId, threadId, rowKey: 'x'.repeat(513), quote: 'alpha'},
+		],
+		['addCitation', {projectId, threadId, rowKey: 'message-1', quote: ''}],
+		[
+			'addCitation',
+			{projectId, threadId, rowKey: 'message-1', quote: ' \n\t '},
+		],
+		[
+			'addCitation',
+			{
+				projectId,
+				threadId,
+				rowKey: 'message-1',
+				quote: 'x'.repeat(MAX_CITATION_QUOTE_LENGTH + 1),
+			},
+		],
+		[
+			'addCitation',
+			{
+				projectId,
+				threadId,
+				rowKey: 'message-1',
+				quote: 'alpha',
+				comment: 'x'.repeat(MAX_CITATION_COMMENT_LENGTH + 1),
+			},
+		],
+		[
+			'addCitation',
+			{projectId, threadId, rowKey: 'message-1', quote: 'alpha', comment: 42},
+		],
+		['removeCitation', {projectId, threadId}],
+		['removeCitation', {projectId, threadId, citationId: 'not-a-uuid'}],
+		['removeCitation', {projectId, threadId, citationId, quote: 'alpha'}],
+		['stashDraft', {projectId, threadId, text: ''}],
+		['stashDraft', {projectId, threadId, text: ' \n\t '}],
+		[
+			'stashDraft',
+			{projectId, threadId, text: 'x'.repeat(MAX_STASH_LENGTH + 1)},
+		],
+		['stashDraft', {projectId, threadId, text: 'draft', preview: 'forged'}],
+		['popStash', {projectId, threadId, stashId: 'not-a-uuid'}],
+		['popStash', {projectId, threadId, text: 'draft'}],
+	];
+	for (const [channel, payload] of refusals) {
+		const result = await f.call(channel, payload);
+		t.false(result.ok);
+		if (!result.ok) t.is(result.error.code, 'VALIDATION');
+	}
+	t.is(recorded.calls.length, 0);
+});
+
+test('valid citation and stash input reaches the service as sent', async t => {
+	const recorded = recorder();
+	const f = fixture(recorded.service);
+	const passage = '  the passage\n';
+	t.true(
+		(
+			await f.call('addCitation', {
+				projectId,
+				threadId,
+				rowKey: ' message-1 ',
+				quote: passage,
+				comment: '  why  ',
+			})
+		).ok,
+	);
+	t.true(
+		(
+			await f.call('addCitation', {
+				projectId,
+				threadId,
+				rowKey: 'message-2',
+				quote: 'x'.repeat(MAX_CITATION_QUOTE_LENGTH),
+				comment: 'y'.repeat(MAX_CITATION_COMMENT_LENGTH),
+			})
+		).ok,
+	);
+	t.true(
+		(await f.call('removeCitation', {projectId, threadId, citationId})).ok,
+	);
+	t.true(
+		(await f.call('stashDraft', {projectId, threadId, text: '  draft  '})).ok,
+	);
+	t.true((await f.call('popStash', {projectId, threadId})).ok);
+	t.true((await f.call('popStash', {projectId, threadId, stashId})).ok);
+	t.deepEqual(
+		recorded.calls.map(call => call.channel),
+		[
+			'addCitation',
+			'addCitation',
+			'removeCitation',
+			'stashDraft',
+			'popStash',
+			'popStash',
+		],
+	);
+	t.deepEqual(recorded.calls[0]?.request, {
+		projectId,
+		threadId,
+		rowKey: 'message-1',
+		quote: passage,
+		comment: '  why  ',
+	});
+	t.deepEqual(recorded.calls[3]?.request, {
+		projectId,
+		threadId,
+		text: '  draft  ',
+	});
+	t.deepEqual(recorded.calls[5]?.request, {projectId, threadId, stashId});
+});
+
+test('citation and stash channels answer UNAVAILABLE without a service', async t => {
+	const result = await fixture().call('addCitation', {
+		projectId,
+		threadId,
+		rowKey: 'message-1',
+		quote: 'alpha',
+	});
+	t.false(result.ok);
+	if (!result.ok) {
+		t.is(result.error.code, 'UNAVAILABLE');
+		t.is(result.error.message, 'The composer is unavailable');
+	}
+});
+
+test('unexpected citation or stash errors return a generic failure with no passage text', async t => {
+	const service = {
+		stashDraft: () => {
+			throw new Error('stashed passage leaked');
+		},
+	} as unknown as ComposerStateService;
+	const logged: unknown[][] = [];
+	const originalError = console.error;
+	console.error = (...args: unknown[]) => {
+		logged.push(args);
+	};
+	const result = await fixture(service)
+		.call('stashDraft', {projectId, threadId, text: 'stashed passage leaked'})
+		.finally(() => {
+			console.error = originalError;
+		});
+	t.false(result.ok);
+	if (!result.ok) {
+		t.is(result.error.code, 'UNAVAILABLE');
+		t.is(result.error.message, 'The composer request could not finish');
+		t.false(result.error.message.includes('leaked'));
+	}
+	t.deepEqual(logged, []);
+});
+
+test('citation and stash refusals keep their codes through IPC', async t => {
+	const viewOnly = createComposerStateService({
+		hasThread: (project, thread) =>
+			project === projectId && thread === threadId,
+		isThreadMutable: () => false,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+	});
+	const denied = await fixture(viewOnly).call('addCitation', {
+		projectId,
+		threadId,
+		rowKey: 'message-1',
+		quote: 'alpha',
+	});
+	t.false(denied.ok);
+	if (!denied.ok) {
+		t.is(denied.error.code, 'DENIED');
+		t.is(denied.error.message, 'This thread is view-only');
+	}
+});
+
+test('citations and stashes work through IPC with the real service', async t => {
+	const service = createComposerStateService({
+		hasThread: (project, thread) =>
+			project === projectId && thread === threadId,
+		isThreadMutable: () => true,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+	});
+	const f = fixture(service);
+	const added = await f.call('addCitation', {
+		projectId,
+		threadId,
+		rowKey: 'message-1',
+		quote: 'alpha',
+		comment: '  note  ',
+	});
+	t.true(added.ok);
+	if (!added.ok) return;
+	const [citation] = (added.value as ComposerThreadState).citations;
+	t.deepEqual(citation, {
+		id: citation.id,
+		rowKey: 'message-1',
+		quote: 'alpha',
+		comment: 'note',
+	});
+	t.deepEqual(
+		await f.call('removeCitation', {
+			projectId,
+			threadId,
+			citationId: citation.id,
+		}),
+		{ok: true, value: withFollowUp(null)},
+	);
+
+	const stashed = await f.call('stashDraft', {
+		projectId,
+		threadId,
+		text: 'first line\nsecond line',
+	});
+	t.true(stashed.ok);
+	if (!stashed.ok) return;
+	const [stash] = (stashed.value as ComposerThreadState).stashes;
+	t.is(stash.preview, 'first line');
+	t.deepEqual(
+		await f.call('popStash', {projectId, threadId, stashId: stash.id}),
+		{
+			ok: true,
+			value: {
+				restored: true,
+				text: 'first line\nsecond line',
+				state: withFollowUp(null),
+			},
+		},
+	);
+
+	for (let index = 0; index < MAX_CITATIONS_PER_THREAD; index++) {
+		await f.call('addCitation', {
+			projectId,
+			threadId,
+			rowKey: `message-${index}`,
+			quote: 'alpha',
+		});
+	}
+	const full = await f.call('addCitation', {
+		projectId,
+		threadId,
+		rowKey: 'message-extra',
+		quote: 'alpha',
+	});
+	t.false(full.ok);
+	if (!full.ok) {
+		t.is(full.error.code, 'LIMIT');
+		t.is(full.error.message, 'Too many citations are attached to this thread');
+	}
 });

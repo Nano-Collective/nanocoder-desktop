@@ -103,7 +103,7 @@ Suggestion (not discussed):
 
 ## What is never stored
 
-Decided (`DATA-04`): transcripts and message text, file contents, tool inputs and results, stderr. Also not stored, Suggestion (not discussed): queued follow-up text (held in main-process memory only per `DEC-08` and `DATA-10`), terminal output, page content and screenshots, permission request payloads, and titles of Nanocoder sessions from projects the user has not added.
+Decided (`DATA-04`): transcripts and message text, file contents, tool inputs and results, stderr. Also not stored, Suggestion (not discussed): queued follow-up text, cited assistant passages and comments, stashed drafts (all held in main-process memory only per `DEC-08` and `DATA-10`), terminal output, page content and screenshots, permission request payloads, and titles of Nanocoder sessions from projects the user has not added.
 
 Prompt recall uses a random, main-only 32-byte key in the desktop profile, outside SQLite. The key file is private to the profile and has owner-only permissions on POSIX. SQLite holds the scoped HMAC-SHA-256 tag for a typed-only prompt. Recall after restart requires that tag and an exact match from Nanocoder replay. If the key is unavailable, live recall still works and unverifiable replay rows are excluded.
 

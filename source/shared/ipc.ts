@@ -472,6 +472,12 @@ export type PromptAttachment =
 			side: 'staged' | 'unstaged';
 			comment: string;
 			excerpt: string;
+	  }
+	| {
+			kind: 'citation';
+			id: string;
+			quote: string;
+			comment?: string;
 	  };
 
 export interface ProjectRequest {

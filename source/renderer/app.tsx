@@ -25,6 +25,11 @@ import {BrowserPanel} from '@/renderer/browser-panel';
 import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
 import {copyContent} from '@/renderer/copy-content';
+import {
+	isBlockedStashTarget,
+	isStashShortcut,
+	routeStashShortcut,
+} from '@/renderer/draft-stash';
 import {FindBar} from '@/renderer/find-bar';
 import {
 	closeFind,
@@ -116,6 +121,7 @@ import {
 	WorkspaceDialogs,
 	type WorkspaceDialogsProps,
 } from '@/renderer/workspace-dialogs';
+import {MAX_STASH_LENGTH} from '@/shared/composer';
 import {CONFIG_UNCERTAINTY_REASON} from '@/shared/control-reasons';
 import type {
 	AppInfo,
@@ -600,25 +606,6 @@ export function App() {
 			void projectControls.refresh();
 		}
 	};
-	const send = () => {
-		if (
-			editable &&
-			!replayReason &&
-			!rootBusy &&
-			!modelControls.pending &&
-			!configUncertain &&
-			draft.trim()
-		) {
-			const key = attachKey;
-			void controls
-				.send(attached.length ? attached : undefined)
-				.then(result => {
-					// Attached context goes with one message only, then it is forgotten.
-					if (result?.ok && key)
-						setAttachments(current => clearAttachments(current, key));
-				});
-		}
-	};
 	const attach = (item: PromptAttachment) => {
 		if (!attachKey) return;
 		setAttachments(current => addAttachment(current, attachKey, item));
@@ -850,6 +837,184 @@ export function App() {
 	const removeFollowUp = () => {
 		void followUp.clear();
 	};
+	const [stashUi, setStashUi] = useState<{
+		scope: string;
+		menuOpen: boolean;
+		error: string | null;
+	}>({scope: threadScope, menuOpen: false, error: null});
+	const stashMenuOpen =
+		stashUi.scope === threadScope &&
+		stashUi.menuOpen &&
+		!modalOpen &&
+		!overlayOpen &&
+		followUp.stashes.length > 0;
+	const stashError = stashUi.scope === threadScope ? stashUi.error : null;
+	const setStashMenuOpen = (menuOpen: boolean) =>
+		setStashUi(current => ({
+			scope: threadScope,
+			menuOpen,
+			error: current.scope === threadScope ? current.error : null,
+		}));
+	const setStashError = (error: string | null) =>
+		setStashUi(current => ({
+			scope: threadScope,
+			menuOpen: current.scope === threadScope ? current.menuOpen : false,
+			error,
+		}));
+	const send = () => {
+		if (
+			editable &&
+			!replayReason &&
+			!rootBusy &&
+			!modelControls.pending &&
+			!configUncertain &&
+			draft.trim()
+		) {
+			const key = attachKey;
+			const citationItems: PromptAttachment[] = followUp.citations.map(
+				item => ({
+					kind: 'citation',
+					id: item.id,
+					quote: item.quote,
+					...(item.comment !== undefined ? {comment: item.comment} : {}),
+				}),
+			);
+			const combined = [...attached, ...citationItems];
+			const selected = followUpScopeRef.current;
+			setStashMenuOpen(false);
+			setStashError(null);
+			void controls
+				.send(combined.length ? combined : undefined)
+				.then(result => {
+					// Attached context goes with one message only, then it is forgotten.
+					if (result?.ok && key)
+						setAttachments(current => clearAttachments(current, key));
+					if (citationItems.length > 0 && followUpScopeRef.current === selected)
+						void followUp.refresh();
+				});
+		}
+	};
+	const citePassage = async ({
+		rowKey,
+		quote,
+		comment,
+	}: {
+		rowKey: string;
+		quote: string;
+		comment?: string;
+	}) => {
+		const saved = await followUp.addCitation(rowKey, quote, comment);
+		if (saved)
+			overlays.current?.notify('cited passage attached to your next message');
+		return saved;
+	};
+	const stashCurrentDraft = () => {
+		const currentDraft = draftRef.current;
+		if (!currentDraft.trim()) return;
+		const selected = followUpScopeRef.current;
+		setStashError(null);
+		void followUp.stashDraft(currentDraft).then(saved => {
+			if (
+				saved &&
+				followUpScopeRef.current === selected &&
+				draftRef.current === currentDraft
+			) {
+				controls.setDraft('');
+				setStashMenuOpen(false);
+				overlays.current?.notify('draft stashed');
+				composerInput.current?.focus();
+			}
+		});
+	};
+	const restoreStash = (stashId?: string) => {
+		if (draftRef.current.trim() !== '') {
+			setStashMenuOpen(false);
+			setStashError(
+				'stash or clear your current draft before restoring a stashed draft',
+			);
+			return;
+		}
+		const selected = followUpScopeRef.current;
+		setStashError(null);
+		void followUp.popStash(stashId).then(result => {
+			if (followUpScopeRef.current !== selected) return;
+			if (result.status === 'restored') {
+				controls.setDraft(result.text);
+				setStashMenuOpen(false);
+				overlays.current?.notify('stashed draft restored');
+				composerInput.current?.focus();
+			} else if (result.status === 'failed') {
+				setStashError(result.message);
+			}
+		});
+	};
+	const toggleStashMenu = () => {
+		if (stashMenuOpen) {
+			setStashMenuOpen(false);
+			return;
+		}
+		if (followUp.stashes.length === 1 && draftRef.current.trim() === '') {
+			restoreStash();
+			return;
+		}
+		if (followUp.stashes.length > 0) setStashMenuOpen(true);
+	};
+	const composerVisible =
+		outcome?.status === 'connected' &&
+		Boolean(thread) &&
+		composerState.visible &&
+		!importOpen;
+	const stashHandlerRef = useRef({
+		stashCurrentDraft,
+		restoreStash,
+		openMenu: () => setStashMenuOpen(true),
+		refuseLimit: () =>
+			setStashError(
+				`draft is over ${MAX_STASH_LENGTH.toLocaleString('en-US')} characters · shorten it to stash`,
+			),
+		composerEditable: composerVisible && editable,
+		modalBlocked: modalOpen || overlayOpen,
+		stashCount: followUp.stashes.length,
+	});
+	stashHandlerRef.current = {
+		stashCurrentDraft,
+		restoreStash,
+		openMenu: () => setStashMenuOpen(true),
+		refuseLimit: () =>
+			setStashError(
+				`draft is over ${MAX_STASH_LENGTH.toLocaleString('en-US')} characters · shorten it to stash`,
+			),
+		composerEditable: composerVisible && editable,
+		modalBlocked: modalOpen || overlayOpen,
+		stashCount: followUp.stashes.length,
+	};
+	useEffect(() => {
+		const onKeyDown = (event: KeyboardEvent) => {
+			if (!isStashShortcut(event)) return;
+			const current = stashHandlerRef.current;
+			const action = routeStashShortcut({
+				modalOpen:
+					current.modalBlocked ||
+					Boolean(document.querySelector('dialog:modal')),
+				editable: current.composerEditable,
+				blockedTarget: isBlockedStashTarget(event.target),
+				draft: draftRef.current,
+				stashCount: current.stashCount,
+				maxStashLength: MAX_STASH_LENGTH,
+			});
+			if (action === 'ignore') return;
+			event.preventDefault();
+			event.stopPropagation();
+			if (action === 'stash') current.stashCurrentDraft();
+			else if (action === 'restore-single') current.restoreStash();
+			else if (action === 'open-menu') current.openMenu();
+			else if (action === 'refuse-limit') current.refuseLimit();
+		};
+		document.addEventListener('keydown', onKeyDown, true);
+		return () => {
+			document.removeEventListener('keydown', onKeyDown, true);
+		};
+	}, []);
 	useEffect(() => {
 		const selected = followUpScopeRef.current;
 		if (sending) {
@@ -1491,6 +1656,7 @@ export function App() {
 								waitingForDecision={waitingForDecision}
 								stopping={connecting || stopping}
 								error={
+									stashError ??
 									followUp.error ??
 									modelControls.error ??
 									(cancellation && !cancellation.ok
@@ -1506,12 +1672,24 @@ export function App() {
 											removeAttachment(current, attachKey, id),
 										);
 								}}
+								citations={followUp.citations}
+								onRemoveCitation={id => {
+									void followUp.removeCitation(id);
+								}}
+								stashes={followUp.stashes}
+								stashMenuOpen={stashMenuOpen}
+								onToggleStashMenu={toggleStashMenu}
+								onCloseStashMenu={() => setStashMenuOpen(false)}
+								onRestoreStash={restoreStash}
 								followUp={followUp.followUp}
 								followUpPending={followUp.pending}
 								promptHistory={promptHistory}
 								historyScope={threadScope}
 								inputRef={composerInput}
-								onDraft={controls.setDraft}
+								onDraft={value => {
+									setStashError(null);
+									controls.setDraft(value);
+								}}
 								onSend={send}
 								onQueueFollowUp={queueFollowUp}
 								onSendFollowUp={sendFollowUp}
@@ -1572,6 +1750,9 @@ export function App() {
 						running={sending}
 						onOpenLocalUrl={openInBrowser}
 						onCopy={copy}
+						canCite={composerVisible && editable}
+						citationCount={followUp.citations.length}
+						onCite={citePassage}
 						find={
 							findShown
 								? {

@@ -10,6 +10,10 @@ import {
 	uiPatch,
 } from '@/main/store/validation';
 import {
+	MAX_CITATION_COMMENT_LENGTH,
+	MAX_CITATION_QUOTE_LENGTH,
+} from '@/shared/composer';
+import {
 	CHANNELS,
 	MAX_PROMPT_LENGTH,
 	MAX_REVIEW_EXCERPT,
@@ -48,6 +52,16 @@ const attachmentSchema = z.discriminatedUnion('kind', [
 				value.endLine >= value.startLine &&
 				value.endLine - value.startLine <= MAX_REVIEW_LINE_SPAN,
 		),
+	z.strictObject({
+		kind: z.literal('citation'),
+		id,
+		quote: z
+			.string()
+			.min(1)
+			.max(MAX_CITATION_QUOTE_LENGTH)
+			.refine(value => value.trim().length > 0),
+		comment: z.string().max(MAX_CITATION_COMMENT_LENGTH).optional(),
+	}),
 ]);
 
 const workspaceSchemas: {

@@ -6,7 +6,10 @@ import {
 	COMPOSER_CHANNELS,
 	type ComposerRequests,
 	type ComposerResults,
+	MAX_CITATION_COMMENT_LENGTH,
+	MAX_CITATION_QUOTE_LENGTH,
 	MAX_FOLLOW_UP_LENGTH,
+	MAX_STASH_LENGTH,
 } from '@/shared/composer';
 
 export function registerComposerHandlers(
@@ -28,6 +31,32 @@ export function registerComposerHandlers(
 		claimFollowUp: z.strictObject({
 			...thread,
 			mode: z.enum(['auto', 'manual']),
+		}),
+		addCitation: z.strictObject({
+			...thread,
+			rowKey: z.string().trim().min(1).max(512),
+			quote: z
+				.string()
+				.min(1)
+				.max(MAX_CITATION_QUOTE_LENGTH)
+				.refine(value => value.trim().length > 0),
+			comment: z.string().max(MAX_CITATION_COMMENT_LENGTH).optional(),
+		}),
+		removeCitation: z.strictObject({
+			...thread,
+			citationId: z.uuid(),
+		}),
+		stashDraft: z.strictObject({
+			...thread,
+			text: z
+				.string()
+				.min(1)
+				.max(MAX_STASH_LENGTH)
+				.refine(value => value.trim().length > 0),
+		}),
+		popStash: z.strictObject({
+			...thread,
+			stashId: z.uuid().optional(),
 		}),
 	};
 	const handle = <K extends keyof ComposerRequests>(
@@ -61,4 +90,8 @@ export function registerComposerHandlers(
 	handle('clearFollowUp', (active, request) => active.clearFollowUp(request));
 	handle('holdFollowUp', (active, request) => active.holdFollowUp(request));
 	handle('claimFollowUp', (active, request) => active.claimFollowUp(request));
+	handle('addCitation', (active, request) => active.addCitation(request));
+	handle('removeCitation', (active, request) => active.removeCitation(request));
+	handle('stashDraft', (active, request) => active.stashDraft(request));
+	handle('popStash', (active, request) => active.popStash(request));
 }

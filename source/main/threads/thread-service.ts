@@ -132,6 +132,16 @@ interface ThreadOptions {
 		text: string,
 		admittingTurnId: string,
 	): boolean;
+	canConsumeCitations?(
+		projectId: string,
+		threadId: string,
+		citations: readonly {id: string; quote: string; comment?: string}[],
+	): boolean;
+	consumeCitations?(
+		projectId: string,
+		threadId: string,
+		citations: readonly {id: string; quote: string; comment?: string}[],
+	): boolean;
 	onTurnEndedNatural?(
 		projectId: string,
 		threadId: string,
@@ -1696,6 +1706,23 @@ export function createThreadService(
 							'NOT_FOUND',
 							'No queued follow-up is ready to send',
 						);
+					const citationAttachments = (request.attachments ?? []).filter(
+						(item): item is Extract<PromptAttachment, {kind: 'citation'}> =>
+							item.kind === 'citation',
+					);
+					if (
+						citationAttachments.length > 0 &&
+						(!options.consumeCitations ||
+							!options.canConsumeCitations?.(
+								request.projectId,
+								request.threadId,
+								citationAttachments,
+							))
+					)
+						throw new IpcFailure(
+							'NOT_FOUND',
+							'One or more cited passages are no longer attached',
+						);
 					let attached: ResolvedAttachments | undefined;
 					if (request.attachments?.length) {
 						if (!options.resolveAttachments)
@@ -1853,6 +1880,18 @@ export function createThreadService(
 								turnId,
 							);
 						}
+						if (
+							citationAttachments.length > 0 &&
+							!options.canConsumeCitations?.(
+								request.projectId,
+								request.threadId,
+								citationAttachments,
+							)
+						)
+							throw new IpcFailure(
+								'NOT_FOUND',
+								'One or more cited passages are no longer attached',
+							);
 						const historyScope = {
 							projectId: thread.projectId,
 							threadId: thread.id,
@@ -1931,6 +1970,18 @@ export function createThreadService(
 							throw new IpcFailure(
 								'NOT_FOUND',
 								'No queued follow-up is ready to send',
+							);
+						if (
+							citationAttachments.length > 0 &&
+							!options.consumeCitations?.(
+								request.projectId,
+								request.threadId,
+								citationAttachments,
+							)
+						)
+							throw new IpcFailure(
+								'NOT_FOUND',
+								'One or more cited passages are no longer attached',
 							);
 						prompted.set(thread.id, connection);
 						dispatched = true;

@@ -171,6 +171,7 @@ Decided in [#10](https://github.com/Nano-Collective/nanocoder-desktop/issues/10)
 | Git calls never run a pager, external diff, text conversion or `core.fsmonitor` (marker file never created) | `SEC-06` |
 | Launch refuses a runtime inside the project's own `node_modules` | `SEC-05` |
 | Scan the desktop profile, the queued follow-up's own project diagnostics and a successful export for a unique queued-text sentinel | `DATA-04`, `DEC-08`, `SEC-07` |
+| Scan the desktop profile and project diagnostics for unique citation-comment and stashed-draft sentinels after reload and shutdown (`e2e/citations-and-stashes.e2e.ts`) | `DATA-04`, `DEC-08`, `SEC-07` |
 | `openExternal` is called only for allowed schemes after a user action | `SEC-16` |
 
 ### Browser security tests (Milestone 3)

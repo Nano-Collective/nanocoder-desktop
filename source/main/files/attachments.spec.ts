@@ -389,3 +389,39 @@ test('BRW-10 a long title is bounded', async t => {
 		.find(entry => entry.startsWith('Title:')) as string;
 	t.true(line.length <= 'Title: '.length + 200);
 });
+
+test('#73 a cited assistant passage resolves to a quoted text block with an optional comment', async t => {
+	const f = fixture(t);
+	const result = await resolveAttachments(
+		f.files,
+		f.project,
+		[
+			{
+				kind: 'citation',
+				id: '00000000-0000-4000-8000-000000000001',
+				quote: 'line one\nline two\n',
+			},
+			{
+				kind: 'citation',
+				id: '00000000-0000-4000-8000-000000000002',
+				quote: 'retry with backoff',
+				comment: 'make the cap configurable',
+			},
+		],
+		false,
+	);
+	t.deepEqual(result.blocks, [
+		{
+			type: 'text',
+			text: 'Cited assistant passage:\n> line one\n> line two',
+		},
+		{
+			type: 'text',
+			text: 'Cited assistant passage:\n> retry with backoff\nComment: make the cap configurable',
+		},
+	]);
+	t.deepEqual(result.summary, [
+		'cited: “line one line two”',
+		'cited: “retry with backoff” (with note)',
+	]);
+});
