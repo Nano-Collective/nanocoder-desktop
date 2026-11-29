@@ -435,7 +435,13 @@ test('inactive composer controls and reasons retain readable contrast in both th
 		if (!ui.ok || !ui.value.activeProjectId) throw new Error('fixture scope');
 		await desktop.stopProject({projectId: ui.value.activeProjectId});
 	});
-	await expect(input).toBeDisabled();
+	await expect(input).toBeEditable();
+	await input.fill('keep this unsent draft');
+	await expect(
+		page.getByRole('button', {name: 'send', exact: true}),
+	).toBeDisabled();
+	await input.press('Enter');
+	await expect(input).toHaveValue('keep this unsent draft');
 	await expect(input).toHaveCSS('opacity', '1');
 	for (const theme of ['dark', 'light']) {
 		await page.evaluate(value => {
