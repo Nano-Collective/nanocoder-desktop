@@ -374,3 +374,132 @@ test('rename uses the shared dialog and preserves keyboard focus, draft and thre
 		})),
 	).toEqual({start: 2, end: 9});
 });
+
+const undoChord = process.platform === 'darwin' ? 'Meta+z' : 'Control+z';
+
+async function openThreadActions(action: string) {
+	await page.getByRole('button', {name: 'thread actions', exact: true}).click();
+	await page
+		.getByRole('dialog', {name: 'thread actions', exact: true})
+		.getByRole('button', {name: action, exact: true})
+		.click();
+}
+
+async function openUndoFixture() {
+	await page
+		.getByRole('button', {name: 'open a project folder', exact: true})
+		.click();
+	const selected = page.locator('.thread-row[data-selected="true"]');
+	await expect(selected).toBeVisible();
+	const id = await selected.getAttribute('data-thread-id');
+	if (!id) throw new Error('Missing fixture thread');
+	return page.locator(`.thread-row[data-thread-id="${id}"]`);
+}
+
+test('#66 archive Undo by shortcut restores and selects the same thread', async () => {
+	const row = await openUndoFixture();
+	await openThreadActions('archive thread…');
+	const confirmation = page.getByRole('dialog', {
+		name: 'archive thread',
+		exact: true,
+	});
+	await confirmation
+		.getByRole('button', {name: 'archive thread', exact: true})
+		.click();
+	await expect(confirmation).toHaveCount(0);
+	const undo = page.getByRole('button', {
+		name: 'undo: thread archived',
+		exact: true,
+	});
+	await expect(undo).toBeVisible();
+	await expect(undo).not.toBeFocused();
+	await page.keyboard.press(undoChord);
+	await expect(undo).toHaveCount(0);
+	await expect(row).toHaveAttribute('data-selected', 'true');
+	await expect(row).toBeVisible();
+});
+
+test('#66 composer editing reclaims native text undo while rename Undo stays clickable', async () => {
+	const row = await openUndoFixture();
+	const original = await row.locator('.thread-title').innerText();
+	await openThreadActions('rename…');
+	const rename = page.getByRole('dialog', {name: 'rename thread', exact: true});
+	await rename
+		.getByRole('textbox', {name: 'thread title'})
+		.fill('temporary fixture title');
+	await rename.getByRole('button', {name: 'save title', exact: true}).click();
+	await expect(rename).toHaveCount(0);
+	const undo = page.getByRole('button', {
+		name: 'undo: thread renamed',
+		exact: true,
+	});
+	await expect(undo).toBeVisible();
+	const composer = page.getByRole('textbox', {name: 'message', exact: true});
+	await composer.focus();
+	await page.keyboard.insertText('new draft');
+	await expect(composer).toHaveValue('new draft');
+	await page.keyboard.press(undoChord);
+	await expect(composer).toHaveValue('');
+	await expect(row.locator('.thread-title')).toHaveText(
+		'temporary fixture title',
+	);
+	await expect(composer).toBeFocused();
+	await undo.click();
+	await expect(composer).toBeFocused();
+	await expect(row.locator('.thread-title')).toHaveText(original);
+});
+
+test('#66 remove hides immediately, restores the same row, then expires on a later removal', async () => {
+	const row = await openUndoFixture();
+	const remove = async () => {
+		await openThreadActions('remove from desktop…');
+		const confirmation = page.getByRole('dialog', {
+			name: 'remove from desktop',
+			exact: true,
+		});
+		await confirmation
+			.getByRole('button', {name: 'remove from desktop', exact: true})
+			.click();
+		await expect(confirmation).toHaveCount(0);
+		await expect(row).toHaveCount(0);
+	};
+	const undo = page.getByRole('button', {
+		name: 'undo: thread removed from desktop',
+		exact: true,
+	});
+	await remove();
+	await undo.click();
+	await expect(row).toBeVisible();
+	await row.getByRole('button').first().click();
+	await expect(row).toHaveAttribute('data-selected', 'true');
+	await remove();
+	await expect(undo).toBeVisible();
+	await expect(undo).toHaveCount(0, {timeout: 8000});
+	await page.keyboard.press(undoChord);
+	await expect(row).toHaveCount(0);
+});
+
+test('#66 permanent history deletion still requires native consent and offers no Undo', async () => {
+	writeFileSync(
+		path.join(work, 'project', '.fake-nanocoder'),
+		'reported-usage',
+	);
+	const row = await openUndoFixture();
+	await page
+		.getByRole('textbox', {name: 'message', exact: true})
+		.fill('fixture history');
+	await page.getByRole('button', {name: 'send', exact: true}).click();
+	await expect(turnEnded(page)).toBeVisible();
+	await app.evaluate(({dialog}) => {
+		let calls = 0;
+		dialog.showMessageBox = (async () => {
+			calls++;
+			return {response: calls === 1 ? 1 : 0, checkboxChecked: false};
+		}) as typeof dialog.showMessageBox;
+	});
+	await openThreadActions('delete Nanocoder history…');
+	await expect(row).toBeVisible();
+	await openThreadActions('delete Nanocoder history…');
+	await expect(row).toHaveCount(0);
+	await expect(page.getByRole('button', {name: /^undo:/i})).toHaveCount(0);
+});
