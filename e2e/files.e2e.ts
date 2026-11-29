@@ -183,7 +183,7 @@ test('workbench tabs follow visual direction and all five toolbar targets fit th
 	const refresh = panel.getByRole('button', {name: 'refresh'});
 	const close = panel.getByRole('button', {name: 'close panel'});
 	for (const dir of ['ltr', 'rtl']) {
-		await panel.evaluate((node, dir) => (node.dir = dir), dir);
+		await panel.evaluate((node, dir) => node.setAttribute('dir', dir), dir);
 		for (const target of [files, review, browser, refresh, close]) {
 			const result = await target.evaluate(node => {
 				const {left, right, top, bottom} = node.getBoundingClientRect();
