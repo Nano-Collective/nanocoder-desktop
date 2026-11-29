@@ -63,11 +63,12 @@ test.afterAll(async () => {
 	rmSync(work, {recursive: true, force: true});
 });
 
-test('Fira Code loads from bundled app resources, with no network requests', async () => {
+test('the rail uses the body stack and code faces load from bundled app resources', async () => {
 	const requests: string[] = [];
 	page.on('request', request => requests.push(request.url()));
 	await page.reload();
 	const fonts = await page.evaluate(async () => {
+		await document.fonts.load('13px "Fira Code"', 'code');
 		await document.fonts.ready;
 		const sources = [...document.styleSheets].flatMap(sheet =>
 			[...sheet.cssRules].flatMap(rule =>
@@ -85,7 +86,7 @@ test('Fira Code loads from bundled app resources, with no network requests', asy
 			loaded: [...document.fonts].some(
 				face => face.family === 'Fira Code' && face.status === 'loaded',
 			),
-			family: getComputedStyle(document.body).fontFamily,
+			family: getComputedStyle(document.querySelector('.shell-project-rail') ?? document.body).fontFamily,
 			resources: sources,
 			bundledFont: {
 				status: response.status,
@@ -94,12 +95,12 @@ test('Fira Code loads from bundled app resources, with no network requests', asy
 		};
 	});
 	expect(fonts.loaded).toBe(true);
-	expect(fonts.family).toContain('"Fira Code"');
+	expect(fonts.family).toContain('Inter');
 	expect(fonts.resources.length).toBeGreaterThan(0);
 	expect(fonts.bundledFont.status).toBe(200);
 	expect(fonts.bundledFont.bytes).toBeGreaterThan(1000);
 	for (const resource of fonts.resources) {
-		expect(resource).toMatch(/^app:\/\/renderer\/assets\/fira-code-/);
+		expect(resource).toMatch(/^app:\/\/renderer\/(?:assets\/fira-code-|fonts\/[a-z]+\.woff2$)/);
 	}
 	expect(requests.filter(url => /^https?:/.test(url))).toEqual([]);
 	await expect(page.locator('html')).toHaveCSS(
@@ -227,16 +228,13 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 		name: 'mode for this thread',
 		exact: true,
 	});
-	const importLink = rail.locator('.sidebar-link', {
-		hasText: 'import sessions',
-	});
-	await expect(importLink).toBeVisible();
 	const focusOrder = [
+		page.getByRole('button', {name: 'new thread', exact: true}),
+		page.getByRole('button', {name: 'Collapse project threads'}),
 		switcher,
-		rail.getByRole('button', {name: 'new thread', exact: true}),
+		page.getByRole('button', {name: 'Project actions'}),
 		rail.locator('.thread-open'),
 		rail.locator('.sidebar-link', {hasText: 'archived'}),
-		importLink,
 		page.getByRole('button', {name: 'runtime details', exact: true}),
 		page.getByRole('button', {name: 'keyboard shortcuts', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
@@ -300,11 +298,12 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	await expect(terminal).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.locator('.shell-bottom-panel')).toHaveCount(0);
 	const focusOrder = [
+		page.getByRole('button', {name: 'new thread', exact: true}),
+		page.getByRole('button', {name: 'Collapse project threads'}),
 		switcher,
-		rail.getByRole('button', {name: 'new thread', exact: true}),
+		page.getByRole('button', {name: 'Project actions'}),
 		rail.locator('.thread-open'),
 		rail.locator('.sidebar-link', {hasText: 'archived'}),
-		rail.locator('.sidebar-link', {hasText: 'import sessions'}),
 		page.getByRole('button', {name: 'runtime details', exact: true}),
 		page.getByRole('button', {name: 'keyboard shortcuts', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),

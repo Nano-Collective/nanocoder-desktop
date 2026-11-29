@@ -188,6 +188,8 @@ export function App() {
 	const [importFor, setImportFor] = useState<string | null>(null);
 	const importOpen =
 		sessionImports.ready && importFor !== null && importFor === projectId;
+	const [collapsedProject, setCollapsedProject] = useState<string | null>(null);
+	const importOpener = useRef<HTMLElement | null>(null);
 	const [importFocus, setImportFocus] = useState(0);
 	const thread =
 		workspace.threads.find(row => row.id === workspace.activeThreadId) ?? null;
@@ -916,6 +918,7 @@ export function App() {
 		overlays.current?.notify(message),
 	);
 	const openImportPage = () => {
+		importOpener.current = focusedElement() ?? null;
 		setImportFocus(request => request + 1);
 		setImportFor(projectId);
 	};
@@ -1419,31 +1422,34 @@ export function App() {
 				}
 				projectRail={
 					<ProjectSwitch
+						key={projectId}
 						selected={currentProject}
-						onOpen={() => openDialog('projects')}
+						expanded={collapsedProject !== projectId}
+						pending={pending}
+						importReady={sessionImports.ready}
+						shortcut={newShortcut}
+						onToggle={() => setCollapsedProject(collapsedProject === projectId ? null : projectId)}
+						onNew={onNew}
+						onFiles={() => showPanel('files')}
+						onImport={openImportPage}
+						onOpen={opener => openDialog('projects', opener)}
 					/>
 				}
 				threadRail={
 					<>
-						<ThreadRail
+						{collapsedProject !== projectId && <ThreadRail
 							key={`threads:${projectId}`}
 							projectId={projectId}
 							threads={workspace.threads}
 							activeThreadId={workspace.activeThreadId}
 							pending={pending}
 							now={new Date()}
-							importCount={
-								sessionImports.ready ? sessionImports.sessions.length : null
-							}
 							retention={retentionView}
-							newThreadShortcut={newShortcut}
-							onNew={onNew}
 							onOpen={id => {
 								void openThread(id);
 							}}
 							onOpenArchives={opener => openDialog('archives', opener)}
-							onOpenImport={openImportPage}
-						/>
+						/>}
 						{projectId && (
 							<BackgroundProjects
 								items={background}
@@ -1608,7 +1614,10 @@ export function App() {
 											: undefined))
 						}
 						backLabel={thread ? 'back to selected thread' : 'back to start'}
-						onBack={() => setImportFor(null)}
+						onBack={() => {
+							setImportFor(null);
+							if (importOpener.current?.isConnected) importOpener.current.focus();
+						}}
 						onRefresh={sessionImports.refresh}
 						onImport={importSession}
 					/>
