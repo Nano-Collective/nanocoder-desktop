@@ -398,15 +398,21 @@ test('BRW-03 staying on localhost dismisses the question and keeps the setting o
 });
 
 const viewMatchesRegion = async () => {
-	const box = await page.getByRole('region', {name: 'web page'}).boundingBox();
+	const box = await page.getByRole('region', {name: 'web page'}).evaluate(element => {
+		const bounds = element.getBoundingClientRect();
+		const pane = element.closest('.shell-workbench')?.getBoundingClientRect();
+		if (!pane) throw new Error('missing workbench');
+		const x = Math.ceil(Math.max(0, bounds.left, pane.left));
+		const y = Math.ceil(Math.max(0, bounds.top, pane.top));
+		return {
+			x, y,
+			width: Math.floor(Math.min(innerWidth, bounds.right, pane.right)) - x,
+			height: Math.floor(Math.min(innerHeight, bounds.bottom, pane.bottom)) - y,
+		};
+	});
 	const view = await viewBounds();
-	return box && view
-		? view.visible &&
-				view.x === Math.round(box.x) &&
-				view.y === Math.round(box.y) &&
-				view.width === Math.round(box.width) &&
-				view.height === Math.round(box.height)
-		: false;
+	return view?.visible && view.x === box.x && view.y === box.y &&
+		view.width === box.width && view.height === box.height;
 };
 
 for (const width of [1240, 1020, 840]) {
@@ -425,6 +431,23 @@ for (const width of [1240, 1020, 840]) {
 		await expect.poll(viewMatchesRegion).toBe(true);
 	});
 }
+
+test('UI-12 browser stays beside the running terminal during dock and rail resizing', async () => {
+	await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 800));
+	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
+	await page.getByRole('button', {name: 'start terminal'}).click();
+	await openBrowserTab();
+	await openAddress(`127.0.0.1:${port}/a`);
+	const dock = page.locator('.shell-bottom-panel');
+	const guest = page.getByRole('region', {name: 'web page'});
+	for (const [name, key] of [['resize bottom panel', 'ArrowUp'], ['resize sidebar', 'ArrowRight']]) {
+		await page.getByRole('separator', {name}).press(key);
+		await expect.poll(viewMatchesRegion).toBe(true);
+		const term = await dock.boundingBox();
+		const web = await guest.boundingBox();
+		expect(term && web && term.x + term.width <= web.x).toBe(true);
+	}
+});
 
 test('BRW-01 the native view steps aside for an open dialog and returns after it closes', async () => {
 	await openBrowserTab();

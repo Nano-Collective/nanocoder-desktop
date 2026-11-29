@@ -13,6 +13,8 @@ import {
 	type AttachmentStore,
 	addAttachment,
 	attachmentKey,
+	type PendingAttachment,
+	promptAttachments,
 	chips,
 	clearAttachments,
 	forgetProjectAttachments,
@@ -131,7 +133,6 @@ import type {
 	IpcResult,
 	NanocoderRuntime,
 	ProjectFileLocation,
-	PromptAttachment,
 } from '@/shared/ipc';
 import {REPLAY_FAILURE_REASON, REPLAY_REASON} from '@/shared/thread-replay';
 
@@ -280,7 +281,7 @@ export function App() {
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
 	const attachKey =
 		projectId && thread ? attachmentKey(projectId, thread.id) : null;
-	const attached: PromptAttachment[] = attachKey
+	const attached: PendingAttachment[] = attachKey
 		? (attachments[attachKey] ?? [])
 		: [];
 	const attachReason = !thread
@@ -705,7 +706,7 @@ export function App() {
 		) {
 			const key = attachKey;
 			void controls
-				.send(attached.length ? attached : undefined)
+				.send(attached.length ? promptAttachments(attached) : undefined)
 				.then(result => {
 					// Attached context goes with one message only, then it is forgotten.
 					if (result?.ok && key)
@@ -713,7 +714,7 @@ export function App() {
 				});
 		}
 	};
-	const attach = (item: PromptAttachment) => {
+	const attach = (item: PendingAttachment) => {
 		if (!attachKey) return;
 		setAttachments(current => addAttachment(current, attachKey, item));
 		overlays.current?.notify(`attached ${labelFor(item)} to your next message`);
@@ -1433,9 +1434,12 @@ export function App() {
 												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
-												onSendToChat={url =>
-													attach({kind: 'browser-page', url})
-												}
+												onSendToChat={url => {
+													attach({kind: 'browser-page', url, displayTitle: browser.snapshot?.title?.trim().slice(0, 200) ?? ''});
+													if (document.querySelector('.shell-canvas[data-takeover="true"]'))
+														setInspector(null);
+													requestAnimationFrame(() => composerInput.current?.focus());
+												}}
 											/>
 										}
 									/>
@@ -1593,6 +1597,7 @@ export function App() {
 										setAttachments(current =>
 											removeAttachment(current, attachKey, id),
 										);
+									composerInput.current?.focus();
 								}}
 								inputRef={composerInput}
 								onDraft={controls.setDraft}

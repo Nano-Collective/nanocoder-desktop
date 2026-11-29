@@ -92,16 +92,19 @@ function useViewportBounds(
 			return;
 		}
 		let frame = 0;
+		const pane = element.closest('.shell-workbench');
 		const report = () => {
 			frame = 0;
 			const rect = element.getBoundingClientRect();
+			const clip = pane?.getBoundingClientRect();
+			const x = Math.ceil(Math.max(0, rect.left, clip?.left ?? 0));
+			const y = Math.ceil(Math.max(0, rect.top, clip?.top ?? 0));
+			const width = Math.floor(Math.min(window.innerWidth, rect.right, clip?.right ?? Infinity)) - x;
+			const height = Math.floor(Math.min(window.innerHeight, rect.bottom, clip?.bottom ?? Infinity)) - y;
 			onBounds(
-				rect.width >= 1 && rect.height >= 1
+				width >= 1 && height >= 1 && !pane?.querySelector('.dropdown[data-open]')
 					? {
-							x: Math.max(0, Math.round(rect.left)),
-							y: Math.max(0, Math.round(rect.top)),
-							width: Math.round(rect.width),
-							height: Math.round(rect.height),
+							x, y, width, height,
 						}
 					: null,
 			);
@@ -118,16 +121,19 @@ function useViewportBounds(
 		};
 		observer.observe(element);
 		observer.observe(document.body);
+		if (pane) observer.observe(pane);
 		watchSiblings();
 		const mutations = new MutationObserver(() => {
 			watchSiblings();
 			schedule();
 		});
-		if (parent) mutations.observe(parent, {childList: true});
+		if (parent) mutations.observe(parent, {childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'data-open']});
+		document.addEventListener('scroll', schedule, true);
 		window.addEventListener('resize', schedule);
 		schedule();
 		return () => {
 			if (frame !== 0) cancelAnimationFrame(frame);
+			document.removeEventListener('scroll', schedule, true);
 			observer.disconnect();
 			mutations.disconnect();
 			window.removeEventListener('resize', schedule);

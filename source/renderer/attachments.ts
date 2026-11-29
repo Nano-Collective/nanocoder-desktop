@@ -9,16 +9,32 @@ export interface AttachmentChip {
 
 // Attachments belong to one thread and live only in memory until the next
 // prompt carries them (CHAT-16): nothing here is written anywhere.
-export type AttachmentStore = Record<string, PromptAttachment[]>;
+export type PendingAttachment = PromptAttachment | {
+	kind: 'browser-page';
+	url: string;
+	displayTitle: string;
+};
+
+export type AttachmentStore = Record<string, PendingAttachment[]>;
+
+// Rebuild the strict page request. Main resolves the title from the live page.
+export function promptAttachments(items: readonly PendingAttachment[]): PromptAttachment[] {
+	return items.map(item => item.kind === 'browser-page'
+		? {kind: 'browser-page', url: item.url}
+		: item);
+}
 
 export const attachmentKey = (projectId: string, threadId: string): string =>
 	`${projectId}\u0000${threadId}`;
 
-export function labelFor(item: PromptAttachment): string {
+export function labelFor(item: PendingAttachment): string {
 	if (item.kind === 'file') return item.path;
 	if (item.kind === 'browser-page') {
 		try {
-			return `page ${new URL(item.url).host}`;
+			const url = new URL(item.url);
+			if ('displayTitle' in item && item.displayTitle)
+				return `${item.displayTitle} · ${url.origin}`;
+			return `page ${url.host}`;
 		} catch {
 			return 'page';
 		}
@@ -28,7 +44,7 @@ export function labelFor(item: PromptAttachment): string {
 		: `${item.path}:${item.startLine}-${item.endLine} (comment)`;
 }
 
-export function chips(list: readonly PromptAttachment[]): AttachmentChip[] {
+export function chips(list: readonly PendingAttachment[]): AttachmentChip[] {
 	return list.map((item, index) => ({
 		id: `${index}:${labelFor(item)}`,
 		label: labelFor(item),
@@ -39,7 +55,7 @@ export function chips(list: readonly PromptAttachment[]): AttachmentChip[] {
 export function addAttachment(
 	store: AttachmentStore,
 	key: string,
-	item: PromptAttachment,
+	item: PendingAttachment,
 ): AttachmentStore {
 	const current = store[key] ?? [];
 	if (item.kind === 'browser-page') {

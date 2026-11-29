@@ -178,7 +178,8 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
 	await page.getByRole('button', {name: 'send page to chat'}).click();
 	const chips = page.getByRole('list', {name: 'attached to your next message'});
-	await expect(chips.getByText(`page ${host}`)).toBeVisible();
+	await expect(chips.getByText(`A page · ${origin}`)).toBeVisible();
+	await expect(composer()).toBeFocused();
 	await composer().fill('what is on this page?');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect(page.getByText('files fixture done')).toBeVisible();

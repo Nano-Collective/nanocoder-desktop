@@ -142,6 +142,17 @@ export function AppShell({
 	const workbenchMax = viewport.width - rail - 420;
 	const takeover = viewport.width <= 840 || workbenchMax < 280;
 	const workbenchSize = clampSize(sizes.workbench ?? workbenchDefault, 280, workbenchMax);
+	const lastFocus = React.useRef<HTMLElement | null>(null);
+	const previousTakeover = React.useRef(takeover);
+	React.useLayoutEffect(() => {
+		const entering = takeover && !previousTakeover.current;
+		previousTakeover.current = takeover;
+		const target = lastFocus.current;
+		if (entering && workbench && target?.isConnected && target.closest('.shell-chat-column')) {
+			workbench.onClose();
+			requestAnimationFrame(() => target.focus({preventScroll: true}));
+		}
+	}, [takeover, workbench]);
 	// Reserve room for the wrapped header, composer and visible transcript rows.
 	const bottomMax = Math.min(viewport.height * 0.75, viewport.height - 300);
 	const bottomHeight = (saved?: number) =>
@@ -153,7 +164,7 @@ export function AppShell({
 		'--shell-bottom-height': `${bottom}px`,
 	} as React.CSSProperties;
 	return (
-		<div className="app-shell" style={style}>
+		<div className="app-shell" style={style} onFocusCapture={event => { lastFocus.current = event.target; }}>
 			<aside className="shell-project-rail" aria-label="project rail">
 				<ResizeHandle
 					label="resize sidebar"
@@ -203,6 +214,7 @@ export function AppShell({
 					</div>
 				</header>
 				<div className="shell-canvas" data-workbench-open={Boolean(workbench)} data-takeover={Boolean(workbench) && takeover}>
+					<div className="shell-chat-column">
 					<main
 						className="shell-stream"
 						aria-label="conversation workspace"
@@ -292,6 +304,31 @@ export function AppShell({
 							{composer && <div className="shell-composer">{composer}</div>}
 						</div>
 					</main>
+				{bottomPanel && (
+					<section
+						className="shell-bottom-panel"
+						aria-label="project tools"
+						data-shell-slot="bottom-panel"
+					>
+						<ResizeHandle
+							label="resize bottom panel"
+							axis="y"
+							direction={-1}
+							className="shell-bottom-resize"
+							size={bottom}
+							min={160}
+							max={bottomMax}
+							onResize={size =>
+								setSize('bottom', saved =>
+									size === bottomHeight(saved) ? saved : size,
+								)
+							}
+							onReset={() => setSize('bottom', undefined)}
+						/>
+						{bottomPanel}
+					</section>
+				)}
+					</div>
 					{workbench && (
 						<aside
 							className="shell-workbench"
@@ -325,30 +362,7 @@ export function AppShell({
 						</aside>
 					)}
 				</div>
-				{bottomPanel && (
-					<section
-						className="shell-bottom-panel"
-						aria-label="project tools"
-						data-shell-slot="bottom-panel"
-					>
-						<ResizeHandle
-							label="resize bottom panel"
-							axis="y"
-							direction={-1}
-							className="shell-bottom-resize"
-							size={bottom}
-							min={160}
-							max={bottomMax}
-							onResize={size =>
-								setSize('bottom', saved =>
-									size === bottomHeight(saved) ? saved : size,
-								)
-							}
-							onReset={() => setSize('bottom', undefined)}
-						/>
-						{bottomPanel}
-					</section>
-				)}
+
 			</div>
 		</div>
 	);
