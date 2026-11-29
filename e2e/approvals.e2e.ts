@@ -401,9 +401,12 @@ test('focused approvals stay fully visible across turns and widths in both theme
 			await expect(cards()).toHaveCSS('outline-width', '2px');
 			await page.getByRole('button', {name: 'Show saved draft'}).click();
 			await input().focus();
+			await expect(input()).toBeFocused();
 			await expect(cards()).toHaveCSS(
 				'border-top-color',
-				theme === 'dark' ? 'rgb(224, 175, 104)' : 'rgb(118, 81, 11)',
+				theme === 'dark'
+					? 'rgba(230, 230, 230, 0.15)'
+					: 'rgba(10, 10, 10, 0.12)',
 			);
 			await expect(cards()).toHaveCSS('outline-style', 'none');
 			await dialogs().focus();
