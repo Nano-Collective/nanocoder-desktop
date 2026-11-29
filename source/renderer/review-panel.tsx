@@ -1,4 +1,4 @@
-import {ExternalLink, FileText, RotateCw, Search} from 'lucide-react';
+import {ExternalLink, FileText, Keyboard, RotateCw, Search} from 'lucide-react';
 import * as React from 'react';
 import {
 	type DiffFindTarget,
@@ -158,6 +158,8 @@ function DiffView({
 	const [findFocusRequest, setFindFocusRequest] = React.useState(0);
 	const [findFingerprint, setFindFingerprint] = React.useState(fingerprint);
 	const [find, setFind] = React.useState(closedFind);
+	const [showKeys, setShowKeys] = React.useState(false);
+	const keysId = React.useId();
 	if (findFingerprint !== fingerprint) {
 		setFindFingerprint(fingerprint);
 		// A refresh of the same file keeps an open find bar and searches the new rows.
@@ -495,13 +497,23 @@ function DiffView({
 				>
 					<ExternalLink size={15} aria-hidden="true" />
 				</Button>
+				<Button
+					className="review-tool"
+					aria-label="diff shortcuts"
+					title="diff shortcuts"
+					aria-controls={keysId}
+					aria-expanded={showKeys}
+					onClick={() => setShowKeys(open => !open)}
+				>
+					<Keyboard size={15} aria-hidden="true" />
+				</Button>
 			</header>
 			{missingTargetLine !== null && (
 				<p className="files-hint" role="status">
 					line {missingTargetLine} is outside the displayed diff.
 				</p>
 			)}
-			<p className="files-hint">
+			<p id={keysId} className="files-hint" hidden={!showKeys}>
 				{keyHint(
 					'↑↓ move · ⇧↑↓ extend · click and shift-click select · esc clears',
 				)}
@@ -901,15 +913,19 @@ export function ReviewPanel({
 			</p>
 			{state.status === 'error' && <p role="alert">{state.error}</p>}
 			<div className="review-filters" role="group" aria-label="filter changes">
-				{FILTERS.map(filter => (
-					<Button
-						key={filter.id}
-						aria-pressed={state.filter === filter.id}
-						onClick={() => onFilter(filter.id)}
-					>
-						{filter.label}
-					</Button>
-				))}
+				<select
+					aria-label="filter changes"
+					value={state.filter}
+					onChange={event =>
+						onFilter(event.currentTarget.value as ReviewFilter)
+					}
+				>
+					{FILTERS.map(filter => (
+						<option key={filter.id} value={filter.id}>
+							{filter.label}
+						</option>
+					))}
+				</select>
 				<Button
 					className="review-tool"
 					onClick={onRefresh}
