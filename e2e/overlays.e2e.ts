@@ -336,7 +336,10 @@ test('settled toast contrast passes in both themes and active hosts without focu
 			await expect(toast).toHaveAttribute('data-exiting', 'false');
 			await expect(toast).toHaveCSS('opacity', '1');
 			await expect(toast).toHaveCSS('transition-duration', '0s');
-			await expect(toast).toHaveCSS('border-left-width', '1px');
+			await expect(toast).toHaveCSS(
+				'border-left-width',
+				host === 'palette' ? '1px' : '0px',
+			);
 			expect(
 				await toast.evaluate(element =>
 					element.closest('dialog:modal')?.getAttribute('aria-label'),

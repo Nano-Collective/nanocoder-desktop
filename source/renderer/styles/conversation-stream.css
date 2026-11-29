@@ -414,7 +414,7 @@ details[open] > summary .stream-disclosure::before {
 	background: transparent;
 	border-color: transparent;
 }
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
 	.gate-message-user {
 		position: relative;
 	}
