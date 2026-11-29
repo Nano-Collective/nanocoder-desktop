@@ -1,7 +1,7 @@
 import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {ArchivesDialogBody, archivedAge} from '@/renderer/archives-dialog';
+import {ArchivedThreads, archivedAge} from '@/renderer/archives-dialog';
 import {
 	CapabilitiesDialogBody,
 	capabilityRows,
@@ -101,6 +101,7 @@ function dialogs(kind: WorkspaceDialog) {
 			now: new Date('2026-03-20T12:00:00.000Z'),
 			pending: false,
 			onUnarchive() {},
+			onBack() {},
 		},
 		diagnostics: null,
 		filePicker: {projectId: null, onSelect() {}},
@@ -225,12 +226,13 @@ test('archive ages are compact and never invented', t => {
 
 test('archived rows escape titles and offer unarchive without selection wording', t => {
 	const html = renderToStaticMarkup(
-		createElement(ArchivesDialogBody, {
+		createElement(ArchivedThreads, {
 			threads: [thread],
 			projectName: 'fixture',
 			now: new Date('2026-03-20T12:00:00.000Z'),
 			pending: false,
 			onUnarchive() {},
+			onBack() {},
 		}),
 	);
 	t.notRegex(html, /<script\b/i);
@@ -239,12 +241,13 @@ test('archived rows escape titles and offer unarchive without selection wording'
 	t.true(html.includes('restoring a row does not select, resume or send'));
 	t.true(html.includes('aria-label="unarchive &lt;script&gt;thread'));
 	const empty = renderToStaticMarkup(
-		createElement(ArchivesDialogBody, {
+		createElement(ArchivedThreads, {
 			threads: [],
 			projectName: 'fixture',
 			now: new Date(),
 			pending: false,
 			onUnarchive() {},
+			onBack() {},
 		}),
 	);
 	t.true(empty.includes('no archived threads'));
@@ -316,7 +319,6 @@ test('each workspace dialog titles itself in the shared shell', t => {
 		['projects', 'your projects', 'dialog-shell projects-dialog'],
 		['runtime', 'runtime details', 'dialog-shell'],
 		['capabilities', 'capabilities, with reasons', 'dialog-shell'],
-		['archives', 'archived threads', 'dialog-shell'],
 		['diagnostics', 'review captured diagnostics', 'dialog-shell'],
 	];
 	for (const [kind, title, shellClass] of titles) {

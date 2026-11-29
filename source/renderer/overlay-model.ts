@@ -35,7 +35,6 @@ export const workspaceDialogLabels = {
 	projects: 'your projects',
 	runtime: 'runtime details',
 	capabilities: 'capabilities, with reasons',
-	archives: 'archived threads',
 	diagnostics: 'review captured diagnostics',
 	'file-picker': 'go to file',
 	settings: 'settings',

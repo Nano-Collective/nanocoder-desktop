@@ -55,6 +55,7 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 			closeLabel="close thread actions"
 			onClose={api.close}
 		>
+			<p className="dialog-target">{thread.title} · {data.projectName}</p>
 			<div className="thread-menu-items">
 				<Button
 					className="thread-menu-item"
@@ -142,6 +143,7 @@ function RenameDialog({thread, data, api}: BodyProps) {
 					<input
 						data-autofocus
 						value={title}
+						onFocus={event => event.currentTarget.select()}
 						maxLength={200}
 						onChange={event => setTitle(event.target.value)}
 					/>

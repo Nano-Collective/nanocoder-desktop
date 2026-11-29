@@ -290,7 +290,7 @@ export const states: CaptureState[] = [
 		stem: 'archives',
 		manifestId: 'archives',
 		fixture: 'extensions, no edits',
-		how: `send "earlier export research", new thread "keyboard navigation", new thread "${MAIN}" (each permission allowed), archive the first two from the header thread actions and confirm each archive dialog, open the rail's "archived 2" link to show the archived threads dialog with unarchive`,
+		how: `send "earlier export research", new thread "keyboard navigation", new thread "${MAIN}" (each permission allowed), archive the first two from the header thread actions and confirm each archive dialog, open the rail's "archived 2" link to show the archived threads page with unarchive`,
 		async reach(capture) {
 			const page = await openProject(capture, 'extensions');
 			await finishedTurn(page, 'earlier export research');
@@ -321,7 +321,7 @@ export const states: CaptureState[] = [
 			const opener = page.getByRole('button', {name: /^archived/});
 			await expect(opener).toContainText('2');
 			await opener.click();
-			const dialog = page.getByRole('dialog', {
+			const dialog = page.getByRole('region', {
 				name: 'archived threads',
 				exact: true,
 			});

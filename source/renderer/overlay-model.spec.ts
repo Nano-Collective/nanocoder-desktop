@@ -264,7 +264,6 @@ test('workspace dialogs take their accessible names from the overlay labels (E-0
 	t.is(dialogLabel('projects'), 'your projects');
 	t.is(dialogLabel('runtime'), 'runtime details');
 	t.is(dialogLabel('capabilities'), 'capabilities, with reasons');
-	t.is(dialogLabel('archives'), 'archived threads');
 	t.is(dialogLabel('diagnostics'), 'review captured diagnostics');
 });
 
