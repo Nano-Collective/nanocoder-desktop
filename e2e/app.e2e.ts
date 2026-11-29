@@ -106,7 +106,7 @@ test('the preload bridge exposes typed methods only', async () => {
 		'queueFollowUp',
 	]);
 	expect(nested.files).toEqual(
-		['list', 'onEvent', 'openInEditor', 'preview', 'reveal'].sort(),
+		['list', 'onEvent', 'openInEditor', 'preview', 'reveal', 'search'].sort(),
 	);
 	expect(nested.review).toEqual(['agentDiff', 'diff', 'status']);
 	expect(new Set(nested.types)).toEqual(new Set(['function']));

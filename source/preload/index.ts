@@ -22,6 +22,7 @@ const api: DesktopApi = {
 	},
 	files: {
 		list: request => ipcRenderer.invoke(FILES_CHANNELS.list, request),
+		search: request => ipcRenderer.invoke(FILES_CHANNELS.search, request),
 		preview: request => ipcRenderer.invoke(FILES_CHANNELS.preview, request),
 		openInEditor: request =>
 			ipcRenderer.invoke(FILES_CHANNELS.openInEditor, request),

@@ -46,7 +46,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `e2e/terminal.e2e.ts`, `planning/terminal.md` | Hidden native teardown, terminal UI, focus, contrast and theme/width screenshots, plus local implementation limits |
 | `source/main/ipc/workspace.ts` | Strict workspace request schemas and injectable handlers; absent services return `UNAVAILABLE` |
 | `source/main/files/safe-path.ts`, `source/main/files/limits.ts` | The one relative-path validator, contained realpath resolution and post-open identity check, and every bound the file service and ACP reads share (`SEC-03`, `SEC-04`) |
-| `source/main/files/file-service.ts`, `source/main/files/encoding.ts` | Lazy one-folder listings, bounded text previews, encoding detection that never rewrites, and the `.git` and outside-link refusals (`FILE-01` to `FILE-04`, `FILE-10`) |
+| `source/main/files/file-service.ts`, `source/main/files/encoding.ts` | Lazy one-folder listings, bounded recursive path search (`files:search`, no persistent index or content reads), bounded text previews, encoding detection that never rewrites, and the `.git` and outside-link refusals (`FILE-01` to `FILE-04`, `FILE-10`) |
 | `source/main/files/watcher.ts`, `source/main/files/editor.ts` | Debounced project watching with a limit fallback, and editor and reveal handoff from known absolute paths (`FILE-05` to `FILE-07`, `DEC-43`) |
 | `source/main/files/acp-fs.ts`, `source/main/files/attachments.ts` | Root-checked `fs/read_text_file` answers for Nanocoder and transient prompt attachments (`ACP-11`, `SEC-20`, `FILE-08`, `CHAT-16`) |
 | `source/main/files/runtime.ts`, `source/main/ipc/files.ts`, `source/shared/files.ts`, `source/shared/review.ts` | Composition of files, Git, watching and turn tracking; strict file and review IPC; shared contracts |
@@ -55,7 +55,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `source/main/git/locate.ts`, `source/main/git/git-service.ts`, `source/main/git/status-parser.ts` | Absolute Git discovery, cached NUL-delimited status, per-file diffs and tree marks (`GIT-01` to `GIT-04`, `GIT-13`) |
 | `source/main/git/agent-changes.ts`, `source/main/nanocoder/timeline.ts`, `source/main/git/agent-changes.acp.ts` | Phase 2.9 agent changes view: bounded parsing of Nanocoder's snapshot list and `_nanocoder/timeline/read` answers, the last turn's baseline per file, and a diff of that text with the file through `GitService.compare` (`git diff --no-index`, snapshot on stdin, nothing written); falls back to the full diff with a reason; off unless safe probes confirm the methods (`GIT-09`, `GIT-10`, `DEC-44`) |
 | `source/main/git/turn-tracker.ts`, `source/main/git/review-service.ts` | Last-turn touched labels from edit tool calls and commits made during a turn (`GIT-05`, `GIT-12`) |
-| `source/renderer/files-controller.ts`, `source/renderer/review-controller.ts`, `source/renderer/diff-parse.ts` | Lazy tree and review state with stale-answer guards, tree and diff keyboard models, unified-diff parsing |
+| `source/renderer/files-controller.ts`, `source/renderer/review-controller.ts`, `source/renderer/diff-parse.ts`, `source/renderer/file-picker-controller.ts`, `source/renderer/file-picker-dialog.tsx` | Lazy tree with collapsed-folder staleness tracking, review state with line targeting, bounded `Cmd/Ctrl+P` file picker with stale-request guards, tree and diff keyboard models, unified-diff parsing |
 | `source/renderer/diff-virtual.ts`, `source/renderer/review-interaction.ts` | Capped full-model row coordinates, ordered viewport/pinned keyboard rows, one row-height contract, and memory-only project/path/side-scoped drafts with exact-diff range invalidation and shared IPC comment bounds |
 | `source/renderer/workbench.tsx`, `source/renderer/file-tree.tsx`, `source/renderer/file-preview.tsx`, `source/renderer/review-panel.tsx`, `source/renderer/code-editor.ts` | The files and review panel; CodeMirror loads lazily inside a shadow root so the strict style policy holds |
 | `source/renderer/attachments.ts` | Per-thread, in-memory prompt attachments that ride with one message and are then forgotten |
@@ -67,7 +67,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `source/main/store/migrations/` | Numbered, transactional schema upgrades, with a backup before upgrading an existing database |
 | `source/main/store/migrations/003-manual-thread-titles.ts` | Main-only boolean for durable manual-title precedence; existing titles are conservatively protected (`CHAT-12`) |
 | `source/main/composer/composer-state.ts`, `source/main/ipc/composer.ts`, `source/shared/composer.ts`, `source/renderer/composer-queue.ts`, `source/renderer/use-follow-up.ts`, `source/renderer/prompt-history.ts` | Main-owned memory-only follow-up queue with claim-token prompt admission (`DATA-04`, `DEC-08`, `CHAT-17`), renderer queue/status projection and transcript-only `ArrowUp`/`ArrowDown` prompt recall (`#70`) |
-| `source/main/store/migrations/004-thread-execution-identities.ts`, `source/main/store/migrations/008-turn-prompt-provenance.ts`, `source/main/store/thread-execution-identities.ts`, `source/main/store/prompt-authenticator.ts` | Main-only structural turn/execution identities, scoped authentication of typed prompts for replay recall, revision guards and atomic run metadata commits |
+| `source/main/store/migrations/004-thread-execution-identities.ts`, `source/main/store/migrations/009-turn-prompt-provenance.ts`, `source/main/store/thread-execution-identities.ts`, `source/main/store/prompt-authenticator.ts` | Main-only structural turn/execution identities, scoped authentication of typed prompts for replay recall, revision guards and atomic run metadata commits |
 | `source/main/store/repositories.ts` | Project/thread metadata only, scoped queries, canonical paths and cascade removal |
 | `source/main/store/validation.ts` | Allowlisted metadata schemas, including the settings/UI patches shared with IPC |
 | `source/main/nanocoder/supervisor-contracts.ts` | Main-only per-project supervisor interface |
@@ -101,7 +101,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `source/main/nanocoder/protocol-stream.ts` | Reads stdout as ACP only; anything else ends the connection |
 | `source/main/nanocoder/stderr-ring.ts` | Bounded, redacted, in-memory ring for Nanocoder's stderr |
 | `source/main/nanocoder/permissions.ts` | Holds each permission request until the user answers; only an option Nanocoder offered counts |
-| `source/main/nanocoder/turn-events.ts`, `source/main/nanocoder/turn-metadata.ts` | Normalises SDK stream updates and allowlisted vendor metadata without adding capabilities |
+| `source/main/nanocoder/turn-events.ts`, `source/main/nanocoder/turn-metadata.ts`, `source/main/nanocoder/project-location.ts` | Normalises SDK stream updates, allowlisted vendor metadata and canonical in-project tool-location / `file://` plan-URI annotations without adding capabilities |
 | `source/main/nanocoder/subagent-display.ts`, `source/shared/subagents.ts` | Bounded display-only delegation and permission source hints, never routing or answer authority |
 | `source/main/store/agent-runs.ts`, `source/main/nanocoder/subagent-runs.ts` | Metadata-only repository and forkable passive observer; ThreadService owns atomic live/replay association |
 | `source/main/threads/thread-history-observer.ts` | Scoped atomic live/replay observation, disposable staging, strict slot/epoch guards and post-commit-only observer activation |
@@ -138,6 +138,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `planning/projects-and-trust.md` | Project opening, safe summary limits, the pre-trust probe exception and remaining Nanocoder trust gaps |
 | `planning/app-shell.md` | Shell composition, supervisor badge rules and locked multi-width QA |
 | `source/renderer/overlays.tsx`, `source/renderer/overlay-model.ts` | U.12 renderer-only command palette, shortcuts, focus return and clock-injected toast queue |
+| `source/renderer/settings-dialog.tsx`, `source/renderer/settings-controller.ts`, `source/renderer/theme.ts`, `source/main/store/migrations/008-workspace-settings.ts`, `e2e/settings.e2e.ts` | Workspace settings home inside the shared dialog: appearance with live `system` theme sync, browser defaults/policies/profiles with `RISK-12` scope wording, read-only session retention, opt-in terminal auto-start and shared shortcuts list |
 | `planning/ui-overlays.md` | Overlay commands, keyboard rules and notification verification |
 | `THIRD-PARTY-NOTICES.txt`, `scripts/generate-notices.mjs`, `scripts/lib/notices.mjs`, `scripts/notice-policy.json` | Phase 4.3 third-party notices: the committed desktop file is generated, never hand-edited, from the packages the build bundles; the runtime's is generated at packaging from the staged tree; the policy lists accepted licences and the one recorded exception; the Notices CI job and the packaged smoke test fail when they are stale or missing (`REL-06`) |
 | `source/main/nanocoder/capabilities.ts` | Records `initialize` capabilities and builds feature gates with reasons; extensions need safe probes |
@@ -152,6 +153,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `e2e/supervisor-recovery.e2e.ts` | Crash/retry, saved-history replay, both-theme CHAT-09 keyboard/native recovery actions, crash-loop limits and reviewed diagnostics refusals |
 | `e2e/streaming.e2e.ts` | Fake stream cadence, ordered rendering, input/scroll/frame response, safe resources and multi-width stream QA |
 | `e2e/find.e2e.ts` | Built-app transcript and 5,000-row diff find, focus routing, terminal/browser non-interception, zero persistence, streaming perf with find open and snapshot failure anchoring |
+| `e2e/file-open.e2e.ts` | Built-app transcript tool-location and plan-URI opening (preview at line and review diff), `Cmd/Ctrl+P` file picker with terminal non-interception and focus return, collapsed-folder stale reload and both-theme contrast |
 | `e2e/replay-gates.e2e.ts` | Mounted replay success/failure refusals, editable unqueued drafts and 200-message post-replay usability timing (`PERF-03`) |
 | `e2e/session-import.e2e.ts` | Both-theme keyboard saved-session import, no ACP/selection/draft side effects, explicit same-session resume and project ownership |
 | `e2e/session-import-focus.e2e.ts`, `e2e/qa/session-import-focus-harness.ts` | Mounted pending-import focus guards (a control outside the import list, and scope) and preserved keyboard-only return in both themes |
@@ -163,6 +165,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `scripts/node-sidecar.json` | The pinned Node sidecar: exact version and SHA-256 per platform (`DEC-38`) |
 | `scripts/fetch-node-sidecar.mjs`, `scripts/measure-runtime.mjs` | Download and verify the sidecar; measure both runtimes (phase G.6) |
 | `electron.vite.config.ts`, `electron-builder.yml` | Build and packaging |
+| `build/icon.png`, `build/icon.icns`, `build/icon.ico`, `build/icons/` | The 1024px app icon and its macOS, Windows and Linux packaging variants. Linux and Windows windows use the source PNG, copied to `resources/app-icon.png` in packaged builds. The development Dock icon follows the hidden-launch guard. |
 | `.github/workflows/desktop-checks.yml` | Local CI jobs beside the shared `pr-checks` |
 
 ## Development Commands
