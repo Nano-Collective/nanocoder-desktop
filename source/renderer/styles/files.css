@@ -179,26 +179,43 @@
 	flex-direction: column;
 	gap: 6px;
 	min-height: 0;
-	padding-top: 8px;
-	border-top: 1px solid var(--colors-stroke);
+	min-width: 0;
+	overflow: auto;
+	border-inline-start: 1px solid var(--colors-stroke);
+	padding-inline-start: 8px;
 }
 
 .file-preview-header {
+	grid-column: 1 / -1;
 	display: flex;
-	flex-wrap: wrap;
 	align-items: flex-start;
-	justify-content: space-between;
 	gap: 8px;
+	padding-block-end: 5px;
+	border-bottom: 1px solid var(--colors-stroke);
 }
 
-.file-preview-title h3,
-.file-preview-title p {
-	margin: 0;
+.file-preview-info {
+	min-width: 0;
+	flex: 1;
 }
 
-.file-preview-title h3 {
-	font-size: 14px;
-	font-weight: 600;
+.file-preview-info summary {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 28px;
+	cursor: pointer;
+}
+
+.file-preview-info summary span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.file-preview-info svg {
+	flex: none;
+	color: var(--colors-on-surface-muted);
 }
 
 .file-preview-path,
@@ -211,8 +228,20 @@
 
 .file-preview-actions {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
+	align-items: center;
+	gap: 2px;
+}
+
+.file-preview-actions .ui-button {
+	min-height: 28px;
+	padding: 2px 6px;
+}
+
+.file-preview-actions .ui-button:not(:first-child) {
+	width: 28px;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
 }
 
 .preview-metadata {
@@ -564,10 +593,11 @@
 
 .files-layout[data-preview="true"] {
 	grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	row-gap: 6px;
 }
 
-.files-explorer,
-.files-layout .file-preview {
+.files-explorer {
 	min-width: 0;
 	overflow: auto;
 }
@@ -586,23 +616,6 @@
 
 .files-explorer .file-picker-dir {
 	text-align: start;
-}
-
-.files-layout .file-preview {
-	border-top: 0;
-	border-left: 1px solid var(--colors-stroke);
-	padding: 4px 0 4px 8px;
-}
-
-.file-preview-title {
-	min-width: 0;
-	overflow-wrap: anywhere;
-	white-space: normal;
-}
-
-.file-preview-title summary {
-	color: var(--colors-on-surface-muted);
-	cursor: pointer;
 }
 
 .composer-chip[data-page] {

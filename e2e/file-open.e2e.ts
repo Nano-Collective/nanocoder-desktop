@@ -160,8 +160,11 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	await openLong.click();
 	const preview = page.locator('.file-preview');
 	await expect(preview).toBeVisible();
-	await expect(preview.locator('.file-preview-path')).toHaveText('src/long.ts');
-	await expect(preview.locator('.file-preview-meta')).toContainText('line 45');
+	await page
+		.getByRole('button', {name: 'file details for long.ts'})
+		.press('Enter');
+	await expect(page.locator('.file-preview-path')).toHaveText('src/long.ts');
+	await expect(page.locator('.file-preview-meta')).toContainText('line 45');
 	await expect(preview.locator('.cm-target-line')).toContainText('line45');
 
 	// Plan file URI inside the project opens preview at its line; external URI stays plain.
@@ -174,10 +177,9 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 		page.getByText('plan file not opened: https://example.com/plan.md'),
 	).toBeVisible();
 	await openPlan.click();
-	await expect(preview.locator('.file-preview-path')).toHaveText(
-		'docs/plan.md',
-	);
-	await expect(preview.locator('.file-preview-meta')).toContainText('line 4');
+	await page.getByRole('button', {name: 'file details for plan.md'}).click();
+	await expect(page.locator('.file-preview-path')).toHaveText('docs/plan.md');
+	await expect(page.locator('.file-preview-meta')).toContainText('line 4');
 
 	// Changed file tool location opens Review diff instead of plain preview.
 	await sendMessage('edit src/a.ts');
@@ -443,12 +445,25 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	await search.press('Enter');
 	const preview = page.getByRole('region', {name: `preview of ${name}`});
 	await expect(preview).toBeFocused();
-	await preview.getByText('full path', {exact: true}).click();
-	await expect(preview.locator('.file-preview-path')).toHaveText(path);
+	const details = page.getByRole('button', {name: `file details for ${name}`});
+	await details.press('Enter');
+	await expect(page.locator('.file-preview-path')).toHaveText(path);
+	await expect(page.locator('.file-preview-meta')).toContainText(
+		'32 B · UTF-8',
+	);
+	await details.press('Space');
+	const header = await page.locator('.file-preview-header').boundingBox();
 	const explorer = await page.locator('.files-explorer').boundingBox();
 	const document = await preview.boundingBox();
 	expect(
-		explorer && document && explorer.x + explorer.width <= document.x + 1,
+		header &&
+			explorer &&
+			document &&
+			header.x <= explorer.x &&
+			header.x + header.width >= document.x + document.width - 1 &&
+			explorer.x + explorer.width <= document.x + 1 &&
+			Math.abs(explorer.y - document.y) < 1 &&
+			header.y + header.height <= document.y,
 	).toBe(true);
 });
 

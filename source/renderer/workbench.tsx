@@ -1,6 +1,6 @@
 import {FileDiff, Folder, Globe, type LucideIcon} from 'lucide-react';
 import * as React from 'react';
-import {FilePreview} from '@/renderer/file-preview';
+import {FilePreview, FilePreviewHeader} from '@/renderer/file-preview';
 import {FileSearch} from '@/renderer/file-search';
 import {FileTree} from '@/renderer/file-tree';
 import {Icon} from '@/renderer/icons';
@@ -152,6 +152,16 @@ export function Workbench({
 						className="files-layout"
 						data-preview={Boolean(files.state.preview)}
 					>
+						{files.state.preview && (
+							<FilePreviewHeader
+								preview={files.state.preview}
+								attachReason={attachReason}
+								onAttach={onAttachFile}
+								onOpenEditor={(path, line) => void editor(path, line)}
+								onReveal={path => void reveal(path)}
+								onClose={files.closePreview}
+							/>
+						)}
 						<FileSearch
 							key={searchProjectId}
 							projectId={searchProjectId}
@@ -188,11 +198,6 @@ export function Workbench({
 							<FilePreview
 								preview={files.state.preview}
 								attachReason={attachReason}
-								message={null}
-								onAttach={onAttachFile}
-								onOpenEditor={(path, line) => void editor(path, line)}
-								onReveal={path => void reveal(path)}
-								onClose={files.closePreview}
 							/>
 						)}
 					</div>
