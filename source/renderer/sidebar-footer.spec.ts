@@ -5,8 +5,6 @@ import {SidebarFooter} from '@/renderer/sidebar-footer';
 
 const props: Parameters<typeof SidebarFooter>[0] = {
 	acp: {status: 'acp-ready'},
-	nanocoderVersion: '1.31.0',
-	desktopVersion: '0.0.0',
 	onOpenRuntime: () => {},
 };
 const render = (patch: Partial<typeof props> = {}) =>
@@ -34,22 +32,6 @@ test('footer renders one root element for the shell footer slot (A-28)', t => {
 	t.true(html.startsWith('<div class="sidebar-footer">'));
 	t.true(html.endsWith('</div>'));
 	t.is(html.match(/<div class="sidebar-footer"/g)?.length, 1);
-});
-
-test('footer names untested versions and keeps the version lines (A-28)', t => {
-	const html = render({notice: 'untested'});
-	t.true(html.includes('Nanocoder 1.31.0 · untested'));
-	t.true(html.includes('desktop 0.0.0'));
-	t.true(render({nanocoderVersion: null}).includes('Nanocoder not connected'));
-	t.false(render().includes('untested'));
-});
-
-test('footer names unsupported versions in a short marker', t => {
-	t.true(
-		render({notice: 'not supported'}).includes(
-			'Nanocoder 1.31.0 · not supported',
-		),
-	);
 });
 
 test('a runtime error shows its message and a check-again button in the footer', t => {

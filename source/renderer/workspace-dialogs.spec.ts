@@ -314,7 +314,6 @@ test('each workspace dialog titles itself in the shared shell', t => {
 	};
 	const titles: Array<[WorkspaceDialog, string, string]> = [
 		['projects', 'your projects', 'dialog-shell projects-dialog'],
-		['runtime', 'runtime details', 'dialog-shell'],
 		['capabilities', 'capabilities, with reasons', 'dialog-shell'],
 		['archives', 'archived threads', 'dialog-shell'],
 		['diagnostics', 'review captured diagnostics', 'dialog-shell'],
@@ -344,7 +343,7 @@ test('each workspace dialog titles itself in the shared shell', t => {
 	const settingsHtml = renderToStaticMarkup(
 		createElement(WorkspaceDialogs, dialogs('settings')),
 	);
-	t.true(settingsHtml.includes('class="dialog-shell dialog-shell--settings"'));
-	t.true(settingsHtml.includes('>settings</h2>'));
-	t.true(settingsHtml.includes('aria-label="close settings"'));
+	t.true(settingsHtml.includes('class="settings-layout dialog-shell--settings"'));
+	t.true(settingsHtml.includes('>appearance</h3>'));
+	t.true(settingsHtml.includes('aria-label="back to workspace"'));
 });

@@ -140,7 +140,7 @@ const findTab = (html: string, name: string) => {
 const options = (html: string) =>
 	[...html.matchAll(/role="option"[^>]*>([^<]*)<\/li>/g)].map(m => m[1]);
 
-test('the dialog is the shared shell with a close action and five section tabs', t => {
+test('the dialog is the shared shell with a close action and six section tabs', t => {
 	const html = render('appearance');
 	t.true(html.includes('class="settings-sidebar"'));
 	t.true(html.includes('aria-label="back to workspace"'));
@@ -150,7 +150,7 @@ test('the dialog is the shared shell with a close action and five section tabs',
 			'role="tablist" aria-label="settings sections" aria-orientation="vertical"',
 		),
 	);
-	t.is(count(html, 'role="tab"'), 5);
+	t.is(count(html, 'role="tab"'), 6);
 	for (const name of [
 		'appearance',
 		'browser',
@@ -179,7 +179,7 @@ for (const section of [
 		t.true(attrs?.includes('aria-selected="true"') ?? false);
 		t.true(attrs?.includes('tabindex="0"') ?? false);
 		t.true(html.includes(`<h3>${section}</h3>`));
-		t.is(count(html, 'tabindex="-1"'), section === 'appearance' ? 6 : 4);
+		t.is(count(html, 'tabindex="-1"'), section === 'appearance' ? 7 : 5);
 	});
 
 test('the dialog opens on appearance by default', t => {

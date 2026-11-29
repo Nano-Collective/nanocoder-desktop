@@ -28,11 +28,7 @@ import {
 	ProjectsDialogFooter,
 	type ProjectsDialogProps,
 } from '@/renderer/projects-dialog';
-import {
-	RuntimeDialogBody,
-	RuntimeDialogFooter,
-	type RuntimeDialogProps,
-} from '@/renderer/runtime-dialog';
+import type {RuntimeDialogProps} from '@/renderer/runtime-dialog';
 import {
 	SettingsDialog,
 	type SettingsDialogProps,
@@ -81,24 +77,6 @@ export function WorkspaceDialogs({
 					<ProjectsDialogBody {...projects} />
 				</DialogShell>
 			);
-		case 'runtime':
-			return (
-				<DialogShell
-					title={workspaceDialogLabels.runtime}
-					closeLabel={closeLabel}
-					onClose={onClose}
-					footer={
-						<RuntimeDialogFooter
-							diagnosticsBusy={runtime.diagnosticsBusy}
-							onCapabilities={runtime.onCapabilities}
-							onDiagnostics={runtime.onDiagnostics}
-							onClose={onClose}
-						/>
-					}
-				>
-					<RuntimeDialogBody {...runtime} />
-				</DialogShell>
-			);
 		case 'capabilities':
 			return (
 				<DialogShell
@@ -144,8 +122,9 @@ export function WorkspaceDialogs({
 			);
 		case 'file-picker':
 			return <FilePickerDialog {...filePicker} onClose={onClose} />;
+		case 'runtime':
 		case 'settings':
-			return <SettingsDialog {...settings} onClose={onClose} />;
+			return <SettingsDialog {...settings} runtime={runtime} initialSection={kind === 'runtime' ? 'runtime' : settings.initialSection} onClose={onClose} />;
 		default:
 			return null;
 	}

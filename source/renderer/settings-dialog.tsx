@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {Dropdown} from '@/renderer/dropdown';
+import {RuntimeDialogBody, RuntimeDialogFooter, type RuntimeDialogProps} from '@/renderer/runtime-dialog';
 import {validateBrowserDefaultInput} from '@/renderer/settings-controller';
 import {ShortcutsList} from '@/renderer/shortcuts-list';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
@@ -19,6 +20,7 @@ export type SettingsSection =
 	| 'browser'
 	| 'sessions'
 	| 'terminal'
+	| 'runtime'
 	| 'shortcuts';
 
 type Outcome = Promise<boolean> | void;
@@ -41,6 +43,7 @@ export interface SettingsBrowserProps {
 export interface SettingsDialogProps {
 	settings: DesktopSettings;
 	logoSrc?: string;
+	runtime?: RuntimeDialogProps;
 	saving: boolean;
 	error: string | null;
 	effectiveTheme: EffectiveTheme;
@@ -59,6 +62,7 @@ const SECTIONS: readonly SettingsSection[] = [
 	'browser',
 	'sessions',
 	'terminal',
+	'runtime',
 	'shortcuts',
 ];
 
@@ -634,7 +638,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 								setSection(SECTIONS[next]);
 							}}
 						>
-							<Icon name={({appearance: 'sun', browser: 'files', sessions: 'archive', terminal: 'expand', shortcuts: 'keyboard'} as const)[name]} />
+							<Icon name={({appearance: 'sun', browser: 'files', sessions: 'archive', terminal: 'expand', runtime: 'info', shortcuts: 'keyboard'} as const)[name]} />
 							<span>{name}</span>
 						</button>
 					))}
@@ -689,6 +693,13 @@ export function SettingsDialog(props: SettingsDialogProps) {
 					{section === 'sessions' && <Sessions retention={props.retention} />}
 					{section === 'terminal' && (
 						<Terminal settings={settings} onUpdateSettings={onUpdateSettings} />
+					)}
+					{section === 'runtime' && props.runtime && (
+						<>
+							<h4>Agent connection</h4>
+							<RuntimeDialogBody {...props.runtime} />
+							<div className="settings-row"><RuntimeDialogFooter {...props.runtime} onClose={onClose} /></div>
+						</>
 					)}
 					{section === 'shortcuts' && (
 						<ShortcutsList
