@@ -3,6 +3,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	writeFileSync,
 } from 'node:fs';
@@ -235,7 +236,10 @@ for (const outcome of ['complete', 'fail', 'missing'] as const) {
 				if (!result.ok) throw new Error(result.error.code);
 				return result.value;
 			}, scope);
-			writeFileSync(path.join(project, '.fake-replay-release'), outcome);
+			// Publish the complete outcome before the fake process observes the file.
+			const release = path.join(project, '.fake-replay-release');
+			writeFileSync(`${release}.tmp`, outcome);
+			renameSync(`${release}.tmp`, release);
 			const restarted = await page.evaluate(
 				() => (window as unknown as GateWindow).replayRestart,
 			);
