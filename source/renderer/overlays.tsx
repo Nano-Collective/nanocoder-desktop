@@ -196,6 +196,7 @@ export function OverlayProvider({
 	const [toast, setToast] = useState<Toast | null>(null);
 	const [undoToasts, setUndoToasts] = useState<UndoToast[]>([]);
 	const [themeError, setThemeError] = useState('');
+	const themeAttempt = useRef(0);
 	const dialog = useRef<HTMLDialogElement>(null);
 	const latestHooks = useRef({
 		canClose,
@@ -461,11 +462,17 @@ export function OverlayProvider({
 		};
 	}, [close, mac, open, runNewThread]);
 
-	const changeTheme = async (theme: ThemeChoice): Promise<boolean> => {
+	const changeTheme = async (
+		theme: ThemeChoice,
+		source: 'palette' | 'settings',
+	): Promise<boolean> => {
+		const attempt = ++themeAttempt.current;
 		setThemeError('');
 		const resolved = (await latestHooks.current.onSelectTheme?.(theme)) ?? null;
+		if (attempt !== themeAttempt.current) return resolved !== null;
 		if (!resolved) {
-			setThemeError('theme could not be saved. try again.');
+			if (source === 'palette')
+				setThemeError('theme could not be saved. try again.');
 			return false;
 		}
 		notifications.current?.push(
@@ -475,7 +482,7 @@ export function OverlayProvider({
 		);
 		return true;
 	};
-	selectThemeRef.current = changeTheme;
+	selectThemeRef.current = theme => changeTheme(theme, 'settings');
 	const paletteEffectiveTheme =
 		paletteThemeOverride && paletteThemeOverride.forTheme === effectiveTheme
 			? paletteThemeOverride.domTheme
@@ -492,7 +499,7 @@ export function OverlayProvider({
 			glyph: '◐',
 			keywords: 'appearance colour',
 			run: () => {
-				void changeTheme(nextTheme);
+				void changeTheme(nextTheme, 'palette');
 			},
 		},
 		{

@@ -763,3 +763,32 @@ for (const modal of ['closed', 'palette', 'shortcuts'] as const) {
 		}
 	});
 }
+
+test('Appearance reports a failed theme save inline and leaves no notification after closing', async () => {
+	const page = await app.firstWindow();
+	await page.reload();
+	await app.evaluate(({ipcMain}) => {
+		ipcMain.removeHandler('store:update-settings');
+		ipcMain.handle('store:update-settings', () => ({
+			ok: false,
+			error: {
+				code: 'INTERNAL',
+				message: 'fixture save failure',
+				retryable: true,
+			},
+		}));
+	});
+	await page.getByRole('button', {name: 'settings', exact: true}).click();
+	const settings = page.getByRole('dialog', {name: 'settings', exact: true});
+	await settings.getByRole('radio', {name: 'light', exact: true}).click();
+	await expect(settings.getByRole('alert')).toHaveText('fixture save failure');
+	await expect(
+		settings.getByRole('radio', {name: 'dark', exact: true}),
+	).toBeChecked();
+	const notification = page.getByRole('status', {name: 'notification'});
+	await expect(notification).toBeEmpty();
+	await page.keyboard.press('Escape');
+	await expect(settings).toBeHidden();
+	await expect(notification).toBeEmpty();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
