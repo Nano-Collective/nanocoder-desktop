@@ -1,7 +1,7 @@
 ---
 version: alpha
 name: Nanocoder Desktop
-description: Dense, monospace, terminal-native workspace around Nanocoder. Neutral-black chassis, hairline strokes, one blue accent, dark first.
+description: Compact coding workspace with system UI typography, monospaced code, neutral surfaces and a blue accent.
 colors:
   primary: "#7aa2f7"
   primary-soft: "#202a3b"
@@ -377,16 +377,16 @@ Chat headings may step up to 18px. The centred first action uses a 29px heading.
 
 A compact full-height sidebar beside the conversation canvas. The title bar belongs to the canvas, not above the sidebar. No static session tabs, empty inspector or unfinished-feature placeholders.
 
-- Sidebar: official logo, compact project switcher, new-thread action, then today/earlier threads in last-activity order. Archived threads stay separate. One glyph, compact age and selected-thread state copy, without attention reordering. The project switcher and new-thread action open their dialogs (see Overlays and dialogs).
-- Header: project/thread identity, the turn state, command palette and purposeful available actions. The ACP state sits in the sidebar footer.
+- The sidebar groups threads under their project. Its disclosure toggles the thread list. The project menu offers New thread, Show files, Import saved sessions and Manage projects. New thread focuses a local composer. Sending the first message starts the session.
+- The header shows the project, active thread, turn state and command palette. Files, Browser and Terminal use named icon buttons. Settings contains Appearance and Runtime.
 - Conversation: constrained to 740px, centred in spare space. Transcript scrolls independently. The approval shelf sits above the composer within that same column, not in scrollback.
 - Empty workspace: a centred useful first action, choose a folder. After opening a new thread, centre the draft composer until there is conversation content. Never invent prompt starters.
-- Workbench: an optional right slot for later files/review/browser tools. It is absent when unused. At 840px and below an open workbench owns the conversation canvas and has an explicit back-to-chat action, while project navigation remains reachable.
-- Bottom area: optional terminal slot, absent when unused. No Milestone 2 or 3 controls ship as part of this overhaul.
+- Files, Review and Browser share the right workbench. A split requires 420px for chat and 280px for the workbench. At 840px and below, or whenever the current sidebar makes that split too narrow, the workbench takes the conversation canvas and offers Back to chat.
+- The terminal opens beneath chat and shares its column with the composer. An open browser preview keeps the full height of the adjacent workbench. Opening Terminal during workbench takeover reveals the chat column.
 
 Reference sidebar widths are 260px wide, 232px at 1050 and 212px at 840. The sidebar, the right workbench and the bottom terminal can each be resized by dragging their inner edge or with the arrow keys on that edge (a labelled separator); double-click or Enter restores the default, and the chosen sizes are kept on this device only. The sidebar stays between 180px and 420px, the workbench opens at 42% of the space beside the sidebar (720px at most) and leaves at least 420px for the conversation, and the bottom panel stays between 160px and three quarters of the window. A saved size outside these limits is brought back inside them. Reading-region horizontal padding is 40px, 30px and 24px. Do not squeeze three reading surfaces together at narrow widths. The window cannot be made narrower than 640px, because below about 560px the header actions leave it. A long project name is cut with an ellipsis in the header.
 
-Browser placement in the right workbench is the approved visual direction only. Browser capabilities and any upstream whitepaper placement change remain with Milestone 3; this change builds no browser.
+Files search opens inside the workbench. Review expands the selected diff beneath its file row. Browser navigation and profile choice use the native view owned by the main process.
 
 ## Elevation & Depth
 
@@ -400,9 +400,9 @@ Small control radii, comfortable message and composer radii. User messages have 
 
 ### Sidebar and header
 
-Project switcher shows the selected project and a compact root label. Activating it opens the projects dialog: recent roots with the selected one marked, locate for a missing folder, and add project folder. No persistent visible-project list. Thread actions remain scoped to the project and explain busy refusals. Full titles and roots remain accessible even when visually truncated.
+The project row exposes its full root to assistive technology. Manage projects opens the recent folders dialog, including actions for adding or relocating a project. Thread actions belong to the active project and explain busy refusals.
 
-The header shows actual thread identity, not pretend tabs. The turn state is one dot and word: running uses the primary blue dot, approval required uses the warning dot, and ready uses a neutral dot. ACP readiness comes only from supervisor state, independently from turn state. It sits in the sidebar footer, and its ready marker is success green. Version/runtime details are secondary, not the first-launch content.
+The header names the active thread and shows its turn state. Runtime in Settings reports the selected project’s connection, independently of the current turn. A process error exposes recovery actions.
 
 ### Conversation
 
@@ -414,7 +414,7 @@ Subagents use flat panel cards with reported task/state and truthful unknown val
 
 ### Approval shelf
 
-A warning-bordered panel immediately above the composer. Its title, "approval required", uses on-surface ink beside the warning marker. Show the full offered action, source and effect, with only Nanocoder's own choices and request-scoped shortcuts. Allow and reject buttons use on-surface labels, with success and error borders. Keep request focus, assertive announcement and fallback focus return. Failures remain visible.
+The permission sheet names the action and shows its source, effect and the options Nanocoder offered. Keep one decision prominent, keep the draft available, and make the queued requests discoverable. Keyboard selection, confirmation and the return to the composer belong to the current request. Failed answers remain visible.
 
 A question offers only provided choices, no invented free-text reply. The desktop recognises a question from the exact shape Nanocoder uses for `ask_user`: the same tool call announced this turn, matching question and option names, and `answer-N` option ids. It shows that question in the question dialog, titled "Nanocoder needs a choice", with each offered option as a numbered button. Closing that dialog does not answer it. The question collapses to the approval shelf above the composer and stays pending until the user chooses an offered option there or the turn is cancelled. A request that does not match that shape keeps the approval shelf.
 
@@ -452,7 +452,7 @@ Files/review/browser and the user terminal are not implemented by the overhaul. 
 
 ## Iconography
 
-Words first. Where an icon earns its place (send, new thread, archived, import, runtime details, shortcuts, dialog close, browser back, forward and reload, file tree chevrons), it is a Lucide line icon at 1.75 stroke, bundled locally as inline SVG, in current text colour, never an icon font, and always beside a word or behind an accessible name. Decorative text glyphs are retired; coloured state dots stay. Header actions (files, browser, terminal) are plain muted words with an elevated fill on hover and while their panel is open. Focus is one 2px primary ring, 1px from the control, shown for keyboard focus only; a control never draws a second ring inside a focused container. Disabled controls keep a solid border. The untouched official coloured logo is the only image in the M1 chrome, served locally under the existing CSP.
+Words first. Where an icon earns its place (send, new thread, archived, import, runtime details, shortcuts, dialog close, browser back, forward and reload, file tree chevrons), it is a Lucide line icon at 1.75 stroke, bundled locally as inline SVG, in current text colour, never an icon font, and always beside a word or behind an accessible name. Decorative text glyphs are retired; coloured state dots stay. Header actions (Files, Browser and Terminal) are labelled icon buttons with an elevated fill on hover and while their panel is open. Focus is one 2px primary ring, 1px from the control, shown for keyboard focus only; a control never draws a second ring inside a focused container. Disabled controls keep a solid border. The untouched official coloured logo is the only image in the M1 chrome, served locally under the existing CSP.
 
 ## Motion
 
