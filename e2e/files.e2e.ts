@@ -338,10 +338,9 @@ test('FILE-06 FILE-07 open in editor and reveal hand the contained real path to 
 	await openFiles();
 	await item('src').click();
 	await item('a.ts').click();
-	const preview = page.getByRole('region', {name: 'preview of a.ts'});
-	await preview.getByText('file actions', {exact: true}).click();
-	await preview.getByRole('button', {name: 'open in editor'}).click();
-	await preview.getByRole('button', {name: 'reveal'}).click();
+	const actions = page.getByRole('group', {name: 'file actions'});
+	await actions.getByRole('button', {name: 'open in editor'}).click();
+	await actions.getByRole('button', {name: 'reveal'}).click();
 	await expect
 		.poll(() =>
 			app.evaluate(() => (globalThis as unknown as {opened: string[]}).opened),
@@ -378,9 +377,8 @@ test('SP-09 FILE-08 CHAT-16 an attached file reaches Nanocoder through the check
 	await openFiles();
 	await item('src').click();
 	await item('a.ts').click();
-	await page.locator('.file-preview-menu summary').click();
 	await page
-		.getByRole('region', {name: 'preview of a.ts'})
+		.getByRole('group', {name: 'file actions'})
 		.getByRole('button', {name: 'attach to chat'})
 		.click();
 	await expect(chips().getByText('src/a.ts')).toBeVisible();
@@ -406,9 +404,8 @@ test('SP-09 an attachment can be removed before sending', async () => {
 	await start();
 	await openFiles();
 	await item('README.md').click();
-	await page.locator('.file-preview-menu summary').click();
 	await page
-		.getByRole('region', {name: 'preview of README.md'})
+		.getByRole('group', {name: 'file actions'})
 		.getByRole('button', {name: 'attach to chat'})
 		.click();
 	await expect(chips().getByText('README.md')).toBeVisible();
