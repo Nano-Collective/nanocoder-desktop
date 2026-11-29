@@ -324,9 +324,7 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	for (const [index, control] of focusOrder.entries()) {
 		if (index > 0) await page.keyboard.press('Tab');
 		await expect(control).toBeFocused();
-		if (index === focusOrder.length - 1)
-			await expect(control).toHaveCSS('outline-style', 'none');
-		else await expect(control).toHaveCSS('outline-width', '2px');
+		await expect(control).toHaveCSS('outline-width', '2px');
 	}
 	await page.getByRole('button', {name: 'Show saved draft'}).click();
 	await expect(

@@ -128,7 +128,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `source/renderer/thread-workspace.ts`, `source/renderer/use-threads.ts`, `source/renderer/thread-conversations.ts` | Live scoped workspace composition, memory-only drafts, authoritative transient terminal prefixes, anchored failure rows and bounded LRU cached transcript views |
 | `planning/threads.md` | Phase 1.5 ownership, legacy protection twins, selected-glyph ink rule and deferred resume work |
 | `source/renderer/supervisor-state.ts` | Project-scoped, sequenced ACP badge state; never infers readiness from a connect result |
-| `source/renderer/approval-requests.tsx` | U.6 plain-prop composer-shelf approval cards, request-scoped shortcuts and queued focus return |
+| `source/renderer/approval-requests.tsx` | U.6 composer-position permission sheet, unselected offered options and explicit Confirm, scoped numeric shortcuts, queue switching, saved draft disclosure and focus return |
 | `source/renderer/ui.tsx`, `source/renderer/styles/` | Shared UI parts, local Fira Code, generated tokens and technical-gate styles |
 | `source/renderer/recent-projects.tsx`, `source/renderer/trust-feedback.tsx`, `source/renderer/project-refresh.ts` | Plain-prop project controls, trust feedback and sequenced recents refresh; `use-projects.ts` owns bridge calls and read-generation guards |
 | `source/shared/project-events.ts` | Strict ID/sequence-only recents invalidation schema and preload event-variant filter; no new IPC method or channel |
