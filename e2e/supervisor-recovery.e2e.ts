@@ -697,13 +697,33 @@ test('repeated fake-child signal exits exhaust automatic recovery until explicit
 		}, projectId);
 		if (!child?.pid || child.cwd !== root)
 			throw new Error('Missing isolated fake child');
+		const eventCount = await page.evaluate(
+			() =>
+				(window as unknown as {recoveryEvents: ProjectEvent[]}).recoveryEvents
+					.length,
+		);
 		process.kill(child.pid, 'SIGTERM');
 		await expect
-			.poll(async () => {
-				const state = await getState();
-				return {status: state.status, attempt: state.restart.attempt};
-			})
-			.toEqual({status: 'failed', attempt: Math.min(attempt, 3)});
+			.poll(() =>
+				page.evaluate(
+					({projectId, eventCount}) => {
+						const {recoveryEvents} = window as unknown as {
+							recoveryEvents: ProjectEvent[];
+						};
+						return recoveryEvents
+							.slice(eventCount)
+							.flatMap(event =>
+								event.projectId === projectId &&
+								event.type === 'supervisor' &&
+								event.state.status === 'failed'
+									? [event.state.restart.attempt]
+									: [],
+							);
+					},
+					{projectId, eventCount},
+				),
+			)
+			.toContain(Math.min(attempt, 3));
 		if (attempt <= 3)
 			await expect
 				.poll(async () => (await getState()).status, {timeout: 10_000})
