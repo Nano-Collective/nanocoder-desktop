@@ -1,3 +1,4 @@
+import {Eraser, RotateCcw, Square} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import type {TerminalAction} from '@/renderer/terminal-controller';
@@ -62,10 +63,20 @@ export function TerminalPanel({
 				<Button
 					ref={returnFocus}
 					aria-label="focus your terminal"
+					title="focus your terminal"
 					onClick={() => view.current?.focus()}
 				>
-					terminal
+					<Icon name="terminal" size={15} /> Terminal
 				</Button>
+				<span
+					className="terminal-identity"
+					title={
+						snapshot?.shell ? `${projectName} · ${snapshot.shell}` : projectName
+					}
+				>
+					{projectName}
+					{snapshot?.shell && ` · ${snapshot.shell.split(/[\\/]/u).at(-1)}`}
+				</span>
 				<span className="terminal-state" role="status">
 					{running ? '●' : status === 'failed' ? '✕' : '○'} {status}
 					{snapshot?.exitCode !== null && snapshot?.exitCode !== undefined
@@ -100,33 +111,40 @@ export function TerminalPanel({
 					)}
 					{running && (
 						<Button
+							aria-label="restart"
+							title="restart terminal"
 							disabled={busy || !!disabledReason}
 							onClick={event => {
 								void run('restart', event.currentTarget);
 							}}
 						>
-							restart
+							<RotateCcw size={15} aria-hidden="true" />
 						</Button>
 					)}
 					<Button
+						aria-label="clear"
+						title="clear terminal output"
 						disabled={busy || !snapshot}
 						onClick={() => {
 							void onAction('clear');
 						}}
 					>
-						clear
+						<Eraser size={15} aria-hidden="true" />
 					</Button>
 					<Button
+						aria-label="stop"
+						title="stop terminal"
 						disabled={pending || loading || !snapshot || status === 'stopped'}
 						onClick={() => {
 							void onAction('stop');
 						}}
 					>
-						stop
+						<Square size={14} aria-hidden="true" />
 					</Button>
 					<Button
 						className="close-button"
 						aria-label="close terminal panel"
+						title="close terminal panel"
 						onClick={onClose}
 					>
 						<Icon name="close" size={16} />
@@ -134,10 +152,6 @@ export function TerminalPanel({
 				</div>
 			</header>
 			<div className="terminal-session">
-				<p className="terminal-identity">
-					your terminal · {projectName} ·{' '}
-					{snapshot?.shell ?? 'shell starts on request'} · one PTY
-				</p>
 				{(error || snapshot?.reason || disabledReason || viewFailed) && (
 					<p className="terminal-error" role="alert">
 						{error ??

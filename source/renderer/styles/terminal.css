@@ -18,11 +18,12 @@
 }
 .terminal-toolbar {
 	flex: none;
-	min-height: 42px;
-	padding: 5px 18px;
+	min-height: 36px;
+	padding: 4px 12px;
 }
 .terminal-toolbar > .ui-button {
-	background: var(--colors-surface);
+	background: transparent;
+	border-color: transparent;
 }
 .terminal-state {
 	color: var(--colors-on-surface-muted);
@@ -38,12 +39,18 @@
 	padding: 3px 7px;
 	font-size: var(--typography-caption-font-size);
 }
+.terminal-actions .ui-button[aria-label] {
+	width: 28px;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+}
 .terminal-session {
 	display: flex;
 	flex: 1;
 	flex-direction: column;
 	min-height: 0;
-	padding: 8px 22px 0;
+	padding: 4px 12px 0;
 	overflow: hidden auto;
 }
 .terminal-identity,
@@ -58,6 +65,8 @@
 	color: var(--colors-error);
 }
 .terminal-identity {
+	min-width: 0;
+	flex: 0 1 auto;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -123,6 +132,11 @@
 	.terminal-toolbar,
 	.terminal-help {
 		padding-inline: 10px;
+	}
+
+	.terminal-identity {
+		flex: 1 1 0;
+		max-inline-size: fit-content;
 	}
 
 	.terminal-actions {
