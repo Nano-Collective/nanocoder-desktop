@@ -660,3 +660,64 @@ test('stream semantics keyboard disclosure reduced motion and both themes at thr
 		}
 	}
 });
+
+test('user messages fit their text at the right edge and wrap long prompts', async () => {
+	const short = 'Review the layout';
+	const long = `First line\n${'unbroken'.repeat(60)}\nLast line`;
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	for (const [index, prompt] of [short, long].entries()) {
+		await input.fill(prompt);
+		await input.press('Enter');
+		const bubble = page.locator('.gate-message-user').nth(index);
+		await expect(bubble.locator('.stream-plain')).toHaveText(prompt);
+		await expect(bubble.locator('time')).toBeVisible();
+		for (const width of [1280, 840]) {
+			await page.setViewportSize({width, height: 800});
+			for (const theme of ['dark', 'light']) {
+				await page.evaluate(theme => {
+					document.documentElement.dataset.theme = theme;
+				}, theme);
+				const bounds = await bubble.evaluate(element => {
+					const rect = element.getBoundingClientRect();
+					const column = element.parentElement!.getBoundingClientRect();
+					const text = element.querySelector<HTMLElement>('.stream-plain')!;
+					const range = document.createRange();
+					range.selectNodeContents(text);
+					const css = getComputedStyle(element);
+					return {
+						rightGap: column.right - rect.right,
+						width: rect.width,
+						textWidth: range.getBoundingClientRect().width,
+						padding: parseFloat(css.paddingLeft) + parseFloat(css.paddingRight),
+						overflow: text.scrollWidth - text.clientWidth,
+						lines:
+							text.clientHeight / parseFloat(getComputedStyle(text).lineHeight),
+					};
+				});
+				expect(Math.abs(bounds.rightGap)).toBeLessThanOrEqual(1);
+				expect(bounds.overflow).toBeLessThanOrEqual(1);
+				if (prompt === short) {
+					expect(bounds.width).toBeLessThanOrEqual(
+						bounds.textWidth + bounds.padding + 1,
+					);
+				} else {
+					expect(bounds.lines).toBeGreaterThan(3);
+				}
+			}
+		}
+		const copy = bubble.getByRole('button', {name: 'copy text', exact: true});
+		await copy.focus();
+		await expect(copy).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect
+			.poll(() =>
+				app.evaluate(
+					() =>
+						(globalThis as unknown as {fixtureClipboard: string})
+							.fixtureClipboard,
+				),
+			)
+			.toBe(prompt);
+		await expect(turnEnded(page).last()).toBeVisible();
+	}
+});
