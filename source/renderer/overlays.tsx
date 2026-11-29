@@ -154,6 +154,10 @@ const notificationClock = {
 	},
 };
 
+function showsSettings(request: OverlayRequest | null) {
+	return request === 'settings' || request === 'runtime';
+}
+
 export function OverlayProvider({
 	ref,
 	actions,
@@ -296,6 +300,7 @@ export function OverlayProvider({
 	const open = useCallback(
 		(request: OverlayRequest, opener?: HTMLElement | null) => {
 			if (!rules.open(request)) return;
+			if (showsSettings(request)) setThemeError('');
 			if (!dialog.current?.open) {
 				const target = opener === undefined ? document.activeElement : opener;
 				returnFocus.current = focusReturn(
@@ -471,7 +476,7 @@ export function OverlayProvider({
 		const resolved = (await latestHooks.current.onSelectTheme?.(theme)) ?? null;
 		if (attempt !== themeAttempt.current) return resolved !== null;
 		if (!resolved) {
-			if (source === 'palette')
+			if (source === 'palette' && !showsSettings(rules.current()))
 				setThemeError('theme could not be saved. try again.');
 			return false;
 		}

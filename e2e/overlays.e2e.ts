@@ -757,6 +757,13 @@ for (const modal of ['closed', 'palette', 'shortcuts'] as const) {
 			await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 			await expect(focused).toBeFocused();
 			await previousRegion.dispose();
+			if (modal === 'closed') {
+				await page.getByRole('button', {name: 'settings', exact: true}).click();
+				await expect(page.getByRole('alert')).toHaveText('fixture save failure');
+				await expect(notification).toBeEmpty();
+				await page.keyboard.press('Escape');
+				await expect(notification).toBeEmpty();
+			}
 		} finally {
 			await app.evaluate(() => (globalThis as FailureMain).failThemeSave?.());
 			await page.keyboard.press('Escape');
