@@ -313,17 +313,18 @@ test('the clipped status never creates document overflow or steals shell width i
 			}, theme);
 			for (const width of [1240, 1020, 840, 841, 839]) {
 				await page.setViewportSize({width, height: 900});
-				const geometry = () => page.evaluate(() => ({
-					html: [
-						document.documentElement.scrollWidth,
-						document.documentElement.scrollHeight,
-						document.documentElement.clientWidth,
-					],
-					body: [document.body.scrollWidth, document.body.scrollHeight],
-					stream: document
-						.querySelector('.shell-stream')
-						?.getBoundingClientRect().width,
-				}));
+				const geometry = () =>
+					page.evaluate(() => ({
+						html: [
+							document.documentElement.scrollWidth,
+							document.documentElement.scrollHeight,
+							document.documentElement.clientWidth,
+						],
+						body: [document.body.scrollWidth, document.body.scrollHeight],
+						stream: document
+							.querySelector('.shell-stream')
+							?.getBoundingClientRect().width,
+					}));
 				await expect.poll(geometry).toEqual({
 					html: [width, 900, width],
 					body: [width, 900],

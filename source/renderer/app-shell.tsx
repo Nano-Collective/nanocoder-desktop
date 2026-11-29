@@ -325,14 +325,14 @@ export function AppShell({
 										event.preventDefault();
 										scroller.current?.focus({preventScroll: true});
 										scrollToEnd();
-									dispatchFollow({type: 'latest'});
+										dispatchFollow({type: 'latest'});
 									}}
 									onClick={event => {
 										const element = scroller.current;
 										const keyboard =
 											document.activeElement === event.currentTarget;
 										scrollToEnd();
-									dispatchFollow({type: 'latest'});
+										dispatchFollow({type: 'latest'});
 										if (keyboard) element?.focus({preventScroll: true});
 									}}
 								>
