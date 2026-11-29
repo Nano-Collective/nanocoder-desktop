@@ -172,8 +172,10 @@ test('TERM-05 the address in the terminal output is itself a link that opens the
 });
 
 test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localhost link in the answer opens the browser', async () => {
-  await page.getByRole('button', {name: /^archived/i}).click();
-  await expect(page.getByRole('region', {name: 'archived threads'})).toBeVisible();
+	await page.getByRole('button', {name: /^archived/i}).click();
+	await expect(
+		page.getByRole('region', {name: 'archived threads'}),
+	).toBeVisible();
 	await page.getByRole('button', {name: 'open browser', exact: true}).click();
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();

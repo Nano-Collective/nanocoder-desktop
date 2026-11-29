@@ -302,16 +302,16 @@ export function App() {
 		? (attachments[attachKey] ?? [])
 		: [];
 	const attachReason = !currentProject?.trusted
-      ? 'open a trusted project first'
-      : !thread
-		? 'open or create a thread first'
-		: thread.archiveState === 'archived'
-			? 'this thread is archived'
-			: thread.runState === 'view-only'
-				? 'this thread is view-only'
-				: attached.length >= MAX_ATTACHMENTS
-					? 'remove an attachment before adding another (20 maximum)'
-					: null;
+		? 'open a trusted project first'
+		: !thread
+			? 'open or create a thread first'
+			: thread.archiveState === 'archived'
+				? 'this thread is archived'
+				: thread.runState === 'view-only'
+					? 'this thread is view-only'
+					: attached.length >= MAX_ATTACHMENTS
+						? 'remove an attachment before adding another (20 maximum)'
+						: null;
 	const failed =
 		thread?.runState === 'failed' ||
 		(turn !== null && !turn.ok && thread?.runState !== 'ready');
@@ -1500,8 +1500,8 @@ export function App() {
 														),
 													});
 													setArchiveFor(null);
-                        setImportFor(null);
-                        revealChat();
+													setImportFor(null);
+													revealChat();
 													requestAnimationFrame(() =>
 														composerInput.current?.focus(),
 													);

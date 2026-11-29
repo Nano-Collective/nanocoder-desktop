@@ -146,54 +146,55 @@ export function FileSearch({
 				</p>
 			)}
 			<div hidden={state.open}>{children}</div>
-			{state.open && (state.error ? (
-				<p className="palette-empty" role="alert">
-					{state.error}
-				</p>
-			) : state.entries.length > 0 ? (
-				<div
-					id="file-picker-results"
-					role="listbox"
-					aria-label="matching project files"
-					className="palette-results"
-				>
-					{state.entries.map((entry, index) => {
-						const {name, directory} = splitDirectory(entry.path);
-						const selected = index === state.selectedIndex;
-						return (
-							<div
-								key={entry.path}
-								id={`file-picker-option-${index}`}
-								role="option"
-								tabIndex={-1}
-								aria-selected={selected}
-								className="palette-option file-picker-option"
-								onPointerMove={() => controller.current?.selectIndex(index)}
-								onMouseDown={event => event.preventDefault()}
-								onClick={() => choose(entry.path)}
-								onKeyDown={event => {
-									if (event.key === 'Enter') choose(entry.path);
-								}}
-							>
-								<span className="file-picker-name">{displayName(name)}</span>
-								{directory && (
-									<span className="file-picker-dir">
-										{displayName(directory)}
-									</span>
-								)}
-							</div>
-						);
-					})}
-				</div>
-			) : state.status === 'loading' ? (
-				<p className="palette-empty" role="status">
-					searching project files…
-				</p>
-			) : (
-				<p className="palette-empty" role="status">
-					no matching files in this project.
-				</p>
-			))}
+			{state.open &&
+				(state.error ? (
+					<p className="palette-empty" role="alert">
+						{state.error}
+					</p>
+				) : state.entries.length > 0 ? (
+					<div
+						id="file-picker-results"
+						role="listbox"
+						aria-label="matching project files"
+						className="palette-results"
+					>
+						{state.entries.map((entry, index) => {
+							const {name, directory} = splitDirectory(entry.path);
+							const selected = index === state.selectedIndex;
+							return (
+								<div
+									key={entry.path}
+									id={`file-picker-option-${index}`}
+									role="option"
+									tabIndex={-1}
+									aria-selected={selected}
+									className="palette-option file-picker-option"
+									onPointerMove={() => controller.current?.selectIndex(index)}
+									onMouseDown={event => event.preventDefault()}
+									onClick={() => choose(entry.path)}
+									onKeyDown={event => {
+										if (event.key === 'Enter') choose(entry.path);
+									}}
+								>
+									<span className="file-picker-name">{displayName(name)}</span>
+									{directory && (
+										<span className="file-picker-dir">
+											{displayName(directory)}
+										</span>
+									)}
+								</div>
+							);
+						})}
+					</div>
+				) : state.status === 'loading' ? (
+					<p className="palette-empty" role="status">
+						searching project files…
+					</p>
+				) : (
+					<p className="palette-empty" role="status">
+						no matching files in this project.
+					</p>
+				))}
 		</div>
 	);
 }
