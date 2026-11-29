@@ -301,7 +301,9 @@ export function App() {
 	const attached: PendingAttachment[] = attachKey
 		? (attachments[attachKey] ?? [])
 		: [];
-	const attachReason = !thread
+	const attachReason = !currentProject?.trusted
+      ? 'open a trusted project first'
+      : !thread
 		? 'open or create a thread first'
 		: thread.archiveState === 'archived'
 			? 'this thread is archived'
@@ -732,7 +734,7 @@ export function App() {
 		}
 	};
 	const attach = (item: PendingAttachment) => {
-		if (!attachKey) return;
+		if (!attachKey || attachReason) return;
 		setAttachments(current => addAttachment(current, attachKey, item));
 		overlays.current?.notify(`attached ${labelFor(item)} to your next message`);
 	};
@@ -1497,7 +1499,9 @@ export function App() {
 															browser.snapshot?.title ?? '',
 														),
 													});
-													revealChat();
+													setArchiveFor(null);
+                        setImportFor(null);
+                        revealChat();
 													requestAnimationFrame(() =>
 														composerInput.current?.focus(),
 													);

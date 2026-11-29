@@ -485,6 +485,7 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 					.getByRole('button', {name: 'copy text', exact: true})
 					.all()),
 				input,
+				page.getByRole('button', {name: 'open files to attach context'}),
 				mode,
 				page.getByRole('button', {
 					name: 'mode and project default details',

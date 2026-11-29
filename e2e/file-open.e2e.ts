@@ -389,6 +389,19 @@ test('quick open returns to Browser and Review controls and forgets an abandoned
 	await expect(filesTab).toBeFocused();
 });
 
+test('quick-open restores the focused file-tree row after displaying results', async () => {
+  await start();
+  await page.getByRole('button', {name: 'open project files'}).click();
+  const row = page.getByRole('treeitem', {name: /src/}).first();
+  await row.focus();
+  await page.keyboard.press(shortcut);
+  const search = page.getByRole('combobox', {name: 'find a file in this project'});
+  await search.fill('a.ts');
+  await expect(page.getByRole('listbox', {name: 'matching project files'})).toBeVisible();
+  await search.press('Escape');
+  await expect(row).toBeFocused();
+});
+
 test('FILE-01 SEC-04 Cmd/Ctrl+P displays an honest truncation notice when results hit the cap', async () => {
 	await start();
 	for (let i = 0; i < 205; i++)
