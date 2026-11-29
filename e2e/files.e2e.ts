@@ -928,14 +928,15 @@ test('GIT-03 mixed staged and unstaged files honour the active filter for click 
 	const filters = page.getByRole('group', {name: 'filter changes'});
 	await filters.getByRole('button', {name: 'staged', exact: true}).click();
 	const list = page.getByRole('list', {name: 'changed files'});
-	const first = list.getByRole('button').first();
+	const rows = list.locator('button.review-entry');
+	const first = rows.first();
 	await first.click();
 	await expect(page.getByRole('listbox')).toHaveAccessibleName(
 		/^staged changes in README/,
 	);
 	await first.focus();
 	await page.keyboard.press('ArrowDown');
-	await expect(list.getByRole('button').last()).toBeFocused();
+	await expect(rows.last()).toBeFocused();
 	await expect(page.getByRole('listbox')).toHaveAccessibleName(
 		/^staged changes in src/,
 	);
