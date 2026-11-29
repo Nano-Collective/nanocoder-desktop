@@ -1,4 +1,4 @@
-import type {ReviewScrollPositions} from '@/renderer/use-review';
+import {ExternalLink, FileText, RotateCw, Search} from 'lucide-react';
 import * as React from 'react';
 import {
 	type DiffFindTarget,
@@ -49,6 +49,7 @@ import {
 	reviewSelectionReason,
 } from '@/renderer/review-interaction';
 import {Button} from '@/renderer/ui';
+import type {ReviewScrollPositions} from '@/renderer/use-review';
 import {displayName} from '@/shared/files';
 import type {PromptAttachment} from '@/shared/ipc';
 import type {ReviewDiff, ReviewEntry} from '@/shared/review';
@@ -477,19 +478,22 @@ function DiffView({
 					{displayName(diff.path)} <span className="diff-side">({label})</span>
 				</p>
 				<Button
-					className="find-open"
+					className="find-open review-tool"
+					aria-label="find"
 					onClick={event => showFind(event.currentTarget)}
 					title="find in this diff"
 				>
-					find
+					<Search size={15} aria-hidden="true" />
 				</Button>
 				<Button
 					onClick={() =>
 						onOpenEditor(diff.path, selection?.startLine ?? targetLine?.line)
 					}
+					className="review-tool"
+					aria-label="open in editor"
 					title="open this file in your editor"
 				>
-					open in editor
+					<ExternalLink size={15} aria-hidden="true" />
 				</Button>
 			</header>
 			{missingTargetLine !== null && (
@@ -906,7 +910,14 @@ export function ReviewPanel({
 						{filter.label}
 					</Button>
 				))}
-				<Button onClick={onRefresh}>refresh</Button>
+				<Button
+					className="review-tool"
+					onClick={onRefresh}
+					aria-label="refresh"
+					title="refresh changes"
+				>
+					<RotateCw size={15} aria-hidden="true" />
+				</Button>
 			</div>
 			{turn && (
 				<p className="files-hint review-turn">
@@ -996,7 +1007,10 @@ export function ReviewPanel({
 										onShow(entry.path, defaultSide(entry, state.filter))
 									}
 								>
-									<span className="review-path">{displayName(entry.path)}</span>
+									<FileText size={14} aria-hidden="true" />
+									<span className="review-path" title={displayName(entry.path)}>
+										{displayName(entry.path)}
+									</span>
 									<span className="review-state">{describeEntry(entry)}</span>
 									{counts && (
 										<span className="diff-counts">

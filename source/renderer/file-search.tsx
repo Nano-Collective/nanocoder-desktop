@@ -1,3 +1,4 @@
+import {Search} from 'lucide-react';
 import * as React from 'react';
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
@@ -80,6 +81,7 @@ export function FileSearch({
 					if (!event.currentTarget.contains(event.relatedTarget)) onBlur();
 				}}
 			>
+				<Search className="file-search-icon" size={14} aria-hidden="true" />
 				<input
 					ref={inputRef}
 					role="combobox"

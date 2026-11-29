@@ -1,3 +1,4 @@
+import {FileDiff, Folder, Globe, type LucideIcon} from 'lucide-react';
 import * as React from 'react';
 import {FilePreview} from '@/renderer/file-preview';
 import {FileSearch} from '@/renderer/file-search';
@@ -12,10 +13,10 @@ import type {PromptAttachment} from '@/shared/ipc';
 
 export type WorkbenchTab = 'files' | 'review' | 'browser';
 
-const TABS: Array<{id: WorkbenchTab; label: string}> = [
-	{id: 'files', label: 'files'},
-	{id: 'review', label: 'review'},
-	{id: 'browser', label: 'browser'},
+const TABS: Array<{id: WorkbenchTab; label: string; icon: LucideIcon}> = [
+	{id: 'files', label: 'files', icon: Folder},
+	{id: 'review', label: 'review', icon: FileDiff},
+	{id: 'browser', label: 'browser', icon: Globe},
 ];
 
 export interface WorkbenchProps {
@@ -104,14 +105,17 @@ export function Workbench({
 							aria-controls={`workbench-panel-${item.id}`}
 							tabIndex={tab === item.id ? 0 : -1}
 							className="workbench-tab"
+							title={item.label}
 							onClick={() => onTab(item.id)}
 							onKeyDown={event => moveTab(event, item.id)}
 						>
+							<item.icon size={15} aria-hidden="true" />
 							{item.label}
 						</button>
 					))}
 				</div>
-				{tab !== 'browser' && (
+				{(tab === 'files' ||
+					(tab === 'review' && !review.state.value?.available)) && (
 					<Button
 						onClick={() => {
 							files.refresh();
