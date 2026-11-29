@@ -344,12 +344,18 @@ test('BRW-02 back, forward and reload move through the pages that were opened', 
 });
 
 const viewBounds = () =>
-	app.evaluate(({BrowserWindow}) => {
+	app.evaluate(({BrowserWindow, WebContentsView}) => {
 		const window = BrowserWindow.getAllWindows()[0];
-		const view = window.contentView.children[0] as
-			| {getBounds(): Electron.Rectangle; getVisible(): boolean}
-			| undefined;
-		return view ? {...view.getBounds(), visible: view.getVisible()} : null;
+		const view = window.contentView.children.find(
+			child => child instanceof WebContentsView,
+		);
+		return view instanceof WebContentsView
+			? {
+					...view.getBounds(),
+					visible: view.getVisible(),
+					url: view.webContents.getURL(),
+				}
+			: null;
 	});
 
 async function openBrowserTab() {
@@ -399,32 +405,31 @@ test('BRW-03 staying on localhost dismisses the question and keeps the setting o
 	).not.toBeChecked();
 });
 
-const viewMatchesRegion = async () => {
-	const box = await page
-		.getByRole('region', {name: 'web page'})
-		.evaluate(element => {
-			const bounds = element.getBoundingClientRect();
-			const pane = element.closest('.shell-workbench')?.getBoundingClientRect();
-			if (!pane) throw new Error('missing workbench');
-			const x = Math.ceil(Math.max(0, bounds.left, pane.left));
-			const y = Math.ceil(Math.max(0, bounds.top, pane.top));
-			return {
-				x,
-				y,
-				width: Math.floor(Math.min(innerWidth, bounds.right, pane.right)) - x,
-				height:
-					Math.floor(Math.min(innerHeight, bounds.bottom, pane.bottom)) - y,
-			};
-		});
-	const view = await viewBounds();
-	return (
-		view?.visible &&
-		view.x === box.x &&
-		view.y === box.y &&
-		view.width === box.width &&
-		view.height === box.height
-	);
-};
+async function expectPagePlaced(url: string) {
+	await expect(async () => {
+		const box = await page
+			.getByRole('region', {name: 'web page'})
+			.evaluate(element => {
+				const bounds = element.getBoundingClientRect();
+				const pane = element
+					.closest('.shell-workbench')
+					?.getBoundingClientRect();
+				if (!pane) throw new Error('missing workbench');
+				const x = Math.ceil(Math.max(0, bounds.left, pane.left));
+				const y = Math.ceil(Math.max(0, bounds.top, pane.top));
+				return {
+					x,
+					y,
+					width: Math.floor(Math.min(innerWidth, bounds.right, pane.right)) - x,
+					height:
+						Math.floor(Math.min(innerHeight, bounds.bottom, pane.bottom)) - y,
+				};
+			});
+		expect(box.width).toBeGreaterThan(0);
+		expect(box.height).toBeGreaterThan(0);
+		expect(await viewBounds()).toEqual({...box, visible: true, url});
+	}).toPass({timeout: 5000});
+}
 
 for (const width of [1240, 1020, 840]) {
 	test(`BRW-01 the native view follows the panel at ${width}px`, async () => {
@@ -439,7 +444,7 @@ for (const width of [1240, 1020, 840]) {
 		await expect(
 			page.getByRole('status').filter({hasText: 'local'}),
 		).toBeVisible();
-		await expect.poll(viewMatchesRegion).toBe(true);
+		await expectPagePlaced(`${origin}/a`);
 	});
 }
 
@@ -458,7 +463,7 @@ test('UI-12 browser stays beside the running terminal during dock and rail resiz
 		['resize sidebar', 'ArrowRight'],
 	]) {
 		await page.getByRole('separator', {name}).press(key);
-		await expect.poll(viewMatchesRegion).toBe(true);
+		await expectPagePlaced(`${origin}/a`);
 		const term = await dock.boundingBox();
 		const web = await guest.boundingBox();
 		expect(term && web && term.x + term.width <= web.x).toBe(true);
@@ -471,7 +476,7 @@ test('BRW-01 the native view steps aside for an open dialog and returns after it
 		.getByRole('textbox', {name: 'address'})
 		.fill(`127.0.0.1:${port}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
-	await expect.poll(async () => (await viewBounds())?.visible).toBe(true);
+	await expectPagePlaced(`${origin}/a`);
 	await page.evaluate(() => {
 		const dialog = document.createElement('dialog');
 		dialog.id = 'test-modal';
@@ -483,7 +488,24 @@ test('BRW-01 the native view steps aside for an open dialog and returns after it
 	await page.evaluate(() => {
 		(document.getElementById('test-modal') as HTMLDialogElement).close();
 	});
-	await expect.poll(async () => (await viewBounds())?.visible).toBe(true);
+	await expectPagePlaced(`${origin}/a`);
+});
+
+test('BRW-01 browser options reposition the page and the profile menu covers it', async () => {
+	await openBrowserTab();
+	await openAddress(`${origin}/a`);
+	await expectPagePlaced(`${origin}/a`);
+	const options = page.getByRole('button', {name: 'browser options'});
+	await options.click();
+	await expectPagePlaced(`${origin}/a`);
+	const profile = page.getByRole('combobox', {name: 'browser profile'});
+	await profile.click();
+	await expect(page.getByRole('listbox')).toBeVisible();
+	await expect.poll(async () => (await viewBounds())?.visible).toBe(false);
+	await profile.press('Escape');
+	await expectPagePlaced(`${origin}/a`);
+	await options.click();
+	await expectPagePlaced(`${origin}/a`);
 });
 
 test('BRW-01 closing the view removes it', async () => {
@@ -570,20 +592,7 @@ test('BRW-01 after switching project with the browser tab open the next page is 
 		url: `${origin}/a`,
 	});
 	expect(result).toMatchObject({ok: true, value: {status: 'ready'}});
-	const region = page.getByRole('region', {name: 'web page'});
-	await expect
-		.poll(async () => {
-			const box = await region.boundingBox();
-			const view = await viewBounds();
-			return box && view
-				? view.visible &&
-						view.x === Math.round(box.x) &&
-						view.y === Math.round(box.y) &&
-						view.width === Math.round(box.width) &&
-						view.height === Math.round(box.height)
-				: false;
-		})
-		.toBe(true);
+	await expectPagePlaced(`${origin}/a`);
 });
 
 test('BRW-03 reload of a public page is refused once public browsing is turned off', async () => {
@@ -612,20 +621,7 @@ test('BRW-01 opening the project that is already open keeps the next page placed
 	expect(reopened).toMatchObject({ok: true});
 	const result = await call('open', {projectId, url: `${origin}/a`});
 	expect(result).toMatchObject({ok: true, value: {status: 'ready'}});
-	const region = page.getByRole('region', {name: 'web page'});
-	await expect
-		.poll(async () => {
-			const box = await region.boundingBox();
-			const view = await viewBounds();
-			return box && view
-				? view.visible &&
-						view.x === Math.round(box.x) &&
-						view.y === Math.round(box.y) &&
-						view.width === Math.round(box.width) &&
-						view.height === Math.round(box.height)
-				: false;
-		})
-		.toBe(true);
+	await expectPagePlaced(`${origin}/a`);
 });
 
 test('BRW-03 the same blocked link clicked again after staying on localhost asks again', async () => {
