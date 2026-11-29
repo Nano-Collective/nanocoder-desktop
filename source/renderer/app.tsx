@@ -274,6 +274,15 @@ export function App() {
 		projectId !== null &&
 		currentProject?.trusted === true;
 	const inspectorOpen = browserTabOpen || filesTabOpen;
+  const [takeover, setTakeover] = useState(false);
+  const chatCovered = takeover && inspectorOpen;
+  const revealChat = () => {
+    if (chatCovered) setInspector(null);
+  };
+  const openTerminal = () => {
+    revealChat();
+    setTerminalOpen(true);
+  };
 	const files = useFiles(projectId, filesTabOpen);
 	const reviewPanel = useReview(
 		projectId,
@@ -378,11 +387,7 @@ export function App() {
 	const openTranscriptFind = (opener: HTMLElement | null) => {
 		if (!thread || !readingChat) return;
 		// Return to the conversation when the workbench occupies the canvas.
-		if (
-			inspectorOpen &&
-			document.querySelector('.shell-canvas[data-takeover="true"]')
-		)
-			setInspector(null);
+		revealChat();
 		if (!transcriptFind.open) findOpener.current = opener;
 		setTranscriptFind(openFind(liveFind));
 		setFindReveal(revision => revision + 1);
@@ -775,6 +780,7 @@ export function App() {
 	const terminalOpenCycle = useOncePerOpen({
 		open: terminalOpen,
 		ready:
+			!chatCovered &&
 			workspaceSettings.loaded &&
 			!terminal.loading &&
 			terminal.snapshot !== null &&
@@ -917,6 +923,7 @@ export function App() {
 		null;
 	const newShortcut = `${commandModifier(navigator.platform)}N`;
 	const openThread = (id: string) => {
+		revealChat();
 		if (
 			runningThreadId &&
 			id !== runningThreadId &&
@@ -930,8 +937,6 @@ export function App() {
 	const openPaletteThread = (id: string) => {
 		const target = workspace.threads.find(row => row.id === id);
 		if (!target) return;
-		if (document.querySelector('.shell-canvas[data-takeover="true"]'))
-			setInspector(null);
 		const request = {
 			projectId,
 			threadId: id,
@@ -951,7 +956,7 @@ export function App() {
 		setArchiveFor(null);
 		setImportFor(null);
 		if (!projectId || workspace.pending || workspace.loading) return;
-		if (window.matchMedia('(max-width: 840px)').matches) setInspector(null);
+		revealChat();
 		const reuse =
 			thread?.runState === 'new' &&
 			thread.archiveState === 'active' &&
@@ -983,6 +988,7 @@ export function App() {
 		overlays.current?.notify(message),
 	);
 	const openImportPage = () => {
+		revealChat();
 		setArchiveFor(null);
 		importOpener.current = focusedElement() ?? null;
 		setImportFocus(request => request + 1);
@@ -1290,7 +1296,7 @@ export function App() {
 					glyph: '$_',
 					keywords: 'shell pty',
 					disabledReason: projectId ? undefined : 'open a project first',
-					run: () => setTerminalOpen(true),
+					run: openTerminal,
 				},
 				{
 					id: 'open-folder',
@@ -1318,6 +1324,7 @@ export function App() {
 			]}
 		>
 			<AppShell
+                onTakeoverChange={setTakeover}
 				logoSrc={logoUrl}
 				title={
 					<>
@@ -1358,6 +1365,8 @@ export function App() {
 						{projectId && currentProject?.trusted && (
 							<Button
 								ref={filesTrigger}
+                                className="workspace-tool-button"
+                                title="open project files"
 								aria-label="open project files"
 								aria-expanded={filesTabOpen}
 								onClick={() =>
@@ -1370,30 +1379,33 @@ export function App() {
 											)
 								}
 							>
-								<Icon name="files" size={16} />
-								files
+								<Icon name="files" />
 							</Button>
 						)}
 						{projectId && (
 							<Button
 								ref={browserTrigger}
+                                className="workspace-tool-button"
+                                title="open browser"
 								aria-label="open browser"
 								aria-expanded={browserTabOpen}
 								onClick={() =>
 									browserTabOpen ? hidePanel() : showPanel('browser')
 								}
 							>
-								browser
+								<Icon name="browser" />
 							</Button>
 						)}
 						{projectId && (
 							<Button
 								ref={terminalTrigger}
+                                className="workspace-tool-button"
+                                title="open terminal"
 								aria-label="open terminal"
-								aria-expanded={terminalOpen}
-								onClick={() => setTerminalOpen(value => !value)}
+								aria-expanded={terminalOpen && !chatCovered}
+								onClick={() => terminalOpen && !chatCovered ? setTerminalOpen(false) : openTerminal()}
 							>
-								terminal
+								<Icon name="terminal" />
 							</Button>
 						)}
 						<ThemeButton />
@@ -1482,12 +1494,7 @@ export function App() {
 															browser.snapshot?.title?.trim().slice(0, 200) ??
 															'',
 													});
-													if (
-														document.querySelector(
-															'.shell-canvas[data-takeover="true"]',
-														)
-													)
-														setInspector(null);
+													revealChat();
 													requestAnimationFrame(() =>
 														composerInput.current?.focus(),
 													);
@@ -1536,12 +1543,7 @@ export function App() {
 									archiveOpener.current = opener;
 									setImportFor(null);
 									setArchiveFor(projectId);
-									if (
-										document.querySelector(
-											'.shell-canvas[data-takeover="true"]',
-										)
-									)
-										setInspector(null);
+									revealChat();
 								}}
 							/>
 						)}

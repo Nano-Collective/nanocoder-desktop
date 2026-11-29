@@ -39,6 +39,7 @@ export function AppShell({
 	palette,
 	workbench,
 	bottomPanel,
+	onTakeoverChange,
 	followKey,
 	followContent,
 	children,
@@ -64,6 +65,7 @@ export function AppShell({
 	palette?: React.ReactNode;
 	workbench?: {title: string; children: React.ReactNode; onClose(): void};
 	bottomPanel?: React.ReactNode;
+	onTakeoverChange?(takeover: boolean): void;
 	followKey?: string;
 	followContent?: unknown;
 	children: React.ReactNode;
@@ -142,7 +144,10 @@ export function AppShell({
 	);
 	const workbenchMax = viewport.width - rail - 420;
 	const takeover = viewport.width <= 840 || workbenchMax < 280;
-	const workbenchSize = clampSize(
+	React.useLayoutEffect(() => {
+    onTakeoverChange?.(takeover);
+  }, [onTakeoverChange, takeover]);
+  const workbenchSize = clampSize(
 		sizes.workbench ?? workbenchDefault,
 		280,
 		workbenchMax,

@@ -12,6 +12,7 @@ import {
 	FileText,
 	Folder,
 	FolderTree,
+	Globe,
 	Import,
 	Info,
 	Keyboard,
@@ -19,6 +20,7 @@ import {
 	Plus,
 	RotateCw,
 	Settings,
+	SquareTerminal,
 	Sun,
 	X,
 } from 'lucide-react';
@@ -27,6 +29,7 @@ import * as React from 'react';
 export const icons = {
 	archive: Archive,
 	back: ArrowLeft,
+	browser: Globe,
 	close: X,
 	copy: Copy,
 	collapse: ChevronDown,
@@ -45,6 +48,7 @@ export const icons = {
 	reload: RotateCw,
 	send: ArrowUp,
 	settings: Settings,
+	terminal: SquareTerminal,
 	sun: Sun,
 } satisfies Record<string, LucideIcon>;
 
