@@ -140,7 +140,10 @@ function DiffView({
 		diffWindow(shown.length, 0, 0),
 	);
 	const [viewportHeight, setViewportHeight] = React.useState(0);
-	const [contentWidth, setContentWidth] = React.useState(0);
+	const [contentWidth, setContentWidth] = React.useState<{
+		fingerprint: string;
+		width: number;
+	}>({fingerprint: '', width: 0});
 	const nodes = React.useRef(new Map<number, HTMLElement>());
 	const pending = React.useRef<number | null>(null);
 	const findInput = React.useRef<HTMLInputElement | null>(null);
@@ -204,7 +207,14 @@ function DiffView({
 			if (disposed) return;
 			const style = getComputedStyle(element);
 			const context = document.createElement('canvas').getContext('2d');
-			if (!context) return;
+			if (!context) {
+				setContentWidth(current =>
+					current.fingerprint === fingerprint && current.width === 0
+						? current
+						: {fingerprint, width: 0},
+				);
+				return;
+			}
 			context.font = `${style.fontSize} ${style.fontFamily}`;
 			const gutter = context.measureText('0'.repeat(12)).width + 36;
 			let width = 0;
@@ -213,14 +223,19 @@ function DiffView({
 					width,
 					context.measureText(row.text.replace(/\t/gu, '        ')).width,
 				);
-			setContentWidth(Math.ceil(width + gutter));
+			const nextWidth = Math.ceil(width + gutter);
+			setContentWidth(current =>
+				current.fingerprint === fingerprint && current.width === nextWidth
+					? current
+					: {fingerprint, width: nextWidth},
+			);
 		};
 		measure();
 		void document.fonts.ready.then(measure);
 		return () => {
 			disposed = true;
 		};
-	}, [shown]);
+	}, [shown, fingerprint]);
 	const activeCursor =
 		cursor && interaction.cursorFingerprint === fingerprint ? cursor : null;
 	const [focused, setFocused] = React.useState<{
@@ -283,30 +298,6 @@ function DiffView({
 	const missingTargetLine =
 		targetLine && !loading && targetRow < 0 ? targetLine.line : null;
 	const navigatedRevision = React.useRef<number | null>(null);
-	React.useLayoutEffect(() => {
-		if (
-			!targetLine ||
-			loading ||
-			targetLine.revision === navigatedRevision.current
-		)
-			return;
-		if (targetRow < 0) {
-			navigatedRevision.current = targetLine.revision;
-			return;
-		}
-		const element = scroller.current;
-		if (!element || viewportHeight <= 0 || element.clientHeight <= 0) return;
-		navigatedRevision.current = targetLine.revision;
-		setFocusedIndex(targetRow);
-		scrollToRow(targetRow);
-	}, [
-		targetLine,
-		loading,
-		targetRow,
-		viewportHeight,
-		scrollToRow,
-		setFocusedIndex,
-	]);
 	const showFind = React.useCallback(
 		(opener: HTMLElement | null) => {
 			if (!find.open) {
@@ -389,6 +380,41 @@ function DiffView({
 			element.scrollLeft = Math.max(0, element.scrollLeft + delta);
 		}
 	}, [activeMatch, window.start, window.end]);
+	// Runs after Find scrolling and width measurement so an explicit transcript
+	// jump is not overridden by an open Find match or clipped by a new scrollbar.
+	React.useLayoutEffect(() => {
+		if (
+			!targetLine ||
+			loading ||
+			targetLine.revision === navigatedRevision.current
+		)
+			return;
+		if (targetRow < 0) {
+			navigatedRevision.current = targetLine.revision;
+			return;
+		}
+		const element = scroller.current;
+		if (
+			!element ||
+			viewportHeight <= 0 ||
+			element.clientHeight <= 0 ||
+			contentWidth.fingerprint !== fingerprint
+		)
+			return;
+		navigatedRevision.current = targetLine.revision;
+		pendingHorizontalReveal.current = null;
+		setFocusedIndex(targetRow);
+		scrollToRow(targetRow);
+	}, [
+		targetLine,
+		loading,
+		targetRow,
+		viewportHeight,
+		contentWidth.fingerprint,
+		fingerprint,
+		scrollToRow,
+		setFocusedIndex,
+	]);
 	const orderedMounted = mountedDiffRows(
 		window,
 		activeCursor?.cursor,
@@ -492,7 +518,7 @@ function DiffView({
 					className="diff-spacer"
 					style={{
 						height: shown.length * DIFF_ROW_HEIGHT,
-						minWidth: contentWidth,
+						minWidth: contentWidth.width,
 					}}
 				>
 					{orderedMounted.map(index => {

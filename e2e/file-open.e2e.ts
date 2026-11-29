@@ -219,14 +219,26 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 		page.locator('.diff-row[tabindex="0"]', {hasText: 'agent edit'}),
 	).toBeVisible();
 
-	// Growing the already-open diff and jumping to line 202 scrolls it into view and moves the tab stop.
+	// Growing the already-open diff (with an active Find match at line 1 and a wide
+	// line that triggers a horizontal scrollbar) still scrolls line 202 into view.
+	await page
+		.locator('.review-diff')
+		.getByRole('button', {name: 'find'})
+		.click();
+	await page
+		.locator('.review-diff .find-bar input[type="search"]')
+		.fill('export const a');
+	await expect(
+		page.locator('.review-diff .find-bar [role="status"]'),
+	).toContainText('1 of 1');
 	put(
 		'src/a.ts',
 		[
 			'export const a = 1;',
+			`export const wide = '${'w'.repeat(240)}';`,
 			...Array.from(
-				{length: 205},
-				(_, i) => `export const extra${i + 2} = ${i + 2};`,
+				{length: 204},
+				(_, i) => `export const extra${i + 3} = ${i + 3};`,
 			),
 		].join('\n') + '\n',
 	);
@@ -246,11 +258,14 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 			);
 			if (!scroller || !row || scroller.scrollTop <= 0) return false;
 			const s = scroller.getBoundingClientRect();
+			const contentTop = s.top + scroller.clientTop;
+			const contentBottom = contentTop + scroller.clientHeight;
 			const r = row.getBoundingClientRect();
 			return (
 				row.textContent?.includes('extra202') === true &&
-				r.top >= s.top - 1 &&
-				r.bottom <= s.bottom + 1
+				scroller.scrollWidth > scroller.clientWidth &&
+				r.top >= contentTop - 1 &&
+				r.bottom <= contentBottom + 1
 			);
 		});
 		expect(inView).toBe(true);
@@ -283,11 +298,13 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 			);
 			if (!scroller || !row || scroller.scrollTop <= 0) return false;
 			const s = scroller.getBoundingClientRect();
+			const contentTop = s.top + scroller.clientTop;
+			const contentBottom = contentTop + scroller.clientHeight;
 			const r = row.getBoundingClientRect();
 			return (
 				row.textContent?.includes('big202') === true &&
-				r.top >= s.top - 1 &&
-				r.bottom <= s.bottom + 1
+				r.top >= contentTop - 1 &&
+				r.bottom <= contentBottom + 1
 			);
 		});
 		expect(inView).toBe(true);
