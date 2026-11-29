@@ -342,13 +342,27 @@ details[open] > summary .stream-disclosure::before {
 	border-left-style: dashed;
 }
 .gate-transcript > .gate-message-user {
-	margin: 0 0 9px 76px;
-	padding: 13px 17px;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	justify-self: end;
+	max-width: calc(100% - 76px);
+	row-gap: 4px;
+	margin-bottom: 9px;
+	padding: 9px 14px;
 	border: 0;
 	border-radius: 12px 12px 3px 12px;
 	background: var(--colors-surface-panel);
 	font-size: 15px;
 	line-height: 1.75;
+}
+.gate-message-user > .stream-author,
+.gate-message-user > .stream-message-actions {
+	margin-bottom: 0;
+}
+.gate-message-user > .stream-plain {
+	grid-column: 1 / -1;
+	overflow-wrap: anywhere;
 }
 .gate-message-agent {
 	font-size: 15px;
@@ -395,6 +409,6 @@ details[open] > summary .stream-disclosure::before {
 }
 @media (max-width: 840px) {
 	.gate-transcript > .gate-message-user {
-		margin-left: 30px;
+		max-width: calc(100% - 30px);
 	}
 }
