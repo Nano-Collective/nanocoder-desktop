@@ -609,9 +609,12 @@ test.describe('passive card stop owner', () => {
 				window as unknown as HarnessWindow
 			).subagentFixture.subagentHarness.render('previous-owner'),
 		);
-		const composer = page.getByRole('textbox', {name: 'message', exact: true});
-		await composer.focus();
-		await expect(composer).toBeFocused();
+		const switchProject = page.getByRole('button', {
+			name: 'switch project',
+			exact: true,
+		});
+		await switchProject.focus();
+		await expect(switchProject).toBeFocused();
 		await page.evaluate(() =>
 			(
 				window as unknown as HarnessWindow
@@ -621,6 +624,6 @@ test.describe('passive card stop owner', () => {
 				'next-turn',
 			),
 		);
-		await expect(composer).toBeFocused();
+		await expect(switchProject).toBeFocused();
 	});
 });
