@@ -65,10 +65,11 @@ export function Workbench({
 	const tabs = React.useRef(new Map<WorkbenchTab, HTMLElement>());
 	const moveTab = (event: React.KeyboardEvent, current: WorkbenchTab) => {
 		const at = TABS.findIndex(item => item.id === current);
+		const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
 		const next =
-			event.key === 'ArrowRight'
+			event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')
 				? TABS[(at + 1) % TABS.length]
-				: event.key === 'ArrowLeft'
+				: event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')
 					? TABS[(at + TABS.length - 1) % TABS.length]
 					: event.key === 'Home'
 						? TABS[0]

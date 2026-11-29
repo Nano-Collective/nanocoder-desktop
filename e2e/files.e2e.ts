@@ -167,6 +167,56 @@ async function projectId(): Promise<string> {
 	});
 }
 
+test('workbench tabs follow visual direction and all five toolbar targets fit the minimum width', async () => {
+	await start();
+	await openFiles();
+	await page.getByRole('separator', {name: 'resize side panel'}).press('Home');
+	await page.evaluate(async () => {
+		document.documentElement.dataset.bodyFont = 'Montserrat';
+		await document.fonts.load('13px Montserrat');
+	});
+	const panel = page.locator('.shell-workbench');
+	await expect(panel).toHaveCSS('width', '280px');
+	const files = panel.getByRole('tab', {name: 'files'});
+	const review = panel.getByRole('tab', {name: 'review'});
+	const browser = panel.getByRole('tab', {name: 'browser'});
+	const refresh = panel.getByRole('button', {name: 'refresh'});
+	const close = panel.getByRole('button', {name: 'close panel'});
+	for (const dir of ['ltr', 'rtl']) {
+		await panel.evaluate((node, dir) => (node.dir = dir), dir);
+		for (const target of [files, review, browser, refresh, close]) {
+			const result = await target.evaluate(node => {
+				const {left, right, top, bottom} = node.getBoundingClientRect();
+				const points = [left + 2, (left + right) / 2, right - 2];
+				return {
+					label: node.textContent || node.getAttribute('aria-label'),
+					left,
+					right,
+					hits: points.map(x =>
+						node.contains(document.elementFromPoint(x, (top + bottom) / 2)),
+					),
+				};
+			});
+			expect(result.hits, JSON.stringify(result)).toEqual([true, true, true]);
+		}
+		const left = dir === 'rtl' ? browser : files;
+		const right = dir === 'rtl' ? files : browser;
+		await review.click();
+		await review.press('ArrowLeft');
+		await expect(left).toBeFocused();
+		await review.click();
+		await review.press('ArrowRight');
+		await expect(right).toBeFocused();
+		await right.press('End');
+		await expect(browser).toBeFocused();
+		await browser.press('Home');
+		await expect(files).toBeFocused();
+	}
+	await refresh.click();
+	await close.click();
+	await expect(panel).toHaveCount(0);
+});
+
 test('SP-07 FILE-01 FILE-02 the tree lists one folder at a time and never shows .git', async () => {
 	await start();
 	await openFiles();
