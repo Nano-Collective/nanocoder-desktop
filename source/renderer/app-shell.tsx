@@ -144,7 +144,9 @@ export function AppShell({
 		: workbenchDefault;
 	// Reserve room for the wrapped header, composer and visible transcript rows.
 	const bottomMax = Math.min(viewport.height * 0.75, viewport.height - 300);
-	const bottom = clampSize(sizes.bottom ?? defaults.bottom, 160, bottomMax);
+	const bottomHeight = (saved?: number) =>
+		clampSize(saved ?? defaults.bottom, 160, bottomMax);
+	const bottom = bottomHeight(sizes.bottom);
 	const style = {
 		...(sizes.rail && {'--shell-rail-width': `${rail}px`}),
 		...(sizes.workbench && {'--shell-workbench-width': `${workbenchSize}px`}),
@@ -337,9 +339,11 @@ export function AppShell({
 							size={bottom}
 							min={160}
 							max={bottomMax}
-							onResize={size => {
-								if (size !== bottom) setSize('bottom', size);
-							}}
+							onResize={size =>
+								setSize('bottom', saved =>
+									size === bottomHeight(saved) ? saved : size,
+								)
+							}
 							onReset={() => setSize('bottom', undefined)}
 						/>
 						{bottomPanel}

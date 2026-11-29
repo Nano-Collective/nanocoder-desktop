@@ -834,6 +834,22 @@ test('terminal dock keeps the transcript and composer usable in short windows', 
 	await resize.press('ArrowUp');
 	await page.setViewportSize({width: 1240, height: 900});
 	await expect.poll(height).toBe(maximum);
+
+	const bounds = await resize.boundingBox();
+	if (!bounds) throw new Error('Missing terminal separator');
+	const x = bounds.x + bounds.width / 2;
+	const y = bounds.y + bounds.height / 2;
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	// Deliver a drag away and back before React paints the intermediate height.
+	await resize.evaluate((handle, y) => {
+		for (const clientY of [y + 16, y])
+			handle.dispatchEvent(
+				new PointerEvent('pointermove', {bubbles: true, clientY}),
+			);
+	}, y);
+	await page.mouse.up();
+	await expect.poll(height).toBe(maximum);
 });
 
 test('GIT-04 review remains keyboard reachable above a maximised terminal', async () => {
