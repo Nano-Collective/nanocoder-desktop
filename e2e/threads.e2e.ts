@@ -217,11 +217,13 @@ for (const [state, label] of [
 			).toBeVisible();
 		}
 		await expect(selected.locator('.thread-status')).toHaveCount(0);
-		await expect(selected.locator('.thread-state-label')).toContainText(label);
 		for (const theme of ['dark', 'light']) {
 			await page.evaluate(theme => {
 				document.documentElement.dataset.theme = theme;
 			}, theme);
+			await expect(selected.getByRole('button')).toHaveAccessibleName(
+				`${await selected.locator('.thread-title').innerText()} · ${label}`,
+			);
 			await expect(selected).toHaveCSS(
 				'background-color',
 				theme === 'dark' ? 'rgb(32, 42, 59)' : 'rgb(230, 233, 253)',

@@ -15,7 +15,6 @@ export interface ThreadDialogActions {
 
 export interface ThreadDialogData {
 	threads: readonly ThreadInfo[];
-	projectId: string | null;
 	projectName: string;
 	pending: boolean;
 	projectBusy: boolean;

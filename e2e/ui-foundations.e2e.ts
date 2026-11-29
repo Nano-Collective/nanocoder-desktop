@@ -569,32 +569,35 @@ test('a child exit shows a failed turn without a stale ACP readiness claim in ei
 		).toBeEnabled();
 		await expect(page.locator('.ui-badge--success')).toHaveCount(0);
 		const selected = page.locator('.thread-row[data-selected="true"]');
-		const stateLabel = selected.locator('.thread-state-label');
-		await expect(stateLabel).toContainText('failed');
+		await expect(selected.getByRole('button')).toHaveAccessibleName(
+			`${await selected.locator('.thread-title').innerText()} · failed`,
+		);
 		await expect(selected).toHaveCSS(
 			'background-color',
 			theme === 'dark' ? 'rgb(32, 42, 59)' : 'rgb(230, 233, 253)',
 		);
 		await expect(selected).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
-		const rendered = await stateLabel.evaluate(element => {
-			const style = getComputedStyle(element);
-			const rgb = (value: string) =>
-				value
-					.match(/[\d.]+/g)
-					?.slice(0, 3)
-					.map(Number) as [number, number, number];
-			const owner = element.closest('.thread-row');
-			if (!owner) throw new Error('Expected the selected thread row');
-			const row = getComputedStyle(owner);
-			return {
-				foreground: rgb(style.color),
-				background: rgb(
-					style.backgroundColor === 'rgba(0, 0, 0, 0)'
-						? row.backgroundColor
-						: style.backgroundColor,
-				),
-			};
-		});
+		const rendered = await selected
+			.locator('.thread-glyph')
+			.evaluate(element => {
+				const style = getComputedStyle(element);
+				const rgb = (value: string) =>
+					value
+						.match(/[\d.]+/g)
+						?.slice(0, 3)
+						.map(Number) as [number, number, number];
+				const owner = element.closest('.thread-row');
+				if (!owner) throw new Error('Expected the selected thread row');
+				const row = getComputedStyle(owner);
+				return {
+					foreground: rgb(style.color),
+					background: rgb(
+						style.backgroundColor === 'rgba(0, 0, 0, 0)'
+							? row.backgroundColor
+							: style.backgroundColor,
+					),
+				};
+			});
 		expect(
 			contrast(rendered.foreground, rendered.background),
 		).toBeGreaterThanOrEqual(4.5);
