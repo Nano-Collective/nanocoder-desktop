@@ -96,6 +96,7 @@ const workspaceSchemas: {
 	}),
 	archiveThread: z.strictObject({...thread, archived: z.boolean()}),
 	removeThread: threadRequest,
+	undoThreadChange: z.strictObject({...thread, token: id}),
 	deleteThreadHistory: threadRequest,
 	promptThread: z.strictObject({
 		...thread,
@@ -198,6 +199,8 @@ export function registerWorkspaceHandlers(
 		archiveThread: request =>
 			available(services.threads).archiveThread(request),
 		removeThread: request => available(services.threads).removeThread(request),
+		undoThreadChange: request =>
+			available(services.threads).undoThreadChange(request),
 		deleteThreadHistory: request =>
 			available(services.threads).deleteThreadHistory(request),
 		promptThread: request => available(services.threads).promptThread(request),

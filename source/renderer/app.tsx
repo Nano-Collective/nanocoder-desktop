@@ -186,6 +186,7 @@ export function App() {
 	const selected = supervisors[projectId ?? ''];
 	const processState = selected?.state ?? null;
 	const controls = useThreads(projectId, processState?.status === 'ready');
+	const undoThreadAction = controls.undo;
 	const {workspace, conversation} = controls;
 	const sessionImports = useSessionImports(
 		projectId,
@@ -578,6 +579,30 @@ export function App() {
 		return () =>
 			document.removeEventListener('pointerdown', endRetryFocus, true);
 	}, []);
+
+	useEffect(
+		() =>
+			window.desktop.onProjectEvent(event => {
+				if (
+					event.type !== 'thread-undo' ||
+					activeProjectRef.current !== event.projectId
+				)
+					return;
+				const message = {
+					archive: 'thread archived',
+					unarchive: 'thread unarchived',
+					remove: 'thread removed from desktop',
+					rename: 'thread renamed',
+				}[event.kind];
+				overlays.current?.notifyUndo({
+					message,
+					expiresAt: event.expiresAt,
+					threadId: event.threadId,
+					undo: () => undoThreadAction(event),
+				});
+			}),
+		[undoThreadAction],
+	);
 
 	useEffect(() => {
 		return window.desktop.onProjectEvent(event => {
@@ -1508,6 +1533,7 @@ export function App() {
 	return (
 		<OverlayProvider
 			ref={overlays}
+			undoProjectId={projectId}
 			pendingApprovalCount={transcript.permissions.length}
 			themeChoice={workspaceSettings.settings.theme}
 			effectiveTheme={effectiveTheme}

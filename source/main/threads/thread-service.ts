@@ -48,6 +48,7 @@ import {mapThreadReplay} from '@/main/threads/thread-history-mapping';
 import {createThreadHistoryObserver} from '@/main/threads/thread-history-observer';
 import {mapThreadLive} from '@/main/threads/thread-live-mapping';
 import {createThreadSequence} from '@/main/threads/thread-sequence';
+import {createThreadUndo, THREAD_UNDO_MS} from '@/main/threads/thread-undo';
 import {
 	type AssistantMessageCollector,
 	createAssistantMessageCollector,
@@ -65,6 +66,7 @@ import type {
 	ThreadReplay,
 	ThreadRequest,
 	ThreadSnapshot,
+	ThreadUndoOffer,
 	TurnEvent,
 	TurnResult,
 } from '@/shared/ipc';
@@ -129,7 +131,9 @@ interface ThreadOptions {
 	>;
 	now?(): Date;
 	clock?: Pick<SupervisorClock, 'now'>;
+	undoClock?: SupervisorClock;
 	onEvent?(event: ProjectEvent): void;
+	onUndoOffered?(offer: ThreadUndoOffer): void;
 	onTurnStarted?(projectId: string, threadId: string, turnId: string): void;
 	canConsumeFollowUpClaim?(
 		projectId: string,
@@ -248,6 +252,8 @@ interface DiscoverySnapshot {
 export function createThreadService(
 	options: ThreadOptions,
 ): ThreadRuntimeService {
+	const undoClock = options.undoClock ?? systemClock;
+	const undo = createThreadUndo(undoClock, options.store.threads);
 	const recoveringConnections = new Map<
 		string,
 		{connection: NanocoderConnection; signal: AbortSignal}
@@ -844,10 +850,19 @@ export function createThreadService(
 	const removeMetadata = (
 		request: ThreadRequest,
 		lease: ProjectOperationLease | MetadataOperationLease,
+		expiresAt?: number,
 	) => {
 		projectOperations.removeOwnedThread(lease, () => {
-			options.store.threads.remove(request.projectId, request.threadId);
+			if (expiresAt === undefined)
+				options.store.threads.remove(request.projectId, request.threadId);
+			else
+				options.store.threads.softRemove(
+					request.projectId,
+					request.threadId,
+					expiresAt,
+				);
 		});
+		undo.forget(request.threadId);
 		projectOperations.invalidateThread(request.projectId, request.threadId);
 		if (currentSessions.get(request.projectId)?.thread.id === request.threadId)
 			currentSessions.delete(request.projectId);
@@ -899,6 +914,26 @@ export function createThreadService(
 				: [...ids.slice(-99), request.threadId],
 		});
 		options.onThreadSelected?.(request.projectId, request.threadId);
+	};
+	const renameMetadata = (
+		patch: Parameters<DesktopStore['threads']['setTitle']>[0],
+	) => {
+		const previous = getThread(patch);
+		const manuallySet = options.store.threads.getTitleManuallySet(
+			patch.projectId,
+			patch.threadId,
+		);
+		const renamed = options.store.threads.setTitle(patch);
+		const thread = presentThread(publishThread(renamed));
+		options.onUndoOffered?.(
+			undo.record(patch, {
+				kind: 'rename',
+				previousTitle: previous.title,
+				manuallySet: manuallySet === true,
+				title: renamed.title,
+			}),
+		);
+		return thread;
 	};
 	const startingMode = (thread: ThreadInfo, project: ProjectInfo) =>
 		thread.mode === 'yolo' ? project.defaultMode : thread.mode;
@@ -1421,6 +1456,7 @@ export function createThreadService(
 		},
 		dispose: () => {
 			disposed = true;
+			undo.dispose();
 			discoveries.clear();
 			projectOperations.dispose();
 			attachment.abort(
@@ -1545,9 +1581,7 @@ export function createThreadService(
 					async lease => {
 						assertMutable(getThread(request));
 						projectOperations.assertMetadataCurrent(lease);
-						return presentThread(
-							publishThread(options.store.threads.setTitle(patch)),
-						);
+						return renameMetadata(patch);
 					},
 					{threadId: request.threadId},
 				);
@@ -1595,9 +1629,7 @@ export function createThreadService(
 						await projectOperations.runOwnedStep(lease, () =>
 							validateProject(unchanged()),
 						);
-						return presentThread(
-							publishThread(options.store.threads.setTitle({...patch, title})),
-						);
+						return renameMetadata({...patch, title});
 					} catch (error) {
 						return failure(error);
 					} finally {
@@ -1620,6 +1652,13 @@ export function createThreadService(
 						archiveState: request.archived ? 'archived' : 'active',
 					} satisfies ThreadInfo;
 					saveThread(thread);
+					if (thread.archiveState !== previous.archiveState) {
+						const offer = undo.record(request, {
+							kind: request.archived ? 'archive' : 'unarchive',
+							previous: previous.archiveState,
+						});
+						options.onUndoOffered?.(offer);
+					}
 					return presentThread(thread);
 				},
 				{threadId: request.threadId},
@@ -1630,10 +1669,67 @@ export function createThreadService(
 				'remove-thread',
 				async lease => {
 					assertMutable(getThread(request));
-					removeMetadata(request, lease);
+					const expiresAt = undoClock.now() + THREAD_UNDO_MS;
+					removeMetadata(request, lease, expiresAt);
+					const offer = undo.record(request, {kind: 'remove'}, expiresAt);
+					options.onUndoOffered?.(offer);
 					return null;
 				},
 				{threadId: request.threadId},
+			),
+		undoThreadChange: request =>
+			runMetadataOperation(
+				request.projectId,
+				'undo-thread-change',
+				async lease => {
+					const {offer, change} = undo.get(request);
+					const {projectId, threadId} = request;
+					projectOperations.assertMetadataCurrent(lease);
+					let thread: ThreadInfo;
+					let selected = false;
+					if (change.kind === 'remove') {
+						thread = options.store.threads.restoreRemoved(
+							projectId,
+							threadId,
+							offer.expiresAt,
+							undoClock.now(),
+						);
+					} else {
+						const current = getThread(request);
+						assertMutable(current);
+						if (change.kind === 'rename') {
+							if (
+								current.title !== change.title ||
+								options.store.threads.getTitleManuallySet(
+									projectId,
+									threadId,
+								) !== true
+							)
+								throw new IpcFailure('DENIED', 'The thread title changed');
+							thread = options.store.threads.restoreTitle({
+								projectId,
+								threadId,
+								title: change.previousTitle,
+								manuallySet: change.manuallySet,
+							});
+						} else {
+							if (
+								current.archiveState === change.previous ||
+								options.store.getUiState().activeProjectId !== projectId
+							)
+								throw new IpcFailure(
+									'DENIED',
+									'The thread or selected project changed',
+								);
+							thread = {...current, archiveState: change.previous};
+							options.store.threads.save(thread);
+							select(request);
+							selected = true;
+						}
+					}
+					undo.forget(threadId);
+					return {thread: presentThread(publishThread(thread)), selected};
+				},
 			),
 		deleteThreadHistory: request =>
 			runConfirmationOperation(
@@ -2480,6 +2576,12 @@ export function createThreadService(
 						throw new IpcFailure(
 							'DENIED',
 							'This saved session belongs to another project',
+						);
+					if (existing && !options.store.threads.get(projectId, existing.id))
+						throw new IpcFailure(
+							'BUSY',
+							'This thread can still be restored',
+							true,
 						);
 					return existing;
 				};
