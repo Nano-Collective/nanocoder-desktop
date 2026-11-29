@@ -439,13 +439,26 @@ test('SP-08 GIT-02 GIT-03 the review lists the real work tree, including changes
 	await expect(list.getByRole('button', {name: /b\.ts/})).toContainText(
 		'staged modified',
 	);
-	await page.getByRole('button', {name: 'staged', exact: true}).click();
+	await page
+		.getByRole('combobox', {name: 'filter changes'})
+		.selectOption('staged');
 	await expect(list.getByRole('listitem')).toHaveCount(1);
-	await page.getByRole('button', {name: 'unstaged', exact: true}).click();
+	await page
+		.getByRole('combobox', {name: 'filter changes'})
+		.selectOption('unstaged');
 	await expect(list.getByRole('listitem')).toHaveCount(2);
-	await page.getByRole('button', {name: 'all changes'}).click();
+	await page
+		.getByRole('combobox', {name: 'filter changes'})
+		.selectOption('all');
 	await list.getByRole('button', {name: /README\.md/}).click();
 	await expect(page.getByText('edited by the user')).toBeVisible();
+	const shortcuts = page.getByRole('button', {name: 'diff shortcuts'});
+	const guide = page.getByText(/click and shift-click select/);
+	await expect(guide).toBeHidden();
+	await shortcuts.press('Enter');
+	await expect(guide).toBeVisible();
+	await shortcuts.press('Space');
+	await expect(guide).toBeHidden();
 	await expect(page.getByText(/^review is unavailable/)).toHaveCount(0);
 	await expect(page.getByText(/git 2\./)).toBeVisible();
 });
@@ -464,7 +477,9 @@ test('SP-08 GIT-05 GIT-04 after a turn the files its tools edited are labelled, 
 	await expect(
 		list.getByRole('button', {name: /README\.md/}),
 	).not.toContainText('touched');
-	await page.getByRole('button', {name: 'touched this turn'}).click();
+	await page
+		.getByRole('combobox', {name: 'filter changes'})
+		.selectOption('touched');
 	await expect(list.getByRole('listitem')).toHaveCount(1);
 	await list.getByRole('button', {name: /src\/a\.ts/}).click();
 	const lines = page.getByRole('listbox', {
@@ -936,7 +951,9 @@ test('GIT-03 mixed staged and unstaged files honour the active filter for click 
 	await filesButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const filters = page.getByRole('group', {name: 'filter changes'});
-	await filters.getByRole('button', {name: 'staged', exact: true}).click();
+	await filters
+		.getByRole('combobox', {name: 'filter changes'})
+		.selectOption('staged');
 	const list = page.getByRole('list', {name: 'changed files'});
 	const rows = list.locator('button.review-entry');
 	const first = rows.first();
