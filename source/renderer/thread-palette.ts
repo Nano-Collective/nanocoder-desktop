@@ -77,7 +77,6 @@ export function threadPalette(controls: ThreadControls): PaletteAction[] {
 			glyph: '＋',
 			keywords: 'new chat session',
 			shortcut: controls.newShortcut,
-			opensDialog: true,
 			disabledReason:
 				busy ?? (controls.projectId ? undefined : 'select a project first'),
 			run: () => {

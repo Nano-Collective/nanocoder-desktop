@@ -17,6 +17,8 @@ import {
 } from '@/shared/ipc';
 
 export interface ComposerProps {
+	emptyThread?: boolean;
+	onOpenFiles?(): void;
 	draft: string;
 	editable: boolean;
 	sendReason: string | null;
@@ -128,6 +130,7 @@ export function Composer(props: ComposerProps) {
 		: 0;
 	return (
 		<>
+			{props.emptyThread && <h2 className="composer-title">New thread</h2>}
 			<div className="composer-hint-row">
 				<p className="gate-hint">{hint}</p>
 				{props.running && (
@@ -150,6 +153,7 @@ export function Composer(props: ComposerProps) {
 					send();
 				}}
 			>
+				{props.emptyThread && <p className="composer-project"><Icon name="folder" />{props.projectName}</p>}
 				<span id={descriptionId} className="sr-only" aria-hidden="true">
 					{description}
 				</span>
@@ -210,10 +214,15 @@ export function Composer(props: ComposerProps) {
 					disabled={!props.editable}
 					onInsert={value => {
 						props.onDraft(value);
-						props.inputRef?.current?.focus();
+						input.current?.focus();
 					}}
 				/>
 				<div className="composer-control-rail">
+					{props.onOpenFiles && (
+						<Button aria-label="open files to attach context" title="Attach from Files" onClick={props.onOpenFiles}>
+							<Icon name="files" />
+						</Button>
+					)}
 					{options.length ? (
 						options.map(option => (
 							<Dropdown
@@ -237,7 +246,7 @@ export function Composer(props: ComposerProps) {
 							aria-label={`model and provider for ${modelTarget}`}
 							aria-describedby={noteId}
 						>
-							model · after first message
+							model<span className="composer-model-hint"> · after first message</span>
 						</Button>
 					)}
 					<Dropdown

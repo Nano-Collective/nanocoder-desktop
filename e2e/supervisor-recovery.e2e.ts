@@ -270,21 +270,11 @@ for (const theme of ['dark', 'light'] as const) {
 						failed.value.thread.nanocoderSessionId,
 					);
 				} else {
-					const confirmation = page.getByRole('dialog', {
-						name: action === 'new' ? 'new thread' : 'remove from desktop',
-						exact: true,
-					});
-					await expect(confirmation).toBeVisible();
-					await confirmation
-						.getByRole('button', {
-							name:
-								action === 'new'
-									? 'keep as new thread draft'
-									: 'remove from desktop',
-							exact: true,
-						})
-						.click();
-					await expect(confirmation).toBeHidden();
+					if (action === 'remove') {
+						const confirmation = page.getByRole('dialog', {name: 'remove from desktop', exact: true});
+						await confirmation.getByRole('button', {name: 'remove from desktop', exact: true}).click();
+						await expect(confirmation).toBeHidden();
+					}
 					await expect(notice).toHaveCount(0);
 					const after = await page.evaluate(async scope => {
 						const {desktop} = window as unknown as {desktop: DesktopApi};

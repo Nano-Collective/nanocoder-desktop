@@ -391,7 +391,7 @@ const drivers: CaptureState[] = [
 		stem: 'new',
 		manifestId: 'new',
 		fixture: READY_FIXTURE,
-		how: 'reach conversation-ready, click "new thread" in the sidebar; the new thread dialog stays open with its draft field, "cancel" and "keep as new thread draft" (the session is created on the first send)',
+		how: 'open a new thread inline and focus its empty composer',
 		fixtureEdits: READY_EDITS,
 		async reach(capture) {
 			await readyConversation(capture);
@@ -399,23 +399,8 @@ const drivers: CaptureState[] = [
 				.getByRole('region', {name: 'project threads'})
 				.getByRole('button', {name: 'new thread', exact: true})
 				.click();
-			const dialog = capture.page.getByRole('dialog', {
-				name: 'new thread',
-				exact: true,
-			});
-			await expect(dialog).toBeVisible();
-			await expect(
-				dialog.getByRole('heading', {name: 'new thread in tide', exact: true}),
-			).toBeVisible();
-			await expect(
-				dialog.getByRole('button', {
-					name: 'keep as new thread draft',
-					exact: true,
-				}),
-			).toBeVisible();
+			await expect(capture.page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
 		},
-		// Keep the transcript where it is under the dialog.
-		async beforeShot() {},
 	},
 	{
 		stem: 'mode-control',

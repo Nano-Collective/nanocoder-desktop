@@ -902,7 +902,22 @@ export function App() {
 	};
 	const onNew = () => {
 		setImportFor(null);
-		openOverlay({kind: 'new-thread'});
+		if (!projectId || workspace.pending || workspace.loading) return;
+		if (window.matchMedia('(max-width: 840px)').matches) setInspector(null);
+		const reuse = thread?.runState === 'new' && thread.archiveState === 'active' &&
+			!draft && !attached.length && !transcript.items.length;
+		const request = {projectId, threadId: thread?.id ?? '', settled: false};
+		paletteFocus.current = request;
+		void (reuse ? Promise.resolve(thread.id) : controls.create()).then(id => {
+			if (paletteFocus.current !== request) return;
+			if (!id) {
+				paletteFocus.current = null;
+				return;
+			}
+			request.threadId = id;
+			request.settled = true;
+			setPaletteFocusRevision(value => value + 1);
+		});
 	};
 	const onRename = (threadId: string) =>
 		openOverlay({kind: 'rename', threadId});
@@ -1004,14 +1019,11 @@ export function App() {
 		threads: workspace.threads,
 		projectId,
 		projectName: currentProject?.displayName ?? 'selected project',
-		defaultMode: currentProject?.defaultMode,
 		pending,
 		projectBusy: rootBusy,
 		renameDisabledReason,
 		deleteHistoryDisabledReason,
 		actions: {
-			create: controls.create,
-			setDraft: controls.setDraft,
 			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
@@ -1543,6 +1555,8 @@ export function App() {
 						thread &&
 						composerState.visible && (
 							<Composer
+								emptyThread={centredComposer}
+								onOpenFiles={() => setInspector('files')}
 								draft={draft}
 								editable={editable}
 								sendReason={sendReason}
