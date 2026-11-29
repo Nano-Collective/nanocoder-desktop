@@ -70,9 +70,13 @@ export function FindBar({
 					}
 				}}
 			/>
-			<p className="find-bar-status" role="status" aria-live="polite">
-				<span aria-hidden="true">{Math.max(0, activeIndex + 1)}/{total}</span>
-				<span className="sr-only">{findStatus(query, activeIndex, total, scopeLabel)}</span>
+			{query && (
+				<span className="find-bar-count" aria-hidden="true">
+					{Math.max(0, activeIndex + 1)}/{total}
+				</span>
+			)}
+			<p className="find-bar-status sr-only" role="status" aria-live="polite">
+				{findStatus(query, activeIndex, total, scopeLabel)}
 			</p>
 			<Button
 				aria-label="previous match"

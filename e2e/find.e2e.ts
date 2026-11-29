@@ -195,7 +195,7 @@ function transcriptInput(page: Page) {
 }
 
 function transcriptStatus(page: Page) {
-	return transcriptBar(page).locator('.find-bar-status');
+	return transcriptBar(page).getByRole('status');
 }
 
 function diffBar(page: Page) {
@@ -203,7 +203,7 @@ function diffBar(page: Page) {
 }
 
 function diffStatus(page: Page) {
-	return page.locator('.diff-view .find-bar-status');
+	return diffBar(page).getByRole('status');
 }
 
 // Evidence screenshots use the fake fixture only, never a real conversation.
@@ -284,7 +284,9 @@ test('#72 transcript find searches user, Markdown, tool and folded detail text',
 		await page.keyboard.press(findKey);
 		await expect(transcriptInput(page)).toBeFocused();
 		await expect(transcriptStatus(page)).toHaveText(transcriptScope);
+		await expect(transcriptBar(page).locator('.find-bar-count')).toHaveCount(0);
 		await transcriptInput(page).fill('zephyr');
+		await expect(transcriptBar(page).locator('.find-bar-count')).toHaveText('1/7');
 		await expect(transcriptStatus(page)).toHaveText(
 			`1 of 7 · ${transcriptScope}`,
 		);
@@ -470,6 +472,7 @@ test('#72 diff find covers the 5,000-row cap, routes by focus and leaves termina
 		await expect(transcriptBar(page)).toHaveCount(0);
 
 		await diffInput.fill('new line 2450');
+		await expect(diffBar(page).locator('.find-bar-count')).toHaveText('1/1');
 		await expect(diffStatus(page)).toHaveText(`1 of 1 · ${diffScope}`);
 		const active = lines.locator('[data-find-active="true"]');
 		await expect(active).toHaveCount(1);
