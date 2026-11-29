@@ -109,6 +109,7 @@ function findHighlights(
 
 function DiffView({
 	diff,
+	loading,
 	agent,
 	commentReason,
 	interaction,
@@ -119,6 +120,7 @@ function DiffView({
 	targetLine,
 }: {
 	diff: Extract<ReviewDiff, {kind: 'text'}>;
+	loading: boolean;
 	agent: boolean;
 	commentReason: string | null;
 	interaction: ReviewInteraction;
@@ -265,16 +267,23 @@ function DiffView({
 		pending.current = index;
 		scrollToRow(index);
 	};
+	const targetRow =
+		targetLine && !loading ? diffRowForLine(shown, targetLine.line) : -1;
+	const missingTargetLine =
+		targetLine && !loading && targetRow < 0 ? targetLine.line : null;
 	const navigatedRevision = React.useRef<number | null>(null);
 	React.useLayoutEffect(() => {
-		if (!targetLine || targetLine.revision === navigatedRevision.current)
+		if (
+			!targetLine ||
+			loading ||
+			targetLine.revision === navigatedRevision.current
+		)
 			return;
 		navigatedRevision.current = targetLine.revision;
-		const rowIndex = diffRowForLine(shown, targetLine.line);
-		if (rowIndex < 0) return;
-		setFocusedIndex(rowIndex);
-		scrollToRow(rowIndex);
-	}, [targetLine, shown, scrollToRow]);
+		if (targetRow < 0) return;
+		setFocusedIndex(targetRow);
+		scrollToRow(targetRow);
+	}, [targetLine, loading, targetRow, scrollToRow]);
 	const showFind = React.useCallback(
 		(opener: HTMLElement | null) => {
 			if (!find.open) {
@@ -397,12 +406,19 @@ function DiffView({
 					find
 				</Button>
 				<Button
-					onClick={() => onOpenEditor(diff.path, selection?.startLine)}
+					onClick={() =>
+						onOpenEditor(diff.path, selection?.startLine ?? targetLine?.line)
+					}
 					title="open this file in your editor"
 				>
 					open in editor
 				</Button>
 			</header>
+			{missingTargetLine !== null && (
+				<p className="files-hint" role="status">
+					line {missingTargetLine} is outside the displayed diff.
+				</p>
+			)}
 			<p className="files-hint">
 				{keyHint(
 					'↑↓ move · ⇧↑↓ extend · click and shift-click select · esc clears',
@@ -857,6 +873,7 @@ export function ReviewPanel({
 							key={interactionKey(interactionIdentity)}
 							findRef={diffFind}
 							diff={state.diff.value}
+							loading={state.diff.status === 'loading'}
 							agent={agentView}
 							commentReason={commentReason}
 							interaction={interactionFor(
@@ -873,9 +890,19 @@ export function ReviewPanel({
 					{state.diff?.value && state.diff.value.kind !== 'text' && (
 						<div className="preview-metadata" role="status">
 							<p>{state.diff.value.reason}</p>
+							{state.diff.status === 'ready' && state.targetLine && (
+								<p className="files-hint">
+									line {state.targetLine.line} is outside the displayed diff.
+								</p>
+							)}
 							{state.diff.value.kind === 'too-large' && (
 								<Button
-									onClick={() => onOpenEditor(state.diff?.value?.path ?? '')}
+									onClick={() =>
+										onOpenEditor(
+											state.diff?.value?.path ?? '',
+											state.targetLine?.line,
+										)
+									}
 								>
 									open in editor
 								</Button>

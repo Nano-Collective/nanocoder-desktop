@@ -193,20 +193,23 @@ test('GIT-07 Shift extends a range from its anchor in either direction', t => {
 	t.is(diffKey(parseDiff('--- a\n+++ b\n'), null, 'ArrowDown', false), null);
 });
 
-test('FILE-03 diffRowForLine prefers new-file lines and falls back to removed old-file lines', t => {
+test('FILE-03 diffRowForLine matches new-file lines only and ignores removed old-only lines', t => {
 	const rows = parseDiff(diff);
+	const context = diffRowForLine(rows, 1);
+	t.is(rows[context]?.kind, 'context');
+	t.is(rows[context]?.newLine, 1);
 	const added = diffRowForLine(rows, 3);
 	t.is(rows[added]?.kind, 'add');
 	t.is(rows[added]?.newLine, 3);
 	const secondHunk = diffRowForLine(rows, 22);
 	t.is(rows[secondHunk]?.kind, 'add');
 	t.is(rows[secondHunk]?.newLine, 22);
-	// Old line 20 exists as context (new line 21), old line 21 was removed while new line 21 is context.
+	// Old line 11 was removed and has no new-file line, so it must not match.
 	const oldOnly = diffRowForLine(
 		parseDiff('@@ -10,2 +10,1 @@\n keep\n-removed\n'),
 		11,
 	);
-	t.is(oldOnly, 2);
+	t.is(oldOnly, -1);
 	t.is(diffRowForLine(rows, 999), -1);
 	t.is(diffRowForLine(rows, 0), -1);
 });

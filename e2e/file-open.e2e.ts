@@ -191,6 +191,33 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 		page.getByRole('tab', {name: /review/i, selected: true}),
 	).toBeVisible();
 	await expect(page.locator('.review-diff')).toContainText('agent edit');
+
+	// A line outside the displayed diff shows a fallback notice rather than jumping silently.
+	const readASummaries = page.locator('details summary', {
+		hasText: 'read_file: src/a.ts',
+	});
+	await sendMessage('read src/a.ts:99');
+	await expect(readASummaries).toHaveCount(1);
+	await readASummaries.last().click();
+	await page.getByRole('button', {name: 'open src/a.ts at line 99'}).click();
+	await expect(
+		page.getByRole('tab', {name: /review/i, selected: true}),
+	).toBeVisible();
+	await expect(page.locator('.review-diff')).toContainText(
+		'line 99 is outside the displayed diff.',
+	);
+
+	// A new-side line inside the diff focuses its row and clears the fallback notice.
+	await sendMessage('read src/a.ts:2');
+	await expect(readASummaries).toHaveCount(2);
+	await readASummaries.last().click();
+	await page.getByRole('button', {name: 'open src/a.ts at line 2'}).click();
+	await expect(
+		page.locator('.review-diff').getByText('outside the displayed diff'),
+	).toHaveCount(0);
+	await expect(
+		page.locator('.diff-row[tabindex="0"]', {hasText: 'agent edit'}),
+	).toBeVisible();
 });
 
 test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on Escape, skips .git and ignores terminal input', async () => {

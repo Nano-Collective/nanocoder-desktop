@@ -185,7 +185,13 @@ export class ReviewController {
 			)
 		) {
 			++this.diffToken;
-			this.update({...this.state, filter, selected: null, diff: null});
+			this.update({
+				...this.state,
+				filter,
+				selected: null,
+				targetLine: null,
+				diff: null,
+			});
 			return;
 		}
 		this.update({...this.state, filter});
@@ -236,7 +242,7 @@ export class ReviewController {
 				if (this.open && entries.length > 0) this.selectOnRead = false;
 				if (selected) {
 					if (selectionIsVisible(selected, entries, this.state.filter))
-						void this.show(selected.path, selected.staged);
+						void this.show(selected.path, selected.staged, undefined, true);
 					else this.clearSelection();
 				} else if (opening && entries.length === 1) {
 					const only = entries[0];
@@ -263,7 +269,12 @@ export class ReviewController {
 		return this.show(path, staged, line);
 	}
 
-	async show(path: string, staged: boolean, line?: number): Promise<void> {
+	async show(
+		path: string,
+		staged: boolean,
+		line?: number,
+		preserveTarget = false,
+	): Promise<void> {
 		const projectId = this.state.projectId;
 		if (!projectId) return;
 		const epoch = this.epoch;
@@ -279,7 +290,7 @@ export class ReviewController {
 		const targetLine =
 			safeLine !== undefined
 				? {line: safeLine, revision: token}
-				: reload
+				: preserveTarget && reload
 					? (this.state.targetLine ?? null)
 					: null;
 		this.update({
