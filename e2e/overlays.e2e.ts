@@ -121,14 +121,21 @@ test('no results remain keyboard safe', async () => {
 	await expect(palette).toBeHidden();
 });
 
-test('the command palette shell keeps the reference height cap at the default window size', async () => {
+test('the command palette fits a short window and caps its height at 517px', async () => {
 	const page = await app.firstWindow();
+	await page.setViewportSize({width: 1020, height: 560});
 	await page.keyboard.press(paletteKey);
 	const palette = page.getByRole('dialog', {
 		name: 'command palette',
 		exact: true,
 	});
 	await expect(palette.getByRole('combobox')).toBeFocused();
+	const shortBounds = await palette.boundingBox();
+	expect(shortBounds).not.toBeNull();
+	expect(
+		(shortBounds?.y ?? 0) + (shortBounds?.height ?? 0),
+	).toBeLessThanOrEqual(560 - 16);
+	await page.setViewportSize({width: 1240, height: 900});
 	await expect(palette.locator('.dialog-shell')).toHaveCSS(
 		'max-height',
 		'517px',
@@ -207,12 +214,12 @@ test('overlays match both themes at every width and retain visible keyboard focu
 				name: 'command palette',
 				exact: true,
 			});
-			await expect(palette).toHaveCSS('width', '520px');
+			await expect(palette).toHaveCSS('width', '512px');
 			const bounds = await palette.boundingBox();
-			expect(bounds?.y).toBeGreaterThanOrEqual(40);
+			expect(bounds?.y).toBe(80);
 			expect((bounds?.y ?? 0) + (bounds?.height ?? 0)).toBeLessThanOrEqual(860);
 			expect(
-				Math.abs((bounds?.y ?? 0) + (bounds?.height ?? 0) / 2 - 450),
+				Math.abs((bounds?.x ?? 0) + (bounds?.width ?? 0) / 2 - width / 2),
 			).toBeLessThan(1);
 			await expect(palette.locator('.dialog-shell')).toHaveCSS(
 				'box-shadow',
@@ -527,10 +534,10 @@ test('keyboard selection stays visible when recent projects overflow the palette
 		page.getByRole('option', {name: /keyboard shortcuts/}),
 	).toHaveAttribute('aria-selected', 'true');
 	const visible = await page.evaluate(() => {
-		const option = document.querySelector(
+		const dialog = document.querySelector('dialog[open]');
+		const option = dialog?.querySelector(
 			'[role="option"][aria-selected="true"]',
 		);
-		const dialog = document.querySelector('dialog[open]');
 		if (!option || !dialog) return false;
 		const row = option.getBoundingClientRect();
 		const bounds = dialog.getBoundingClientRect();

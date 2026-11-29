@@ -238,6 +238,11 @@ test('shell geometry and pinned composer follow all three widths without an empt
 			}, theme);
 			for (const width of [1240, 1050, 1020, 840, 841, 839]) {
 				await page.setViewportSize({width, height: 900});
+				const railWidth = width <= 840 ? 212 : width <= 1050 ? 232 : 260;
+				await expect(page.locator('.shell-project-rail')).toHaveCSS(
+					'width',
+					`${railWidth}px`,
+				);
 				await expect(page.locator('.shell-workbench')).toHaveCount(0);
 				const geometry = await page.evaluate(() => {
 					const measure = (selector: string) => {
@@ -317,7 +322,6 @@ test('shell geometry and pinned composer follow all three widths without an empt
 						overflows: document.documentElement.scrollWidth > innerWidth,
 					};
 				});
-				const railWidth = width <= 840 ? 212 : width <= 1050 ? 232 : 260;
 				expect(geometry.rail.width).toBe(railWidth);
 				expect(geometry.stream.x).toBe(railWidth);
 				expect(geometry.stream.width).toBe(width - railWidth);
@@ -359,6 +363,7 @@ test('shell geometry and pinned composer follow all three widths without an empt
 });
 
 test('the compact shell exposes real controls and omits unused later surfaces', async () => {
+	await open(project('compact-shell'));
 	await page.setViewportSize({width: 1240, height: 900});
 	await expect(page.getByRole('banner')).not.toContainText('not built yet');
 	const crumb = page.locator('.shell-breadcrumb');
@@ -414,6 +419,7 @@ test('project actions support arrow keys, scoped commands and focus return', asy
 });
 
 test('keyboard controls remain reachable and visibly focused inside the stream in both themes and all widths', async () => {
+	await open(project('keyboard-shell'));
 	for (const theme of ['dark', 'light']) {
 		await page.evaluate(theme => {
 			document.documentElement.dataset.theme = theme;
@@ -601,11 +607,11 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 				await page.setViewportSize({width, height: 900});
 				const rail = page.getByRole('complementary', {name: 'project rail'});
 				const handle = rail.getByRole('separator', {name: 'resize sidebar'});
-				const initial = (await rail.boundingBox())?.width;
-				expect(initial).toBeDefined();
+				const initial = width <= 840 ? 212 : width <= 1050 ? 232 : 260;
+				await expect(rail).toHaveCSS('width', `${initial}px`);
 				await expect(handle).toHaveAttribute('aria-valuenow', String(initial));
 				await handle.press('ArrowRight');
-				expect((await rail.boundingBox())?.width).toBe(Number(initial) + 16);
+				expect((await rail.boundingBox())?.width).toBe(initial + 16);
 				await handle.press('Enter');
 				expect((await rail.boundingBox())?.width).toBe(initial);
 				const typedDraft = `typed ${theme} ${width} draft`;
