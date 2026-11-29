@@ -27,7 +27,7 @@
 	opacity: 1;
 }
 
-.find-bar-status {
+.find-bar-count {
 	flex: 0 1 auto;
 	min-width: 0;
 	overflow: hidden;
