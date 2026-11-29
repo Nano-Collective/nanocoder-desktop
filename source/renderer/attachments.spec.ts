@@ -7,6 +7,7 @@ import {
 	forgetProjectAttachments,
 	labelFor,
 	MAX_ATTACHMENTS,
+	promptAttachments,
 	removeAttachment,
 } from '@/renderer/attachments';
 import type {PromptAttachment} from '@/shared/ipc';
@@ -112,4 +113,17 @@ test('a project that leaves the desktop forgets its own threads only (CHAT-16)',
 		[sibling]: [file('c.ts')],
 	});
 	t.is(forgetProjectAttachments(store, 'missing'), store);
+});
+
+test('UI-12 the page tile keeps its title in the renderer and sends only its URL for revalidation', t => {
+	const page = {
+		kind: 'browser-page' as const,
+		url: 'http://localhost:5173/detail',
+		displayTitle: 'Harbor preview',
+	};
+	t.deepEqual(chips([page])[0].page, {
+		title: 'Harbor preview',
+		origin: 'http://localhost:5173',
+	});
+	t.deepEqual(promptAttachments([page]), [{kind: 'browser-page', url: page.url}]);
 });
