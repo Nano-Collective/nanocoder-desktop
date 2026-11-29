@@ -22,6 +22,7 @@ import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {createDraftThread} from './qa/new-thread';
 import {openFolderFromPalette} from './qa/open-folder';
+import {openRuntimeSettings} from './qa/runtime-settings';
 import {turnCancelled, turnEnded} from './qa/turn-state';
 
 const sendKeys =
@@ -76,10 +77,7 @@ async function open(mode = 'ok') {
 		})) as typeof dialog.showOpenDialog;
 	}, folder);
 	await openFolderFromPalette(page, folder);
-	await page
-		.getByRole('button', {name: 'runtime details', exact: true})
-		.click();
-	const setup = page.getByRole('dialog', {name: 'runtime details'});
+	const setup = await openRuntimeSettings(page);
 	await expect(setup.locator('.runtime-rows')).toContainText(folder);
 	await page.keyboard.press('Escape');
 	await expect(setup).toBeHidden();

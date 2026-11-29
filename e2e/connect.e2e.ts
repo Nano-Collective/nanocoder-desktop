@@ -24,6 +24,7 @@ import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {createDraftThread} from './qa/new-thread';
 import {openFolderFromPalette, startFolderFromPalette} from './qa/open-folder';
+import {openRuntimeSettings, runtimePanel} from './qa/runtime-settings';
 import {turnEnded} from './qa/turn-state';
 
 const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-e2e-')));
@@ -115,7 +116,7 @@ test.afterAll(async () => {
 });
 
 function setupDialog() {
-	return page.getByRole('dialog', {name: 'runtime details'});
+	return runtimePanel(page);
 }
 
 function capabilitiesDialog() {
@@ -123,10 +124,7 @@ function capabilitiesDialog() {
 }
 
 async function showSetup() {
-	if (!(await setupDialog().isVisible()))
-		await page
-			.getByRole('button', {name: 'runtime details', exact: true})
-			.click();
+	if (!(await setupDialog().isVisible())) await openRuntimeSettings(page);
 	await expect(setupDialog()).toBeVisible();
 }
 

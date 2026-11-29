@@ -20,6 +20,7 @@ import type {ProjectEvent} from '@/shared/ipc';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {openFolderFromPalette} from './qa/open-folder';
+import {openRuntimeSettings, runtimePanel} from './qa/runtime-settings';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
 
@@ -588,11 +589,8 @@ test('diagnostics export reviews the exact snapshot and cancellation never write
 			return {canceled: false, filePath: target};
 		}) as typeof dialog.showSaveDialog;
 	}, target);
-	await page
-		.getByRole('button', {name: 'runtime details', exact: true})
-		.click();
-	await page
-		.getByRole('dialog', {name: 'runtime details'})
+	await openRuntimeSettings(page);
+	await runtimePanel(page)
 		.getByRole('button', {name: 'review diagnostics', exact: true})
 		.click();
 	const diagnostics = page.getByRole('dialog', {
@@ -759,7 +757,7 @@ test('built main refuses unknown recovery handles and renderer-supplied paths or
 test('runtime details reviews diagnostics with computed presentation in both themes and widths', async () => {
 	await open();
 	const runtime = page.getByRole('button', {
-		name: 'runtime details',
+		name: 'settings',
 		exact: true,
 	});
 	for (const theme of ['dark', 'light']) {
@@ -768,12 +766,8 @@ test('runtime details reviews diagnostics with computed presentation in both the
 		}, theme);
 		for (const width of [1240, 1020, 840]) {
 			await page.setViewportSize({width, height: 900});
-			await runtime.click();
-			const details = page.getByRole('dialog', {name: 'runtime details'});
-			await expect(details.locator('.dialog-shell')).toHaveCSS(
-				'border-radius',
-				'15px',
-			);
+			const details = await openRuntimeSettings(page);
+			await expect(details).toHaveCSS('border-radius', '10px');
 			await expect(
 				details.getByRole('button', {name: 'review diagnostics', exact: true}),
 			).toBeVisible();
@@ -782,9 +776,8 @@ test('runtime details reviews diagnostics with computed presentation in both the
 			await expect(runtime).toBeFocused();
 		}
 	}
-	await runtime.click();
-	await page
-		.getByRole('dialog', {name: 'runtime details'})
+	await openRuntimeSettings(page);
+	await runtimePanel(page)
 		.getByRole('button', {name: 'review diagnostics', exact: true})
 		.click();
 	const diagnostics = page.getByRole('dialog', {

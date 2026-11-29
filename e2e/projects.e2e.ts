@@ -32,6 +32,11 @@ import {
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import type {projectHydrationHarness} from './qa/project-hydration-harness';
+import {
+	expectRuntimeProcess,
+	openRuntimeSettings,
+	runtimePanel,
+} from './qa/runtime-settings';
 import {openSeededProject} from './qa/seeded-project';
 import {visibleTextContrast} from './qa/ui-contrast';
 
@@ -176,7 +181,7 @@ async function add(root: string) {
 }
 
 test('direct bridge additions refresh empty recents without reload or project activation (CHAT-01)', async () => {
-	const runtime = await openRuntimeDetails();
+	const runtime = await openRuntimeSettings(page);
 	await expect(runtime).toContainText('9.9.9');
 	await expect(runtime).toContainText(path.join(work, 'nanocoder/dist/cli.js'));
 	await closeDialog(runtime);
@@ -192,8 +197,8 @@ test('direct bridge additions refresh empty recents without reload or project ac
 	).toBeEnabled();
 	await expect(recent.locator('.projects-dialog-meta')).toHaveText(root);
 	await expect(recent).not.toContainText('no recent projects');
-	await expect(page.locator('.project-switch-root')).toHaveText(
-		'open a local folder',
+	await expect(page.locator('button.project-switch')).toHaveText(
+		'Choose a project',
 	);
 	expect(await call('getUiState', {})).toMatchObject({
 		ok: true,
@@ -212,7 +217,10 @@ test('direct bridge additions refresh empty recents without reload or project ac
 		ok: true,
 		value: {status: 'opened'},
 	});
-	await expect(page.locator('.project-switch-root')).toHaveText(root);
+	await expect(page.locator('button.project-switch')).toHaveAttribute(
+		'title',
+		root,
+	);
 	await showProjects();
 	const otherRoot = path.join(work, 'other');
 	mkdirSync(otherRoot);
@@ -224,7 +232,10 @@ test('direct bridge additions refresh empty recents without reload or project ac
 		otherRoot,
 		`${root} · selected`,
 	]);
-	await expect(page.locator('.project-switch-root')).toHaveText(root);
+	await expect(page.locator('button.project-switch')).toHaveAttribute(
+		'title',
+		root,
+	);
 	expect(await call('getUiState', {})).toMatchObject({
 		ok: true,
 		value: {activeProjectId: project.id},
@@ -279,8 +290,8 @@ test('preload refuses malformed and unknown project-list notifications without e
 			() => (window as unknown as {recentsEvents: unknown[][]}).recentsEvents,
 		),
 	).toEqual([[valid]]);
-	await expect(page.locator('.project-switch-root')).toHaveText(
-		'open a local folder',
+	await expect(page.locator('button.project-switch')).toHaveText(
+		'Choose a project',
 	);
 	await page.evaluate(() =>
 		(window as unknown as {stopRecentsEvents: () => void}).stopRecentsEvents(),
@@ -440,15 +451,6 @@ async function showProjects() {
 	).toHaveCount(0);
 }
 
-async function openRuntimeDetails() {
-	await page
-		.getByRole('button', {name: 'runtime details', exact: true})
-		.click();
-	const dialog = page.getByRole('dialog', {name: 'runtime details'});
-	await expect(dialog).toBeVisible();
-	return dialog;
-}
-
 async function closeDialog(dialog: Locator) {
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
@@ -492,7 +494,10 @@ for (const ordering of ['initial empty', 'delayed empty'] as const) {
 			expect(
 				await call('getSupervisorState', {projectId: project.id}),
 			).toMatchObject({ok: true, value: {status: 'ready'}});
-			await expect(page.locator('.project-switch-root')).toHaveText(root);
+			await expect(page.locator('button.project-switch')).toHaveAttribute(
+				'title',
+				root,
+			);
 			await showProjects();
 			await expect(recent.locator('.projects-dialog-item')).toHaveCount(1);
 			await expect(recent.locator('.projects-dialog-row')).toHaveAttribute(
@@ -519,7 +524,10 @@ for (const ordering of ['initial empty', 'delayed empty'] as const) {
 		await openSeededProject(page, root, async () => {
 			await page.reload();
 			await mountHydrationFixture(code, false);
-			await expect(page.locator('.project-switch-root')).toHaveText(root);
+			await expect(page.locator('button.project-switch')).toHaveAttribute(
+				'title',
+				root,
+			);
 			await expect(projectsDialog()).toBeHidden();
 		});
 		expect(
@@ -655,7 +663,7 @@ test('opening a recent project exposes only its own thread and restores each pro
 	await expect(input).toBeEnabled();
 	await expect(input).toHaveValue('');
 	await expect(selected).not.toHaveAttribute('data-thread-id', firstThreadId);
-	const secondRuntime = await openRuntimeDetails();
+	const secondRuntime = await openRuntimeSettings(page);
 	await expect(secondRuntime.locator('.runtime-rows')).toContainText(second);
 	await closeDialog(secondRuntime);
 	await input.fill('second project private draft');
@@ -665,7 +673,7 @@ test('opening a recent project exposes only its own thread and restores each pro
 		.click();
 	await expect(input).toHaveValue('first project private draft');
 	await expect(selected).toHaveAttribute('data-thread-id', firstThreadId);
-	const firstRuntime = await openRuntimeDetails();
+	const firstRuntime = await openRuntimeSettings(page);
 	await expect(firstRuntime.locator('.runtime-rows')).toContainText(first);
 	await closeDialog(firstRuntime);
 	await showProjects();
@@ -674,7 +682,7 @@ test('opening a recent project exposes only its own thread and restores each pro
 		.click();
 	await expect(input).toHaveValue('second project private draft');
 	await expect(selected).not.toHaveAttribute('data-thread-id', firstThreadId);
-	await expect(page.locator('.footer-acp--success')).toBeVisible();
+	await expectRuntimeProcess(page, '✓ ACP connected');
 	await showProjects();
 	await expect(recent.locator('[aria-current="true"]')).toContainText(
 		'second-project',
@@ -723,10 +731,10 @@ test('welcome keeps runtime details quiet and keyboard inspectable before any pr
 				page.getByRole('region', {name: 'get started'}),
 			).toBeVisible();
 			const trigger = page.getByRole('button', {
-				name: 'runtime details',
+				name: 'settings',
 				exact: true,
 			});
-			const dialog = page.getByRole('dialog', {name: 'runtime details'});
+			const dialog = runtimePanel(page);
 			await expect(dialog).toBeHidden();
 			await trigger.focus();
 			await page.keyboard.press('Tab');
@@ -734,6 +742,10 @@ test('welcome keeps runtime details quiet and keyboard inspectable before any pr
 			await expect(trigger).toBeFocused();
 			await expect(trigger).toHaveCSS('outline-width', '2px');
 			await page.keyboard.press('Enter');
+			const appearance = page.getByRole('tab', {name: 'appearance'});
+			await appearance.focus();
+			await appearance.press('End');
+			await page.keyboard.press('ArrowUp');
 			await expect(dialog).toBeVisible();
 			await expect(dialog).toContainText('9.9.9');
 			await page.keyboard.press('Escape');

@@ -20,6 +20,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {openFolderFromPalette, startFolderFromPalette} from './qa/open-folder';
+import {expectRuntimeProcess, openRuntimeSettings} from './qa/runtime-settings';
 import type {mountShellFixture} from './qa/shell-harness';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
@@ -76,16 +77,13 @@ async function open(folder: string | null) {
 }
 
 async function expectConnectedAgent(text: string) {
-	await page
-		.getByRole('button', {name: 'runtime details', exact: true})
-		.click();
-	const setup = page.getByRole('dialog', {name: 'runtime details'});
+	const setup = await openRuntimeSettings(page);
 	await expect(setup.locator('.runtime-rows')).toContainText(text);
 	await page.keyboard.press('Escape');
 	await expect(setup).toBeHidden();
 }
 
-test('ACP badge follows child exit, not unrelated provider failure, in both themes', async () => {
+test('Runtime reports child exit, not unrelated provider failure, in both themes', async () => {
 	for (const theme of ['dark', 'light']) {
 		await page.emulateMedia({reducedMotion: 'reduce'});
 		await page.evaluate(theme => {
@@ -93,16 +91,14 @@ test('ACP badge follows child exit, not unrelated provider failure, in both them
 		}, theme);
 		const folder = project(`exit-${theme}`, 'die-in-turn');
 		await open(folder);
-		await expect(page.locator('.footer-acp--success')).toBeVisible();
+		await expectRuntimeProcess(page, '✓ ACP connected');
 		await page.getByRole('textbox', {name: 'message'}).fill('fixture exit');
 		await page.getByRole('button', {name: 'send', exact: true}).click();
 		await expect(page.getByRole('alert')).toContainText(
 			'Nanocoder stopped during the turn',
 		);
 		await expect(page.locator('.ui-badge--failed')).toBeVisible();
-		await expect(page.locator('.footer-acp--error')).toContainText(
-			'× acp · exited (3)',
-		);
+		await expectRuntimeProcess(page, '× ACP exited (3)');
 		await expect(page.locator('.ui-badge--success')).toHaveCount(0);
 		await open(project(`provider-${theme}`, 'prompt-error'));
 		await page
@@ -113,15 +109,14 @@ test('ACP badge follows child exit, not unrelated provider failure, in both them
 			'could not finish the turn',
 		);
 		await expect(page.locator('.ui-badge--failed')).toBeVisible();
-		await expect(page.locator('.footer-acp--success')).toBeVisible();
-		await expect(page.locator('.footer-acp--error')).toHaveCount(0);
+		await expectRuntimeProcess(page, '✓ ACP connected');
 		writeFileSync(path.join(folder, '.fake-nanocoder'), 'ok');
 		await open(folder);
-		await expect(page.locator('.footer-acp--success')).toBeVisible();
+		await expectRuntimeProcess(page, '✓ ACP connected');
 	}
 });
 
-test('ACP badge stays scoped when a picker is cancelled or another project stops', async () => {
+test('Runtime stays scoped when a picker is cancelled or another project stops', async () => {
 	await page.evaluate(() => {
 		const roots = new Map<string, string>();
 		Object.assign(window, {shellProjectIds: roots});
@@ -134,10 +129,10 @@ test('ACP badge stays scoped when a picker is cancelled or another project stops
 	});
 	const first = project('scoped-a');
 	await open(first);
-	await expect(page.locator('.footer-acp--success')).toBeVisible();
+	await expectRuntimeProcess(page, '✓ ACP connected');
 	await open(null);
 	await expectConnectedAgent(first);
-	await expect(page.locator('.footer-acp--success')).toBeVisible();
+	await expectRuntimeProcess(page, '✓ ACP connected');
 	const second = project('scoped-b');
 	await open(second);
 	const result = await page.evaluate(async root => {
@@ -150,18 +145,17 @@ test('ACP badge stays scoped when a picker is cancelled or another project stops
 		});
 	}, first);
 	expect(result.ok).toBe(true);
-	await expect(page.locator('.footer-acp--success')).toBeVisible();
-	await expect(page.locator('.footer-acp--error')).toHaveCount(0);
+	await expectRuntimeProcess(page, '✓ ACP connected');
 });
 
 test('ACP readiness is replayed on reopening after a renderer reload', async () => {
 	const folder = project('replay');
 	await open(folder);
-	await expect(page.locator('.footer-acp--success')).toBeVisible();
+	await expectRuntimeProcess(page, '✓ ACP connected');
 	await page.reload();
-	await expect(page.locator('.footer-acp--success')).toHaveCount(0);
+	await expectRuntimeProcess(page, '○ not started');
 	await open(folder);
-	await expect(page.locator('.footer-acp--success')).toBeVisible();
+	await expectRuntimeProcess(page, '✓ ACP connected');
 });
 
 test('the window will not shrink until the header clips, and a long project name stays out of the header actions (QA-04)', async () => {
@@ -401,7 +395,10 @@ test('project actions support arrow keys, scoped commands and focus return', asy
 	const menu = page.getByRole('menu', {name: 'Project actions'});
 	await trigger.press('ArrowDown');
 	await expect(menu.getByRole('menuitem')).toHaveText([
-		'New thread', 'Show files', 'Import saved sessions…', 'Manage projects…',
+		'New thread',
+		'Show files',
+		'Import saved sessions…',
+		'Manage projects…',
 	]);
 	await expect(menu.getByRole('menuitem').first()).toBeFocused();
 	await page.keyboard.press('End');
@@ -476,14 +473,12 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 				page.getByRole('button', {name: 'Project actions'}),
 				...(await rail.locator('.thread-open').all()),
 				rail.locator('.sidebar-link', {hasText: 'archived'}),
-				page.getByRole('button', {name: 'runtime details', exact: true}),
 				page.getByRole('button', {name: 'keyboard shortcuts', exact: true}),
 				page.getByRole('button', {name: 'settings', exact: true}),
 				page.getByRole('button', {name: 'thread actions', exact: true}),
 				page.getByRole('button', {name: 'open project files', exact: true}),
 				page.getByRole('button', {name: 'open browser', exact: true}),
 				page.getByRole('button', {name: 'open terminal', exact: true}),
-				page.getByRole('button', {name: /^switch to (light|dark) theme$/}),
 				palette,
 				stream,
 				...(await stream
@@ -554,7 +549,7 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 			await page.keyboard.press('Enter');
 			await expect(permission).toHaveCount(0);
 			await expect(turnEnded(page)).toBeVisible();
-			await expect(page.locator('.footer-acp--success')).toBeVisible();
+			await expectRuntimeProcess(page, '✓ ACP connected');
 		}
 	}
 });

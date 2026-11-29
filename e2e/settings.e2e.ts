@@ -165,19 +165,28 @@ test('appearance persists body and code choices independently', async () => {
 	await dialog.getByLabel('Body font').selectOption('Geist');
 	await expect(page.locator('html')).toHaveAttribute('data-body-font', 'Geist');
 	await dialog.getByLabel('Code font').selectOption('IBM Plex Mono');
-	await expect(page.locator('html')).toHaveAttribute('data-code-font', 'IBM Plex Mono');
+	await expect(page.locator('html')).toHaveAttribute(
+		'data-code-font',
+		'IBM Plex Mono',
+	);
 	await page.keyboard.press('Escape');
 	await openSettingsFromFooter();
 	await expect(dialog.getByLabel('Body font')).toHaveValue('Geist');
 	await expect(dialog.getByLabel('Code font')).toHaveValue('IBM Plex Mono');
 	await dialog.getByLabel('Body font').selectOption('SF Pro');
-	await expect(page.locator('html')).toHaveAttribute('data-body-font', 'SF Pro');
+	await expect(page.locator('html')).toHaveAttribute(
+		'data-body-font',
+		'SF Pro',
+	);
 	await dialog.getByLabel('Code font').selectOption('Fira Code');
-	await expect(page.locator('html')).toHaveAttribute('data-code-font', 'Fira Code');
+	await expect(page.locator('html')).toHaveAttribute(
+		'data-code-font',
+		'Fira Code',
+	);
 	await page.keyboard.press('Escape');
 });
 
-test('appearance supports dark, light and live system theme in sync with header and palette', async () => {
+test('appearance supports dark, light and live system theme in sync with the palette', async () => {
 	await page.emulateMedia({colorScheme: 'dark'});
 	const {dialog} = await openSettingsFromFooter();
 	const systemRadio = dialog.getByRole('radio', {name: 'system', exact: true});
@@ -214,20 +223,9 @@ test('appearance supports dark, light and live system theme in sync with header 
 	await expect(palette).toContainText(
 		'switch to dark theme (currently system (light))',
 	);
-	await page.keyboard.press('Escape');
+	await palette.getByRole('combobox').press('Enter');
 	await expect(palette).toBeHidden();
-
-	const themeButton = page.locator('.theme-toggle');
-	await expect(themeButton).toHaveAttribute('data-theme-choice', 'system');
-	await expect(themeButton).toHaveAttribute(
-		'aria-label',
-		'switch to dark theme',
-	);
-
-	// Header toggle overrides system and syncs back into Settings.
-	await themeButton.click();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-	await expect(themeButton).toHaveAttribute('data-theme-choice', 'dark');
 	const reopened = await openSettingsFromFooter();
 	await expect(
 		reopened.dialog.getByRole('radio', {name: 'dark', exact: true}),
