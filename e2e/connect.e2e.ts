@@ -324,13 +324,16 @@ test("shows the permission request with Nanocoder's options and waits for the us
 	await startTurn('wait');
 	const card = page.getByRole('region', {name: 'Permission request'});
 	await expect(card).toContainText('execute_bash: echo hi');
-	await expect(card.getByRole('button')).toHaveCount(2);
-	await expect(card.getByRole('button').first()).toHaveAccessibleName('Allow');
-	await expect(card.getByRole('button').last()).toHaveAccessibleName('Deny');
-	// Nothing answers for the user: the turn is still open.
+	await expect(card.getByRole('radio')).toHaveCount(2);
+	await expect(card.getByRole('radio').first()).toHaveAccessibleName('Allow');
+	await expect(card.getByRole('radio').last()).toHaveAccessibleName('Deny');
+	await expect(card.getByRole('button', {name: 'Confirm'})).toBeDisabled();
+	await card.getByRole('radio', {name: 'Deny'}).check();
+	// Selecting an offered option leaves the turn waiting for confirmation.
 	await expect(page.locator('[data-stop-reason]')).toHaveCount(0);
+	await page.getByRole('button', {name: 'Show saved draft'}).click();
 	await expect(page.getByRole('button', {name: 'Send'})).toBeDisabled();
-	await card.getByRole('radio', {name: 'Deny'}).press('2');
+	await card.getByRole('button', {name: 'Confirm'}).click();
 	await expect(turnEnded(page)).toBeVisible();
 });
 

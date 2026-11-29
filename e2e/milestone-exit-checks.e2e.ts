@@ -311,6 +311,7 @@ test('keyboard project, palette and approval journey exposes named roles and sta
 		await expect(approval).toBeFocused();
 		await expect(approval.getByRole('radio', {name: 'Allow'})).toBeEnabled();
 		await expect(approval.getByRole('radio', {name: 'Deny'})).toBeEnabled();
+		await page.getByRole('button', {name: 'Show saved draft'}).press('Enter');
 		const waiting = await accessibleControls(page);
 		const send = waiting.find(
 			node => node.role?.value === 'button' && node.name?.value === 'send',
@@ -321,7 +322,7 @@ test('keyboard project, palette and approval journey exposes named roles and sta
 					property.name === 'disabled' && property.value.value === true,
 			),
 		).toBe(true);
-		await page.keyboard.press('2');
+		await approval.getByRole('radio', {name: 'Deny'}).press('2');
 		await expect(approval).toHaveCount(0);
 		await expect(input).toBeFocused();
 		await expect(turnEnded(page)).toBeVisible();
