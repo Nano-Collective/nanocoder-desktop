@@ -1,4 +1,9 @@
-import {Paperclip} from 'lucide-react';
+import {
+	ChevronLeft,
+	ChevronRight,
+	CornerDownLeft,
+	Paperclip,
+} from 'lucide-react';
 import * as React from 'react';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
@@ -235,7 +240,7 @@ export function BrowserPanel({
 					disabled={!snapshot?.canGoBack}
 					onClick={() => onNavigate('back')}
 				>
-					<Icon name="back" />
+					<ChevronLeft size={16} aria-hidden="true" />
 				</Button>
 				<Button
 					aria-label="forward"
@@ -243,7 +248,7 @@ export function BrowserPanel({
 					disabled={!snapshot?.canGoForward}
 					onClick={() => onNavigate('forward')}
 				>
-					<Icon name="forward" />
+					<ChevronRight size={16} aria-hidden="true" />
 				</Button>
 				<Button
 					aria-label={busy ? 'stop loading' : 'reload'}
@@ -274,7 +279,7 @@ export function BrowserPanel({
 					title="go to address"
 					disabled={pending || loading}
 				>
-					<Icon name="forward" />
+					<CornerDownLeft size={16} aria-hidden="true" />
 				</Button>
 				<Button
 					aria-label="browser options"
