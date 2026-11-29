@@ -434,21 +434,19 @@ Failure keeps draft and thread identity, with retry and reviewed diagnostics. Vi
 
 One shared elevated shell with readable target and consequence. Trap keyboard focus; Escape/dismiss returns to the original opener even when another dialog replaces it. Rename supports Enter and Escape. Native trust, yolo, history deletion and diagnostics review retain their existing safe defaults and main-process authority.
 
-Renderer dialogs, all in the shared shell:
+Projects, Archive and Remove use the shared dialog shell.
 
-- New thread: "new thread in" the project, with a draft field and the note that the session is created on the first send. Cancel and "keep as new thread draft" close it. An empty thread then centres the draft composer.
-- Projects: "your projects", with recent roots, the selected one marked, locate for a missing folder, and "add project folder". It opens from the project switcher.
+- Manage projects opens recent folders, marks the selected project and offers actions to locate a missing folder or add a project.
 - Archive: "archive this thread?", with the thread title and root. It says the desktop row moves to archived threads, can be unarchived, and does not change Nanocoder history. Cancel holds initial focus, and Escape cancels.
 - Remove from desktop: "remove this thread from desktop?", with the thread title and root. It says only desktop metadata is removed and Nanocoder's chat history stays where it is. Cancel holds initial focus, and Escape cancels.
-- Question: described under Approval shelf.
 
 Archive and remove return focus to the opener when they close. Delete chat history keeps its separate native confirmation and its existing safe default.
 
-Palette: 520px, one search, one pointer/keyboard active result, scrolling list and explicit no-results state. Empty results do not expose a misleading expanded listbox. Shortcuts use the same shell. Toasts are quiet local feedback, never focus-taking, and sit near the lower centre of the conversation.
+The command palette has one search field, a scrollable results list and an explicit empty state. The active result follows keyboard or pointer input. Shortcuts use the shared dialog shell. Toasts sit at the bottom right and preserve keyboard focus.
 
-### Later slots
+### Workbench and terminal
 
-Files/review/browser and the user terminal are not implemented by the overhaul. Preserve their layout seams without empty placeholders. Later diff text uses primary ink on add/delete fills, with semantic markers. The user's terminal must remain distinct from agent tool output.
+Diffs use signed counts and semantic markers alongside colour. Review comments attach the selected range to the next message. The terminal shows user shell output separately from commands reported by the agent.
 
 ## Iconography
 
