@@ -107,3 +107,29 @@
 		gap: 2px;
 	}
 }
+
+.shell-chat-column {
+	container-type: inline-size;
+}
+
+@container (max-width: 620px) {
+	.terminal-toolbar,
+	.terminal-actions,
+	.terminal-help {
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.terminal-toolbar,
+	.terminal-help {
+		padding-inline: 10px;
+	}
+
+	.terminal-actions {
+		min-width: 0;
+	}
+
+	.terminal-actions .ui-button {
+		overflow-wrap: anywhere;
+	}
+}

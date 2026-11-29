@@ -55,7 +55,9 @@ export function FilePreview({
 						<p className="file-preview-path">{displayName(preview.path)}</p>
 					</details>
 				</div>
-				<div
+				<details className="file-preview-menu">
+					<summary>file actions</summary>
+					<div
 					className="file-preview-actions"
 					role="group"
 					aria-label="file actions"
@@ -73,6 +75,7 @@ export function FilePreview({
 					<Button onClick={() => onReveal(preview.path)}>reveal</Button>
 					<Button onClick={onClose}>close preview</Button>
 				</div>
+				</details>
 			</header>
 			{attachReason && value?.kind === 'text' && (
 				<p className="files-hint">attach is unavailable: {attachReason}</p>

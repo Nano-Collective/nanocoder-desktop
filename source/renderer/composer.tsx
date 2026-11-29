@@ -163,8 +163,13 @@ export function Composer(props: ComposerProps) {
 						aria-label="attached to your next message"
 					>
 						{props.attachments.map(chip => (
-							<li key={chip.id} className="composer-chip">
-								<span className="composer-chip-label">{chip.label}</span>
+							<li key={chip.id} className="composer-chip" data-page={chip.page ? true : undefined}>
+								{chip.page ? (
+									<span className="composer-page-label">
+										<strong>{chip.page.title}</strong>
+										<span>{chip.page.origin}</span>
+									</span>
+								) : <span className="composer-chip-label">{chip.label}</span>}
 								<button
 									type="button"
 									className="composer-chip-remove"

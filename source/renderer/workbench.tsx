@@ -19,9 +19,10 @@ const TABS: Array<{id: WorkbenchTab; label: string}> = [
 
 export interface WorkbenchProps {
 	tab: WorkbenchTab;
-	searchInput?: React.Ref<HTMLInputElement>;
-	onSearchSelect?(path: string): void;
-	onSearchEscape?(): void;
+	searchProjectId: string | null;
+	searchInput: React.Ref<HTMLInputElement>;
+	onSearchSelect(path: string): void;
+	onSearchEscape(): void;
 	onTab(tab: WorkbenchTab): void;
 	files: ReturnType<typeof useFiles>;
 	review: ReturnType<typeof useReview>;
@@ -39,6 +40,7 @@ export interface WorkbenchProps {
 
 export function Workbench({
 	tab,
+	searchProjectId,
 	searchInput,
 	onSearchSelect,
 	onSearchEscape,
@@ -137,11 +139,11 @@ export function Workbench({
 				{tab === 'files' && (
 					<div className="files-layout" data-preview={Boolean(files.state.preview)}>
 						<FileSearch
-							key={files.state.projectId}
-							projectId={files.state.projectId}
-							inputRef={searchInput ?? null}
-							onSelect={onSearchSelect ?? files.open}
-							onEscape={onSearchEscape ?? (() => {})}
+							key={searchProjectId}
+							projectId={searchProjectId}
+							inputRef={searchInput}
+							onSelect={onSearchSelect}
+							onEscape={onSearchEscape}
 						>
 						<p className="files-hint">
 							{keyHint(

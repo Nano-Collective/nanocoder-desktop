@@ -178,7 +178,8 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
 	await page.getByRole('button', {name: 'send page to chat'}).click();
 	const chips = page.getByRole('list', {name: 'attached to your next message'});
-	await expect(chips.getByText(`A page · ${origin}`)).toBeVisible();
+	await expect(chips.getByText('A page', {exact: true})).toBeVisible();
+	await expect(chips.getByText(origin, {exact: true})).toBeVisible();
 	await expect(composer()).toBeFocused();
 	await composer().fill('what is on this page?');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
@@ -197,6 +198,23 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 		.click();
 	await expect(page.getByRole('textbox', {name: 'address'})).toBeVisible();
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
+});
+
+test('UI-12 attaching a page from the compact browser returns to the draft and removal keeps its text', async () => {
+	await page.setViewportSize({width: 841, height: 680});
+	await composer().fill('keep this text');
+	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
+	await page.getByRole('button', {name: 'go', exact: true}).click();
+	await expect.poll(browserUrl).toBe(`${origin}/a`);
+	await page.getByRole('button', {name: 'send page to chat'}).click();
+	await expect(page.locator('.shell-workbench')).toHaveCount(0);
+	await expect(composer()).toBeFocused();
+	await expect(composer()).toHaveValue('keep this text');
+	await page.getByRole('button', {name: `remove A page · ${origin}`}).click();
+	await expect(composer()).toBeFocused();
+	await expect(composer()).toHaveValue('keep this text');
+	await expect(page.locator('.composer-attachments')).toHaveCount(0);
 });
 
 test('BRW-10 a page that changed after it was attached is refused with a reason', async () => {

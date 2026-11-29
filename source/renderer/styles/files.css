@@ -594,3 +594,23 @@
 	color: var(--colors-on-surface-muted);
 	cursor: pointer;
 }
+
+.composer-chip[data-page] {
+	border-radius: var(--rounded-md);
+	padding: 4px 8px;
+}
+
+.composer-page-label {
+	display: grid;
+	min-width: 0;
+}
+
+.composer-page-label > * {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.composer-page-label > span {
+	color: var(--colors-on-surface-muted);
+}
