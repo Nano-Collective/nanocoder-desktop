@@ -17,6 +17,12 @@ export interface ComposerStateOptions {
 	isProjectBusy(projectId: string, excludeThreadId: string): boolean;
 }
 
+export interface FollowUpReservation {
+	readonly projectId: string;
+	readonly threadId: string;
+	readonly token: string;
+}
+
 export interface ComposerStateService {
 	get(request: ComposerRequests['get']): ComposerThreadState;
 	queueFollowUp(
@@ -36,13 +42,15 @@ export interface ComposerStateService {
 		text: string,
 		admittingTurnId?: string,
 	): boolean;
-	consumeClaim(
+	reserveFollowUpClaim(
 		projectId: string,
 		threadId: string,
 		claim: FollowUpClaimToken,
 		text: string,
 		admittingTurnId?: string,
-	): boolean;
+	): {reservation: FollowUpReservation} | null;
+	commitFollowUpReservation(reservation: FollowUpReservation): void;
+	releaseFollowUpReservation(reservation: FollowUpReservation): void;
 	onTurnStarted(projectId: string, threadId: string, turnId: string): void;
 	onTurnEndedNatural(projectId: string, threadId: string, turnId: string): void;
 	// Without a turn id, every armed follow-up of the thread is held.
@@ -55,9 +63,7 @@ export interface ComposerStateService {
 	dispose(): void;
 }
 
-// Memory only: the text is never written to disk or to a log.
-interface Entry {
-	projectId: string;
+interface FollowUpEntry {
 	token: string;
 	text: string;
 	bytes: number;
@@ -67,36 +73,83 @@ interface Entry {
 	claimMode: FollowUpClaimToken['mode'] | null;
 }
 
+// Memory only: the text is never written to disk or to a log.
+interface ThreadEntry {
+	projectId: string;
+	followUp: FollowUpEntry | null;
+	reservedFollowUp: {token: string; entry: FollowUpEntry} | null;
+	bytes: number;
+}
+
 function keyOf(projectId: string, threadId: string): string {
 	return `${projectId}\u0000${threadId}`;
 }
 
-function viewOf(entry: Entry | undefined): ComposerThreadState {
-	return {followUp: entry ? {text: entry.text, status: entry.status} : null};
+function viewOf(entry: ThreadEntry | undefined): ComposerThreadState {
+	const followUp = entry?.followUp;
+	return {
+		followUp: followUp ? {text: followUp.text, status: followUp.status} : null,
+	};
 }
 
 export function createComposerStateService(
 	options: ComposerStateOptions,
 ): ComposerStateService {
-	const entries = new Map<string, Entry>();
+	const entries = new Map<string, ThreadEntry>();
 	let storedBytes = 0;
 
-	const remove = (key: string) => {
+	const pruneIfEmpty = (key: string) => {
+		const entry = entries.get(key);
+		if (entry && entry.followUp === null && entry.reservedFollowUp === null) {
+			storedBytes -= entry.bytes;
+			entries.delete(key);
+		}
+	};
+	const removeThread = (key: string) => {
 		const entry = entries.get(key);
 		if (!entry) return;
 		storedBytes -= entry.bytes;
 		entries.delete(key);
 	};
-	const hold = (entry: Entry) => {
-		entry.status = 'held';
-		entry.token = randomUUID();
-		entry.claimMode = null;
-		entry.turnId = null;
-		entry.completedTurnId = null;
+	const ensureCapacity = (
+		key: string,
+		deltaBytes: number,
+		threadLimitMessage: string,
+		byteLimitMessage: string,
+	) => {
+		if (!entries.has(key) && entries.size >= MAX_COMPOSER_THREADS)
+			throw new IpcFailure('LIMIT', threadLimitMessage);
+		if (storedBytes + deltaBytes > MAX_COMPOSER_BYTES)
+			throw new IpcFailure('LIMIT', byteLimitMessage);
+	};
+	const getOrCreate = (key: string, projectId: string): ThreadEntry => {
+		let entry = entries.get(key);
+		if (!entry) {
+			entry = {
+				projectId,
+				followUp: null,
+				reservedFollowUp: null,
+				bytes: 0,
+			};
+			entries.set(key, entry);
+		}
+		return entry;
+	};
+	const hold = (followUp: FollowUpEntry) => {
+		followUp.status = 'held';
+		followUp.token = randomUUID();
+		followUp.claimMode = null;
+		followUp.turnId = null;
+		followUp.completedTurnId = null;
 	};
 	const requireThread = (projectId: string, threadId: string) => {
 		if (!options.hasThread(projectId, threadId))
 			throw new IpcFailure('NOT_FOUND', 'Thread not found');
+	};
+	const requireMutableThread = (projectId: string, threadId: string) => {
+		requireThread(projectId, threadId);
+		if (!options.isThreadMutable(projectId, threadId))
+			throw new IpcFailure('DENIED', 'This thread is view-only');
 	};
 	// A claim waits for this thread's turn and any other turn in the project.
 	const isBusy = (
@@ -110,20 +163,45 @@ export function createComposerStateService(
 			options.isProjectBusy(projectId, threadId)
 		);
 	};
-	const isReleasable = (entry: Entry, mode: FollowUpClaimToken['mode']) =>
+	const isReleasable = (
+		followUp: FollowUpEntry,
+		mode: FollowUpClaimToken['mode'],
+	) =>
 		mode === 'manual' ||
-		(entry.status === 'armed' &&
-			entry.completedTurnId !== null &&
-			entry.completedTurnId === entry.turnId);
+		(followUp.status === 'armed' &&
+			followUp.completedTurnId !== null &&
+			followUp.completedTurnId === followUp.turnId);
+
+	const matchingFollowUp = (
+		projectId: string,
+		threadId: string,
+		claim: FollowUpClaimToken,
+		text: string,
+		admittingTurnId?: string,
+	): {key: string; entry: ThreadEntry; followUp: FollowUpEntry} | null => {
+		const key = keyOf(projectId, threadId);
+		const entry = entries.get(key);
+		const followUp = entry?.followUp;
+		if (
+			!entry ||
+			!followUp ||
+			followUp.token !== claim.token ||
+			followUp.claimMode !== claim.mode ||
+			followUp.text !== text ||
+			!options.isThreadMutable(projectId, threadId) ||
+			isBusy(projectId, threadId, admittingTurnId) ||
+			!isReleasable(followUp, claim.mode)
+		)
+			return null;
+		return {key, entry, followUp};
+	};
 
 	return {
 		get({projectId, threadId}) {
 			return viewOf(entries.get(keyOf(projectId, threadId)));
 		},
 		queueFollowUp({projectId, threadId, text: draft}) {
-			requireThread(projectId, threadId);
-			if (!options.isThreadMutable(projectId, threadId))
-				throw new IpcFailure('DENIED', 'This thread is view-only');
+			requireMutableThread(projectId, threadId);
 			const text = draft.trim();
 			if (text.length === 0)
 				throw new IpcFailure('VALIDATION', 'The follow-up is empty');
@@ -136,102 +214,132 @@ export function createComposerStateService(
 					'Another thread in this project is running',
 				);
 			const key = keyOf(projectId, threadId);
-			const previous = entries.get(key);
-			if (!previous && entries.size >= MAX_COMPOSER_THREADS)
-				throw new IpcFailure('LIMIT', 'Too many threads have a follow-up');
-			// A replacement adds only the bytes it changes.
-			const bytes = Buffer.byteLength(text);
-			if (storedBytes - (previous?.bytes ?? 0) + bytes > MAX_COMPOSER_BYTES)
-				throw new IpcFailure('LIMIT', 'Too much follow-up text is held');
+			const existing = entries.get(key);
+			const previous = existing?.followUp ?? null;
+			const textBytes = Buffer.byteLength(text);
+			const delta = textBytes - (previous?.bytes ?? 0);
+			ensureCapacity(
+				key,
+				delta,
+				'Too many threads have a follow-up',
+				'Too much follow-up text is held',
+			);
 			const turnId = options.activeTurnId(projectId, threadId);
-			remove(key);
-			const entry: Entry = {
-				projectId,
+			const entry = getOrCreate(key, projectId);
+			entry.followUp = {
 				token: randomUUID(),
 				text,
-				bytes,
+				bytes: textBytes,
 				status: turnId === null ? 'held' : 'armed',
 				turnId,
 				completedTurnId: null,
 				claimMode: null,
 			};
-			entries.set(key, entry);
-			storedBytes += bytes;
+			entry.bytes += delta;
+			storedBytes += delta;
 			return viewOf(entry);
 		},
 		clearFollowUp({projectId, threadId}) {
-			remove(keyOf(projectId, threadId));
-			return viewOf(undefined);
+			const key = keyOf(projectId, threadId);
+			const entry = entries.get(key);
+			if (entry?.followUp) {
+				entry.bytes -= entry.followUp.bytes;
+				storedBytes -= entry.followUp.bytes;
+				entry.followUp = null;
+				pruneIfEmpty(key);
+			}
+			return viewOf(entries.get(key));
 		},
 		holdFollowUp({projectId, threadId}) {
 			const entry = entries.get(keyOf(projectId, threadId));
-			if (entry && entry.status === 'armed') hold(entry);
+			if (entry?.followUp && entry.followUp.status === 'armed')
+				hold(entry.followUp);
 			return viewOf(entry);
 		},
 		claimFollowUp({projectId, threadId, mode}) {
 			requireThread(projectId, threadId);
 			const entry = entries.get(keyOf(projectId, threadId));
+			const followUp = entry?.followUp ?? null;
 			if (
-				!entry ||
+				!followUp ||
 				!options.isThreadMutable(projectId, threadId) ||
 				isBusy(projectId, threadId) ||
-				!isReleasable(entry, mode)
+				!isReleasable(followUp, mode)
 			)
 				return {claimed: false, state: viewOf(entry)};
-			if (entry.claimMode !== mode) entry.token = randomUUID();
-			entry.claimMode = mode;
+			if (followUp.claimMode !== mode) followUp.token = randomUUID();
+			followUp.claimMode = mode;
 			return {
 				claimed: true,
-				text: entry.text,
-				claimToken: entry.token,
+				text: followUp.text,
+				claimToken: followUp.token,
 				state: viewOf(entry),
 			};
 		},
 		canConsumeClaim(projectId, threadId, claim, text, admittingTurnId) {
-			const entry = entries.get(keyOf(projectId, threadId));
-			return Boolean(
-				entry &&
-					entry.token === claim.token &&
-					entry.claimMode === claim.mode &&
-					entry.text === text &&
-					options.isThreadMutable(projectId, threadId) &&
-					!isBusy(projectId, threadId, admittingTurnId) &&
-					isReleasable(entry, claim.mode),
+			return (
+				matchingFollowUp(projectId, threadId, claim, text, admittingTurnId) !==
+				null
 			);
 		},
-		consumeClaim(projectId, threadId, claim, text, admittingTurnId) {
-			const key = keyOf(projectId, threadId);
+		reserveFollowUpClaim(projectId, threadId, claim, text, admittingTurnId) {
+			const matched = matchingFollowUp(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			);
+			if (!matched || matched.entry.reservedFollowUp !== null) return null;
+			const token = randomUUID();
+			matched.entry.reservedFollowUp = {token, entry: matched.followUp};
+			matched.entry.followUp = null;
+			return {
+				reservation: {projectId, threadId, token},
+			};
+		},
+		commitFollowUpReservation(reservation) {
+			const key = keyOf(reservation.projectId, reservation.threadId);
 			const entry = entries.get(key);
-			if (
-				!entry ||
-				entry.token !== claim.token ||
-				entry.claimMode !== claim.mode ||
-				entry.text !== text ||
-				!options.isThreadMutable(projectId, threadId) ||
-				isBusy(projectId, threadId, admittingTurnId) ||
-				!isReleasable(entry, claim.mode)
-			)
-				return false;
-			remove(key);
-			return true;
+			if (!entry || entry.reservedFollowUp?.token !== reservation.token) return;
+			entry.bytes -= entry.reservedFollowUp.entry.bytes;
+			storedBytes -= entry.reservedFollowUp.entry.bytes;
+			entry.reservedFollowUp = null;
+			pruneIfEmpty(key);
+		},
+		releaseFollowUpReservation(reservation) {
+			const key = keyOf(reservation.projectId, reservation.threadId);
+			const entry = entries.get(key);
+			if (!entry || entry.reservedFollowUp?.token !== reservation.token) return;
+			const released = entry.reservedFollowUp.entry;
+			entry.reservedFollowUp = null;
+			if (entry.followUp === null) {
+				hold(released);
+				entry.followUp = released;
+			} else {
+				entry.bytes -= released.bytes;
+				storedBytes -= released.bytes;
+				pruneIfEmpty(key);
+			}
 		},
 		onTurnStarted(projectId, threadId, turnId) {
-			const entry = entries.get(keyOf(projectId, threadId));
-			if (entry && entry.status === 'armed' && entry.turnId !== turnId)
-				hold(entry);
+			const followUp = entries.get(keyOf(projectId, threadId))?.followUp;
+			if (followUp && followUp.status === 'armed' && followUp.turnId !== turnId)
+				hold(followUp);
 		},
 		onTurnEndedNatural(projectId, threadId, turnId) {
-			const entry = entries.get(keyOf(projectId, threadId));
-			if (entry && entry.turnId === turnId) entry.completedTurnId = turnId;
+			const followUp = entries.get(keyOf(projectId, threadId))?.followUp;
+			if (followUp && followUp.turnId === turnId)
+				followUp.completedTurnId = turnId;
 		},
 		onTurnInterrupted(projectId, threadId, turnId) {
-			const entry = entries.get(keyOf(projectId, threadId));
+			const followUp = entries.get(keyOf(projectId, threadId))?.followUp;
 			if (
-				entry &&
-				entry.status === 'armed' &&
-				(turnId === undefined || entry.turnId === turnId)
+				followUp &&
+				followUp.status === 'armed' &&
+				(turnId === undefined || followUp.turnId === turnId)
 			)
-				hold(entry);
+				hold(followUp);
 		},
 		holdOtherThreads(projectId, threadId) {
 			const selected = keyOf(projectId, threadId);
@@ -239,25 +347,25 @@ export function createComposerStateService(
 				if (
 					key !== selected &&
 					entry.projectId === projectId &&
-					entry.status === 'armed'
+					entry.followUp?.status === 'armed'
 				)
-					hold(entry);
+					hold(entry.followUp);
 		},
 		holdProject(projectId) {
 			for (const entry of entries.values())
-				if (entry.projectId === projectId && entry.status === 'armed')
-					hold(entry);
+				if (entry.projectId === projectId && entry.followUp?.status === 'armed')
+					hold(entry.followUp);
 		},
 		holdAll() {
 			for (const entry of entries.values())
-				if (entry.status === 'armed') hold(entry);
+				if (entry.followUp?.status === 'armed') hold(entry.followUp);
 		},
 		clearThread(projectId, threadId) {
-			remove(keyOf(projectId, threadId));
+			removeThread(keyOf(projectId, threadId));
 		},
 		clearProject(projectId) {
 			for (const [key, entry] of entries)
-				if (entry.projectId === projectId) remove(key);
+				if (entry.projectId === projectId) removeThread(key);
 		},
 		dispose() {
 			entries.clear();

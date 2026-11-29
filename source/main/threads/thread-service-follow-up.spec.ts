@@ -4,6 +4,10 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test, {type ExecutionContext} from 'ava';
 import {createComposerStateService} from '@/main/composer/composer-state';
+import {
+	markPreDispatchFailure,
+	NanocoderFailure,
+} from '@/main/nanocoder/acp-client';
 import {fakeRuntime} from '@/main/nanocoder/fixtures/fake-project';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import {desktopStoreFactory} from '@/main/store';
@@ -111,8 +115,18 @@ async function setup(t: ExecutionContext) {
 				text,
 				admittingTurnId,
 			),
-		consumeFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
-			composer.consumeClaim(projectId, threadId, claim, text, admittingTurnId),
+		reserveFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
+			composer.reserveFollowUpClaim(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			),
+		commitFollowUpReservation: reservation =>
+			composer.commitFollowUpReservation(reservation),
+		releaseFollowUpReservation: reservation =>
+			composer.releaseFollowUpReservation(reservation),
 		onTurnEndedNatural: (projectId, threadId, turnId) =>
 			composer.onTurnEndedNatural(projectId, threadId, turnId),
 		onTurnInterrupted: (projectId, threadId, turnId) =>
@@ -430,4 +444,52 @@ test('a non-end_turn stop reason holds the follow-up instead of auto-claiming it
 			followUp: {text: 'must stay held on max_tokens', status: 'held'},
 		},
 	});
+});
+
+test('a queued follow-up rejected before dispatch remains held and leaves no user echo (#70)', async t => {
+	const {scope, service, store, supervisor, composer} = await setup(t);
+	const text = 'follow-up survives pre-dispatch refusal';
+	composer.queueFollowUp({...scope, text});
+	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!claim.claimed) return t.fail('Expected a manual claim');
+	const request = {
+		...scope,
+		text,
+		followUpClaim: {token: claim.claimToken, mode: 'manual' as const},
+	};
+
+	supervisor.prompt = async () => {
+		throw markPreDispatchFailure(
+			new NanocoderFailure('AGENT_UNAVAILABLE', 'Refused before dispatch'),
+		);
+	};
+	await t.throwsAsync(service.promptThread(request), {
+		code: 'AGENT_UNAVAILABLE',
+	});
+	t.deepEqual(composer.get(scope).followUp, {text, status: 'held'});
+	t.false(
+		(await service.getThreadSnapshot(scope)).events.some(
+			event => event.type === 'user' && event.text === text,
+		),
+	);
+	const sessionId = store.threads.get(
+		scope.projectId,
+		scope.threadId,
+	)?.nanocoderSessionId;
+	if (!sessionId) return t.fail('Expected a saved session');
+	t.deepEqual(store.threadHistory.read({...scope, sessionId})?.turns, []);
+
+	let dispatchedText: string | undefined;
+	supervisor.prompt = async (_projectId, _sessionId, prompt) => {
+		dispatchedText = prompt;
+		return {stopReason: 'end_turn'};
+	};
+	const retry = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!retry.claimed) return t.fail('Expected a retry claim');
+	await service.promptThread({
+		...request,
+		followUpClaim: {token: retry.claimToken, mode: 'manual'},
+	});
+	t.is(dispatchedText, text);
+	t.is(composer.get(scope).followUp, null);
 });

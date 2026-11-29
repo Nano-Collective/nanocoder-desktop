@@ -67,6 +67,11 @@ export interface ThreadHistoryPatch {
 export interface ThreadHistoryRepository {
 	read(scope: ThreadHistoryScope): ThreadHistory | undefined;
 	apply(scope: ThreadHistoryScope, patch: ThreadHistoryPatch): number;
+	rollbackUnstartedTurn?(
+		scope: ThreadHistoryScope,
+		turnId: string,
+		expectedRevision: number,
+	): number | undefined;
 }
 
 const counter = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
@@ -373,6 +378,70 @@ export function threadHistoryRepository(
 						.get(scope.threadId, scope.sessionId);
 					if (Number(count?.count) > 10000) changedIdentity();
 				}
+				return Number(
+					database
+						.prepare('SELECT revision FROM thread_history WHERE thread_id=?')
+						.get(scope.threadId)?.revision,
+				);
+			}),
+		rollbackUnstartedTurn: (input, turnIdInput, expectedRevisionInput) =>
+			transaction(database, () => {
+				const scope = validate(scopeSchema, input);
+				const turnId = validate(z.uuid(), turnIdInput);
+				const expectedRevision = validate(
+					counter.min(1),
+					expectedRevisionInput,
+				);
+				const owner = database
+					.prepare(
+						'SELECT project_id,nanocoder_session_id FROM thread WHERE id=?',
+					)
+					.get(scope.threadId);
+				if (
+					owner?.project_id !== scope.projectId ||
+					owner.nanocoder_session_id !== scope.sessionId
+				)
+					return undefined;
+				const history = database
+					.prepare(
+						'SELECT session_id,revision FROM thread_history WHERE thread_id=?',
+					)
+					.get(scope.threadId);
+				if (
+					!history ||
+					history.session_id !== scope.sessionId ||
+					Number(history.revision) !== expectedRevision
+				)
+					return undefined;
+				const turn = database
+					.prepare(
+						'SELECT ordinal,outcome FROM thread_turn_identity WHERE id=? AND thread_id=? AND session_id=?',
+					)
+					.get(turnId, scope.threadId, scope.sessionId);
+				if (!turn || turn.outcome !== 'unknown') return undefined;
+				const latest = database
+					.prepare(
+						'SELECT MAX(ordinal) AS max_ordinal FROM thread_turn_identity WHERE thread_id=? AND session_id=?',
+					)
+					.get(scope.threadId, scope.sessionId);
+				if (Number(latest?.max_ordinal) !== Number(turn.ordinal))
+					return undefined;
+				const execCount = database
+					.prepare(
+						'SELECT COUNT(*) AS count FROM thread_execution_identity WHERE turn_id=?',
+					)
+					.get(turnId);
+				if (Number(execCount?.count) > 0) return undefined;
+				database
+					.prepare(
+						'DELETE FROM thread_turn_identity WHERE id=? AND thread_id=? AND session_id=?',
+					)
+					.run(turnId, scope.threadId, scope.sessionId);
+				database
+					.prepare(
+						'UPDATE thread_history SET revision=revision+1 WHERE thread_id=? AND session_id=?',
+					)
+					.run(scope.threadId, scope.sessionId);
 				return Number(
 					database
 						.prepare('SELECT revision FROM thread_history WHERE thread_id=?')

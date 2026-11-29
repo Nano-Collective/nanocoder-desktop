@@ -55,8 +55,18 @@ function fixture(
 				run => run.projectId === projectId && run.threadId !== excludeThreadId,
 			),
 	};
+	const state = createComposerStateService(options);
+	const consumeClaim = (
+		...args: Parameters<typeof state.reserveFollowUpClaim>
+	) => {
+		const reserved = state.reserveFollowUpClaim(...args);
+		if (!reserved) return false;
+		state.commitFollowUpReservation(reserved.reservation);
+		return true;
+	};
 	return {
-		service: createComposerStateService(options),
+		service: state,
+		consumeClaim,
 		start(projectId: string, threadId: string, turnId: string) {
 			runs.set(keyOf(projectId, threadId), {projectId, threadId, turnId});
 		},
@@ -94,7 +104,7 @@ test('get reports no follow-up until one is queued', t => {
 
 test('a held follow-up requires a fresh manual claim after an automatic claim', t => {
 	const text = 'wait for a fresh manual claim';
-	const {service} = endedFollowUp(text);
+	const {service, consumeClaim} = endedFollowUp(text);
 	const auto = service.claimFollowUp({...ref, mode: 'auto'});
 	if (!auto.claimed) return t.fail('Expected an automatic claim');
 	service.holdFollowUp(ref);
@@ -102,7 +112,7 @@ test('a held follow-up requires a fresh manual claim after an automatic claim', 
 	if (!manual.claimed) return t.fail('Expected a manual claim');
 	t.not(auto.claimToken, manual.claimToken);
 	const consume = (token: string, mode: 'auto' | 'manual') =>
-		service.consumeClaim(projectA, threadA, {token, mode}, text);
+		consumeClaim(projectA, threadA, {token, mode}, text);
 	t.false(consume(auto.claimToken, 'manual'));
 	t.false(consume(manual.claimToken, 'auto'));
 	t.true(consume(manual.claimToken, 'manual'));
@@ -325,7 +335,7 @@ test('an auto claim returns a token and preserves the follow-up until consumed a
 		followUp: {text: 'next step', status: 'armed'},
 	});
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -333,7 +343,7 @@ test('an auto claim returns a token and preserves the follow-up until consumed a
 		),
 	);
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -342,7 +352,7 @@ test('an auto claim returns a token and preserves the follow-up until consumed a
 	);
 	t.deepEqual(f.service.get(ref), {followUp: null});
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -390,7 +400,7 @@ test('claims wait while any thread in the project runs', t => {
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -411,7 +421,7 @@ test('a manual claim releases an armed follow-up only once the project is idle',
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'manual'},
@@ -440,7 +450,7 @@ test('an interrupted turn holds its follow-up, so only a manual claim releases i
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'manual'},
@@ -488,7 +498,7 @@ test('a replacement follow-up is bound to the turn running when it was queued', 
 	if (!claim.claimed) return;
 	t.is(claim.text, 'second');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -504,7 +514,7 @@ test('an auto claim consumed once prevents a later manual claim', t => {
 	t.true(autoClaim.claimed);
 	if (!autoClaim.claimed) return;
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: autoClaim.claimToken, mode: 'auto'},
@@ -523,7 +533,7 @@ test('a manual claim consumed once prevents a later auto claim', t => {
 	t.true(manualClaim.claimed);
 	if (!manualClaim.claimed) return;
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: manualClaim.claimToken, mode: 'manual'},
@@ -544,7 +554,7 @@ test('duplicate auto claim tokens can only be consumed once', t => {
 	t.true(second.claimed);
 	if (!first.claimed || !second.claimed) return;
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: first.claimToken, mode: 'auto'},
@@ -552,7 +562,7 @@ test('duplicate auto claim tokens can only be consumed once', t => {
 		),
 	);
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: second.claimToken, mode: 'auto'},
@@ -570,7 +580,7 @@ test('holdFollowUp and onTurnStarted hold a stale armed follow-up so it cannot a
 		followUp: {text: 'next step', status: 'held'},
 	});
 	t.false(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'auto'},
@@ -613,7 +623,7 @@ test('a reload after a natural end holds the follow-up for a manual claim only',
 	if (!claim.claimed) return;
 	t.is(claim.text, 'next step');
 	t.true(
-		f.service.consumeClaim(
+		f.consumeClaim(
 			projectA,
 			threadA,
 			{token: claim.claimToken, mode: 'manual'},

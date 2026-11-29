@@ -1,9 +1,11 @@
 import {randomUUID} from 'node:crypto';
+import type {FollowUpReservation} from '@/main/composer/composer-state';
 import type {ResolvedAttachments} from '@/main/files/attachments';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {ThreadService} from '@/main/ipc/workspace-services';
 import {untilAborted} from '@/main/nanocoder/abort';
 import {
+	isPreDispatchFailure,
 	type NanocoderConnection,
 	NanocoderFailure,
 } from '@/main/nanocoder/acp-client';
@@ -125,13 +127,15 @@ interface ThreadOptions {
 		text: string,
 		admittingTurnId?: string,
 	): boolean;
-	consumeFollowUpClaim?(
+	reserveFollowUpClaim?(
 		projectId: string,
 		threadId: string,
 		claim: {token: string; mode: 'auto' | 'manual'},
 		text: string,
 		admittingTurnId: string,
-	): boolean;
+	): {reservation: FollowUpReservation} | null;
+	commitFollowUpReservation?(reservation: FollowUpReservation): void;
+	releaseFollowUpReservation?(reservation: FollowUpReservation): void;
 	onTurnEndedNatural?(
 		projectId: string,
 		threadId: string,
@@ -549,6 +553,7 @@ export function createThreadService(
 		persist = true,
 		cancelledOwner?: ProjectOperationLease,
 		replay?: ThreadReplay,
+		preDispatch = false,
 	) => {
 		const live = liveTurns.get(thread.id);
 		const cancelling =
@@ -634,6 +639,7 @@ export function createThreadService(
 				sequence: state.sequence,
 				events: structuredClone(chunk),
 				...(terminal && {result: structuredClone(terminal)}),
+				...(preDispatch && {preDispatch: true as const}),
 				...(replay && {replay: threadReplaySchema.parse(replay)}),
 			});
 		}
@@ -1684,7 +1690,9 @@ export function createThreadService(
 						);
 					if (
 						request.followUpClaim &&
-						(!options.consumeFollowUpClaim ||
+						(!options.reserveFollowUpClaim ||
+							!options.commitFollowUpReservation ||
+							!options.releaseFollowUpReservation ||
 							!options.canConsumeFollowUpClaim?.(
 								request.projectId,
 								request.threadId,
@@ -1711,6 +1719,7 @@ export function createThreadService(
 					}
 					const turnId = randomUUID();
 					let turnOutcomeNotified = false;
+					let followUpReservation: FollowUpReservation | null = null;
 					pending.set(thread.projectId, thread.id);
 					promptTurnIds.set(thread.id, {
 						projectId: thread.projectId,
@@ -1722,6 +1731,8 @@ export function createThreadService(
 						turnStarted: false,
 					});
 					let started = false;
+					let userAppended = false;
+					let wasPrompted = false;
 					let dispatched = false;
 					const owns = (
 						current: ThreadInfo | undefined,
@@ -1853,6 +1864,8 @@ export function createThreadService(
 								turnId,
 							);
 						}
+						// A closed or unconfigured session must refuse before recording a user row.
+						connection.assertCanPrompt?.(sessionId);
 						const historyScope = {
 							projectId: thread.projectId,
 							threadId: thread.id,
@@ -1904,6 +1917,21 @@ export function createThreadService(
 						}));
 						remember(thread, connection);
 						signal.throwIfAborted();
+						if (request.followUpClaim) {
+							const reserved = options.reserveFollowUpClaim?.(
+								request.projectId,
+								request.threadId,
+								request.followUpClaim,
+								request.text,
+								turnId,
+							);
+							if (!reserved)
+								throw new IpcFailure(
+									'NOT_FOUND',
+									'No queued follow-up is ready to send',
+								);
+							followUpReservation = reserved.reservation;
+						}
 						const preparation = preparationAborts.get(thread.projectId);
 						if (preparation?.abort === abort) preparation.turnStarted = true;
 						started = true;
@@ -1916,22 +1944,8 @@ export function createThreadService(
 									: {}),
 							},
 						]);
-						// Preparation and the user event must succeed before consuming the
-						// queue. There is no asynchronous work between that commit and dispatch.
-						if (
-							request.followUpClaim &&
-							!options.consumeFollowUpClaim?.(
-								request.projectId,
-								request.threadId,
-								request.followUpClaim,
-								request.text,
-								turnId,
-							)
-						)
-							throw new IpcFailure(
-								'NOT_FOUND',
-								'No queued follow-up is ready to send',
-							);
+						userAppended = true;
+						wasPrompted = prompted.get(thread.id) === connection;
 						prompted.set(thread.id, connection);
 						dispatched = true;
 						const result = await options.supervisor.prompt(
@@ -1940,6 +1954,10 @@ export function createThreadService(
 							request.text,
 							attached?.blocks,
 						);
+						if (followUpReservation) {
+							options.commitFollowUpReservation?.(followUpReservation);
+							followUpReservation = null;
+						}
 						const liveFailure = liveTurns.get(thread.id)?.failure;
 						if (liveFailure) throw liveFailure;
 						const current = getThread(request);
@@ -2003,6 +2021,13 @@ export function createThreadService(
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
 					} catch (error) {
+						const preDispatch = !dispatched || isPreDispatchFailure(error);
+						if (followUpReservation) {
+							if (preDispatch)
+								options.releaseFollowUpReservation?.(followUpReservation);
+							else options.commitFollowUpReservation?.(followUpReservation);
+							followUpReservation = null;
+						}
 						options.onTurnInterrupted?.(
 							request.projectId,
 							request.threadId,
@@ -2028,6 +2053,40 @@ export function createThreadService(
 							);
 							if (owns(current)) {
 								if (!signal.aborted) {
+									if (preDispatch && userAppended) {
+										if (!wasPrompted) prompted.delete(thread.id);
+										const snapshot = snapshots.get(thread.id);
+										const trailing = snapshot?.events.at(-1);
+										if (
+											trailing?.type === 'user' &&
+											trailing.text === request.text
+										) {
+											snapshot?.events.pop();
+										}
+										const live = liveTurns.get(thread.id);
+										if (live?.accepted && live.history) {
+											try {
+												const nextRevision =
+													options.store.threadHistory.rollbackUnstartedTurn?.(
+														live.scope,
+														live.turnId,
+														live.history.revision,
+													);
+												if (nextRevision !== undefined) {
+													live.history = {
+														...live.history,
+														revision: nextRevision,
+														turns: live.history.turns.filter(
+															item => item.id !== live.turnId,
+														),
+													};
+													live.accepted = false;
+												}
+											} catch {
+												// Keep the primary pre-dispatch failure visible.
+											}
+										}
+									}
 									const safe = requestFailure(error);
 									const terminal: IpcResult<TurnResult> = {
 										ok: false,
@@ -2035,12 +2094,25 @@ export function createThreadService(
 											code: safe.code,
 											message: safe.message,
 											retryable: safe.retryable,
+											...(preDispatch && {preDispatch: true as const}),
 										},
 									};
-									try {
-										append(current, [], terminal);
-									} catch {
-										append(current, [], terminal, false);
+									if (preDispatch) {
+										append(
+											current,
+											[],
+											terminal,
+											false,
+											undefined,
+											undefined,
+											true,
+										);
+									} else {
+										try {
+											append(current, [], terminal);
+										} catch {
+											append(current, [], terminal, false);
+										}
 									}
 								}
 								updateThread(current, () => ({
@@ -2048,6 +2120,15 @@ export function createThreadService(
 									lastActivityAt: now(),
 								}));
 							}
+						}
+						if (preDispatch && userAppended) {
+							const safe = requestFailure(error);
+							throw new IpcFailure(
+								safe.code,
+								safe.message,
+								safe.retryable,
+								true,
+							);
 						}
 						return failure(error);
 					} finally {
