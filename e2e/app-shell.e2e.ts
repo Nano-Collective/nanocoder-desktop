@@ -222,9 +222,18 @@ test('shell geometry and pinned composer follow all three widths without an empt
 	await expect(stream).toHaveAttribute('data-composer-placement', 'bottom');
 	await page.emulateMedia({reducedMotion: 'reduce'});
 	const platform = await page.evaluate(() => navigator.platform);
-	await expect(
-		page.locator('.shell-header-actions > button:last-child kbd'),
-	).toHaveText(`${commandModifier(platform)}K`);
+	const palette = page.getByRole('button', {
+		name: 'command palette',
+		exact: true,
+	});
+	await expect(palette).toHaveAttribute(
+		'title',
+		`Command palette (${commandModifier(platform)}K)`,
+	);
+	await expect(palette).toHaveAttribute(
+		'aria-keyshortcuts',
+		platform.startsWith('Mac') ? 'Meta+K' : 'Control+K',
+	);
 	await page.evaluate(() => {
 		const fixture = document.createElement('div');
 		fixture.id = 'shell-layout-fixture';
@@ -272,21 +281,6 @@ test('shell geometry and pinned composer follow all three widths without an empt
 						(firstRow?.getBoundingClientRect().top ?? 0) -
 						scroll.getBoundingClientRect().top +
 						scroll.scrollTop;
-					const chrome = (selector: string) => {
-						const element = document.querySelector(selector);
-						if (!element) throw new Error('Missing shell region');
-						const style = getComputedStyle(element);
-						return [
-							'padding-left',
-							'padding-right',
-							'border-left-width',
-							'border-right-width',
-						].reduce(
-							(sum, property) =>
-								sum + Number.parseFloat(style.getPropertyValue(property)),
-							0,
-						);
-					};
 					const tools =
 						document.querySelector('.shell-stream-tools')?.childElementCount ??
 						0;
@@ -306,10 +300,8 @@ test('shell geometry and pinned composer follow all three widths without an empt
 						breadcrumb: measure('.shell-breadcrumb'),
 						title: measure('.shell-identity h2'),
 						palette: measure('.shell-header-actions > button:last-child'),
-						paletteHint: measure(
-							'.shell-header-actions > button:last-child kbd',
-						).width,
-						paletteChrome: chrome('.shell-header-actions > button:last-child'),
+						paletteIcon: measure('[aria-label="command palette"] svg'),
+						menu: measure('.shell-menu-button'),
 						reading: measure('.technical-gate'),
 						scrollPadding: padding('.shell-stream-scroll'),
 						footerPadding: padding('.shell-conversation-footer'),
@@ -331,10 +323,14 @@ test('shell geometry and pinned composer follow all three widths without an empt
 				expect(geometry.header.height).toBe(52);
 				expect(geometry.breadcrumb.y).toBeCloseTo(15.5, 1);
 				expect(geometry.title.y).toBeCloseTo(13.5, 1);
-				expect(geometry.palette.width).toBeCloseTo(
-					geometry.paletteChrome + geometry.paletteHint,
-					0,
-				);
+				expect(geometry.palette.width).toBe(width <= 840 ? 30 : 36);
+				expect(geometry.paletteIcon.width).toBe(16);
+				expect(
+					geometry.paletteIcon.x + geometry.paletteIcon.width / 2,
+				).toBeCloseTo(geometry.palette.x + geometry.palette.width / 2, 1);
+				expect(
+					geometry.menu.x - (geometry.title.x + geometry.title.width),
+				).toBeCloseTo(4, 1);
 				if (width >= 1050) expect(geometry.reading.width).toBeCloseTo(740, 0);
 				else expect(geometry.reading.width).toBeLessThanOrEqual(740);
 				if (geometry.tools === 0)

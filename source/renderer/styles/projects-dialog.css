@@ -75,8 +75,10 @@ button.projects-dialog-row {
 }
 
 .projects-dialog-glyph {
+	display: grid;
+	place-items: center;
 	flex: none;
-	width: 14px;
+	width: 16px;
 	color: var(--colors-on-surface-muted);
 	text-align: center;
 }

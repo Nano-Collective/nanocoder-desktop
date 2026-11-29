@@ -1,7 +1,9 @@
+import type {icons} from '@/renderer/icons';
+
 export interface PaletteAction {
 	id: string;
 	label: string;
-	glyph: string;
+	icon: keyof typeof icons;
 	shortcut?: string;
 	keywords?: string;
 	opensDialog?: boolean;

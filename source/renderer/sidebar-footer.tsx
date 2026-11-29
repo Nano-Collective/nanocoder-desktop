@@ -23,7 +23,7 @@ export function SidebarFooter({
 						className="footer-icon-button"
 						aria-label="keyboard shortcuts"
 						aria-haspopup="dialog"
-						title="keyboard shortcuts"
+						title="Keyboard shortcuts (?)"
 						onClick={event => onOpenShortcuts?.(event.currentTarget)}
 					>
 						<Icon name="keyboard" /> Shortcuts
@@ -34,10 +34,10 @@ export function SidebarFooter({
 						className="footer-icon-button"
 						aria-label="settings"
 						aria-haspopup="dialog"
-						title="settings"
+						title="Settings"
 						onClick={event => onOpenSettings?.(event.currentTarget)}
 					>
-						<Icon name="settings" /> Settings
+						<Icon name="settings" />
 					</Button>
 				)}
 			</div>
