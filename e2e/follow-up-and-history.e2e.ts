@@ -1,5 +1,6 @@
 import {
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
@@ -27,7 +28,9 @@ const work = realpathSync.native(
 );
 const fakeCli = path.join(work, 'nanocoder', 'dist', 'cli.js');
 let app: ElectronApplication;
+let appOpen = false;
 let page: Page;
+let profile: string;
 
 function project(name: string, mode?: string): string {
 	const dir = path.join(work, name);
@@ -46,13 +49,19 @@ async function openFolder(folder: string): Promise<void> {
 	await openFolderFromPalette(page, folder, 'opened');
 }
 
+async function closeApp(): Promise<void> {
+	if (!appOpen) return;
+	appOpen = false;
+	await app.close();
+}
+
 const input = () => page.getByRole('textbox', {name: 'message'});
 const cards = () => page.locator('.approval-dialog');
 const followUpRegion = () =>
 	page.getByRole('region', {name: 'queued follow-up'});
 const conversation = () => page.getByRole('list', {name: 'Conversation'});
 
-test.beforeAll(async () => {
+test.beforeAll(() => {
 	mkdirSync(path.dirname(fakeCli), {recursive: true});
 	writeFileSync(
 		path.join(work, 'nanocoder', 'package.json'),
@@ -64,19 +73,25 @@ test.beforeAll(async () => {
 		}),
 	);
 	copyFileSync('source/main/nanocoder/fixtures/fake-nanocoder.mjs', fakeCli);
+});
+
+test.beforeEach(async () => {
+	profile = mkdtempSync(path.join(work, 'profile-'));
 	app = await electron.launch({
-		args: ['.', `--user-data-dir=${path.join(work, 'profile')}`],
+		args: ['.', `--user-data-dir=${profile}`],
 		env: qaEnvironment(process.env, {
 			cliPath: fakeCli,
 			nodePath: process.execPath,
 		}),
 	});
+	appOpen = true;
 	page = await app.firstWindow();
 	expect(page.url()).toMatch(/^app:\/\/renderer\//);
 });
 
-test.afterAll(async () => {
-	await app?.close();
+test.afterEach(closeApp);
+
+test.afterAll(() => {
 	rmSync(work, {recursive: true, force: true});
 });
 
@@ -85,6 +100,15 @@ test('queueing a follow-up during a running turn sends it once on natural comple
 	await input().fill('first turn prompt');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect(cards()).toHaveCount(1);
+
+	const removedFollowUp = 'follow-up to remove';
+	await input().fill(removedFollowUp);
+	await input().press('Enter');
+	await expect(input()).toHaveValue('');
+	await followUpRegion()
+		.getByRole('button', {name: 'remove queued follow-up'})
+		.click();
+	await expect(followUpRegion()).toHaveCount(0);
 
 	await input().fill('queued follow-up once');
 	await input().press('Enter');
@@ -123,6 +147,7 @@ test('queueing a follow-up during a running turn sends it once on natural comple
 
 	await cards().getByRole('button', {name: 'Allow', exact: true}).click();
 	await expect(turnEnded(page)).toBeVisible();
+	await expect(conversation()).not.toContainText(removedFollowUp);
 	await expect(
 		conversation()
 			.getByRole('listitem')
@@ -194,22 +219,14 @@ test('renderer reload keeps a queued follow-up held in memory and out of profile
 	await expect(followUpRegion()).toContainText(sentinel);
 	await expect(conversation()).not.toContainText(sentinel);
 
-	// Verify no file in the profile (SQLite, WAL/SHM, logs) or diagnostics capture contains the follow-up sentinel.
-	const profile = path.join(work, 'profile');
-	const scanDir = (dir: string): string[] =>
-		readdirSync(dir, {withFileTypes: true}).flatMap(entry => {
-			const full = path.join(dir, entry.name);
-			if (entry.isDirectory()) return scanDir(full);
-			return entry.isFile() ? [full] : [];
-		});
-	const profileFiles = scanDir(profile);
-	expect(
-		profileFiles.some(file => path.basename(file) === 'desktop.sqlite'),
-	).toBe(true);
-	for (const file of profileFiles) {
+	// Check database bytes and the live WAL before shutdown can checkpoint it.
+	const database = path.join(profile, 'desktop.sqlite');
+	const assertNoSentinel = (file: string) => {
 		const bytes = readFileSync(file);
 		expect(bytes.includes(sentinel), `sentinel found in ${file}`).toBe(false);
-	}
+	};
+	assertNoSentinel(database);
+	if (existsSync(`${database}-wal`)) assertNoSentinel(`${database}-wal`);
 	const diagnostics = await page.evaluate(async root => {
 		const listed = await window.desktop.listProjects({});
 		if (!listed.ok) throw new Error(listed.error.message);
@@ -248,10 +265,16 @@ test('renderer reload keeps a queued follow-up held in memory and out of profile
 	expect(contents).toBe(diagnostics.lines.join('\n'));
 	expect(contents).not.toContain(sentinel);
 
-	await followUpRegion()
-		.getByRole('button', {name: 'remove queued follow-up'})
-		.click();
-	await expect(followUpRegion()).toHaveCount(0);
+	// Chromium keeps profile files locked on Windows until the app exits.
+	await closeApp();
+	const scanProfile = (dir: string) => {
+		for (const entry of readdirSync(dir, {withFileTypes: true})) {
+			const file = path.join(dir, entry.name);
+			if (entry.isDirectory()) scanProfile(file);
+			else if (entry.isFile()) assertNoSentinel(file);
+		}
+	};
+	scanProfile(profile);
 });
 
 test('switching threads while a turn finishes holds the queued follow-up on return instead of auto-sending', async () => {
