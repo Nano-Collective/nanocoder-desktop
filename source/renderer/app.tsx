@@ -409,7 +409,7 @@ export function App() {
 		const route = routeFindShortcut({
 			modalOpen: modalOpen || dialogOpen,
 			...detectFindFocusContext(event.target),
-			hasDiff: reviewPanelRef.current?.hasOpenDiff() ?? false,
+			hasDiff: inspector === 'review' && (reviewPanelRef.current?.hasOpenDiff() ?? false),
 			hasTranscript: !!thread && !importOpen,
 		});
 		if (route === 'diff') reviewPanelRef.current?.openFind(focusedElement());
@@ -417,16 +417,19 @@ export function App() {
 		return route !== 'ignore';
 	};
 	const searchInput = useRef<HTMLInputElement>(null);
-	const searchReturn = useRef<{panel: WorkbenchTab | null; opener: HTMLElement | null} | null>(null);
+	const [searchReturn, setSearchReturn] = useState<{
+		panel: WorkbenchTab | null;
+		opener: HTMLElement | null;
+	} | null>(null);
 	const openFileSearch = () => {
-		if (document.activeElement !== searchInput.current || !searchReturn.current)
-			searchReturn.current = {panel: inspector, opener: focusedElement()};
+		if (document.activeElement !== searchInput.current)
+			setSearchReturn({panel: inspector, opener: focusedElement()});
 		setInspector('files');
 		requestAnimationFrame(() => searchInput.current?.focus());
 	};
 	const leaveFileSearch = () => {
-		const origin = searchReturn.current;
-		searchReturn.current = null;
+		const origin = searchReturn;
+		setSearchReturn(null);
 		if (!origin) {
 			document.getElementById('workbench-tab-files')?.focus();
 			return;
@@ -447,7 +450,7 @@ export function App() {
 	useEffect(() => {
 		void projectId;
 		++fileOpenToken.current;
-		searchReturn.current = null;
+		setSearchReturn(null);
 	}, [projectId]);
 	// What is happening in other projects, kept apart from the one in view (CHAT-22).
 	const activity = useProjectActivity(id => {
@@ -834,7 +837,7 @@ export function App() {
 			});
 	};
 	const openFromFilePicker = (filePath: string) => {
-		searchReturn.current = null;
+		setSearchReturn(null);
 		if (!projectId || !currentProject?.trusted) return;
 		++fileOpenToken.current;
 		files.openInProject(projectId, filePath);
@@ -863,11 +866,11 @@ export function App() {
 			? editorFailure(window.desktop.files.reveal({projectId, path}))
 			: Promise.resolve('open a project first');
 	const showPanel = (tab: WorkbenchTab) => {
-		searchReturn.current = null;
+		setSearchReturn(null);
 		setInspector(tab);
 	};
 	const hidePanel = () => {
-		searchReturn.current = null;
+		setSearchReturn(null);
 		const was = inspector;
 		setInspector(null);
 		(was === 'browser' ? browserTrigger : filesTrigger).current?.focus();
@@ -1400,6 +1403,8 @@ export function App() {
 										tab={inspector}
 										searchProjectId={currentProject?.trusted ? projectId : null}
 										searchInput={searchInput}
+										searchOrigin={searchReturn?.panel ?? null}
+										onSearchBlur={() => setSearchReturn(null)}
 										onSearchSelect={openFromFilePicker}
 										onSearchEscape={leaveFileSearch}
 										onTab={showPanel}
@@ -1424,7 +1429,7 @@ export function App() {
 												loading={browser.loading}
 												pending={browser.pending}
 												error={browser.error}
-												suspended={modalOpen}
+												suspended={modalOpen || inspector !== 'browser'}
 												onOpen={browser.open}
 												onNavigate={browser.navigate}
 												onBounds={browser.setBounds}

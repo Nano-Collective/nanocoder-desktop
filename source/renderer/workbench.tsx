@@ -24,6 +24,8 @@ export interface WorkbenchProps {
 	searchInput: React.RefObject<HTMLInputElement | null>;
 	onSearchSelect(path: string): void;
 	onSearchEscape(): void;
+	searchOrigin: WorkbenchTab | null;
+	onSearchBlur(): void;
 	onTab(tab: WorkbenchTab): void;
 	files: ReturnType<typeof useFiles>;
 	review: ReturnType<typeof useReview>;
@@ -45,6 +47,8 @@ export function Workbench({
 	searchInput,
 	onSearchSelect,
 	onSearchEscape,
+	searchOrigin,
+	onSearchBlur,
 	onTab,
 	files,
 	review,
@@ -147,6 +151,7 @@ export function Workbench({
 							inputRef={searchInput}
 							onSelect={onSearchSelect}
 							onEscape={onSearchEscape}
+							onBlur={onSearchBlur}
 						>
 						<details className="files-shortcuts files-hint">
 							<summary>tree shortcuts</summary>
@@ -193,7 +198,7 @@ export function Workbench({
 				hidden={tab !== 'review'}
 				className="workbench-panel workbench-panel--review"
 			>
-				{tab === 'review' && (
+				{(tab === 'review' || searchOrigin === 'review') && (
 					<ReviewPanel
 						ref={reviewRef}
 						state={review.state}
@@ -218,7 +223,7 @@ export function Workbench({
 				hidden={tab !== 'browser'}
 				className="workbench-panel workbench-panel--browser"
 			>
-				{tab === 'browser' && browser}
+				{(tab === 'browser' || searchOrigin === 'browser') && browser}
 			</div>
 		</div>
 	);
