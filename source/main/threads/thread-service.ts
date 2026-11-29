@@ -2088,20 +2088,26 @@ export function createThreadService(
 						const preparation = preparationAborts.get(thread.projectId);
 						if (preparation?.abort === abort) preparation.turnStarted = true;
 						started = true;
-						append(thread, [
-							{
-								type: 'user',
-								text: request.text,
-								...(combinedSummary.length
-									? {attachmentSummary: combinedSummary}
-									: {}),
-								...(citationReservation && citationReservation.ids.length > 0
-									? {consumedCitationIds: [...citationReservation.ids]}
-									: {}),
-							},
-						]);
-						userAppended = true;
 						wasPrompted = prompted.get(thread.id) === connection;
+						const sequenceBeforeUser = snapshots.get(thread.id)?.sequence;
+						try {
+							append(thread, [
+								{
+									type: 'user',
+									text: request.text,
+									...(combinedSummary.length
+										? {attachmentSummary: combinedSummary}
+										: {}),
+									...(citationReservation && citationReservation.ids.length > 0
+										? {consumedCitationIds: [...citationReservation.ids]}
+										: {}),
+								},
+							]);
+						} finally {
+							// The snapshot is updated before notifying observers, which can throw.
+							userAppended =
+								snapshots.get(thread.id)?.sequence !== sequenceBeforeUser;
+						}
 						prompted.set(thread.id, connection);
 						dispatched = true;
 						const result = await options.supervisor.prompt(

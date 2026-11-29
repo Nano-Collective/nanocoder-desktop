@@ -885,15 +885,24 @@ export function registerIpcHandlers(
 				const tracker = filesRuntime?.tracker;
 				const tracking = tracker?.begin(request.projectId, request.threadId);
 				let succeeded = false;
+				let preDispatch = false;
 				try {
 					const result = await owned.promptThread(request);
 					succeeded = true;
 					return result;
+				} catch (error) {
+					preDispatch = error instanceof IpcFailure && error.preDispatch;
+					throw error;
 				} finally {
 					void tracking
 						?.then(started =>
 							started
-								? tracker?.end(request.projectId, request.threadId, succeeded)
+								? tracker?.end(
+										request.projectId,
+										request.threadId,
+										succeeded,
+										preDispatch,
+									)
 								: undefined,
 						)
 						.catch(() => undefined);

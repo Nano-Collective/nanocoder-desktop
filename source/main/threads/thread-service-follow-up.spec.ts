@@ -41,7 +41,7 @@ function deferred<T>() {
 	return {promise, resolve};
 }
 
-async function setup(t: ExecutionContext) {
+async function setup(t: ExecutionContext, onUserEvent?: () => void) {
 	const root = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-followup-')),
 	);
@@ -127,6 +127,7 @@ async function setup(t: ExecutionContext) {
 			turnEvents.push(event);
 			for (const item of event.events) {
 				if (item.type === 'permission') pushPermission(item.request);
+				if (item.type === 'user') onUserEvent?.();
 			}
 		},
 		onTurnStarted: (projectId, threadId, turnId) =>
@@ -990,4 +991,42 @@ test('a queued follow-up rejected before dispatch remains held and leaves no use
 	});
 	t.is(dispatchedText, text);
 	t.is(composer.get(scope).followUp, null);
+});
+
+test('a failed user-event notification rolls back the queued prompt echo and identity', async t => {
+	let failedNotification = false;
+	const {scope, service, store, supervisor, composer} = await setup(t, () => {
+		if (failedNotification) return;
+		failedNotification = true;
+		throw new Error('The event listener could not publish the user row');
+	});
+	const text = 'keep after publication fails';
+	composer.queueFollowUp({...scope, text});
+	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!claim.claimed) return t.fail('Expected a manual claim');
+	let attempted = false;
+	supervisor.prompt = async () => {
+		attempted = true;
+		return {stopReason: 'end_turn'};
+	};
+
+	const before = await service.getThreadSnapshot(scope);
+	await t.throwsAsync(
+		service.promptThread({
+			...scope,
+			text,
+			followUpClaim: {token: claim.claimToken, mode: 'manual'},
+		}),
+		{code: 'AGENT_UNAVAILABLE'},
+	);
+	t.true(failedNotification);
+	t.false(attempted);
+	t.deepEqual(composer.get(scope).followUp, {text, status: 'held'});
+	t.deepEqual((await service.getThreadSnapshot(scope)).events, before.events);
+	const sessionId = store.threads.get(
+		scope.projectId,
+		scope.threadId,
+	)?.nanocoderSessionId;
+	if (!sessionId) return t.fail('Expected a saved session');
+	t.deepEqual(store.threadHistory.read({...scope, sessionId})?.turns, []);
 });
