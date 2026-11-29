@@ -195,7 +195,11 @@ test.describe('fc01-shaped delegation cards', () => {
 			'child tool details were not reported',
 		);
 		await expect(cards().last()).not.toContainText('source bounds');
-		await expect(cards().last()).toContainText('elapsed time');
+		const details = cards().last().locator('.subagent-fallback');
+		await expect(details.locator('p')).toBeHidden();
+		await details.locator('summary').press('Enter');
+		await expect(details.locator('p')).toBeVisible();
+		await expect(details).toContainText('elapsed time');
 		await expect(cards().last()).toContainText('display-only progress');
 		await expect(cards().last().getByRole('combobox')).toHaveCount(0);
 		await cards()
