@@ -461,6 +461,10 @@ test('#66 composer editing reclaims native text undo while rename Undo stays cli
 	});
 	await expect(undo).toBeVisible();
 	const composer = page.getByRole('textbox', {name: 'message', exact: true});
+	const notice = await undo.boundingBox();
+	const editor = await composer.boundingBox();
+	if (!notice || !editor) throw new Error('Expected visible Undo and composer');
+	expect(notice.y + notice.height).toBeLessThanOrEqual(editor.y);
 	await composer.focus();
 	await page.keyboard.insertText('new draft');
 	await expect(composer).toHaveValue('new draft');

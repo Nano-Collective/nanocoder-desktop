@@ -72,6 +72,12 @@ export function PaletteButton({ref}: {ref?: Ref<HTMLButtonElement>}) {
 	);
 }
 
+const WorkspaceNotificationContext = createContext<React.ReactNode>(null);
+
+export function WorkspaceNotifications() {
+	return useContext(WorkspaceNotificationContext);
+}
+
 function Notifications({
 	active,
 	toast,
@@ -543,7 +549,19 @@ export function OverlayProvider({
 
 	return (
 		<OverlayContext value={context}>
-			{children}
+			<WorkspaceNotificationContext
+				value={
+					<Notifications
+						active={!opened}
+						toast={toast}
+						undoToasts={undoToasts}
+						onUndo={runUndo}
+						error={themeError}
+					/>
+				}
+			>
+				{children}
+			</WorkspaceNotificationContext>
 			<dialog
 				ref={dialog}
 				className="overlay-dialog"
@@ -733,13 +751,6 @@ export function OverlayProvider({
 					pendingApprovalCount={pendingApprovalCount}
 				/>
 			</dialog>
-			<Notifications
-				active={!opened}
-				toast={toast}
-				undoToasts={undoToasts}
-				onUndo={runUndo}
-				error={themeError}
-			/>
 		</OverlayContext>
 	);
 }

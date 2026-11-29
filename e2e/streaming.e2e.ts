@@ -597,8 +597,8 @@ test('stream semantics keyboard disclosure reduced motion and both themes at thr
 		'none',
 	);
 	await expect(page.locator('.gate-message-thought').last()).toHaveCSS(
-		'border-left-style',
-		'dashed',
+		'border-left-width',
+		'0px',
 	);
 	await expect(page.locator('.stream-reasoning').last()).toHaveCSS(
 		'font-style',

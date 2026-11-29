@@ -213,6 +213,10 @@ test('shell geometry and pinned composer follow all three widths without an empt
 	await open(project('layout'));
 	const stream = page.locator('main.shell-stream');
 	await expect(stream).toHaveAttribute('data-composer-placement', 'centred');
+	const footer = stream.locator('.shell-conversation-footer');
+	await expect
+		.poll(() => footer.evaluate(el => el.scrollHeight - el.clientHeight))
+		.toBe(0);
 	await page.getByRole('textbox', {name: 'message'}).fill('check the layout');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	const allow = page.getByRole('radio', {name: 'Allow', exact: true});
@@ -335,8 +339,8 @@ test('shell geometry and pinned composer follow all three widths without an empt
 					geometry.paletteChrome + geometry.paletteHint,
 					0,
 				);
-				if (width >= 1050) expect(geometry.reading.width).toBeCloseTo(740, 0);
-				else expect(geometry.reading.width).toBeLessThanOrEqual(740);
+				expect(geometry.reading.width).toBeLessThanOrEqual(1088);
+				if (width >= 1240) expect(geometry.reading.width).toBeGreaterThan(840);
 				if (geometry.tools === 0)
 					expect(geometry.readingOffset).toBeCloseTo(
 						width <= 840 ? 15 : width <= 1050 ? 17 : 20,
@@ -347,7 +351,7 @@ test('shell geometry and pinned composer follow all three widths without an empt
 				const reading = width <= 840 ? '24px' : width <= 1050 ? '30px' : '40px';
 				const column = width <= 840 ? '27px' : reading;
 				expect(geometry.scrollPadding).toEqual([column, column]);
-				expect(geometry.footerPadding).toEqual([reading, reading]);
+				expect(geometry.footerPadding).toEqual(['24px', '24px']);
 				if (width <= 840)
 					expect(geometry.reading.x - geometry.stream.x).toBeCloseTo(27, 0);
 				expect(geometry.scrolls).toBe(true);

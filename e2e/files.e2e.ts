@@ -534,6 +534,8 @@ test('SP-09 GIT-07 CHAT-16 a comment on selected diff lines reaches only the nex
 	await start();
 	await send('please edit src/a.ts now');
 	await filesButton().click();
+	await item('README.md').focus();
+	await page.keyboard.press('Shift+Enter');
 	await page.getByRole('tab', {name: 'review'}).click();
 	await page
 		.getByRole('list', {name: 'changed files'})
@@ -548,7 +550,15 @@ test('SP-09 GIT-07 CHAT-16 a comment on selected diff lines reaches only the nex
 	await expect(form.getByText(/lines 1 to 2/)).toBeVisible();
 	const secret = 'unique-review-comment-7f3a';
 	await form.getByRole('textbox').fill(`${secret}: why this change?`);
-	await form.getByRole('button', {name: 'add to next message'}).click();
+	const add = form.getByRole('button', {name: 'add to next message'});
+	const toast = page.locator('.overlay-toast');
+	await expect(toast).toContainText('attached README.md');
+	const notification = await toast.boundingBox();
+	const button = await add.boundingBox();
+	if (!notification || !button)
+		throw new Error('Expected visible notification and review action');
+	expect(notification.y + notification.height).toBeLessThanOrEqual(button.y);
+	await add.click();
 	await expect(chips().getByText('src/a.ts:1-2 (comment)')).toBeVisible();
 	await composer().fill('please address the comment');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
