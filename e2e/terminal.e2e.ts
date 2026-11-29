@@ -114,8 +114,11 @@ test.afterEach(async () => {
 
 async function nestedServer(): Promise<number[]> {
 	const started = await call('start', {projectId});
-	expect(started).toMatchObject({ok: true, value: {status: 'running'}});
-	if (!started.ok) throw new Error('Terminal unavailable');
+	if (!started.ok)
+		throw new Error(
+			`Terminal start failed (${started.error.code}): ${started.error.message}`,
+		);
+	expect(started.value).toMatchObject({projectId, status: 'running'});
 	const child = path.join(work, 'child.cjs');
 	const parent = path.join(work, 'parent.cjs');
 	writeFileSync(
@@ -131,10 +134,12 @@ async function nestedServer(): Promise<number[]> {
 		!started.value.shell?.toLowerCase().endsWith('cmd.exe')
 			? '& '
 			: '';
-	await call('write', {
-		projectId,
-		data: `${prefix}"${process.execPath}" "${parent}" "${child}"\r`,
-	});
+	expect(
+		await call('write', {
+			projectId,
+			data: `${prefix}"${process.execPath}" "${parent}" "${child}"\r`,
+		}),
+	).toEqual({ok: true, value: null});
 	let pids: number[] = [];
 	await expect
 		.poll(async () => {
