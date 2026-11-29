@@ -300,6 +300,9 @@ for (const theme of ['dark', 'light'] as const) {
 						expect(created).toHaveLength(1);
 						expect(created[0].nanocoderSessionId).toBeNull();
 						expect(created[0].runState).toBe('new');
+						await expect(input).toBeFocused();
+						await input.fill('unsent recovery draft');
+						await expect(input).toHaveValue('unsent recovery draft');
 					} else {
 						expect(after.threads.some(row => row.id === scope.threadId)).toBe(
 							false,

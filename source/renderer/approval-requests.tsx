@@ -208,7 +208,10 @@ function PermissionCard({
 				aria-describedby={describedBy}
 				tabIndex={-1}
 				onKeyDown={event => {
-					if (answering || event.nativeEvent.isComposing) return;
+					if (
+						answering || event.nativeEvent.isComposing || event.altKey ||
+						event.ctrlKey || event.metaKey || event.shiftKey
+					) return;
 					if (event.target === event.currentTarget && ['ArrowDown', 'ArrowUp'].includes(event.key)) {
 						event.preventDefault();
 						const rows = event.currentTarget.querySelectorAll<HTMLInputElement>('input[type=radio]');
@@ -476,36 +479,30 @@ export function ApprovalRequests({
 	};
 	return active ? (
 		<div className="approval-requests" ref={container} data-show-draft={showDraft}>
-			{ordered.slice(0, 1).map(request =>
-				request.id === questionId ? (
-					<QuestionDialog
-						key={request.id}
-						request={request}
-						answering={answering}
-						error={error?.id === request.id ? error.message : undefined}
-						choose={(request, optionId) => {
-							void choose(request, optionId);
-						}}
-						dismiss={() => collapse(request.id)}
-					/>
-				) : (
-					<PermissionCard
-						key={request.id}
-						request={request}
-						position={requests.indexOf(request) + 1}
-						total={requests.length}
-						mode={mode}
-						dialogRef={node => {
-							if (node) dialogs.current.set(request.id, node);
-							else dialogs.current.delete(request.id);
-						}}
-						answering={answering}
-						error={error?.id === request.id ? error.message : undefined}
-						choose={(request, optionId) => {
-							void choose(request, optionId);
-						}}
-					/>
-				),
+			{questionId ? (
+				<QuestionDialog
+					key={active.id}
+					request={active}
+					answering={answering}
+					error={error?.id === active.id ? error.message : undefined}
+					choose={choose}
+					dismiss={() => collapse(active.id)}
+				/>
+			) : (
+				<PermissionCard
+					key={active.id}
+					request={active}
+					position={requests.indexOf(active) + 1}
+					total={requests.length}
+					mode={mode}
+					dialogRef={node => {
+						if (node) dialogs.current.set(active.id, node);
+						else dialogs.current.delete(active.id);
+					}}
+					answering={answering}
+					error={error?.id === active.id ? error.message : undefined}
+					choose={choose}
+				/>
 			)}
 			{!questionId && (
 				<div className="approval-toolbar">

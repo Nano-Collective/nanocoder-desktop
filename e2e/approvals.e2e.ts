@@ -343,7 +343,7 @@ test('a question already pending when the shelf mounts returns focus to the comp
 	await expect(input()).toBeFocused();
 });
 
-test('queued requests keep focus on the oldest remaining request and restore the original control', async () => {
+test('queued requests preserve edited drafts and restore composer focus after the last answer', async () => {
 	await open('two-tools');
 	await input().fill('fixture queued requests');
 	const origin = page.getByRole('button', {
@@ -355,6 +355,12 @@ test('queued requests keep focus on the oldest remaining request and restore the
 		const form = document.querySelector<HTMLFormElement>('.gate-composer');
 		form?.requestSubmit();
 	});
+	const toggleDraft = page.getByRole('button', {name: 'Show saved draft'});
+	await toggleDraft.click();
+	await input().fill('unsent queue draft');
+	await input().press('2');
+	await expect(input()).toHaveValue('unsent queue draft2');
+	await page.getByRole('button', {name: 'Hide saved draft'}).click();
 	await page.getByText('1 more request', {exact: true}).click();
 	await page.getByRole('button', {name: /call_2/}).click();
 	await expect(dialogs().first()).toBeFocused();

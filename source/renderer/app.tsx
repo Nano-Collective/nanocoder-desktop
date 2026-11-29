@@ -702,6 +702,7 @@ export function App() {
 	};
 	const send = () => {
 		if (
+			accepting &&
 			editable &&
 			!replayReason &&
 			!rootBusy &&
@@ -1008,7 +1009,7 @@ export function App() {
 	const turnFailure = turn && !turn.ok && failed ? turn.error.message : null;
 	// The failed turn's row carries the recovery card, below the user message.
 	const recoveryInFailure =
-		!importOpen &&
+		readingChat &&
 		processState?.status !== 'ready' &&
 		turnFailure !== null &&
 		transcript.items.some(item => item.kind === 'failure');
@@ -1576,7 +1577,7 @@ export function App() {
 					!readingChat ? null : thread?.runState === 'view-only' ? (
 						<ViewOnlyFooter />
 					) : (
-						outcome?.status === 'connected' &&
+						(outcome?.status === 'connected' || thread?.runState === 'new') &&
 						thread &&
 						composerState.visible && (
 							<Composer
@@ -1721,7 +1722,7 @@ export function App() {
 						thread={thread}
 						projectName={currentProject?.displayName}
 						pending={workspace.pending}
-						onRetry={() => void controls.open(thread.id)}
+						onRetry={() => openPaletteThread(thread.id)}
 						onNew={onNew}
 						onRemove={() => onRemove(thread.id)}
 					/>

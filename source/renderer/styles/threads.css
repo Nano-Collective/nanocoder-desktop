@@ -262,6 +262,11 @@
 	margin-top: 6px;
 }
 
+.background-project {
+	align-items: center;
+	min-height: 32px;
+}
+
 .background-project-state {
 	white-space: nowrap;
 }

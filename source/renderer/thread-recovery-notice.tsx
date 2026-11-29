@@ -59,7 +59,7 @@ export function ThreadRecoveryNotice({
 	const when = recencyLabel(thread.lastActivityAt, new Date());
 	return (
 		<section className="thread-view-only" aria-label="view-only thread">
-			<p className="workspace-eyebrow">thread metadata / history unavailable</p>
+			{projectName && <p className="thread-recovery-project">{projectName}</p>}
 			<h2 className="thread-view-only-title">{thread.title}</h2>
 			<div className="thread-view-only-notice">
 				<p className="thread-view-only-status">
@@ -72,12 +72,6 @@ export function ThreadRecoveryNotice({
 				</p>
 			</div>
 			<dl className="thread-recovery-metadata">
-				{projectName && (
-					<div>
-						<dt>project</dt>
-						<dd>{projectName}</dd>
-					</div>
-				)}
 				<div>
 					<dt>last activity</dt>
 					<dd>
