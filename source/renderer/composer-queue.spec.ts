@@ -285,6 +285,7 @@ test('selecting a thread loads its queued follow-up', async t => {
 		pending: false,
 		citationPending: false,
 		stashPending: false,
+		draftPending: false,
 		claiming: null,
 		error: null,
 	});
@@ -718,4 +719,42 @@ test('overlapping stashDraft and claimStash calls on the same thread are guarded
 	);
 	t.is((await firstClaim).status, 'claimed');
 	t.false(controller.getState().stashPending);
+});
+
+test('pending stashDraft and pending queue mutually block overlapping draft writes in both orderings (#73)', async t => {
+	const {controller, waiting} = fixture();
+	await openThread(controller, waiting, 'thread-a', null);
+	t.false(controller.getState().draftPending);
+
+	// Ordering 1: deferred stashDraft blocks queue until settled.
+	const stashing = controller.stashDraft('shared draft');
+	t.true(controller.getState().draftPending);
+	t.false(await controller.queue('shared draft'));
+	t.is(waiting.stashDraft.length, 1);
+	t.is(waiting.queueFollowUp.length, 0);
+	next(waiting.stashDraft).answer(
+		ok(
+			composerState(
+				null,
+				[],
+				[{id: 's-1', text: 'shared draft', preview: 'shared draft'}],
+			),
+		),
+	);
+	t.true(await stashing);
+	t.false(controller.getState().draftPending);
+
+	// Ordering 2: deferred queue blocks stashDraft and claimStash until settled.
+	const queueing = controller.queue('queued draft');
+	t.true(controller.getState().draftPending);
+	t.false(await controller.stashDraft('queued draft'));
+	t.deepEqual(await controller.claimStash(), {status: 'unavailable'});
+	t.is(waiting.queueFollowUp.length, 1);
+	t.is(waiting.stashDraft.length, 0);
+	t.is(waiting.claimStash.length, 0);
+	next(waiting.queueFollowUp).answer(
+		ok(composerState(followUp('queued draft'))),
+	);
+	t.true(await queueing);
+	t.false(controller.getState().draftPending);
 });

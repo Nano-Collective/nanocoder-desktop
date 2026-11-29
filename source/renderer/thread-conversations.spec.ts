@@ -1194,3 +1194,73 @@ test('a refused queued send leaves the empty draft empty (#70)', t => {
 			.transcript.items.some(item => item.kind === 'user'),
 	);
 });
+
+test('a pre-dispatch terminal failure arriving before finishTurn restores the draft and removes any echoed user row (#73)', t => {
+	const {conversations} = fixture();
+	conversations.setDraft('  keep this draft  ');
+	const ticket = conversations.beginTurn('a');
+	if (!ticket) return t.fail('Expected a turn ticket');
+	t.is(conversations.getState().draft, '');
+
+	// Echo the user row first, then deliver a marked pre-dispatch failure event before finishTurn.
+	conversations.receive(turn([{type: 'user', text: 'keep this draft'}]));
+	const failed: IpcResult<TurnResult> = {
+		ok: false,
+		error: {
+			code: 'AGENT_UNAVAILABLE',
+			message: 'Nanocoder refused before dispatch',
+			retryable: true,
+		},
+	};
+	conversations.receive({
+		...turn([], 'a', 'project-a'),
+		result: failed,
+		preDispatch: true,
+	});
+	t.is(conversations.getState().draft, '  keep this draft  ');
+	t.deepEqual(
+		conversations.getState().transcript.items.map(item => item.kind),
+		['failure'],
+	);
+	t.true(conversations.finishTurn(ticket, failed));
+	t.is(conversations.getState().draft, '  keep this draft  ');
+});
+
+test('a pre-dispatch terminal failure before any user row restores the draft without overwriting newer edits (#73)', t => {
+	const {conversations} = fixture();
+	const failed: IpcResult<TurnResult> = {
+		ok: false,
+		error: {
+			code: 'INTERNAL',
+			message: 'simulated sqlite write failure',
+			retryable: true,
+		},
+	};
+
+	// Case 1: empty composer restores the original draft even when the event arrives before finishTurn.
+	conversations.setDraft('original draft');
+	const first = conversations.beginTurn('a');
+	if (!first) return t.fail('Expected first turn ticket');
+	conversations.receive({
+		...turn([], 'a', 'project-a'),
+		result: failed,
+		preDispatch: true,
+	});
+	t.is(conversations.getState().draft, 'original draft');
+	t.true(conversations.finishTurn(first, failed));
+	t.is(conversations.getState().draft, 'original draft');
+
+	// Case 2: newer typing in the composer is preserved when the pre-dispatch event arrives.
+	conversations.setDraft('second draft');
+	const second = conversations.beginTurn('a');
+	if (!second) return t.fail('Expected second turn ticket');
+	conversations.setDraft('newer user typing');
+	conversations.receive({
+		...turn([], 'a', 'project-a'),
+		result: failed,
+		preDispatch: true,
+	});
+	t.is(conversations.getState().draft, 'newer user typing');
+	t.true(conversations.finishTurn(second, failed));
+	t.is(conversations.getState().draft, 'newer user typing');
+});

@@ -587,6 +587,7 @@ export function createThreadService(
 		persist = true,
 		cancelledOwner?: ProjectOperationLease,
 		replay?: ThreadReplay,
+		preDispatch = false,
 	) => {
 		const live = liveTurns.get(thread.id);
 		const cancelling =
@@ -672,6 +673,7 @@ export function createThreadService(
 				sequence: state.sequence,
 				events: structuredClone(chunk),
 				...(terminal && {result: structuredClone(terminal)}),
+				...(preDispatch && {preDispatch: true as const}),
 				...(replay && {replay: threadReplaySchema.parse(replay)}),
 			});
 		}
@@ -1793,6 +1795,8 @@ export function createThreadService(
 						turnStarted: false,
 					});
 					let started = false;
+					let userAppended = false;
+					let wasPrompted = false;
 					let dispatched = false;
 					const owns = (
 						current: ThreadInfo | undefined,
@@ -2062,6 +2066,8 @@ export function createThreadService(
 									: {}),
 							},
 						]);
+						userAppended = true;
+						wasPrompted = prompted.get(thread.id) === connection;
 						prompted.set(thread.id, connection);
 						dispatched = true;
 						const result = await options.supervisor.prompt(
@@ -2179,6 +2185,16 @@ export function createThreadService(
 							);
 							if (owns(current)) {
 								if (!signal.aborted) {
+									if (preDispatch && userAppended) {
+										if (!wasPrompted) prompted.delete(thread.id);
+										const snapshot = snapshots.get(thread.id);
+										const trailing = snapshot?.events.at(-1);
+										if (
+											trailing?.type === 'user' &&
+											trailing.text === request.text
+										)
+											snapshot?.events.pop();
+									}
 									const safe = requestFailure(error);
 									const terminal: IpcResult<TurnResult> = {
 										ok: false,
@@ -2188,10 +2204,22 @@ export function createThreadService(
 											retryable: safe.retryable,
 										},
 									};
-									try {
-										append(current, [], terminal);
-									} catch {
-										append(current, [], terminal, false);
+									if (preDispatch) {
+										append(
+											current,
+											[],
+											terminal,
+											false,
+											undefined,
+											undefined,
+											true,
+										);
+									} else {
+										try {
+											append(current, [], terminal);
+										} catch {
+											append(current, [], terminal, false);
+										}
 									}
 								}
 								updateThread(current, () => ({

@@ -76,6 +76,36 @@ export function formatStashMenuLabel(preview: string, index: number): string {
 	return `draft ${index + 1} · ${text === '' ? 'empty draft' : text}`;
 }
 
+export interface DraftActionGuard {
+	isBusy(scope: string): boolean;
+	run<T>(scope: string, work: () => Promise<T>): Promise<T> | null;
+}
+
+// Single synchronous gate shared by every operation that consumes or replaces
+// the active thread's composer draft (send, queue, stash and restore).
+export function createDraftActionGuard(): DraftActionGuard {
+	const busyScopes = new Set<string>();
+	return {
+		isBusy(scope: string): boolean {
+			return busyScopes.has(scope);
+		},
+		run<T>(scope: string, work: () => Promise<T>): Promise<T> | null {
+			if (busyScopes.has(scope)) return null;
+			busyScopes.add(scope);
+			let pending: Promise<T>;
+			try {
+				pending = work();
+			} catch (error) {
+				busyScopes.delete(scope);
+				throw error;
+			}
+			return pending.finally(() => {
+				busyScopes.delete(scope);
+			});
+		},
+	};
+}
+
 function isElementLike(
 	target: EventTarget | null,
 ): target is EventTarget & ElementLike {

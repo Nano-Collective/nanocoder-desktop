@@ -619,5 +619,6 @@ export type ProjectEvent =
 			sequence: number;
 			events: TurnEvent[];
 			result?: IpcResult<TurnResult>;
+			preDispatch?: true;
 			replay?: ThreadReplay;
 	  };

@@ -91,6 +91,7 @@ export interface FollowUpViewState {
 	pending: boolean;
 	citationPending: boolean;
 	stashPending: boolean;
+	draftPending: boolean;
 	claiming: FollowUpTrigger | null;
 	error: string | null;
 }
@@ -105,6 +106,7 @@ const initialView = (): FollowUpViewState => ({
 	pending: false,
 	citationPending: false,
 	stashPending: false,
+	draftPending: false,
 	claiming: null,
 	error: null,
 });
@@ -120,10 +122,11 @@ export function createFollowUpController(options: {
 	let pendingWrites = 0;
 	let pendingCitationWrites = 0;
 	let pendingStashWrites = 0;
+	let pendingDraftWrites = 0;
 	// Reads that started before a write settled are stale and dropped.
 	let settledWrites = 0;
 	let claimGeneration: number | null = null;
-	let stashBusyGeneration: number | null = null;
+	let draftBusyGeneration: number | null = null;
 
 	const update = (patch: Partial<FollowUpViewState>) => {
 		if (disposed) return;
@@ -151,16 +154,18 @@ export function createFollowUpController(options: {
 	const begin = (
 		token: number,
 		patch: Partial<FollowUpViewState> = {},
-		kind?: 'citation' | 'stash',
+		kind?: 'citation' | 'stash' | 'queue',
 	) => {
 		pendingWrites++;
 		if (kind === 'citation') pendingCitationWrites++;
 		if (kind === 'stash') pendingStashWrites++;
+		if (kind === 'stash' || kind === 'queue') pendingDraftWrites++;
 		if (current(token))
 			update({
 				pending: true,
 				citationPending: pendingCitationWrites > 0,
 				stashPending: pendingStashWrites > 0,
+				draftPending: pendingDraftWrites > 0,
 				error: null,
 				...patch,
 			});
@@ -168,17 +173,19 @@ export function createFollowUpController(options: {
 	const finish = (
 		token: number,
 		patch: Partial<FollowUpViewState> = {},
-		kind?: 'citation' | 'stash',
+		kind?: 'citation' | 'stash' | 'queue',
 	) => {
 		if (!current(token)) return;
 		settledWrites++;
 		pendingWrites--;
 		if (kind === 'citation') pendingCitationWrites--;
 		if (kind === 'stash') pendingStashWrites--;
+		if (kind === 'stash' || kind === 'queue') pendingDraftWrites--;
 		update({
 			pending: pendingWrites > 0,
 			citationPending: pendingCitationWrites > 0,
 			stashPending: pendingStashWrites > 0,
+			draftPending: pendingDraftWrites > 0,
 			...patch,
 		});
 	};
@@ -208,8 +215,9 @@ export function createFollowUpController(options: {
 		pendingWrites = 0;
 		pendingCitationWrites = 0;
 		pendingStashWrites = 0;
+		pendingDraftWrites = 0;
 		settledWrites = 0;
-		stashBusyGeneration = null;
+		draftBusyGeneration = null;
 		update({
 			projectId,
 			threadId,
@@ -220,6 +228,7 @@ export function createFollowUpController(options: {
 			pending: false,
 			citationPending: false,
 			stashPending: false,
+			draftPending: false,
 			claiming: null,
 			error: null,
 		});
@@ -228,7 +237,7 @@ export function createFollowUpController(options: {
 
 	const writeState = async (
 		write: () => Promise<IpcResult<ComposerThreadState>>,
-		kind?: 'citation' | 'stash',
+		kind?: 'citation' | 'stash' | 'queue',
 	): Promise<boolean> => {
 		const token = generation;
 		begin(token, {}, kind);
@@ -250,7 +259,17 @@ export function createFollowUpController(options: {
 	const queue = async (text: string): Promise<boolean> => {
 		const target = scope();
 		if (disposed || !target || text.trim() === '') return false;
-		return writeState(() => options.bridge.queueFollowUp({...target, text}));
+		if (draftBusyGeneration === generation) return false;
+		const token = generation;
+		draftBusyGeneration = token;
+		try {
+			return await writeState(
+				() => options.bridge.queueFollowUp({...target, text}),
+				'queue',
+			);
+		} finally {
+			if (draftBusyGeneration === token) draftBusyGeneration = null;
+		}
 	};
 
 	const clear = async (): Promise<boolean> => {
@@ -296,16 +315,16 @@ export function createFollowUpController(options: {
 	const stashDraft = async (text: string): Promise<boolean> => {
 		const target = scope();
 		if (disposed || !target || text.trim() === '') return false;
-		if (stashBusyGeneration === generation) return false;
+		if (draftBusyGeneration === generation) return false;
 		const token = generation;
-		stashBusyGeneration = token;
+		draftBusyGeneration = token;
 		try {
 			return await writeState(
 				() => options.bridge.stashDraft({...target, text}),
 				'stash',
 			);
 		} finally {
-			if (stashBusyGeneration === token) stashBusyGeneration = null;
+			if (draftBusyGeneration === token) draftBusyGeneration = null;
 		}
 	};
 
@@ -320,9 +339,9 @@ export function createFollowUpController(options: {
 	const claimStash = async (stashId?: string): Promise<StashClaim> => {
 		const target = scope();
 		if (disposed || !target) return {status: 'unavailable'};
-		if (stashBusyGeneration === generation) return {status: 'unavailable'};
+		if (draftBusyGeneration === generation) return {status: 'unavailable'};
 		const token = generation;
-		stashBusyGeneration = token;
+		draftBusyGeneration = token;
 		begin(token, {}, 'stash');
 		try {
 			const result = await options.bridge.claimStash({
@@ -348,7 +367,7 @@ export function createFollowUpController(options: {
 			fail(token, WRITE_FAILED);
 			return {status: 'failed', message: WRITE_FAILED};
 		} finally {
-			if (stashBusyGeneration === token) stashBusyGeneration = null;
+			if (draftBusyGeneration === token) draftBusyGeneration = null;
 			finish(token, {}, 'stash');
 		}
 	};

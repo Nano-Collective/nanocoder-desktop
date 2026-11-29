@@ -37,6 +37,7 @@ interface TurnTicket {
 	text: string;
 	draft?: string;
 	userCount: number;
+	preDispatchHandled?: boolean;
 }
 
 interface UnconfirmedFailure {
@@ -133,6 +134,7 @@ export function createThreadConversations(options: {
 	const terminal = (
 		transcript: Transcript,
 		result: IpcResult<TurnResult>,
+		anchored = true,
 	): Pick<View, 'turn' | 'transcript'> => {
 		const settled = settleSubagentTurn(
 			transcript,
@@ -166,7 +168,7 @@ export function createThreadConversations(options: {
 		}
 		return {
 			turn: result,
-			transcript: appendFailure(settled, result.error.message),
+			transcript: appendFailure(settled, result.error.message, anchored),
 		};
 	};
 	// The command reply can arrive before the accepted user row. Remove the
@@ -275,11 +277,36 @@ export function createThreadConversations(options: {
 					current === generation &&
 					event.projectId === projectId &&
 					allowed(event.threadId)
-				)
-					put(
-						event.threadId,
-						terminal(view(event.threadId).transcript, event.result),
-					);
+				) {
+					const currentView = view(event.threadId);
+					let baseTranscript = currentView.transcript;
+					let nextDraft = currentView.draft;
+					const activeTicket = tickets.get(key(event.threadId));
+					if (event.preDispatch && !event.result.ok && activeTicket) {
+						activeTicket.preDispatchHandled = true;
+						const userRows = baseTranscript.items.filter(
+							item => item.kind === 'user',
+						).length;
+						const trailing = baseTranscript.items.at(-1);
+						if (
+							userRows > activeTicket.userCount &&
+							trailing?.kind === 'user' &&
+							trailing.text === activeTicket.text
+						) {
+							baseTranscript = {
+								...baseTranscript,
+								items: baseTranscript.items.slice(0, -1),
+							};
+						}
+						if (activeTicket.draft !== undefined && !nextDraft) {
+							nextDraft = activeTicket.draft;
+						}
+					}
+					put(event.threadId, {
+						draft: nextDraft,
+						...terminal(baseTranscript, event.result, !event.preDispatch),
+					});
+				}
 			}
 		},
 		snapshot(snapshot: ThreadSnapshot) {
@@ -382,7 +409,22 @@ export function createThreadConversations(options: {
 			tickets.delete(key(ticket.threadId));
 			if (result !== null) streaming.delete(key(ticket.threadId));
 			const current = view(ticket.threadId);
-			if (current.turn) return result !== null;
+			if (current.turn) {
+				const displayed = current.transcript.items
+					.flatMap(item => (item.kind === 'user' ? [item.text] : []))
+					.slice(ticket.userCount)
+					.includes(ticket.text);
+				if (
+					!ticket.preDispatchHandled &&
+					ticket.draft !== undefined &&
+					(!result || !result.ok) &&
+					!displayed &&
+					!current.draft
+				) {
+					put(ticket.threadId, {draft: ticket.draft});
+				}
+				return result !== null;
+			}
 			const interrupted =
 				!result || !result.ok || result.value.stopReason === 'cancelled';
 			const displayed = current.transcript.items

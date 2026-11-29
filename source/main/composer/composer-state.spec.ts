@@ -1654,3 +1654,52 @@ test('releasing a follow-up reservation restores it as held with its bound citat
 	f.service.commitFollowUpReservation(retried.reservation);
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
+
+test('citations match HTML5 named entities rendered by AgentMarkdown and reject hidden Markdown link destinations (#73)', t => {
+	const service = createComposerStateService({
+		hasThread: () => true,
+		isThreadMutable: () => true,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+		getAssistantMessage: (_projectId, _threadId, rowKey) =>
+			rowKey === 'assistant:0'
+				? 'Use &alpha; and &beta; here. Read [docs](https://example.com/internal-destination) or see ![architecture diagram](https://example.com/secret-diagram.png).'
+				: undefined,
+	});
+	// HTML5 entities render as α and β in AgentMarkdown.
+	const entityCited = service.addCitation({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: 'Use α and β here.',
+	});
+	t.is(entityCited.citations.length, 1);
+	t.is(entityCited.citations[0].quote, 'Use α and β here.');
+
+	// Visible link label and rendered image placeholder are accepted.
+	const labelCited = service.addCitation({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: 'Read docs or see [image not loaded: architecture diagram].',
+	});
+	t.is(labelCited.citations.length, 2);
+
+	// Hidden Markdown link destination and image URL are not visible in AgentMarkdown and are rejected.
+	t.throws(
+		() =>
+			service.addCitation({
+				...ref,
+				rowKey: 'assistant:0',
+				quote: 'internal-destination',
+			}),
+		{instanceOf: IpcFailure, code: 'VALIDATION'},
+	);
+	t.throws(
+		() =>
+			service.addCitation({
+				...ref,
+				rowKey: 'assistant:0',
+				quote: 'secret-diagram.png',
+			}),
+		{instanceOf: IpcFailure, code: 'VALIDATION'},
+	);
+});

@@ -1,5 +1,6 @@
 import test from 'ava';
 import {
+	createDraftActionGuard,
 	formatStashMenuLabel,
 	isBlockedStashTarget,
 	isStashShortcut,
@@ -242,4 +243,49 @@ test('a long menu preview is cut to 60 characters, with an ellipsis', t => {
 
 test('a blank preview has a readable fallback', t => {
 	t.is(formatStashMenuLabel(' \n ', 1), 'draft 2 · empty draft');
+});
+
+test('createDraftActionGuard prevents stash, send and queue from racing on the same draft (#73)', async t => {
+	const guard = createDraftActionGuard();
+	let resolveFirst!: () => void;
+	const firstPending = new Promise<void>(resolve => {
+		resolveFirst = resolve;
+	});
+
+	// Ordering 1: deferred stash blocks send and queue on the same thread scope.
+	const stashRun = guard.run('p1:t1', () => firstPending);
+	t.truthy(stashRun);
+	t.true(guard.isBusy('p1:t1'));
+	t.false(guard.isBusy('p1:t2'));
+	let secondRan = false;
+	t.is(
+		guard.run('p1:t1', async () => {
+			secondRan = true;
+		}),
+		null,
+	);
+	t.false(secondRan);
+
+	// Different thread scope is independent and does not clear p1:t1's lock.
+	const otherScope = guard.run('p1:t2', async () => 'ok');
+	t.is(await otherScope, 'ok');
+	t.true(guard.isBusy('p1:t1'));
+	resolveFirst();
+	await stashRun;
+	t.false(guard.isBusy('p1:t1'));
+
+	// Ordering 2: a rejected operation still releases the guard.
+	let rejectSecond!: (error: Error) => void;
+	const queueRun = guard.run(
+		'p1:t1',
+		() =>
+			new Promise<void>((_, reject) => {
+				rejectSecond = reject;
+			}),
+	);
+	t.true(guard.isBusy('p1:t1'));
+	rejectSecond(new Error('ipc failed'));
+	if (!queueRun) return t.fail('Expected queueRun promise');
+	await t.throwsAsync(() => queueRun, {message: 'ipc failed'});
+	t.false(guard.isBusy('p1:t1'));
 });

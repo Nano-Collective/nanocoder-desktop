@@ -111,11 +111,20 @@ async function setup(t: ExecutionContext) {
 			waiters.push(resolve);
 		});
 	};
+	const turnEvents: Array<
+		Extract<
+			Parameters<
+				NonNullable<Parameters<typeof createThreadService>[0]['onEvent']>
+			>[0],
+			{type: 'turn'}
+		>
+	> = [];
 	service = createThreadService({
 		store,
 		supervisor,
 		onEvent: event => {
 			if (event.type !== 'turn') return;
+			turnEvents.push(event);
 			for (const item of event.events) {
 				if (item.type === 'permission') pushPermission(item.request);
 			}
@@ -200,6 +209,7 @@ async function setup(t: ExecutionContext) {
 		composer,
 		supervisor,
 		nextPermission,
+		turnEvents,
 	};
 }
 
@@ -633,7 +643,7 @@ test('#73 queued follow-up carries bound citations on release and consumes them 
 });
 
 test('#73 pre-dispatch prompt failure releases the citation reservation for retry', async t => {
-	const {scope, service, supervisor, composer} = await setup(t);
+	const {scope, service, supervisor, composer, turnEvents} = await setup(t);
 	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
 	let failOnce = true;
 	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
@@ -669,6 +679,17 @@ test('#73 pre-dispatch prompt failure releases the citation reservation for retr
 	t.is(received.length, 0);
 	// Citation is still attached and ready for retry.
 	t.deepEqual(composer.get(scope).citations, [citation]);
+	// Unsent prompt is rolled back from snapshot and marked preDispatch on the terminal turn event.
+	const snapshotAfterFailure = await service.getThreadSnapshot(scope);
+	t.false(
+		snapshotAfterFailure.events.some(
+			event => event.type === 'user' && event.text === 'first attempt',
+		),
+	);
+	const preDispatchTerminal = turnEvents.find(
+		event => event.result && !event.result.ok,
+	);
+	t.true(preDispatchTerminal?.preDispatch);
 
 	const retry = await service.promptThread({
 		...scope,
@@ -684,7 +705,8 @@ test('#73 pre-dispatch prompt failure releases the citation reservation for retr
 });
 
 test('#73 live history write failure before dispatch releases the direct citation reservation', async t => {
-	const {scope, service, store, supervisor, composer} = await setup(t);
+	const {scope, service, store, supervisor, composer, turnEvents} =
+		await setup(t);
 	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
 	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
 		received.push({text, blocks});
@@ -717,6 +739,16 @@ test('#73 live history write failure before dispatch releases the direct citatio
 	);
 	t.is(received.length, 0);
 	t.deepEqual(composer.get(scope).citations, [citation]);
+	const preDispatchTerminal = turnEvents.find(
+		event => event.result && !event.result.ok,
+	);
+	t.true(preDispatchTerminal?.preDispatch);
+	const snapshotAfterFailure = await service.getThreadSnapshot(scope);
+	t.false(
+		snapshotAfterFailure.events.some(
+			event => event.type === 'user' && event.text === 'fails during append',
+		),
+	);
 
 	const retry = await service.promptThread({
 		...scope,

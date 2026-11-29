@@ -207,15 +207,14 @@ function normalizeWhitespace(text: string): string {
 }
 
 // Verifies that the renderer-selected text genuinely occurs inside main's
-// transient assistant message, matching AgentMarkdown's visible text projection
-// (including decoded HTML entities, links and code spans) while rejecting forged text.
+// rendered assistant message (using the same Markdown parser as AgentMarkdown),
+// rejecting forged text and hidden Markdown syntax such as link destinations.
 function quoteMatchesAssistantMessage(
 	assistantText: string,
 	quote: string,
 ): boolean {
 	const target = normalizeWhitespace(quote);
 	if (target.length === 0) return false;
-	if (normalizeWhitespace(assistantText).includes(target)) return true;
 	return normalizeWhitespace(projectMarkdownText(assistantText)).includes(
 		target,
 	);

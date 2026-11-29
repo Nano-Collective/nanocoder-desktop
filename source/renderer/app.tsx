@@ -26,6 +26,7 @@ import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
 import {copyContent} from '@/renderer/copy-content';
 import {
+	createDraftActionGuard,
 	isBlockedStashTarget,
 	isStashShortcut,
 	routeStashShortcut,
@@ -761,7 +762,9 @@ export function App() {
 								? (followUp.error ?? 'loading composer state…')
 								: followUp.citationPending
 									? 'updating citations…'
-									: null);
+									: followUp.draftPending
+										? 'saving draft…'
+										: null);
 	const promptHistory = useMemo(
 		() => extractPromptHistory(transcript.items),
 		[transcript.items],
@@ -828,16 +831,26 @@ export function App() {
 		threadScope,
 		userMessageCount,
 	]);
+	const draftGuardRef = useRef(createDraftActionGuard());
 	const queueFollowUp = () => {
-		if (!sending || !editable || sendReason !== null || !draft.trim()) return;
+		if (
+			!sending ||
+			!editable ||
+			sendReason !== null ||
+			followUp.draftPending ||
+			!draft.trim()
+		)
+			return;
 		const queuedDraft = draft;
 		const queuedScope = followUpScopeRef.current;
-		// The terminal event can arrive before the queue IPC reply.
-		pendingFollowUpReleaseRef.current = {
-			scope: threadScope,
-			userCount: userMessageCount,
-		};
-		void followUp.queue(queuedDraft).then(saved => {
+		const scopeKey = threadScope;
+		void draftGuardRef.current.run(scopeKey, async () => {
+			// The terminal event can arrive before the queue IPC reply.
+			pendingFollowUpReleaseRef.current = {
+				scope: scopeKey,
+				userCount: userMessageCount,
+			};
+			const saved = await followUp.queue(queuedDraft);
 			if (
 				saved &&
 				followUpScopeRef.current === queuedScope &&
@@ -893,6 +906,8 @@ export function App() {
 			editable &&
 			followUp.loaded &&
 			!followUp.citationPending &&
+			!followUp.draftPending &&
+			!draftGuardRef.current.isBusy(threadScope) &&
 			!replayReason &&
 			!rootBusy &&
 			!modelControls.pending &&
@@ -934,39 +949,30 @@ export function App() {
 			overlays.current?.notify('cited passage attached to your next message');
 		return saved;
 	};
-	const stashBusyRef = useRef<typeof followUpScopeRef.current | null>(null);
 	const stashCurrentDraft = () => {
 		const currentDraft = draftRef.current;
 		const selected = followUpScopeRef.current;
-		if (
-			!currentDraft.trim() ||
-			followUp.stashPending ||
-			stashBusyRef.current === selected
-		)
-			return;
-		stashBusyRef.current = selected;
-		setStashError(null);
-		void followUp
-			.stashDraft(currentDraft)
-			.then(saved => {
-				if (
-					saved &&
-					followUpScopeRef.current === selected &&
-					draftRef.current === currentDraft
-				) {
-					controls.setDraft('');
-					setStashMenuOpen(false);
-					overlays.current?.notify('draft stashed');
-					composerInput.current?.focus();
-				}
-			})
-			.finally(() => {
-				if (stashBusyRef.current === selected) stashBusyRef.current = null;
-			});
+		if (!currentDraft.trim() || followUp.draftPending) return;
+		const scopeKey = threadScope;
+		void draftGuardRef.current.run(scopeKey, async () => {
+			setStashError(null);
+			const saved = await followUp.stashDraft(currentDraft);
+			if (
+				saved &&
+				followUpScopeRef.current === selected &&
+				draftRef.current === currentDraft
+			) {
+				controls.setDraft('');
+				setStashMenuOpen(false);
+				overlays.current?.notify('draft stashed');
+				composerInput.current?.focus();
+			}
+		});
 	};
 	const restoreStash = (stashId?: string) => {
 		const selected = followUpScopeRef.current;
-		if (followUp.stashPending || stashBusyRef.current === selected) return;
+		const scopeKey = threadScope;
+		if (followUp.draftPending || draftGuardRef.current.isBusy(scopeKey)) return;
 		if (draftRef.current.trim() !== '') {
 			setStashMenuOpen(false);
 			setStashError(
@@ -974,39 +980,31 @@ export function App() {
 			);
 			return;
 		}
-		stashBusyRef.current = selected;
 		const beforeDraft = draftRef.current;
-		setStashError(null);
-		void followUp
-			.claimStash(stashId)
-			.then(async result => {
-				if (result.status === 'failed') {
-					if (followUpScopeRef.current === selected)
-						setStashError(result.message);
-					return;
-				}
-				if (result.status !== 'claimed') return;
-				// Leave the stash intact in main if the thread changed or the user started typing.
-				if (
-					followUpScopeRef.current !== selected ||
-					draftRef.current !== beforeDraft
-				)
-					return;
-				controls.setDraft(result.text);
-				setStashMenuOpen(false);
-				overlays.current?.notify('stashed draft restored');
-				composerInput.current?.focus();
-				await followUp.consumeStash(result.stashId, result.claimToken);
-			})
-			.finally(() => {
-				if (stashBusyRef.current === selected) stashBusyRef.current = null;
-			});
+		void draftGuardRef.current.run(scopeKey, async () => {
+			setStashError(null);
+			const result = await followUp.claimStash(stashId);
+			if (result.status === 'failed') {
+				if (followUpScopeRef.current === selected)
+					setStashError(result.message);
+				return;
+			}
+			if (result.status !== 'claimed') return;
+			// Leave the stash intact in main if the thread changed or the user started typing.
+			if (
+				followUpScopeRef.current !== selected ||
+				draftRef.current !== beforeDraft
+			)
+				return;
+			controls.setDraft(result.text);
+			setStashMenuOpen(false);
+			overlays.current?.notify('stashed draft restored');
+			composerInput.current?.focus();
+			await followUp.consumeStash(result.stashId, result.claimToken);
+		});
 	};
 	const toggleStashMenu = () => {
-		if (
-			followUp.stashPending ||
-			stashBusyRef.current === followUpScopeRef.current
-		)
+		if (followUp.draftPending || draftGuardRef.current.isBusy(threadScope))
 			return;
 		if (stashMenuOpen) {
 			setStashMenuOpen(false);
@@ -1027,10 +1025,7 @@ export function App() {
 		stashCurrentDraft,
 		restoreStash,
 		openMenu: () => {
-			if (
-				!followUp.stashPending &&
-				stashBusyRef.current !== followUpScopeRef.current
-			)
+			if (!followUp.draftPending && !draftGuardRef.current.isBusy(threadScope))
 				setStashMenuOpen(true);
 		},
 		refuseLimit: () =>
@@ -1045,10 +1040,7 @@ export function App() {
 		stashCurrentDraft,
 		restoreStash,
 		openMenu: () => {
-			if (
-				!followUp.stashPending &&
-				stashBusyRef.current !== followUpScopeRef.current
-			)
+			if (!followUp.draftPending && !draftGuardRef.current.isBusy(threadScope))
 				setStashMenuOpen(true);
 		},
 		refuseLimit: () =>

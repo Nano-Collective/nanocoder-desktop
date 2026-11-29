@@ -7,7 +7,7 @@ import {
 	matchFenceOpen,
 } from '@/renderer/copy-content';
 import {Icon} from '@/renderer/icons';
-import {findLocalUrls} from '@/shared/local-url';
+import {localHref, MARKDOWN_ALLOWED_ELEMENTS} from '@/shared/markdown';
 
 export const CopyContext = React.createContext<
 	((text: string) => void) | undefined
@@ -17,16 +17,6 @@ const MarkdownSource = React.createContext('');
 export const LocalUrlContext = React.createContext<
 	((url: string) => void) | undefined
 >(undefined);
-
-// Only a link that is entirely one localhost address survives; everything else stays text.
-function localHref(href: string): string | null {
-	const matches = findLocalUrls(href);
-	return matches.length === 1 &&
-		matches[0].start === 0 &&
-		matches[0].end === href.length
-		? matches[0].url
-		: null;
-}
 
 function MarkdownLink({
 	href,
@@ -184,6 +174,8 @@ export function splitMarkdownBlocks(text: string): string[] {
 	return blocks;
 }
 
+const allowedElements = [...MARKDOWN_ALLOWED_ELEMENTS];
+
 // Settled blocks skip parsing while a reply streams.
 const MarkdownBlock = React.memo(function MarkdownBlock({
 	text,
@@ -197,35 +189,7 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
 				remarkPlugins={[remarkGfm]}
 				unwrapDisallowed
 				urlTransform={url => localHref(url) ?? ''}
-				allowedElements={[
-					'p',
-					'h1',
-					'h2',
-					'h3',
-					'h4',
-					'h5',
-					'h6',
-					'blockquote',
-					'ul',
-					'ol',
-					'li',
-					'pre',
-					'code',
-					'strong',
-					'em',
-					'del',
-					'hr',
-					'br',
-					'a',
-					'img',
-					'input',
-					'table',
-					'thead',
-					'tbody',
-					'tr',
-					'th',
-					'td',
-				]}
+				allowedElements={allowedElements}
 				components={components}
 			>
 				{text}
