@@ -251,6 +251,9 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	await expect(
 		browserPanel.getByRole('textbox', {name: 'address', exact: true}),
 	).toHaveValue(localUrl);
+	await expect(
+		browserPanel.getByRole('button', {name: 'reload', exact: true}),
+	).toBeVisible();
 
 	// Clearing profile data from Settings leaves the cleared profile closed (no auto-navigation)
 	// and preserves keyboard focus across confirmation transitions.
@@ -262,7 +265,9 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 		name: 'clear data',
 		exact: true,
 	});
+	await expect(clearDataButton).toBeEnabled();
 	await clearDataButton.focus();
+	await expect(clearDataButton).toBeFocused();
 	await page.keyboard.press('Enter');
 	const cancelClear = clearDialog.dialog.getByRole('button', {
 		name: 'cancel',
@@ -297,8 +302,9 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 		name: 'remove profile',
 		exact: true,
 	});
-	await expect(removeProfileButton).toBeVisible();
+	await expect(removeProfileButton).toBeEnabled();
 	await removeProfileButton.focus();
+	await expect(removeProfileButton).toBeFocused();
 	await page.keyboard.press('Enter');
 	await expect(cancelClear).toBeFocused();
 	await clearDialog.dialog
