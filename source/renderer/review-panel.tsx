@@ -469,12 +469,6 @@ function DiffView({
 			<header className="diff-header">
 				<p className="diff-title">
 					{displayName(diff.path)} <span className="diff-side">({label})</span>
-					<span className="diff-counts">
-						<span className="diff-count diff-count--add">+{diff.added}</span>{' '}
-						<span className="diff-count diff-count--remove">
-							−{diff.removed}
-						</span>
-					</span>
 				</p>
 				<Button
 					className="find-open"
@@ -791,6 +785,105 @@ export function ReviewPanel({
 		current.staged !== 'none' &&
 		(current.unstaged !== 'none' || current.untracked);
 	const turn = value.turn;
+	const selectedDiff = selected && (
+		<section id="selected-file-diff" className="review-diff" aria-label="diff">
+			{offerView && (
+				<div
+					className="review-sides"
+					role="group"
+					aria-label="how much of this file to show"
+				>
+					<Button
+						aria-pressed={state.view === 'agent'}
+						onClick={() => onView('agent')}
+					>
+						agent changes
+					</Button>
+					<Button
+						aria-pressed={state.view === 'all'}
+						onClick={() => onView('all')}
+					>
+						every change
+					</Button>
+				</div>
+			)}
+			{state.view === 'agent' && state.diff?.note && (
+				<p className="files-hint" role="status">
+					{state.diff.note}
+				</p>
+			)}
+			{both && (
+				<div
+					className="review-sides"
+					role="group"
+					aria-label="which changes to show"
+				>
+					<Button
+						aria-pressed={!selected.staged}
+						onClick={() => onShow(selected.path, false)}
+					>
+						unstaged
+					</Button>
+					<Button
+						aria-pressed={selected.staged}
+						onClick={() => onShow(selected.path, true)}
+					>
+						staged
+					</Button>
+				</div>
+			)}
+			{state.diff?.status === 'loading' && !state.diff.value && (
+				<p role="status">reading the diff…</p>
+			)}
+			{state.diff?.status === 'error' && (
+				<p role="alert">{state.diff.error}</p>
+			)}
+			{state.diff?.value?.kind === 'text' && interactionIdentity && (
+				<DiffView
+					key={interactionKey(interactionIdentity)}
+					scrollPositions={scrollPositions}
+					scrollKey={interactionKey(interactionIdentity)}
+					findRef={diffFind}
+					diff={state.diff.value}
+					loading={state.diff.status === 'loading'}
+					agent={agentView}
+					commentReason={commentReason}
+					interaction={interactionFor(
+						interactions,
+						interactionIdentity,
+						state.diff.value.diff,
+					)}
+					onInteraction={next => onInteraction(interactionIdentity, next)}
+					onComment={onComment}
+					onOpenEditor={onOpenEditor}
+					targetLine={state.targetLine}
+				/>
+			)}
+			{state.diff?.value && state.diff.value.kind !== 'text' && (
+				<div className="preview-metadata" role="status">
+					<p>{state.diff.value.reason}</p>
+					{state.diff.status === 'ready' && state.targetLine && (
+						<p className="files-hint">
+							line {state.targetLine.line} is outside the displayed diff.
+						</p>
+					)}
+					{state.diff.value.kind === 'too-large' && (
+						<Button
+							onClick={() =>
+								onOpenEditor(
+									state.diff?.value?.path ?? '',
+									state.targetLine?.line,
+								)
+							}
+						>
+							open in editor
+						</Button>
+					)}
+				</div>
+			)}
+			<Button onClick={onClear}>close diff</Button>
+		</section>
+	);
 	return (
 		<div className="review-panel">
 			<p className="review-meta">
@@ -844,158 +937,74 @@ export function ReviewPanel({
 				</p>
 			) : (
 				<ul className="review-list" aria-label="changed files">
-					{entries.map((entry, index) => (
-						<li key={entry.path}>
-							<button
-								type="button"
-								className="review-entry"
-								aria-pressed={selected?.path === entry.path}
-								tabIndex={
-									selected
-										? selected.path === entry.path
-											? 0
-											: -1
-										: index === 0
-											? 0
-											: -1
-								}
-								onKeyDown={event => {
-									if (event.altKey || event.ctrlKey || event.metaKey) return;
-									const next =
-										event.key === 'ArrowDown'
-											? Math.min(entries.length - 1, index + 1)
-											: event.key === 'ArrowUp'
-												? Math.max(0, index - 1)
-												: event.key === 'Home'
-													? 0
-													: event.key === 'End'
-														? entries.length - 1
-														: -1;
-									if (next < 0) return;
-									event.preventDefault();
-									if (next === index) return;
-									const target = entries[next];
-									const buttons =
-										event.currentTarget.parentElement?.parentElement?.querySelectorAll<HTMLButtonElement>(
-											'.review-entry',
-										);
-									buttons?.[next]?.focus();
-									onShow(target.path, defaultSide(target, state.filter));
-								}}
-								onClick={() =>
-									onShow(entry.path, defaultSide(entry, state.filter))
-								}
-							>
-								<span className="review-path">{displayName(entry.path)}</span>
-								<span className="review-state">{describeEntry(entry)}</span>
-							</button>
-						</li>
-					))}
+					{entries.map((entry, index) => {
+						const expanded = selected?.path === entry.path;
+						const side = expanded ? selected.staged : defaultSide(entry, state.filter);
+						const rowCounts = side ? entry.stagedCounts : entry.unstagedCounts;
+						const loaded = expanded ? state.diff?.value : null;
+						const counts = loaded ? (loaded.kind === 'text' ? loaded : null) : rowCounts;
+						return (
+							<li key={entry.path}>
+								<button
+									type="button"
+									className="review-entry"
+									aria-expanded={expanded}
+									aria-controls={expanded ? 'selected-file-diff' : undefined}
+									tabIndex={
+										selected
+											? selected.path === entry.path
+												? 0
+												: -1
+											: index === 0
+												? 0
+												: -1
+									}
+									onKeyDown={event => {
+										if (event.altKey || event.ctrlKey || event.metaKey) return;
+										const next =
+											event.key === 'ArrowDown'
+												? Math.min(entries.length - 1, index + 1)
+												: event.key === 'ArrowUp'
+													? Math.max(0, index - 1)
+													: event.key === 'Home'
+														? 0
+														: event.key === 'End'
+															? entries.length - 1
+															: -1;
+										if (next < 0) return;
+										event.preventDefault();
+										if (next === index) return;
+										const target = entries[next];
+										const buttons =
+											event.currentTarget.parentElement?.parentElement?.querySelectorAll<HTMLButtonElement>(
+												'.review-entry',
+											);
+										buttons?.[next]?.focus();
+										onShow(target.path, defaultSide(target, state.filter));
+									}}
+									onClick={() =>
+										onShow(entry.path, defaultSide(entry, state.filter))
+									}
+								>
+									<span className="review-path">{displayName(entry.path)}</span>
+									<span className="review-state">{describeEntry(entry)}</span>
+									{counts && (
+										<span className="diff-counts">
+											<span className="diff-count--add">+{counts.added}</span>{' '}
+											<span className="diff-count--remove">−{counts.removed}</span>
+										</span>
+									)}
+								</button>
+								{expanded && selectedDiff}
+							</li>
+						);
+					})}
 				</ul>
 			)}
 			{value.notShown > 0 && (
 				<p className="files-hint" role="status">
 					{value.notShown.toLocaleString('en')} more changed files not shown.
 				</p>
-			)}
-			{selected && (
-				<section className="review-diff" aria-label="diff">
-					{offerView && (
-						<div
-							className="review-sides"
-							role="group"
-							aria-label="how much of this file to show"
-						>
-							<Button
-								aria-pressed={state.view === 'agent'}
-								onClick={() => onView('agent')}
-							>
-								agent changes
-							</Button>
-							<Button
-								aria-pressed={state.view === 'all'}
-								onClick={() => onView('all')}
-							>
-								every change
-							</Button>
-						</div>
-					)}
-					{state.view === 'agent' && state.diff?.note && (
-						<p className="files-hint" role="status">
-							{state.diff.note}
-						</p>
-					)}
-					{both && (
-						<div
-							className="review-sides"
-							role="group"
-							aria-label="which changes to show"
-						>
-							<Button
-								aria-pressed={!selected.staged}
-								onClick={() => onShow(selected.path, false)}
-							>
-								unstaged
-							</Button>
-							<Button
-								aria-pressed={selected.staged}
-								onClick={() => onShow(selected.path, true)}
-							>
-								staged
-							</Button>
-						</div>
-					)}
-					{state.diff?.status === 'loading' && !state.diff.value && (
-						<p role="status">reading the diff…</p>
-					)}
-					{state.diff?.status === 'error' && (
-						<p role="alert">{state.diff.error}</p>
-					)}
-					{state.diff?.value?.kind === 'text' && interactionIdentity && (
-						<DiffView
-							key={interactionKey(interactionIdentity)}
-							scrollPositions={scrollPositions}
-							scrollKey={interactionKey(interactionIdentity)}
-							findRef={diffFind}
-							diff={state.diff.value}
-							loading={state.diff.status === 'loading'}
-							agent={agentView}
-							commentReason={commentReason}
-							interaction={interactionFor(
-								interactions,
-								interactionIdentity,
-								state.diff.value.diff,
-							)}
-							onInteraction={next => onInteraction(interactionIdentity, next)}
-							onComment={onComment}
-							onOpenEditor={onOpenEditor}
-							targetLine={state.targetLine}
-						/>
-					)}
-					{state.diff?.value && state.diff.value.kind !== 'text' && (
-						<div className="preview-metadata" role="status">
-							<p>{state.diff.value.reason}</p>
-							{state.diff.status === 'ready' && state.targetLine && (
-								<p className="files-hint">
-									line {state.targetLine.line} is outside the displayed diff.
-								</p>
-							)}
-							{state.diff.value.kind === 'too-large' && (
-								<Button
-									onClick={() =>
-										onOpenEditor(
-											state.diff?.value?.path ?? '',
-											state.targetLine?.line,
-										)
-									}
-								>
-									open in editor
-								</Button>
-							)}
-						</div>
-					)}
-					<Button onClick={onClear}>close diff</Button>
-				</section>
 			)}
 		</div>
 	);

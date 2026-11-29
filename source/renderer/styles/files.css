@@ -293,9 +293,8 @@
 }
 
 .review-list {
-	flex: 0 0 auto;
-	min-height: 0;
-	max-height: 33%;
+	flex: 1 1 auto;
+	min-height: 120px;
 	overflow: auto;
 }
 
@@ -315,7 +314,7 @@
 }
 
 .review-entry:hover,
-.review-entry[aria-pressed="true"] {
+.review-entry[aria-expanded="true"] {
 	background: var(--colors-primary-soft);
 }
 
@@ -333,8 +332,8 @@
 	flex: 1 1 auto;
 	flex-direction: column;
 	gap: 6px;
-	min-height: 240px;
-	overflow: hidden;
+	height: clamp(360px, 60vh, 720px);
+	overflow: auto;
 	padding-top: 8px;
 	border-top: 1px solid var(--colors-stroke);
 }
@@ -688,7 +687,13 @@
 	gap: 8px;
 }
 
+.review-entry .diff-counts {
+	flex: none;
+	white-space: nowrap;
+}
+
 .review-state {
+	margin-inline-start: auto;
 	text-align: end;
 	overflow-wrap: anywhere;
 }

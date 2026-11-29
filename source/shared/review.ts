@@ -18,7 +18,14 @@ export type ReviewMark =
 
 export type ChangeState = 'none' | 'modified' | 'added' | 'deleted' | 'renamed';
 
+export interface LineCounts {
+	added: number;
+	removed: number;
+}
+
 export interface ReviewEntry {
+	stagedCounts?: LineCounts;
+	unstagedCounts?: LineCounts;
 	path: string;
 	// The old path for a rename or copy.
 	oldPath: string | null;
