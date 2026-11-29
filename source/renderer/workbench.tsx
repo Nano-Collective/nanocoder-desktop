@@ -62,6 +62,7 @@ export function Workbench({
 	browser,
 }: WorkbenchProps): React.ReactElement {
 	const [message, setMessage] = React.useState<string | null>(null);
+	const filesLayout = React.useRef<HTMLDivElement>(null);
 	const tabs = React.useRef(new Map<WorkbenchTab, HTMLElement>());
 	const moveTab = (event: React.KeyboardEvent, current: WorkbenchTab) => {
 		const at = TABS.findIndex(item => item.id === current);
@@ -150,6 +151,7 @@ export function Workbench({
 			>
 				{tab === 'files' && (
 					<div
+						ref={filesLayout}
 						className="files-layout"
 						data-preview={Boolean(files.state.preview)}
 					>
@@ -160,7 +162,16 @@ export function Workbench({
 								onAttach={onAttachFile}
 								onOpenEditor={(path, line) => void editor(path, line)}
 								onReveal={path => void reveal(path)}
-								onClose={files.closePreview}
+								onClose={() => {
+									const row = filesLayout.current?.querySelector<HTMLElement>(
+										'[role="treeitem"][aria-selected="true"]',
+									);
+									const target = row?.checkVisibility()
+										? row
+										: searchInput.current;
+									target?.focus();
+									files.closePreview();
+								}}
 							/>
 						)}
 						<FileSearch

@@ -161,7 +161,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	const preview = page.locator('.file-preview');
 	await expect(preview).toBeVisible();
 	await page
-		.getByRole('button', {name: 'file details for long.ts'})
+		.getByLabel('file details for long.ts', {exact: true})
 		.press('Enter');
 	await expect(page.locator('.file-preview-path')).toHaveText('src/long.ts');
 	await expect(page.locator('.file-preview-meta')).toContainText('line 45');
@@ -177,7 +177,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 		page.getByText('plan file not opened: https://example.com/plan.md'),
 	).toBeVisible();
 	await openPlan.click();
-	await page.getByRole('button', {name: 'file details for plan.md'}).click();
+	await page.getByLabel('file details for plan.md', {exact: true}).click();
 	await expect(page.locator('.file-preview-path')).toHaveText('docs/plan.md');
 	await expect(page.locator('.file-preview-meta')).toContainText('line 4');
 
@@ -434,6 +434,7 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 		'reconciliation-summary-for-cross-region-batch-processing-with-audit-metadata.ts';
 	const path = `src/international-reconciliation-services/${name}`;
 	put(path, 'export const reconciled = true;\n');
+	await page.setViewportSize({width: 1240, height: 400});
 	await page.keyboard.press(shortcut);
 	const search = page.getByRole('combobox', {
 		name: 'find a file in this project',
@@ -445,13 +446,22 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	await search.press('Enter');
 	const preview = page.getByRole('region', {name: `preview of ${name}`});
 	await expect(preview).toBeFocused();
-	const details = page.getByRole('button', {name: `file details for ${name}`});
+	await page.getByRole('separator', {name: 'resize side panel'}).press('Home');
+	await expect(page.locator('.shell-workbench')).toHaveCSS('width', '280px');
+	const details = page.getByLabel(`file details for ${name}`, {exact: true});
 	await details.press('Enter');
 	await expect(page.locator('.file-preview-path')).toHaveText(path);
 	await expect(page.locator('.file-preview-meta')).toContainText(
 		'32 B · UTF-8',
 	);
-	await details.press('Space');
+	const metadata = page.getByRole('region', {name: 'file metadata'});
+	expect(
+		await metadata.evaluate(node => node.scrollHeight > node.clientHeight),
+	).toBe(true);
+	await metadata.press('End');
+	await expect
+		.poll(() => metadata.evaluate(node => node.scrollTop))
+		.toBeGreaterThan(0);
 	const header = await page.locator('.file-preview-header').boundingBox();
 	const explorer = await page.locator('.files-explorer').boundingBox();
 	const document = await preview.boundingBox();
@@ -463,8 +473,17 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 			header.x + header.width >= document.x + document.width - 1 &&
 			explorer.x + explorer.width <= document.x + 1 &&
 			Math.abs(explorer.y - document.y) < 1 &&
+			explorer.height >= 100 &&
+			document.height >= 100 &&
 			header.y + header.height <= document.y,
 	).toBe(true);
+	const close = page.getByRole('button', {name: 'close preview'});
+	await close.press('Enter');
+	await expect(search).toBeFocused();
+	const readme = page.getByRole('treeitem', {name: /README.md/});
+	await readme.press('Enter');
+	await close.press('Space');
+	await expect(readme).toBeFocused();
 });
 
 test('FILE-05 collapsed folders refresh when re-expanded after on-disk changes', async () => {
