@@ -547,12 +547,13 @@ test('shortcuts renders the shared list with the follow-up note', t => {
 		),
 	);
 	t.true(mac.includes('<dl class="shortcut-list">'));
-	t.is(count(mac, 'class="shortcut-row"'), 9);
+	t.is(count(mac, 'class="shortcut-row"'), 10);
 	for (const [label, keys] of [
 		['command palette', '⌘K'],
 		['new thread', '⌘N'],
 		['find in conversation or open diff', '⌘F'],
 		['go to file', '⌘P'],
+		['stash or restore draft', '⌘S'],
 		['send message', 'Enter'],
 		['insert a newline', 'Shift+Enter'],
 		['close a menu or dialog', 'Esc'],
@@ -561,7 +562,7 @@ test('shortcuts renders the shared list with the follow-up note', t => {
 	])
 		t.true(mac.includes(`<dt>${label}</dt><dd><kbd>${keys}</kbd></dd>`), label);
 	const other = render('shortcuts', {mac: false});
-	for (const keys of ['Ctrl+K', 'Ctrl+N', 'Ctrl+F', 'Ctrl+P'])
+	for (const keys of ['Ctrl+K', 'Ctrl+N', 'Ctrl+F', 'Ctrl+P', 'Ctrl+S'])
 		t.true(other.includes(`<kbd>${keys}</kbd>`));
 	t.false(other.includes('⌘'));
 });
