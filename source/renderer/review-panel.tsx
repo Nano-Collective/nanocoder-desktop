@@ -488,16 +488,6 @@ function DiffView({
 					<Search size={15} aria-hidden="true" />
 				</Button>
 				<Button
-					onClick={() =>
-						onOpenEditor(diff.path, selection?.startLine ?? targetLine?.line)
-					}
-					className="review-tool"
-					aria-label="open in editor"
-					title="open this file in your editor"
-				>
-					<ExternalLink size={15} aria-hidden="true" />
-				</Button>
-				<Button
 					className="review-tool"
 					aria-label="diff shortcuts"
 					title="diff shortcuts"
@@ -506,6 +496,16 @@ function DiffView({
 					onClick={() => setShowKeys(open => !open)}
 				>
 					<Keyboard size={15} aria-hidden="true" />
+				</Button>
+				<Button
+					onClick={() =>
+						onOpenEditor(diff.path, selection?.startLine ?? targetLine?.line)
+					}
+					className="review-tool"
+					aria-label="open in editor"
+					title="open this file in your editor"
+				>
+					<ExternalLink size={15} aria-hidden="true" />
 				</Button>
 			</header>
 			{missingTargetLine !== null && (
