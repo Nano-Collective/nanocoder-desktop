@@ -5,6 +5,7 @@ export const MAX_ATTACHMENTS = 20;
 export interface AttachmentChip {
 	id: string;
 	label: string;
+	page?: {title: string; origin: string};
 }
 
 // Attachments belong to one thread and live only in memory until the next
@@ -45,10 +46,17 @@ export function labelFor(item: PendingAttachment): string {
 }
 
 export function chips(list: readonly PendingAttachment[]): AttachmentChip[] {
-	return list.map((item, index) => ({
-		id: `${index}:${labelFor(item)}`,
-		label: labelFor(item),
-	}));
+	return list.map((item, index) => {
+		const label = labelFor(item);
+		const chip: AttachmentChip = {id: `${index}:${label}`, label};
+		if (item.kind === 'browser-page') {
+			try {
+				const origin = new URL(item.url).origin;
+				chip.page = {title: ('displayTitle' in item && item.displayTitle) || 'browser page', origin};
+			} catch {}
+		}
+		return chip;
+	});
 }
 
 // A file already attached is not attached twice; comments are always separate.
