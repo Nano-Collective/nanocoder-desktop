@@ -67,7 +67,7 @@
 .composer-followup-text {
 	flex: 1 1 auto;
 	min-width: 0;
-	max-height: 72px;
+	max-height: calc(3 * 1.6em);
 	overflow-y: auto;
 	font-size: 13px;
 	line-height: 1.6;

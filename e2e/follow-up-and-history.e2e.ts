@@ -157,6 +157,64 @@ test('queueing a follow-up during a running turn sends it once on natural comple
 	await input().fill('');
 });
 
+test('short windows keep the composer operable below an approval and queued preview', async () => {
+	await page.setViewportSize({width: 800, height: 568});
+	await openFolder(project('queue-short-window'));
+	await input().fill('turn waiting for approval');
+	await page.getByRole('button', {name: 'send', exact: true}).click();
+	await expect(cards()).toHaveCount(1);
+
+	await input().fill('first queued preview line one line two line three');
+	await input().press('Enter');
+	await expect(followUpRegion()).toContainText('first queued preview');
+	await input().fill('replacement queued prompt');
+
+	const geometry = await page.evaluate(() => {
+		const field =
+			document.querySelector<HTMLTextAreaElement>('.composer textarea');
+		const submit = document.querySelector<HTMLButtonElement>('.composer-send');
+		const preview = document.querySelector<HTMLElement>(
+			'.composer-followup-text',
+		);
+		if (!field || !submit || !preview)
+			return {
+				missing: [
+					!field && 'input',
+					!submit && 'submit',
+					!preview && 'preview',
+				],
+			};
+		const rect = (element: HTMLElement) => {
+			const bounds = element.getBoundingClientRect();
+			return {top: bounds.top, bottom: bounds.bottom, height: bounds.height};
+		};
+		const style = getComputedStyle(preview);
+		return {
+			viewportHeight: window.innerHeight,
+			field: rect(field),
+			submit: rect(submit),
+			previewLines:
+				Number.parseFloat(style.maxHeight) /
+				Number.parseFloat(style.lineHeight),
+		};
+	});
+	if (!geometry || 'missing' in geometry)
+		throw new Error(
+			`composer geometry was unavailable: ${JSON.stringify(geometry)}`,
+		);
+	for (const element of [geometry.field, geometry.submit]) {
+		expect(element.top).toBeGreaterThanOrEqual(0);
+		expect(element.bottom).toBeLessThanOrEqual(geometry.viewportHeight);
+	}
+	expect(Math.abs(geometry.previewLines - 3)).toBeLessThan(0.01);
+	await expect(
+		page.getByRole('button', {name: 'queue follow-up'}),
+	).toBeEnabled();
+	await page.getByRole('button', {name: 'queue follow-up'}).click();
+	await expect(followUpRegion()).toContainText('replacement queued prompt');
+	await expect(input()).toHaveValue('');
+});
+
 test('cancelling a running turn holds the queued follow-up until explicitly sent', async () => {
 	await openFolder(project('queue-cancel'));
 	await input().fill('turn to cancel');

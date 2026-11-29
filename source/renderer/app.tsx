@@ -938,8 +938,6 @@ export function App() {
 		() => transcript.items.filter(item => item.kind === 'user').length,
 		[transcript.items],
 	);
-	const draftRef = useRef(draft);
-	draftRef.current = draft;
 	const followUpScopeRef = useRef({
 		projectId,
 		threadId: thread?.id ?? null,
@@ -975,20 +973,25 @@ export function App() {
 	}, [followUp.followUp, followUp.refresh, threadScope, userMessageCount]);
 	const queueFollowUp = () => {
 		if (!sending || !editable || sendReason !== null || !draft.trim()) return;
-		const queuedDraft = draft;
 		const queuedScope = followUpScopeRef.current;
+		const queuedProjectId = queuedScope.projectId;
+		const queuedThreadId = queuedScope.threadId;
+		if (!queuedProjectId || !queuedThreadId) return;
+		const draftSnapshot = controls.readDraft(queuedProjectId, queuedThreadId);
+		const queuedDraft = draftSnapshot.text;
+		if (!queuedDraft.trim()) return;
 		// The terminal event can arrive before the queue IPC reply.
 		pendingFollowUpReleaseRef.current = {
 			scope: threadScope,
 			userCount: userMessageCount,
 		};
 		void followUp.queue(queuedDraft).then(saved => {
-			if (
-				saved &&
-				followUpScopeRef.current === queuedScope &&
-				draftRef.current === queuedDraft
-			)
-				controls.setDraft('');
+			if (saved)
+				controls.clearDraftIfMatch(
+					queuedProjectId,
+					queuedThreadId,
+					draftSnapshot.revision,
+				);
 		});
 	};
 	const sendFollowUp = () => {

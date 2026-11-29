@@ -169,6 +169,8 @@ export function createThreadWorkspace(options: {
 				: Promise.resolve(false);
 		},
 		setDraft: conversations.setDraft,
+		readDraft: conversations.readDraft,
+		clearDraftIfMatch: conversations.clearDraftIfMatch,
 		send: async (
 			attachments?: PromptAttachment[],
 			text?: string,
