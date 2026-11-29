@@ -1,3 +1,4 @@
+import type {ReviewScrollPositions} from '@/renderer/use-review';
 import * as React from 'react';
 import {
 	type DiffFindTarget,
@@ -112,6 +113,8 @@ function DiffView({
 	loading,
 	agent,
 	commentReason,
+	scrollPositions,
+	scrollKey,
 	interaction,
 	onInteraction,
 	onComment,
@@ -123,6 +126,8 @@ function DiffView({
 	loading: boolean;
 	agent: boolean;
 	commentReason: string | null;
+	scrollPositions: ReviewScrollPositions;
+	scrollKey: string;
 	interaction: ReviewInteraction;
 	onInteraction(next: ReviewInteraction): void;
 	onComment(comment: CommentAttachment): void;
@@ -298,6 +303,30 @@ function DiffView({
 	const missingTargetLine =
 		targetLine && !loading && targetRow < 0 ? targetLine.line : null;
 	const navigatedRevision = React.useRef<number | null>(null);
+	React.useLayoutEffect(() => {
+		const element = scroller.current;
+		if (!element || contentWidth.fingerprint !== fingerprint) return;
+		const saved = scrollPositions.get(scrollKey);
+		const matches = saved?.fingerprint === fingerprint;
+		element.scrollTop = matches ? saved.top : 0;
+		element.scrollLeft = matches ? saved.left : 0;
+		navigatedRevision.current = matches ? saved.targetRevision : null;
+		updateWindow(element.scrollTop, element.clientHeight);
+		return () => {
+			scrollPositions.delete(scrollKey);
+			scrollPositions.set(scrollKey, {
+				fingerprint,
+				top: element.scrollTop,
+				left: element.scrollLeft,
+				targetRevision: navigatedRevision.current,
+			});
+			// Bound the number of exact diff texts retained for stale-position checks.
+			const oldest = scrollPositions.keys().next();
+			if (scrollPositions.size > 12 && !oldest.done)
+				scrollPositions.delete(oldest.value);
+		};
+	}, [contentWidth.fingerprint, fingerprint, scrollPositions, scrollKey, updateWindow]);
+
 	const showFind = React.useCallback(
 		(opener: HTMLElement | null) => {
 			if (!find.open) {
@@ -689,6 +718,7 @@ export function ReviewPanel({
 	onRefresh,
 	onComment,
 	onOpenEditor,
+	scrollPositions,
 	interactions,
 	onInteraction,
 }: {
@@ -702,6 +732,7 @@ export function ReviewPanel({
 	onRefresh(): void;
 	onComment(comment: CommentAttachment): void;
 	onOpenEditor(path: string, line?: number): void;
+	scrollPositions: ReviewScrollPositions;
 	interactions: ReviewInteractions;
 	onInteraction(
 		identity: Parameters<typeof interactionKey>[0],
@@ -923,6 +954,8 @@ export function ReviewPanel({
 					{state.diff?.value?.kind === 'text' && interactionIdentity && (
 						<DiffView
 							key={interactionKey(interactionIdentity)}
+							scrollPositions={scrollPositions}
+							scrollKey={interactionKey(interactionIdentity)}
 							findRef={diffFind}
 							diff={state.diff.value}
 							loading={state.diff.status === 'loading'}

@@ -1045,6 +1045,14 @@ test('GIT-04 virtual scrolling preserves tab entry, DOM order and horizontal ext
 	await expect.poll(() => lines.getByRole('option').count()).toBeLessThan(80);
 	await expect(lines.locator('[tabindex="0"]')).toHaveCount(1);
 	expect(await lines.evaluate(element => element.scrollWidth)).toBe(width);
+	await lines.evaluate(element => { element.scrollLeft = 120; });
+	const position = () => lines.evaluate(element => [element.scrollTop, element.scrollLeft]);
+	const before = await position();
+	expect(before[0]).toBeGreaterThan(0);
+	expect(before[1]).toBeGreaterThan(0);
+	await page.getByRole('tab', {name: 'files', exact: true}).click();
+	await page.getByRole('tab', {name: 'review', exact: true}).click();
+	await expect.poll(position).toEqual(before);
 	const order = await lines
 		.getByRole('option')
 		.evaluateAll(elements =>

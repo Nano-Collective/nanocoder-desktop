@@ -191,6 +191,7 @@ export function Workbench({
 					<ReviewPanel
 						ref={reviewRef}
 						state={review.state}
+						scrollPositions={review.scrollPositions}
 						interactions={review.interactions}
 						onInteraction={review.setInteraction}
 						commentReason={attachReason}
