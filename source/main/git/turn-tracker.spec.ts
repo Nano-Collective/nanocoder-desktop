@@ -154,7 +154,7 @@ test('GIT-05 the review joins Git status with the touched labels', async t => {
 	await f.tracker.begin('p', 'thread');
 	f.tracker.observe(f.turn([f.tool('edit', '/work/app/a.ts')]));
 	const git = {
-		reviewStatus: async (projectId: string) =>
+		status: async (projectId: string) =>
 			projectId === 'p'
 				? {
 						available: true as const,

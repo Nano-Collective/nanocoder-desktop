@@ -51,9 +51,8 @@ export function useReview(
 	useEffect(() => {
 		const current = controller.current;
 		if (!current) return;
-		current.setOpen(open);
-		if (enabled) current.select(projectId);
-		else if (current.getState().projectId !== projectId) current.select(null);
+		const retainProject = enabled || current.getState().projectId === projectId;
+		current.select(retainProject ? projectId : null, enabled && open);
 	}, [projectId, enabled, open]);
 	return {
 		state,

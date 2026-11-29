@@ -597,9 +597,12 @@ function projectHeaders(
 function countLines(diff: string): {added: number; removed: number} {
 	let added = 0;
 	let removed = 0;
+	let inHunk = false;
 	for (const line of diff.split('\n')) {
-		if (line.startsWith('+') && !line.startsWith('+++')) added++;
-		else if (line.startsWith('-') && !line.startsWith('---')) removed++;
+		if (line.startsWith('@@ ')) inHunk = true;
+		else if (line.startsWith('diff --git ')) inHunk = false;
+		else if (inHunk && line.startsWith('+')) added++;
+		else if (inHunk && line.startsWith('-')) removed++;
 	}
 	return {added, removed};
 }
