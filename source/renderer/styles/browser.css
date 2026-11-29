@@ -169,3 +169,44 @@
 	color: var(--colors-on-surface-muted);
 	font-size: var(--typography-caption-font-size);
 }
+
+.browser-options:not([hidden]) {
+	display: grid;
+	gap: 8px;
+	padding: 8px;
+	border-block: 1px solid var(--colors-stroke);
+}
+
+.browser-policies {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 12px;
+	font-size: var(--typography-caption-font-size);
+}
+
+.browser-toolbar,
+.browser-meta {
+	flex: none;
+}
+
+.browser-meta {
+	justify-content: flex-start;
+}
+
+.browser-origin {
+	flex: 1;
+}
+
+.browser-meta .ui-button {
+	padding: 4px;
+	min-height: 28px;
+}
+
+.browser-profile .dropdown {
+	min-width: min(180px, 100%);
+}
+
+.browser-viewport {
+	min-height: 48px;
+	border-radius: var(--rounded-md);
+}

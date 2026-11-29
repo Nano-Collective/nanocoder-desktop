@@ -442,6 +442,7 @@ const recordedMeta = () =>
 
 test("BRW-18 Nanocoder's own browser is off by default, and the browser tab turns it on for the next chat", async () => {
 	expect(recordedMeta()).toEqual({'nanocoder/disabledTools': ['browser']});
+	await page.getByRole('button', {name: 'browser options'}).click();
 	const toggle = page.getByRole('checkbox', {name: "nanocoder's own browser"});
 	await expect(toggle).not.toBeChecked();
 	await toggle.click();
@@ -561,6 +562,7 @@ test('DEC-50 BRW-16 a public site is asked about once, always-allowed sites are 
 	await openAsAgent(`${origin}/`);
 	const refused = await agent('desktop_browser_open', {url: `${site}/`});
 	expect(refused.text).toContain('Public sites are off in the desktop');
+	await page.getByRole('button', {name: 'browser options'}).click();
 	await page.getByRole('checkbox', {name: 'allow public sites'}).click();
 	await expect(
 		page.getByRole('checkbox', {name: 'allow public sites'}),

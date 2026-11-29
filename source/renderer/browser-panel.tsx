@@ -1,3 +1,4 @@
+import {Paperclip} from 'lucide-react';
 import * as React from 'react';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
@@ -36,6 +37,7 @@ export interface BrowserPanelProps {
 	onClearData(profile: string): void;
 	onOpenExternal(): void;
 	attachReason: string | null;
+	pageAttached?: boolean;
 	onSendToChat(url: string): void;
 }
 
@@ -168,9 +170,12 @@ export function BrowserPanel({
 	onClearData,
 	onOpenExternal,
 	attachReason,
+	pageAttached = false,
 	onSendToChat,
 }: BrowserPanelProps): React.ReactElement {
 	const nanocoderNote = React.useId();
+	const optionsId = React.useId();
+	const [optionsOpen, setOptionsOpen] = React.useState(false);
 	const viewport = React.useRef<HTMLDivElement>(null);
 	const address = React.useRef<HTMLInputElement>(null);
 	const [draft, setDraft] = React.useState<string | null>(null);
@@ -246,8 +251,11 @@ export function BrowserPanel({
 					}}
 					disabled={loading}
 				/>
-				<Button type="submit" disabled={pending || loading}>
-					go
+				<Button type="submit" aria-label="go" title="go to address" disabled={pending || loading}>
+					<Icon name="forward" />
+				</Button>
+				<Button aria-label="browser options" title="browser options" aria-controls={optionsId} aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>
+					<Icon name="more" />
 				</Button>
 			</form>
 			<div className="browser-meta">
@@ -266,6 +274,25 @@ export function BrowserPanel({
 					)}
 					{busy && ' · loading…'}
 				</span>
+				<Button
+					aria-label="send page to chat"
+					title={
+						attachReason ??
+						'add this page address and title to your next message'
+					}
+					disabled={
+						snapshot?.status !== 'ready' ||
+						!snapshot.url ||
+						attachReason !== null
+					}
+					onClick={() => snapshot?.url && onSendToChat(snapshot.url)}
+				>
+					<Paperclip size={16} aria-hidden="true" />
+				</Button>
+				<span className="browser-attachment-state">{pageAttached ? 'page in draft' : 'URL and title only'}</span>
+			</div>
+			<div id={optionsId} className="browser-options" hidden={!optionsOpen}>
+				<div className="browser-policies">
 				<label
 					className="browser-public"
 					title="lets this browser open public websites. localhost always works."
@@ -317,20 +344,7 @@ export function BrowserPanel({
 						onProfile(value);
 					}}
 				/>
-				<Button
-					title={
-						attachReason ??
-						'add this page address and title to your next message'
-					}
-					disabled={
-						snapshot?.status !== 'ready' ||
-						!snapshot.url ||
-						attachReason !== null
-					}
-					onClick={() => snapshot?.url && onSendToChat(snapshot.url)}
-				>
-					send page to chat
-				</Button>
+
 				<Button
 					title="open this page in your system browser"
 					disabled={!open || !snapshot?.url}
@@ -394,6 +408,7 @@ export function BrowserPanel({
 					</div>
 				)}
 			</details>
+			</div>
 			{snapshot && (
 				<section className="browser-agent" aria-label="agent in the browser">
 					<div className="browser-manage-row">
@@ -473,7 +488,7 @@ export function BrowserPanel({
 								<Button onClick={() => onAllowAndOpen(blocked.url)}>
 									turn on public sites and open it
 								</Button>
-								<Button onClick={() => setDismissed(blocked.id)}>
+								<Button onClick={() => { setDismissed(blocked.id); address.current?.focus(); }}>
 									stay on localhost
 								</Button>
 							</div>
@@ -485,7 +500,7 @@ export function BrowserPanel({
 								else opened.
 							</p>
 							<div className="browser-notice-actions">
-								<Button onClick={() => setDismissed(blocked.id)}>
+								<Button onClick={() => { setDismissed(blocked.id); address.current?.focus(); }}>
 									dismiss
 								</Button>
 							</div>
@@ -494,7 +509,7 @@ export function BrowserPanel({
 						<>
 							<p>only http and https pages open here.</p>
 							<div className="browser-notice-actions">
-								<Button onClick={() => setDismissed(blocked.id)}>
+								<Button onClick={() => { setDismissed(blocked.id); address.current?.focus(); }}>
 									dismiss
 								</Button>
 							</div>

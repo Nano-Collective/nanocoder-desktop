@@ -797,6 +797,7 @@ export function App() {
 	const openInBrowser = (url: string) => {
 		browserOpen.consumeNextOpen();
 		showPanel('browser');
+		requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.browser-address')?.focus());
 		void browser.open(url);
 	};
 	const openProjectFile = (location: ProjectFileLocation) => {
@@ -1434,6 +1435,7 @@ export function App() {
 												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
+												pageAttached={attached.some(item => item.kind === 'browser-page' && item.url === browser.snapshot?.url)}
 												onSendToChat={url => {
 													attach({kind: 'browser-page', url, displayTitle: browser.snapshot?.title?.trim().slice(0, 200) ?? ''});
 													if (document.querySelector('.shell-canvas[data-takeover="true"]'))

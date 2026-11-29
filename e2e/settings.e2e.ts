@@ -333,6 +333,7 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	await page.keyboard.press('Escape');
 
 	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page.getByRole('button', {name: 'browser options'}).click();
 	const panelPublicSites = browserPanel.getByRole('checkbox', {
 		name: 'allow public sites',
 	});

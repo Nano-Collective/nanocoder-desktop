@@ -378,6 +378,7 @@ test('BRW-03 a public address in the bar stops, asks, and opens after the user t
 	await notice
 		.getByRole('button', {name: 'turn on public sites and open it'})
 		.click();
+	await page.getByRole('button', {name: 'browser options'}).click();
 	await expect(
 		page.getByRole('checkbox', {name: 'allow public sites'}),
 	).toBeChecked();
@@ -392,6 +393,7 @@ test('BRW-03 staying on localhost dismisses the question and keeps the setting o
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await page.getByRole('button', {name: 'stay on localhost'}).click();
 	await expect(page.getByRole('alert')).toHaveCount(0);
+	await page.getByRole('button', {name: 'browser options'}).click();
 	await expect(
 		page.getByRole('checkbox', {name: 'allow public sites'}),
 	).not.toBeChecked();
@@ -932,6 +934,7 @@ async function openAddress(url: string) {
 
 test('BRW-05 the profile chosen in the panel decides where the page keeps its cookies', async () => {
 	await openBrowserTab();
+	await page.getByRole('button', {name: 'browser options'}).click();
 	const picker = page.getByRole('combobox', {name: 'browser profile'});
 	await expectValue(picker, 'project');
 	await choose(picker, 'incognito');
@@ -948,6 +951,7 @@ test('BRW-05 the profile chosen in the panel decides where the page keeps its co
 
 test('BRW-05 a profile is added and removed from the panel, and removing asks first', async () => {
 	await openBrowserTab();
+	await page.getByRole('button', {name: 'browser options'}).click();
 	await page.getByText('manage profiles and data').click();
 	await page.getByRole('textbox', {name: 'new profile name'}).fill('Docs');
 	await page.getByRole('button', {name: 'add profile'}).click();
@@ -983,6 +987,7 @@ test('BRW-08 clearing data from the panel asks first, then empties the profile a
 	await openBrowserTab();
 	await openAddress(`127.0.0.1:${port}/cookie`);
 	expect(await cookiesIn(`persist:browser-${projectId}`)).toEqual(['sid']);
+	await page.getByRole('button', {name: 'browser options'}).click();
 	await page.getByText('manage profiles and data').click();
 	await page.getByRole('button', {name: 'clear data for this profile'}).click();
 	await expect(page.getByRole('alert')).toContainText('cannot be undone');
@@ -1007,6 +1012,7 @@ test('BRW-09 the panel opens the current page in the system browser after the na
 		};
 	});
 	await openBrowserTab();
+	await page.getByRole('button', {name: 'browser options'}).click();
 	const button = page.getByRole('button', {name: 'open in system browser'});
 	await expect(button).toBeDisabled();
 	await openAddress(`127.0.0.1:${port}/a`);
