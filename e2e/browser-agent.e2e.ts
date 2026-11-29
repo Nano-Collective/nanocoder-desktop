@@ -463,11 +463,7 @@ test("BRW-18 Nanocoder's own browser is off by default, and the browser tab turn
 		.getByRole('region', {name: 'project threads'})
 		.getByRole('button', {name: 'new thread', exact: true})
 		.click();
-	const dialog = page.getByRole('dialog', {name: 'new thread', exact: true});
-	await dialog
-		.getByRole('button', {name: 'keep as new thread draft', exact: true})
-		.click();
-	await expect(dialog).toBeHidden();
+	await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
 	const composer = page.getByRole('textbox', {name: 'message', exact: true});
 	await composer.fill('second chat');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
@@ -495,7 +491,8 @@ test('BRW-13 a sensitive click waits for the user in the chat, and only an appro
 	expect(received).not.toContain('POST /save');
 
 	const approved = agent('desktop_browser_click', {selector: 'form button'});
-	await question.getByRole('button', {name: 'allow once', exact: true}).click();
+	await question.getByRole('radio', {name: 'allow once', exact: true}).click();
+	await question.getByRole('button', {name: 'Confirm', exact: true}).click();
 	expect((await approved).isError).toBe(false);
 	await expect.poll(() => received.includes('POST /save')).toBe(true);
 });
@@ -507,7 +504,8 @@ test('BRW-13 data the page sends during an agent click is asked about, and typin
 	const ping = agent('desktop_browser_click', {selector: '#ping'});
 	const send = card('The page wants to send data (POST to');
 	await expect(send).toBeVisible();
-	await send.getByRole('button', {name: 'allow once', exact: true}).click();
+	await send.getByRole('radio', {name: 'allow once', exact: true}).click();
+	await send.getByRole('button', {name: 'Confirm', exact: true}).click();
 	expect((await ping).isError).toBe(false);
 	await expect.poll(() => received.includes('POST /ping')).toBe(true);
 
@@ -518,7 +516,8 @@ test('BRW-13 data the page sends during an agent click is asked about, and typin
 	const password = card('it is a password field');
 	await expect(password).toBeVisible();
 	await expect(password).not.toContainText('hunter2');
-	await password.getByRole('button', {name: 'allow once', exact: true}).click();
+	await password.getByRole('radio', {name: 'allow once', exact: true}).click();
+	await password.getByRole('button', {name: 'Confirm', exact: true}).click();
 	expect((await typing).isError).toBe(false);
 	expect(await inPage("document.getElementById('pw').value")).toBe('hunter2');
 });

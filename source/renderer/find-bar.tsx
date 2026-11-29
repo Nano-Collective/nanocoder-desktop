@@ -71,17 +71,18 @@ export function FindBar({
 				}}
 			/>
 			<p className="find-bar-status" role="status" aria-live="polite">
-				{findStatus(query, activeIndex, total, scopeLabel)}
+				<span aria-hidden="true">{Math.max(0, activeIndex + 1)}/{total}</span>
+				<span className="sr-only">{findStatus(query, activeIndex, total, scopeLabel)}</span>
 			</p>
 			<Button
 				aria-label="previous match"
 				disabled={total === 0}
 				onClick={onPrevious}
 			>
-				previous
+				<Icon name="send" />
 			</Button>
 			<Button aria-label="next match" disabled={total === 0} onClick={onNext}>
-				next
+				<Icon name="latest" />
 			</Button>
 			<Button aria-label="close find" onClick={onClose}>
 				<Icon name="close" />

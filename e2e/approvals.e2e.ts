@@ -118,7 +118,7 @@ test('cancellation refuses an unknown thread and is a clean no-op with no active
 test('cancel closes every pending permission as Interrupted, never allowed, and permits the next turn', async () => {
 	await open('two-tools');
 	await prompt();
-	await expect(cards()).toHaveCount(2);
+	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	await expect(
 		page.getByRole('button', {name: 'cancel turn', exact: true}),
 	).toBeVisible();
@@ -134,7 +134,7 @@ test('cancel closes every pending permission as Interrupted, never allowed, and 
 		/failed execute_bash: echo call_2/,
 	]);
 	await prompt();
-	await expect(cards()).toHaveCount(2);
+	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	await page.getByRole('button', {name: 'cancel turn', exact: true}).click();
 	await expect(page.getByText('turn interrupted')).toBeVisible();
 	await expect(turnCancelled(page)).toHaveCount(1);
@@ -162,11 +162,11 @@ test('permission takes focus, supports only its offered numbered choices and res
 	await expect(dialogs()).toHaveAccessibleDescription(
 		/^Nanocoder · execute_bash · normal mode .+ approval does not guarantee success\.$/,
 	);
-	await expect(cards().getByRole('button').nth(0)).toHaveAccessibleName(
+	await expect(cards().getByRole('radio').nth(0)).toHaveAccessibleName(
 		'Allow',
 	);
-	await expect(cards().getByRole('button').nth(1)).toHaveAccessibleName('Deny');
-	await expect(cards().locator('kbd')).toHaveText(['1', '2']);
+	await expect(cards().getByRole('radio').nth(1)).toHaveAccessibleName('Deny');
+	await expect(cards().locator('.approval-option > span')).toHaveText(['1', '2']);
 	await page.keyboard.press('9');
 	await expect(cards()).toBeVisible();
 	await dialogs().dispatchEvent('keydown', {key: '1', repeat: true});
@@ -213,7 +213,7 @@ test('all offered permission kinds keep their labels and their reported outcomes
 		await open('all-permissions');
 		await prompt();
 		await expect(dialogs()).toBeFocused();
-		await expect(cards().getByRole('button')).toHaveCount(4);
+		await expect(cards().getByRole('radio')).toHaveCount(4);
 		for (const label of [
 			'Allow once',
 			'Allow always',
@@ -221,9 +221,10 @@ test('all offered permission kinds keep their labels and their reported outcomes
 			'Reject all',
 		])
 			await expect(
-				cards().getByRole('button', {name: label, exact: true}),
+				cards().getByRole('radio', {name: label, exact: true}),
 			).toBeVisible();
-		await cards().getByRole('button', {name: choice, exact: true}).click();
+		await cards().getByRole('radio', {name: choice, exact: true}).check();
+		await cards().getByRole('button', {name: 'Confirm'}).click();
 		await expect(cards()).toHaveCount(0);
 		await expect(turnEnded(page)).toBeVisible();
 		await expect(page.locator('.gate-message-tool')).toContainText(
@@ -273,10 +274,10 @@ test('ask_user presents only Nanocoder question options and sends the selected a
 	await expect(page.getByText('selected answer-')).toHaveCount(0);
 	await expect(cards()).toContainText('Which fixture option?');
 	await expect(cards().getByRole('textbox')).toHaveCount(0);
-	await expect(cards().getByRole('button').nth(0)).toHaveAccessibleName(
+	await expect(cards().getByRole('radio').nth(0)).toHaveAccessibleName(
 		'First choice',
 	);
-	await expect(cards().getByRole('button').nth(1)).toHaveAccessibleName(
+	await expect(cards().getByRole('radio').nth(1)).toHaveAccessibleName(
 		'Second choice',
 	);
 	await page.keyboard.press('2');
@@ -301,8 +302,8 @@ test('closing an ask_user question with its close control sends no answer and th
 	await expect(page.getByText('turn ended: end_turn')).toHaveCount(0);
 	await expect(page.getByText('selected answer-')).toHaveCount(0);
 	await cards()
-		.getByRole('button', {name: 'Second choice', exact: true})
-		.click();
+		.getByRole('radio', {name: 'Second choice', exact: true})
+		.press('2');
 	await expect(cards()).toHaveCount(0);
 	await expect(page.locator('.gate-message-tool code')).toHaveText(
 		'selected answer-1',
@@ -354,14 +355,15 @@ test('queued requests keep focus on the oldest remaining request and restore the
 		const form = document.querySelector<HTMLFormElement>('.gate-composer');
 		form?.requestSubmit();
 	});
-	await expect(dialogs()).toHaveCount(2);
+	await page.getByText('1 more request', {exact: true}).click();
+	await page.getByRole('button', {name: /call_2/}).click();
 	await expect(dialogs().first()).toBeFocused();
-	await cards().last().getByRole('button', {name: 'Deny'}).click();
+	await cards().last().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(dialogs()).toHaveCount(1);
 	await expect(dialogs()).toBeFocused();
 	await page.keyboard.press('2');
 	await expect(cards()).toHaveCount(0);
-	await expect(origin).toBeFocused();
+	await expect(input()).toBeFocused();
 });
 
 test('focused approvals stay fully visible across turns and widths in both themes', async () => {
@@ -392,6 +394,7 @@ test('focused approvals stay fully visible across turns and widths in both theme
 				theme === 'dark' ? 'rgb(122, 162, 247)' : 'rgb(0, 0, 238)',
 			);
 			await expect(cards()).toHaveCSS('outline-width', '2px');
+			await page.getByRole('button', {name: 'Show saved draft'}).click();
 			await input().focus();
 			await expect(cards()).toHaveCSS(
 				'border-top-color',
@@ -400,7 +403,7 @@ test('focused approvals stay fully visible across turns and widths in both theme
 			await expect(cards()).toHaveCSS('outline-style', 'none');
 			await dialogs().focus();
 			await expect(dialogs()).toBeFocused();
-			for (const hint of await cards().locator('kbd').all())
+			for (const hint of await cards().locator('.approval-option > span').all())
 				await expect(hint).toHaveCSS('opacity', '1');
 			const geometry = await cards().evaluate(card => {
 				const rect = card.getBoundingClientRect();
@@ -460,7 +463,7 @@ test.describe('approval and overlay focus', () => {
 		await open('all-permissions');
 		await prompt();
 		await expect(dialogs()).toBeFocused();
-		const origin = cards().getByRole('button', {name: 'Allow always'});
+		const origin = cards().getByRole('radio', {name: 'Allow always'});
 		await origin.focus();
 		for (const key of [paletteKey, '?']) {
 			await page.keyboard.press(key);
@@ -483,6 +486,7 @@ test.describe('approval and overlay focus', () => {
 		await page.keyboard.press('Escape');
 		await expect(origin).toBeFocused();
 		await expect(cards()).toHaveCount(1);
+		await page.getByRole('button', {name: 'Show saved draft'}).click();
 		await expect(input()).toBeEnabled();
 		await expect(
 			page.getByRole('button', {name: 'send', exact: true}),
@@ -490,7 +494,7 @@ test.describe('approval and overlay focus', () => {
 		await expect(input()).toHaveAccessibleDescription(
 			'waiting for your decision · draft is not queued ' + sendKeys,
 		);
-		await page.keyboard.press('3');
+		await origin.press('3');
 		await expect(cards()).toHaveCount(0);
 		await expect(input()).toBeFocused();
 		await expect(input()).not.toHaveAccessibleDescription(
@@ -557,7 +561,7 @@ test.describe('approval and overlay focus', () => {
 			await page.keyboard.press('Escape');
 			await expect(page.locator('dialog[open]')).toHaveCount(0);
 			await expect(dialogs()).toBeFocused();
-			await expect(cards().getByRole('button')).toHaveCount(2);
+			await expect(cards().getByRole('radio')).toHaveCount(2);
 			await page.keyboard.press('2');
 			await expect(cards()).toHaveCount(0);
 			await expect(input()).toBeFocused();
@@ -643,8 +647,9 @@ test.describe('approval focus recovery', () => {
 		);
 		const dialog = fixture().getByRole('alertdialog');
 		await expect(dialog).toBeFocused();
-		const option = dialog.getByRole('button', {name: 'Allow'});
-		await option.click();
+		const option = dialog.getByRole('radio', {name: 'Allow'});
+		await option.check();
+		await dialog.getByRole('button', {name: 'Confirm'}).click();
 		await expect(dialog.getByRole('alert')).toBeVisible();
 		await expect(option).toBeEnabled();
 		await expect(dialog).toBeFocused();
@@ -753,8 +758,8 @@ test.describe('approval focus recovery', () => {
 			[request('A'), request('B')],
 		);
 		const dialogs = fixture().getByRole('alertdialog');
-		await expect(dialogs).toHaveCount(2);
-		await dialogs.nth(1).getByRole('button').focus();
+		await fixture().getByText('1 more request').click();
+		await fixture().getByRole('button', {name: 'fixture B'}).click();
 		await page.evaluate(
 			requests =>
 				(
@@ -762,8 +767,8 @@ test.describe('approval focus recovery', () => {
 				).approvalFixture.approvalHarness.render(requests),
 			[request('A'), request('C')],
 		);
-		await expect(dialogs.nth(1)).toContainText('fixture C');
-		await expect(dialogs).toHaveCount(2);
+		await expect(dialogs).toContainText('fixture A');
+		await expect(dialogs).toHaveCount(1);
 		await expect(dialogs.nth(0)).toBeFocused();
 	});
 });

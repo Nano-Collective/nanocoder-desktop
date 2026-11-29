@@ -118,8 +118,8 @@ test.describe('fc01-shaped delegation cards', () => {
 		await expect(page.getByRole('alertdialog')).toHaveCount(1);
 		await page
 			.getByRole('alertdialog')
-			.getByRole('button', {name: 'Allow'})
-			.click();
+			.getByRole('radio', {name: 'Allow'})
+			.press('1');
 		await expect(turnEnded(page)).toBeVisible();
 		await expect(cards().last()).toContainText('failed');
 		await expect(
@@ -308,8 +308,8 @@ test.describe('fc01-shaped delegation cards', () => {
 			await expect(page.getByRole('alertdialog')).toHaveCount(1);
 			await page
 				.getByRole('alertdialog')
-				.getByRole('button', {name: 'Allow'})
-				.click();
+				.getByRole('radio', {name: 'Allow'})
+				.press('1');
 			await expect(turnEnded(page)).toBeVisible();
 			await expect(cards()).toHaveCount(1);
 			await expect(cards().last()).toContainText('failed');

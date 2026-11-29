@@ -2,11 +2,12 @@ import * as React from 'react';
 import {Button} from '@/renderer/ui';
 import type {ThreadInfo} from '@/shared/ipc';
 
-export interface ArchivesDialogProps {
+interface ArchivesProps {
 	threads: readonly ThreadInfo[];
 	projectName: string | undefined;
 	now: Date;
 	pending: boolean;
+	onBack(): void;
 	onUnarchive(threadId: string): void;
 }
 
@@ -21,14 +22,17 @@ export function archivedAge(lastActivityAt: string, now: Date): string {
 	return weeks === 1 ? '1 week ago' : `${weeks} weeks ago`;
 }
 
-export function ArchivesDialogBody({
+export function ArchivedThreads({
 	threads,
 	projectName,
 	now,
 	pending,
 	onUnarchive,
-}: ArchivesDialogProps): React.ReactElement {
+	onBack,
+}: ArchivesProps): React.ReactElement {
 	const root = React.useRef<HTMLDivElement>(null);
+	const back = React.useRef<HTMLButtonElement>(null);
+	React.useLayoutEffect(() => { back.current?.focus(); }, []);
 	const rows = threads.length;
 	// Disabling the clicked button drops focus, so move it to a neighbouring row.
 	const focusIndex = React.useRef<number | null>(null);
@@ -37,10 +41,7 @@ export function ArchivesDialogBody({
 		const index = focusIndex.current;
 		focusIndex.current = null;
 		if (rows === 0) {
-			root.current
-				?.closest('dialog')
-				?.querySelector<HTMLButtonElement>('.dialog-close')
-				?.focus();
+			back.current?.focus();
 			return;
 		}
 		root.current
@@ -48,7 +49,13 @@ export function ArchivesDialogBody({
 			[Math.min(index, rows - 1)]?.focus();
 	}, [pending, rows]);
 	return (
-		<div ref={root}>
+		<section className="archive-page" aria-label="archived threads" onKeyDown={event => {
+			if (event.key === 'Escape') onBack();
+		}}>
+			<Button ref={back} onClick={onBack}>Back to conversation</Button>
+			<h2>Archived threads</h2>
+			<p>{projectName}</p>
+			<div ref={root}>
 			<p>
 				desktop metadata only. restoring a row does not select, resume or send
 				to Nanocoder.
@@ -81,14 +88,7 @@ export function ArchivesDialogBody({
 					))}
 				</ol>
 			)}
-		</div>
+			</div>
+		</section>
 	);
-}
-
-export function ArchivesDialogFooter({
-	onClose,
-}: {
-	onClose(): void;
-}): React.ReactElement {
-	return <Button onClick={onClose}>close</Button>;
 }

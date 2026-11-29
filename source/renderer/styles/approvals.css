@@ -1,6 +1,6 @@
 .approval-requests {
 	display: grid;
-	gap: var(--spacing-xxl);
+	gap: 4px;
 	min-width: 0;
 }
 
@@ -82,36 +82,47 @@
 	margin-top: 4px;
 }
 
-.approval-key-hints {
+.approval-options {
+	display: grid;
+	gap: 4px;
+	margin-top: 8px;
+}
+.approval-option {
 	display: flex;
-	flex-wrap: wrap;
-	gap: 7px;
-	margin-top: 10px;
+	align-items: center;
+	gap: 10px;
+	padding: 4px 10px;
+	min-height: 32px;
+	border-radius: 6px;
+	cursor: pointer;
 }
-
-.approval-key-hints .ui-button {
-	gap: 8px;
-	padding: 5px 11px;
-	border-radius: 7px;
-	background: transparent;
-	font-size: 13px;
-	line-height: 1.6;
-}
-
-.approval-key-hints .ui-button:not(:disabled) {
-	color: var(--colors-on-surface);
-}
-
-.approval-key-hints .ui-key-hint {
-	padding: 0 4px;
-	border-radius: var(--rounded-sm);
+.approval-option:has(:checked), .approval-option:hover {
 	background: var(--colors-surface-elevated);
-	color: var(--colors-on-surface-muted);
-	font-size: 13px;
-	line-height: 20px;
-	opacity: 1;
 }
-
+.approval-confirm {
+	justify-self: end;
+}
+.approval-toolbar {
+	display: flex;
+	align-items: start;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.approval-toolbar summary {
+	cursor: pointer;
+	padding: 6px;
+}
+.approval-toolbar details button {
+	display: block;
+}
+.shell-conversation-footer:has(.approval-requests[data-show-draft="false"]) .shell-composer,
+.shell-conversation-footer:has(.approval-requests) .composer-hint-row {
+	display: none;
+}
+.shell-conversation-footer:has(.approval-requests) {
+	max-height: 72%;
+	overflow-y: auto;
+}
 .approval-policy {
 	margin: 6px 0 7px;
 	line-height: 22px;

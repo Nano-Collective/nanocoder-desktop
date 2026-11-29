@@ -250,7 +250,6 @@ test('command shortcuts use the Mac symbol on macOS and Ctrl elsewhere (E-19)', 
 test('every overlay request has a dialog name for assistive technology (E-02, E-03, E-37)', t => {
 	t.is(dialogLabel('palette'), 'command palette');
 	t.is(dialogLabel('shortcuts'), 'keyboard shortcuts');
-	t.is(dialogLabel({kind: 'new-thread'}), 'new thread');
 	t.is(dialogLabel({kind: 'thread-menu', threadId: 'a'}), 'thread actions');
 	t.is(dialogLabel({kind: 'rename', threadId: 'a'}), 'rename thread');
 	t.is(dialogLabel({kind: 'archive', threadId: 'a'}), 'archive thread');
@@ -265,7 +264,6 @@ test('workspace dialogs take their accessible names from the overlay labels (E-0
 	t.is(dialogLabel('projects'), 'your projects');
 	t.is(dialogLabel('runtime'), 'runtime details');
 	t.is(dialogLabel('capabilities'), 'capabilities, with reasons');
-	t.is(dialogLabel('archives'), 'archived threads');
 	t.is(dialogLabel('diagnostics'), 'review captured diagnostics');
 });
 

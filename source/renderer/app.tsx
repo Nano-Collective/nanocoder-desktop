@@ -7,6 +7,7 @@ import {
 	useState,
 } from 'react';
 import {AppShell} from '@/renderer/app-shell';
+import {ArchivedThreads} from '@/renderer/archives-dialog';
 import {ApprovalRequests} from '@/renderer/approval-requests';
 import logoUrl from '@/renderer/assets/nano-collective-avatar.png';
 import {
@@ -189,6 +190,10 @@ export function App() {
 	const [importFor, setImportFor] = useState<string | null>(null);
 	const importOpen =
 		sessionImports.ready && importFor !== null && importFor === projectId;
+	const [archiveFor, setArchiveFor] = useState<string | null>(null);
+	const archivesOpen = projectId !== null && archiveFor === projectId;
+	const readingChat = !importOpen && !archivesOpen;
+	const archiveOpener = useRef<HTMLElement | null>(null);
 	const [importFocus, setImportFocus] = useState(0);
 	const thread =
 		workspace.threads.find(row => row.id === workspace.activeThreadId) ?? null;
@@ -343,7 +348,7 @@ export function App() {
 		setFindScope(threadScope);
 		setTranscriptFind(current => closeFind(current));
 	}
-	const findShown = transcriptFind.open && thread !== null && !importOpen;
+	const findShown = transcriptFind.open && thread !== null && readingChat;
 	const transcriptMatches = useMemo(
 		() =>
 			findShown
@@ -369,7 +374,7 @@ export function App() {
 		findInput.current?.select();
 	}, [findFocus]);
 	const openTranscriptFind = (opener: HTMLElement | null) => {
-		if (!thread || importOpen) return;
+		if (!thread || !readingChat) return;
 		// Return to the conversation when the workbench occupies the canvas.
 		if (inspectorOpen && document.querySelector('.shell-canvas[data-takeover="true"]'))
 			setInspector(null);
@@ -410,7 +415,7 @@ export function App() {
 			modalOpen: modalOpen || dialogOpen,
 			...detectFindFocusContext(event.target),
 			hasDiff: reviewPanelRef.current?.hasOpenDiff() ?? false,
-			hasTranscript: !!thread && !importOpen,
+			hasTranscript: !!thread && readingChat,
 		});
 		if (route === 'diff') reviewPanelRef.current?.openFind(focusedElement());
 		if (route === 'transcript') openTranscriptFind(focusedElement());
@@ -899,6 +904,7 @@ export function App() {
 			id !== workspace.activeThreadId
 		)
 			openOverlay({kind: 'other-thread', threadId: runningThreadId});
+		setArchiveFor(null);
 		setImportFor(null);
 		return controls.open(id);
 	};
@@ -922,8 +928,24 @@ export function App() {
 		});
 	};
 	const onNew = () => {
+		setArchiveFor(null);
 		setImportFor(null);
-		openOverlay({kind: 'new-thread'});
+		if (!projectId || workspace.pending || workspace.loading) return;
+		if (window.matchMedia('(max-width: 840px)').matches) setInspector(null);
+		const reuse = thread?.runState === 'new' && thread.archiveState === 'active' &&
+			!draft && !attached.length && !transcript.items.length;
+		const request = {projectId, threadId: thread?.id ?? '', settled: false};
+		paletteFocus.current = request;
+		void (reuse ? Promise.resolve(thread.id) : controls.create()).then(id => {
+			if (paletteFocus.current !== request) return;
+			if (!id) {
+				paletteFocus.current = null;
+				return;
+			}
+			request.threadId = id;
+			request.settled = true;
+			setPaletteFocusRevision(value => value + 1);
+		});
 	};
 	const onRename = (threadId: string) =>
 		openOverlay({kind: 'rename', threadId});
@@ -937,6 +959,7 @@ export function App() {
 		overlays.current?.notify(message),
 	);
 	const openImportPage = () => {
+		setArchiveFor(null);
 		setImportFocus(request => request + 1);
 		setImportFor(projectId);
 	};
@@ -1025,14 +1048,11 @@ export function App() {
 		threads: workspace.threads,
 		projectId,
 		projectName: currentProject?.displayName ?? 'selected project',
-		defaultMode: currentProject?.defaultMode,
 		pending,
 		projectBusy: rootBusy,
 		renameDisabledReason,
 		deleteHistoryDisabledReason,
 		actions: {
-			create: controls.create,
-			setDraft: controls.setDraft,
 			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
@@ -1075,15 +1095,6 @@ export function App() {
 			modelGate: modelControls.controls?.modelGate ?? null,
 			agent: agent ?? null,
 			thread,
-		},
-		archives: {
-			threads: workspace.threads.filter(row => row.archiveState === 'archived'),
-			projectName: currentProject?.displayName,
-			now: new Date(),
-			pending,
-			onUnarchive: id => {
-				void controls.archive(id, false);
-			},
 		},
 		diagnostics: review.snapshot
 			? {
@@ -1227,7 +1238,7 @@ export function App() {
 					shortcut: `${commandModifier(navigator.platform)}F`,
 					keywords: 'search text transcript messages tools output',
 					disabledReason:
-						thread && !importOpen ? undefined : 'open a thread first',
+						thread && readingChat ? undefined : 'open a thread first',
 					run: () => {
 						paletteFind.current = 'conversation';
 					},
@@ -1288,9 +1299,9 @@ export function App() {
 						Nanocoder <span className="brand-desktop">Desktop</span>
 					</>
 				}
-				threadTitle={importOpen ? 'saved sessions' : thread?.title}
+				threadTitle={archivesOpen ? 'archived threads' : importOpen ? 'saved sessions' : thread?.title}
 				onOpenThreadMenu={
-					thread
+					readingChat && thread
 						? () => openOverlay({kind: 'thread-menu', threadId: thread.id})
 						: undefined
 				}
@@ -1464,7 +1475,12 @@ export function App() {
 							onOpen={id => {
 								void openThread(id);
 							}}
-							onOpenArchives={opener => openDialog('archives', opener)}
+							onOpenArchives={opener => {
+								archiveOpener.current = opener;
+								setImportFor(null);
+								setArchiveFor(projectId);
+								if (window.matchMedia('(max-width: 840px)').matches) setInspector(null);
+							}}
 							onOpenImport={openImportPage}
 						/>
 						{projectId && (
@@ -1485,14 +1501,14 @@ export function App() {
 						)}
 					</>
 				}
-				statusBadges={thread && <StatusBadge status={turnStatus} />}
+				statusBadges={readingChat && thread && <StatusBadge status={turnStatus} />}
 				streamTools={
 					<>
 						<TrustFeedback feedback={projectControls.feedback} />
 						{processState?.status !== 'ready' &&
 							!recoveryInFailure &&
 							recoveryTools}
-						{!thread && !importOpen && (
+						{!thread && readingChat && (
 							<WelcomePage
 								logoSrc={logoUrl}
 								projects={projectControls.projects}
@@ -1512,10 +1528,10 @@ export function App() {
 					</>
 				}
 				composerPlacement={
-					centredComposer && !importOpen ? 'centred' : 'bottom'
+					centredComposer && readingChat ? 'centred' : 'bottom'
 				}
 				followKey={
-					thread && !importOpen ? `${projectId ?? ''}:${thread.id}` : undefined
+					thread && readingChat ? `${projectId ?? ''}:${thread.id}` : undefined
 				}
 				findBar={
 					findShown ? (
@@ -1543,6 +1559,8 @@ export function App() {
 							mode={thread.mode}
 							busy={sending}
 							fallbackFocus={composerInput}
+							stopping={stopping}
+							onCancel={() => void cancel()}
 							onAnswer={(id, optionId) =>
 								controls.answer(thread.id, id, optionId)
 							}
@@ -1550,13 +1568,15 @@ export function App() {
 					)
 				}
 				composer={
-					importOpen ? null : thread?.runState === 'view-only' ? (
+					!readingChat ? null : thread?.runState === 'view-only' ? (
 						<ViewOnlyFooter />
 					) : (
 						outcome?.status === 'connected' &&
 						thread &&
 						composerState.visible && (
 							<Composer
+								emptyThread={centredComposer}
+								onOpenFiles={() => setInspector('files')}
 								draft={draft}
 								editable={editable}
 								sendReason={sendReason}
@@ -1614,6 +1634,19 @@ export function App() {
 					)
 				}
 			>
+				{archivesOpen && (
+					<ArchivedThreads
+						threads={workspace.threads.filter(row => row.archiveState === 'archived')}
+						projectName={currentProject?.displayName}
+						now={new Date()}
+						pending={pending}
+						onUnarchive={id => void controls.archive(id, false)}
+						onBack={() => {
+							setArchiveFor(null);
+							archiveOpener.current?.focus();
+						}}
+					/>
+				)}
 				{importOpen && (
 					<SessionImportList
 						key={projectId}
@@ -1637,7 +1670,7 @@ export function App() {
 						onImport={importSession}
 					/>
 				)}
-				{!importOpen && thread && (
+				{readingChat && thread && (
 					<ConversationStream
 						key={`${projectId}:${thread.id}`}
 						transcript={transcript}
@@ -1678,7 +1711,7 @@ export function App() {
 						}
 					/>
 				)}
-				{!importOpen && thread && (
+				{readingChat && thread && (
 					<ThreadRecoveryNotice
 						thread={thread}
 						projectName={currentProject?.displayName}

@@ -735,11 +735,7 @@ test('#106 a failed turn row stays beside its turn after the thread is rebuilt f
 
 		// Leaving the thread and coming back asks main for a fresh snapshot.
 		await page.getByRole('button', {name: 'new thread', exact: true}).click();
-		const dialog = page.getByRole('dialog', {name: 'new thread', exact: true});
-		await dialog
-			.getByRole('button', {name: 'keep as new thread draft', exact: true})
-			.click();
-		await expect(dialog).toBeHidden();
+		await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
 		await page
 			.getByRole('region', {name: 'project threads'})
 			.getByRole('button', {name: /^failed turn one · /})

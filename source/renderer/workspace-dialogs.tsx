@@ -1,10 +1,5 @@
 import * as React from 'react';
 import {
-	ArchivesDialogBody,
-	ArchivesDialogFooter,
-	type ArchivesDialogProps,
-} from '@/renderer/archives-dialog';
-import {
 	CapabilitiesDialogBody,
 	CapabilitiesDialogFooter,
 	type CapabilitiesDialogProps,
@@ -36,7 +31,6 @@ export interface WorkspaceDialogsProps {
 	projects: ProjectsDialogProps;
 	runtime: RuntimeDialogProps;
 	capabilities: CapabilitiesDialogProps;
-	archives: ArchivesDialogProps;
 	diagnostics: DiagnosticsDialogProps | null;
 	settings: Omit<SettingsDialogProps, 'onClose'>;
 }
@@ -48,7 +42,6 @@ export function WorkspaceDialogs({
 	projects,
 	runtime,
 	capabilities,
-	archives,
 	diagnostics,
 	settings,
 }: WorkspaceDialogsProps): React.ReactElement | null {
@@ -80,17 +73,6 @@ export function WorkspaceDialogs({
 					footer={<CapabilitiesDialogFooter onClose={onClose} />}
 				>
 					<CapabilitiesDialogBody {...capabilities} />
-				</DialogShell>
-			);
-		case 'archives':
-			return (
-				<DialogShell
-					title={workspaceDialogLabels.archives}
-					closeLabel={closeLabel}
-					onClose={onClose}
-					footer={<ArchivesDialogFooter onClose={onClose} />}
-				>
-					<ArchivesDialogBody {...archives} />
 				</DialogShell>
 			);
 		case 'diagnostics':

@@ -59,7 +59,7 @@ test('thread palette exposes the actual new rename and archive callbacks (CHAT-0
 test('new thread shows the new thread shortcut and opens its dialog (D1, E-12, E-19)', t => {
 	const {actions} = fixture();
 	t.is(actions[0]?.shortcut, '⌘N');
-	t.true(actions[0]?.opensDialog);
+	t.falsy(actions[0]?.opensDialog);
 	const bare = fixture({projectName: undefined}).actions;
 	t.is(bare[0]?.label, 'new thread');
 });

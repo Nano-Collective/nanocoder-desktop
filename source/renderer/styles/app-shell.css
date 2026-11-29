@@ -350,9 +350,10 @@
 }
 
 .shell-find-bar > .find-bar {
-	width: 100%;
-	max-width: 740px;
-	margin-inline: auto;
+	box-sizing: border-box;
+	width: min(100%, 350px);
+	min-height: 40px;
+	margin-inline-start: auto;
 }
 
 @media (max-width: 1050px) {

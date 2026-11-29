@@ -116,7 +116,6 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 				<button
 					type="button"
 					className="sidebar-link"
-					aria-haspopup="dialog"
 					onClick={event => props.onOpenArchives(event.currentTarget)}
 				>
 					<Icon name="archive" />

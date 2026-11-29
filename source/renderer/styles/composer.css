@@ -242,3 +242,39 @@
 .shell-stream[data-composer-placement="centred"] .shell-composer {
 	padding-bottom: 0;
 }
+
+.composer-title {
+	margin: 0 0 18px;
+	text-align: center;
+	font-size: 24px;
+	font-weight: 500;
+}
+
+.composer-project {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: -14px -12px 12px;
+	padding: 9px 16px;
+	background: var(--colors-surface-elevated);
+	overflow-wrap: anywhere;
+}
+
+.shell-composer {
+	container-type: inline-size;
+}
+
+@container (max-width: 520px) {
+	.composer-model-hint {
+		display: none;
+	}
+
+	.composer .composer-control-rail {
+		flex-wrap: wrap;
+	}
+}
+
+.shell-stream[data-composer-placement="centred"] .composer {
+	max-width: 672px;
+	margin-inline: auto;
+}

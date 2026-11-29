@@ -24,8 +24,6 @@ const thread: ThreadInfo = {
 };
 
 const actions: ThreadDialogActions = {
-	create: async () => true,
-	setDraft() {},
 	open: async () => true,
 	rename: async () => true,
 	archive: async () => true,
@@ -47,7 +45,6 @@ function render(
 		threads,
 		projectId: 'fixture-project',
 		projectName: 'tide',
-		defaultMode: 'normal',
 		pending: false,
 		projectBusy: false,
 		actions,
@@ -139,34 +136,6 @@ test('remove confirmation states that Nanocoder history stays put (B1, E-03)', t
 	t.true(html.includes('stays where it is.'));
 	t.regex(html, /data-autofocus[^>]*>cancel</);
 	t.true(html.includes('remove from desktop'));
-});
-
-test('new thread dialog uses the mockup copy and refuses without a project (D1, E-26)', t => {
-	const html = render({kind: 'new-thread'});
-	t.true(html.includes('new thread in tide'));
-	t.true(
-		html.includes(
-			'the session will be created on the first send, not when you open this draft.',
-		),
-	);
-	t.true(html.includes('what would you like to work on?'));
-	t.true(
-		html.includes(
-			'project default · normal. yolo is never restored or used as a default.',
-		),
-	);
-	t.true(html.includes('keep as new thread draft'));
-	t.false(html.includes('select a project first'));
-
-	const noProject = render({kind: 'new-thread'}, {projectId: null});
-	t.true(noProject.includes('select a project first'));
-	t.true(noProject.includes('disabled=""'));
-});
-
-test('new thread dialog leaves out the mode line when the project default is unknown (D1)', t => {
-	const html = render({kind: 'new-thread'}, {defaultMode: undefined});
-	t.false(html.includes('project default'));
-	t.true(html.includes('keep as new thread draft'));
 });
 
 test('other-thread notice names the running thread and offers both ways out (E-37)', t => {

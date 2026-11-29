@@ -80,7 +80,7 @@ test('archived rows stay out of the rail; the archived link opens their dialog (
 	const html = render({threads: [thread, archived]});
 	t.regex(
 		html,
-		/<button type="button" class="sidebar-link" aria-haspopup="dialog"[^>]*>[\s\S]*?archived[\s\S]*?sidebar-link-count">1</,
+		/<button type="button" class="sidebar-link"[^>]*>[\s\S]*?archived[\s\S]*?sidebar-link-count">1</,
 	);
 	t.false(html.includes('fixture archived'));
 	t.false(html.includes('aria-label="archived threads"'));
