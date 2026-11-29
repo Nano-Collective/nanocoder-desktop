@@ -57,6 +57,7 @@ export interface ComposerProps {
 	onRestoreStash?(stashId?: string): void;
 	followUp?: QueuedFollowUp | null;
 	followUpPending?: boolean;
+	composerReady?: boolean;
 	promptHistory?: readonly string[];
 	historyScope?: string;
 	inputRef?: React.RefObject<HTMLTextAreaElement | null>;
@@ -257,6 +258,9 @@ export function Composer(props: ComposerProps) {
 				>
 					<span className="composer-followup-badge">
 						{props.followUp.status === 'armed' ? 'queued' : 'held'}
+						{(props.followUp.citationCount ?? 0) > 0
+							? ` · ${props.followUp.citationCount === 1 ? '1 citation' : `${props.followUp.citationCount} citations`}`
+							: ''}
 					</span>
 					<span className="composer-followup-text">{props.followUp.text}</span>
 					<div className="composer-followup-actions">
@@ -439,7 +443,7 @@ export function Composer(props: ComposerProps) {
 								submit();
 								return;
 							}
-							if (props.promptHistory) {
+							if (props.promptHistory && props.composerReady !== false) {
 								const step = stepPromptHistory(activeWalk, {
 									event: keyEvent,
 									draft: props.draft,

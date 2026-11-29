@@ -14,6 +14,8 @@ export interface StashShortcutEvent {
 	ctrlKey: boolean;
 	altKey: boolean;
 	shiftKey: boolean;
+	isComposing?: boolean;
+	keyCode?: number;
 }
 
 export interface StashRouteInput {
@@ -26,7 +28,8 @@ export interface StashRouteInput {
 }
 
 const menuPreviewLength = 60;
-const blockedSelector = '.terminal-panel, [data-stash-ignore="true"]';
+const blockedSelector =
+	'.terminal-panel, .find-bar, [data-stash-ignore="true"]';
 const fieldSelector = 'input, textarea, [contenteditable]';
 
 interface ElementLike {
@@ -39,6 +42,7 @@ export function isStashShortcut(
 	event: StashShortcutEvent,
 	_platform?: string,
 ): boolean {
+	if (event.isComposing || event.keyCode === 229) return false;
 	return (
 		(event.metaKey || event.ctrlKey) &&
 		!event.altKey &&

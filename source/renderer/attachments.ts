@@ -1,4 +1,3 @@
-import {citationChipLabel} from '@/renderer/passage-citation';
 import type {PromptAttachment} from '@/shared/ipc';
 
 export const MAX_ATTACHMENTS = 20;
@@ -16,8 +15,6 @@ export const attachmentKey = (projectId: string, threadId: string): string =>
 	`${projectId}\u0000${threadId}`;
 
 export function labelFor(item: PromptAttachment): string {
-	if (item.kind === 'citation')
-		return citationChipLabel(item.quote, item.comment);
 	if (item.kind === 'file') return item.path;
 	if (item.kind === 'browser-page') {
 		try {

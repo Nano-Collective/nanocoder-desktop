@@ -98,7 +98,7 @@ test('the row attribute and the ignore list keep the names the transcript uses',
 	t.is(CITE_ROW_ATTR, 'data-cite-row-key');
 	t.is(
 		CITE_IGNORE_SELECTOR,
-		'.stream-message-actions, .stream-reported, .stream-code-copy, .stream-copy',
+		'.stream-message-actions, .stream-reported, .stream-code-copy, .stream-copy, .stream-local-link, button, a, input, textarea, select, summary, [role="button"]',
 	);
 });
 
@@ -168,6 +168,7 @@ for (const className of [
 	'stream-reported',
 	'stream-code-copy',
 	'stream-copy',
+	'stream-local-link',
 ]) {
 	test(`a passage that starts or ends in .${className} is refused`, t => {
 		const {first, firstBody} = conversation();
@@ -179,6 +180,58 @@ for (const className of [
 		t.is(resolveAssistantSelection(selecting('x', body, control), 100), null);
 	});
 }
+
+test('selections inside interactive controls or spanning across them are refused', t => {
+	const {first, firstBody} = conversation();
+	const button = el('button', {}, first);
+	const link = el('a', {}, first);
+	const roleButton = el('span', {role: 'button'}, first);
+	const body = new FakeText(firstBody);
+	t.is(
+		resolveAssistantSelection(selecting('click', new FakeText(button)), 100),
+		null,
+	);
+	t.is(
+		resolveAssistantSelection(
+			selecting('http://127.0.0.1', new FakeText(link)),
+			100,
+		),
+		null,
+	);
+	t.is(
+		resolveAssistantSelection(selecting('open', new FakeText(roleButton)), 100),
+		null,
+	);
+	// Endpoints in plain text, but interior intersects a button descendant.
+	const rowWithButton = Object.assign(first, {
+		querySelectorAll: () => [button],
+	});
+	const spanning: SelectionLike = {
+		rangeCount: 1,
+		isCollapsed: false,
+		toString: () => 'before copy after',
+		getRangeAt: () => ({
+			startContainer: body,
+			endContainer: new FakeText(el('p', {}, rowWithButton)),
+			intersectsNode: node => node === button,
+		}),
+	};
+	t.is(resolveAssistantSelection(spanning, 100), null);
+});
+
+test('multiline citation comments are refused by validateCitationDraft', t => {
+	t.is(
+		validateCitationDraft({
+			quote: 'valid quote',
+			comment: 'line one\nline two',
+			existingCount: 0,
+			maxQuoteLength: 100,
+			maxCommentLength: 100,
+			maxCitations: 10,
+		}),
+		'comment must be a single line',
+	);
+});
 
 test('a row with an empty key cannot be cited', t => {
 	const row = el('article', {[CITE_ROW_ATTR]: ''}, el('section'));

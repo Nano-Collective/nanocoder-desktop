@@ -11,10 +11,10 @@ import {
 } from '@/renderer/composer-queue';
 import {
 	type ClaimFollowUpResult,
+	type ClaimStashResult,
 	type ComposerThreadState,
 	type DraftStash,
 	type PassageCitation,
-	type PopStashResult,
 	type QueuedFollowUp,
 } from '@/shared/composer';
 import {type IpcResult, MAX_PROMPT_LENGTH} from '@/shared/ipc';
@@ -174,8 +174,14 @@ function fakeBridge() {
 		stashDraft: [] as Array<
 			Waiting<FollowUpScope & {text: string}, ComposerThreadState>
 		>,
-		popStash: [] as Array<
-			Waiting<FollowUpScope & {stashId?: string}, PopStashResult>
+		claimStash: [] as Array<
+			Waiting<FollowUpScope & {stashId?: string}, ClaimStashResult>
+		>,
+		consumeStash: [] as Array<
+			Waiting<
+				FollowUpScope & {stashId: string; claimToken: string},
+				ComposerThreadState
+			>
 		>,
 	};
 	const hold = <Input, Result>(
@@ -194,7 +200,8 @@ function fakeBridge() {
 		addCitation: input => hold(waiting.addCitation, input),
 		removeCitation: input => hold(waiting.removeCitation, input),
 		stashDraft: input => hold(waiting.stashDraft, input),
-		popStash: input => hold(waiting.popStash, input),
+		claimStash: input => hold(waiting.claimStash, input),
+		consumeStash: input => hold(waiting.consumeStash, input),
 	};
 	return {bridge, waiting};
 }
@@ -587,9 +594,7 @@ test('citations and stashes update controller state and respect thread switches 
 	t.true(await adding);
 	t.deepEqual(controller.getState().citations, [citation]);
 
-	const removing = controller.removeCitation(citation.id);
-	next(waiting.removeCitation).answer(ok(composerState(null, [], [])));
-	t.true(await removing);
+	controller.dropCitations([citation.id]);
 	t.deepEqual(controller.getState().citations, []);
 
 	const stash: DraftStash = {
@@ -602,29 +607,43 @@ test('citations and stashes update controller state and respect thread switches 
 	t.true(await stashing);
 	t.deepEqual(controller.getState().stashes, [stash]);
 
-	const popping = controller.popStash(stash.id);
-	next(waiting.popStash).answer(
-		ok<PopStashResult>({
-			restored: true,
+	const claiming = controller.claimStash(stash.id);
+	next(waiting.claimStash).answer(
+		ok<ClaimStashResult>({
+			claimed: true,
+			stashId: stash.id,
+			claimToken: 'stash-token-1',
 			text: stash.text,
-			state: composerState(null, [], []),
+			state: composerState(null, [], [stash]),
 		}),
 	);
-	t.deepEqual(await popping, {status: 'restored', text: stash.text});
+	t.deepEqual(await claiming, {
+		status: 'claimed',
+		stashId: stash.id,
+		claimToken: 'stash-token-1',
+		text: stash.text,
+	});
+	t.deepEqual(controller.getState().stashes, [stash]);
+
+	const consuming = controller.consumeStash(stash.id, 'stash-token-1');
+	next(waiting.consumeStash).answer(ok(composerState(null, [], [])));
+	t.true(await consuming);
 	t.deepEqual(controller.getState().stashes, []);
 
-	// Stale popStash result after switching threads is dropped.
-	const stalePop = controller.popStash();
+	// Stale claimStash result after switching threads is dropped.
+	const staleClaim = controller.claimStash();
 	const switching = controller.select('project', 'thread-b');
-	next(waiting.popStash).answer(
-		ok<PopStashResult>({
-			restored: true,
+	next(waiting.claimStash).answer(
+		ok<ClaimStashResult>({
+			claimed: true,
+			stashId: 'stash-stale',
+			claimToken: 'stash-token-2',
 			text: 'stale draft',
 			state: composerState(null, [], []),
 		}),
 	);
 	next(waiting.get).answer(threadState(null));
-	t.deepEqual(await stalePop, {status: 'unavailable'});
+	t.deepEqual(await staleClaim, {status: 'unavailable'});
 	await switching;
 	t.is(controller.getState().threadId, 'thread-b');
 });

@@ -173,6 +173,7 @@ export function createThreadWorkspace(options: {
 			attachments?: PromptAttachment[],
 			text?: string,
 			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
+			citationIds?: string[],
 		) => {
 			const threadId = workspace.activeThreadId;
 			if (
@@ -190,6 +191,7 @@ export function createThreadWorkspace(options: {
 				ticket.text,
 				attachments,
 				followUpClaim,
+				citationIds,
 			);
 			conversations.finishTurn(ticket, result);
 			return result;

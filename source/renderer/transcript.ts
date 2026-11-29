@@ -21,6 +21,7 @@ export type TranscriptItem = (
 			messageId?: string;
 			rowId?: string;
 			attachmentSummary?: string[];
+			consumedCitationIds?: string[];
 			excludeFromHistory?: true;
 			// Epoch ms seen live by this renderer; never persisted or estimated.
 			at?: number;
@@ -410,6 +411,9 @@ function applyContent(
 						text: event.text,
 						...(event.type === 'user' && event.attachmentSummary
 							? {attachmentSummary: event.attachmentSummary}
+							: {}),
+						...(event.type === 'user' && event.consumedCitationIds
+							? {consumedCitationIds: event.consumedCitationIds}
 							: {}),
 						...(event.type === 'user' && event.excludeFromHistory
 							? {excludeFromHistory: true as const}

@@ -3,6 +3,7 @@ import type {ContentBlock} from '@agentclientprotocol/sdk';
 import {oneLine, PAGE_DATA_LABEL} from '@/main/browser/page-data';
 import type {FileService} from '@/main/files/file-service';
 import {IpcFailure} from '@/main/ipc/handle-request';
+import type {PassageCitation} from '@/shared/composer';
 import type {ProjectInfo, PromptAttachment} from '@/shared/ipc';
 
 export interface ResolvedAttachments {
@@ -25,6 +26,33 @@ function compactPreview(text: string, limit: number): string {
 		.trimEnd()}…`;
 }
 
+// Formats main-owned cited assistant passages for one prompt only (CHAT-16).
+export function formatCitationAttachments(
+	citations: readonly Pick<PassageCitation, 'quote' | 'comment'>[],
+): ResolvedAttachments {
+	const blocks: ContentBlock[] = [];
+	const summary: string[] = [];
+	for (const item of citations) {
+		const quoted = item.quote
+			.replace(/\r?\n$/u, '')
+			.split(/\r?\n/u)
+			.map(line => `> ${line}`)
+			.join('\n');
+		const comment = item.comment?.trim();
+		blocks.push({
+			type: 'text',
+			text: comment
+				? `Cited assistant passage:\n${quoted}\nComment: ${comment}`
+				: `Cited assistant passage:\n${quoted}`,
+		});
+		const preview = compactPreview(item.quote, 60);
+		summary.push(
+			comment ? `cited: “${preview}” (with note)` : `cited: “${preview}”`,
+		);
+	}
+	return {blocks, summary};
+}
+
 // Files are checked through the file service, so an attachment gets exactly the
 // same refusals as the browser: nothing outside the project, nothing in .git,
 // no binary or oversized content (FILE-08, SEC-03). With embedded context the
@@ -44,25 +72,6 @@ export async function resolveAttachments(
 	const blocks: ContentBlock[] = [];
 	const summary: string[] = [];
 	for (const item of attachments) {
-		if (item.kind === 'citation') {
-			const quoted = item.quote
-				.replace(/\r?\n$/u, '')
-				.split(/\r?\n/u)
-				.map(line => `> ${line}`)
-				.join('\n');
-			const comment = item.comment?.trim();
-			blocks.push({
-				type: 'text',
-				text: comment
-					? `Cited assistant passage:\n${quoted}\nComment: ${comment}`
-					: `Cited assistant passage:\n${quoted}`,
-			});
-			const preview = compactPreview(item.quote, 60);
-			summary.push(
-				comment ? `cited: “${preview}” (with note)` : `cited: “${preview}”`,
-			);
-			continue;
-		}
 		if (item.kind === 'browser-page') {
 			if (!pages)
 				throw new IpcFailure('VALIDATION', 'The browser page is unavailable');

@@ -40,7 +40,11 @@ export function registerComposerHandlers(
 				.min(1)
 				.max(MAX_CITATION_QUOTE_LENGTH)
 				.refine(value => value.trim().length > 0),
-			comment: z.string().max(MAX_CITATION_COMMENT_LENGTH).optional(),
+			comment: z
+				.string()
+				.max(MAX_CITATION_COMMENT_LENGTH)
+				.regex(/^[^\r\n]*$/u)
+				.optional(),
 		}),
 		removeCitation: z.strictObject({
 			...thread,
@@ -54,9 +58,14 @@ export function registerComposerHandlers(
 				.max(MAX_STASH_LENGTH)
 				.refine(value => value.trim().length > 0),
 		}),
-		popStash: z.strictObject({
+		claimStash: z.strictObject({
 			...thread,
 			stashId: z.uuid().optional(),
+		}),
+		consumeStash: z.strictObject({
+			...thread,
+			stashId: z.uuid(),
+			claimToken: z.uuid(),
 		}),
 	};
 	const handle = <K extends keyof ComposerRequests>(
@@ -93,5 +102,6 @@ export function registerComposerHandlers(
 	handle('addCitation', (active, request) => active.addCitation(request));
 	handle('removeCitation', (active, request) => active.removeCitation(request));
 	handle('stashDraft', (active, request) => active.stashDraft(request));
-	handle('popStash', (active, request) => active.popStash(request));
+	handle('claimStash', (active, request) => active.claimStash(request));
+	handle('consumeStash', (active, request) => active.consumeStash(request));
 }

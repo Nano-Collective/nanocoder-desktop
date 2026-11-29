@@ -99,11 +99,16 @@ test('the preload bridge exposes typed methods only', async () => {
 		};
 	});
 	expect(nested.composer).toEqual([
+		'addCitation',
 		'claimFollowUp',
+		'claimStash',
 		'clearFollowUp',
+		'consumeStash',
 		'get',
 		'holdFollowUp',
 		'queueFollowUp',
+		'removeCitation',
+		'stashDraft',
 	]);
 	expect(nested.files).toEqual(
 		['list', 'onEvent', 'openInEditor', 'preview', 'reveal'].sort(),

@@ -1,6 +1,5 @@
 import test, {type ExecutionContext} from 'ava';
 import {
-	type CitationConsumptionItem,
 	type ComposerStateOptions,
 	createComposerStateService,
 } from '@/main/composer/composer-state';
@@ -42,6 +41,14 @@ function keyOf(projectId: string, threadId: string): string {
 	return `${projectId}:${threadId}`;
 }
 
+const defaultAssistantMessage = [
+	'  first line\n\tsecond line  ',
+	'alpha beta first second fine after quote quoted context one too many',
+	...Array.from({length: 12}, (_, index) => `passage ${index}`),
+	'x'.repeat(MAX_CITATION_QUOTE_LENGTH),
+	emoji,
+].join('\n');
+
 // Fake thread store: which threads exist, take follow-ups and run turns.
 function fixture(
 	threads: Array<[string, string]> = [
@@ -65,6 +72,7 @@ function fixture(
 			[...runs.values()].some(
 				run => run.projectId === projectId && run.threadId !== excludeThreadId,
 			),
+		getAssistantMessage: () => defaultAssistantMessage,
 	};
 	return {
 		service: createComposerStateService(options),
@@ -786,7 +794,7 @@ test('a citation comment is trimmed, and a blank one is stored as none', t => {
 		...ref,
 		rowKey: 'message-2',
 		quote: 'beta',
-		comment: ' \n ',
+		comment: ' \t ',
 	});
 	const [withComment, blank] = state.citations;
 	t.is(withComment.comment, 'why this');
@@ -905,100 +913,173 @@ test('citations and stashes are kept per project and thread', t => {
 	const otherProject = {projectId: projectB, threadId: threadA};
 	t.deepEqual(f.service.get(sibling), withFollowUp(null));
 	t.deepEqual(f.service.get(otherProject), withFollowUp(null));
-	const item = {id: citation.id, quote: 'alpha'};
-	t.false(
-		f.service.canConsumeCitations(sibling.projectId, sibling.threadId, [item]),
-	);
-	t.false(
-		f.service.consumeCitations(otherProject.projectId, otherProject.threadId, [
-			item,
+	t.is(
+		f.service.resolveCitations(sibling.projectId, sibling.threadId, [
+			citation.id,
 		]),
+		null,
 	);
-	t.false(f.service.popStash({...sibling, stashId: stash.id}).restored);
+	t.is(
+		f.service.reserveCitations(otherProject.projectId, otherProject.threadId, [
+			citation.id,
+		]),
+		null,
+	);
+	t.false(f.service.claimStash({...sibling, stashId: stash.id}).claimed);
 	t.is(f.service.get(ref).citations.length, 1);
 	t.is(f.service.get(ref).stashes.length, 1);
 });
 
-test('citations are consumed only with their exact id, passage and comment', t => {
+test('citations resolve and reserve by exact id list, all or nothing', t => {
 	const f = fixture();
 	f.service.addCitation({
 		...ref,
-		rowKey: 'message-1',
+		rowKey: 'assistant:0',
 		quote: 'alpha',
 		comment: 'keep this',
 	});
-	f.service.addCitation({...ref, rowKey: 'message-2', quote: 'beta'});
+	f.service.addCitation({...ref, rowKey: 'assistant:1', quote: 'beta'});
 	const [withComment, plain] = f.service.get(ref).citations;
-	const exact: CitationConsumptionItem[] = [
-		{id: withComment.id, quote: 'alpha', comment: 'keep this'},
-		{id: plain.id, quote: 'beta'},
+	const exact = [withComment.id, plain.id];
+	const badLists = [
+		[unknownId],
+		[withComment.id, withComment.id],
+		[withComment.id, unknownId],
 	];
-	const mismatches: CitationConsumptionItem[][] = [
-		[{...exact[0], quote: 'ALPHA'}],
-		[{...exact[0], comment: 'other'}],
-		[{id: withComment.id, quote: 'alpha'}],
-		[{id: plain.id, quote: 'beta', comment: ''}],
-		[{id: unknownId, quote: 'alpha'}],
-		[exact[0], exact[0]],
-	];
-	for (const items of mismatches) {
-		t.false(f.service.canConsumeCitations(projectA, threadA, items));
-		t.false(f.service.consumeCitations(projectA, threadA, items));
+	for (const ids of badLists) {
+		t.is(f.service.resolveCitations(projectA, threadA, ids), null);
+		t.is(f.service.reserveCitations(projectA, threadA, ids), null);
 	}
 	t.is(f.service.get(ref).citations.length, 2);
-	t.true(f.service.canConsumeCitations(projectA, threadA, exact));
-	t.true(f.service.consumeCitations(projectA, threadA, exact));
-	t.deepEqual(f.service.get(ref), withFollowUp(null));
+	t.deepEqual(f.service.resolveCitations(projectA, threadA, exact), [
+		withComment,
+		plain,
+	]);
+	const reservation = f.service.reserveCitations(projectA, threadA, exact);
+	t.truthy(reservation);
+	if (!reservation) return;
+	// Reserved citations cannot be reserved again until released.
+	t.is(f.service.reserveCitations(projectA, threadA, [withComment.id]), null);
+	// Releasing restores them for a later retry.
+	f.service.releaseCitationReservation(reservation);
+	const retry = f.service.reserveCitations(projectA, threadA, [withComment.id]);
+	t.truthy(retry);
+	if (!retry) return;
+	f.service.commitCitationReservation(retry);
+	t.deepEqual(f.service.get(ref).citations, [plain]);
+	t.is(f.service.reserveCitations(projectA, threadA, [withComment.id]), null);
 });
 
-test('consumeCitations is all or nothing, and a consumed citation cannot return', t => {
+test('an empty citation id list resolves and reserves nothing', t => {
 	const f = fixture();
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
-	f.service.addCitation({...ref, rowKey: 'message-2', quote: 'beta'});
-	const [alpha, beta] = f.service.get(ref).citations;
-	t.false(
-		f.service.consumeCitations(projectA, threadA, [
-			{id: alpha.id, quote: 'alpha'},
-			{id: beta.id, quote: 'not beta'},
-		]),
-	);
-	t.deepEqual(f.service.get(ref).citations, [alpha, beta]);
-	t.true(
-		f.service.consumeCitations(projectA, threadA, [
-			{id: alpha.id, quote: 'alpha'},
-		]),
-	);
-	t.deepEqual(f.service.get(ref).citations, [beta]);
-	t.false(
-		f.service.consumeCitations(projectA, threadA, [
-			{id: alpha.id, quote: 'alpha'},
-		]),
-	);
-	t.deepEqual(f.service.get(ref).citations, [beta]);
-});
-
-test('an empty consumption list passes and changes nothing', t => {
-	const f = fixture();
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
+	f.service.addCitation({...ref, rowKey: 'assistant:0', quote: 'alpha'});
 	const before = f.service.get(ref);
-	t.true(f.service.canConsumeCitations(projectA, threadA, []));
-	t.true(f.service.consumeCitations(projectA, threadA, []));
+	t.deepEqual(f.service.resolveCitations(projectA, threadA, []), []);
+	const reservation = f.service.reserveCitations(projectA, threadA, []);
+	t.truthy(reservation);
+	if (!reservation) return;
+	f.service.commitCitationReservation(reservation);
 	t.deepEqual(f.service.get(ref), before);
 });
 
-test('a view-only thread cannot consume its citations, but the user can discard them', t => {
+test('a view-only thread cannot reserve its citations, but the user can discard them', t => {
 	const f = fixture();
-	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
+	f.service.addCitation({...ref, rowKey: 'assistant:0', quote: 'alpha'});
 	const [citation] = f.service.get(ref).citations;
-	const item = {id: citation.id, quote: 'alpha'};
 	f.makeViewOnly(projectA, threadA);
-	t.false(f.service.canConsumeCitations(projectA, threadA, [item]));
-	t.false(f.service.consumeCitations(projectA, threadA, [item]));
+	t.is(f.service.resolveCitations(projectA, threadA, [citation.id]), null);
+	t.is(f.service.reserveCitations(projectA, threadA, [citation.id]), null);
 	t.deepEqual(f.service.get(ref).citations, [citation]);
 	t.deepEqual(
 		f.service.removeCitation({...ref, citationId: citation.id}),
 		withFollowUp(null),
 	);
+});
+
+test('citations reject multiline comments and forged provenance when transcript lookup is wired', t => {
+	const messages = new Map<string, string>([
+		['assistant:0', 'Use **exponential** backoff\nwith a configurable cap.'],
+	]);
+	const service = createComposerStateService({
+		hasThread: () => true,
+		isThreadMutable: () => true,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+		getAssistantMessage: (_projectId, _threadId, rowKey) =>
+			messages.get(rowKey),
+	});
+	refused(t, 'VALIDATION', () =>
+		service.addCitation({
+			...ref,
+			rowKey: 'assistant:0',
+			quote: 'backoff',
+			comment: 'line 1\nline 2',
+		}),
+	);
+	refused(t, 'NOT_FOUND', () =>
+		service.addCitation({
+			...ref,
+			rowKey: 'assistant:99',
+			quote: 'backoff',
+		}),
+	);
+	refused(t, 'VALIDATION', () =>
+		service.addCitation({
+			...ref,
+			rowKey: 'assistant:0',
+			quote: 'forged text never said by assistant',
+		}),
+	);
+	const state = service.addCitation({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: 'exponential backoff',
+		comment: 'keep it bounded',
+	});
+	t.is(state.citations.length, 1);
+	t.is(state.citations[0].quote, 'exponential backoff');
+});
+
+test('queueing a follow-up binds attached citations and exposes them through claim and consume', t => {
+	const f = fixture();
+	f.start(projectA, threadA, 'turn-1');
+	f.service.addCitation({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: 'quoted context',
+		comment: 'check this',
+	});
+	const queued = f.service.queueFollowUp({...ref, text: 'follow-up text'});
+	t.deepEqual(queued.citations, []);
+	t.deepEqual(queued.followUp, {
+		text: 'follow-up text',
+		status: 'armed',
+		citationCount: 1,
+	});
+	f.service.onTurnEndedNatural(projectA, threadA, 'turn-1');
+	f.end(projectA, threadA);
+	const claimed = f.service.claimFollowUp({...ref, mode: 'auto'});
+	t.true(claimed.claimed);
+	if (!claimed.claimed) return;
+	const bound = f.service.getFollowUpCitations(
+		projectA,
+		threadA,
+		{token: claimed.claimToken, mode: 'auto'},
+		'follow-up text',
+	);
+	t.is(bound?.length, 1);
+	t.is(bound?.[0].quote, 'quoted context');
+	t.is(bound?.[0].comment, 'check this');
+	t.true(
+		f.service.consumeClaim(
+			projectA,
+			threadA,
+			{token: claimed.claimToken, mode: 'auto'},
+			'follow-up text',
+			'turn-2',
+		),
+	);
+	t.deepEqual(f.service.get(ref), withFollowUp(null));
 });
 
 test('stashDraft keeps the draft exactly and lists the newest stash first', t => {
@@ -1067,57 +1148,106 @@ test('a thread holds at most 10 stashed drafts, and the 11th is refused', t => {
 	t.deepEqual(f.service.get(ref), full);
 });
 
-test('popStash restores one stash by id and leaves the others', t => {
+test('claimStash keeps the stash until consumeStash confirms with the matching token', t => {
 	const f = fixture();
 	f.service.stashDraft({...ref, text: 'older draft'});
 	f.service.stashDraft({...ref, text: 'newer draft'});
 	const [newer, older] = f.service.get(ref).stashes;
-	t.deepEqual(f.service.popStash({...ref, stashId: older.id}), {
-		restored: true,
-		text: 'older draft',
-		state: {followUp: null, citations: [], stashes: [newer]},
-	});
+	const claim = f.service.claimStash({...ref, stashId: older.id});
+	t.true(claim.claimed);
+	if (!claim.claimed) return;
+	t.is(claim.stashId, older.id);
+	t.is(claim.text, 'older draft');
+	t.regex(claim.claimToken, uuid);
+	// Claiming does not remove the stash yet.
+	t.deepEqual(f.service.get(ref).stashes, [newer, older]);
+	// A wrong token leaves the stash intact.
+	t.deepEqual(
+		f.service.consumeStash({...ref, stashId: older.id, claimToken: unknownId})
+			.stashes,
+		[newer, older],
+	);
+	// Confirming with the exact token removes only that stash.
+	t.deepEqual(
+		f.service.consumeStash({
+			...ref,
+			stashId: older.id,
+			claimToken: claim.claimToken,
+		}),
+		{followUp: null, citations: [], stashes: [newer]},
+	);
 	t.deepEqual(f.service.get(ref).stashes, [newer]);
 });
 
-test('popStash without an id restores only when exactly one stash is stored', t => {
+test('claimStash without an id claims only when exactly one stash is stored', t => {
 	const f = fixture();
-	t.deepEqual(f.service.popStash(ref), {
-		restored: false,
+	t.deepEqual(f.service.claimStash(ref), {
+		claimed: false,
 		state: withFollowUp(null),
 	});
 	f.service.stashDraft({...ref, text: 'one'});
 	f.service.stashDraft({...ref, text: 'two'});
-	t.false(f.service.popStash(ref).restored);
+	t.false(f.service.claimStash(ref).claimed);
 	t.is(f.service.get(ref).stashes.length, 2);
-	const [two] = f.service.get(ref).stashes;
-	t.true(f.service.popStash({...ref, stashId: two.id}).restored);
-	t.deepEqual(f.service.popStash(ref), {
-		restored: true,
-		text: 'one',
-		state: withFollowUp(null),
+	const [two, one] = f.service.get(ref).stashes;
+	const twoClaim = f.service.claimStash({...ref, stashId: two.id});
+	t.true(twoClaim.claimed);
+	if (!twoClaim.claimed) return;
+	f.service.consumeStash({
+		...ref,
+		stashId: twoClaim.stashId,
+		claimToken: twoClaim.claimToken,
 	});
-	t.deepEqual(f.service.popStash(ref), {
-		restored: false,
+	const oneClaim = f.service.claimStash(ref);
+	t.true(oneClaim.claimed);
+	if (!oneClaim.claimed) return;
+	t.is(oneClaim.stashId, one.id);
+	t.is(oneClaim.text, 'one');
+	f.service.consumeStash({
+		...ref,
+		stashId: oneClaim.stashId,
+		claimToken: oneClaim.claimToken,
+	});
+	t.deepEqual(f.service.claimStash(ref), {
+		claimed: false,
 		state: withFollowUp(null),
 	});
 });
 
-test('popStash with an unknown id restores nothing, and a restored stash is gone', t => {
+test('claimStash with an unknown id claims nothing, and a consumed stash is gone', t => {
 	const f = fixture();
 	const state = f.service.stashDraft({...ref, text: 'draft'});
 	const [draft] = state.stashes;
-	t.deepEqual(f.service.popStash({...ref, stashId: unknownId}), {
-		restored: false,
+	t.deepEqual(f.service.claimStash({...ref, stashId: unknownId}), {
+		claimed: false,
 		state,
 	});
-	t.deepEqual(f.service.popStash({...ref, stashId: draft.id}), {
-		restored: true,
-		text: 'draft',
-		state: withFollowUp(null),
-	});
-	t.deepEqual(f.service.popStash({...ref, stashId: draft.id}), {
-		restored: false,
+	const first = f.service.claimStash({...ref, stashId: draft.id});
+	t.true(first.claimed);
+	if (!first.claimed) return;
+	// Re-claiming rotates the token, invalidating the older token.
+	const second = f.service.claimStash({...ref, stashId: draft.id});
+	t.true(second.claimed);
+	if (!second.claimed) return;
+	t.not(first.claimToken, second.claimToken);
+	t.is(
+		f.service.consumeStash({
+			...ref,
+			stashId: draft.id,
+			claimToken: first.claimToken,
+		}).stashes.length,
+		1,
+	);
+	t.deepEqual(
+		f.service.consumeStash({
+			...ref,
+			stashId: draft.id,
+			claimToken: second.claimToken,
+		}),
+		withFollowUp(null),
+	);
+	t.deepEqual(f.service.claimStash({...ref, stashId: draft.id}), {
+		claimed: false,
 		state: withFollowUp(null),
 	});
 });
@@ -1132,7 +1262,14 @@ test('citation and stash changes are refused for unknown or view-only threads', 
 		f.service.stashDraft({...unknown, text: 'draft'}),
 	);
 	refused(t, 'NOT_FOUND', () =>
-		f.service.popStash({...unknown, stashId: unknownId}),
+		f.service.claimStash({...unknown, stashId: unknownId}),
+	);
+	refused(t, 'NOT_FOUND', () =>
+		f.service.consumeStash({
+			...unknown,
+			stashId: unknownId,
+			claimToken: unknownId,
+		}),
 	);
 	f.service.addCitation({...ref, rowKey: 'message-1', quote: 'alpha'});
 	f.service.stashDraft({...ref, text: 'draft'});
@@ -1141,7 +1278,14 @@ test('citation and stash changes are refused for unknown or view-only threads', 
 		f.service.addCitation({...ref, rowKey: 'message-2', quote: 'beta'}),
 	);
 	refused(t, 'DENIED', () => f.service.stashDraft({...ref, text: 'more'}));
-	refused(t, 'DENIED', () => f.service.popStash(ref));
+	refused(t, 'DENIED', () => f.service.claimStash(ref));
+	refused(t, 'DENIED', () =>
+		f.service.consumeStash({
+			...ref,
+			stashId: unknownId,
+			claimToken: unknownId,
+		}),
+	);
 	t.is(f.service.get(ref).citations.length, 1);
 	t.is(f.service.get(ref).stashes.length, 1);
 });
@@ -1177,8 +1321,12 @@ test('a reload keeps citations and stashes, which stay usable afterwards', t => 
 	const before = f.service.get(ref);
 	f.service.holdProject(projectA);
 	t.deepEqual(f.service.get(ref), before);
-	const item = {id: citation.id, quote: 'alpha', comment: 'why'};
-	t.true(f.service.consumeCitations(projectA, threadA, [item]));
+	const reservation = f.service.reserveCitations(projectA, threadA, [
+		citation.id,
+	]);
+	t.truthy(reservation);
+	if (!reservation) return;
+	f.service.commitCitationReservation(reservation);
 	t.deepEqual(f.service.get(ref).citations, []);
 	t.is(f.service.get(ref).stashes.length, 1);
 });
@@ -1223,11 +1371,7 @@ test('dispose clears every citation and stash, and the service keeps working', t
 	f.service.dispose();
 	t.deepEqual(f.service.get(ref), withFollowUp(null));
 	t.deepEqual(f.service.get(other), withFollowUp(null));
-	t.false(
-		f.service.canConsumeCitations(projectA, threadA, [
-			{id: citation.id, quote: 'alpha'},
-		]),
-	);
+	t.is(f.service.resolveCitations(projectA, threadA, [citation.id]), null);
 	t.is(
 		f.service.addCitation({...ref, rowKey: 'message-2', quote: 'after'})
 			.citations.length,
@@ -1288,15 +1432,16 @@ test('consuming the last citation frees its thread for a new one', t => {
 	refused(t, 'LIMIT', () => f.service.stashDraft({...extra, text: 'draft'}));
 	const first = {projectId: projectA, threadId: threadIds[0]};
 	const [citation] = f.service.get(first).citations;
-	t.true(
-		f.service.consumeCitations(projectA, first.threadId, [
-			{id: citation.id, quote: 'alpha'},
-		]),
-	);
+	const reservation = f.service.reserveCitations(projectA, first.threadId, [
+		citation.id,
+	]);
+	t.truthy(reservation);
+	if (!reservation) return;
+	f.service.commitCitationReservation(reservation);
 	t.is(f.service.stashDraft({...extra, text: 'draft'}).stashes.length, 1);
 });
 
-test('popping the last stash frees its thread for a new one', t => {
+test('consuming the last stash frees its thread for a new one', t => {
 	const threadIds = Array.from(
 		{length: MAX_COMPOSER_THREADS + 1},
 		(_, index) => `thread-${index}`,
@@ -1316,7 +1461,14 @@ test('popping the last stash frees its thread for a new one', t => {
 	);
 	const first = {projectId: projectA, threadId: threadIds[0]};
 	const [stash] = f.service.get(first).stashes;
-	t.true(f.service.popStash({...first, stashId: stash.id}).restored);
+	const claimed = f.service.claimStash({...first, stashId: stash.id});
+	t.true(claimed.claimed);
+	if (!claimed.claimed) return;
+	f.service.consumeStash({
+		...first,
+		stashId: claimed.stashId,
+		claimToken: claimed.claimToken,
+	});
 	t.is(
 		f.service.addCitation({...extra, rowKey: 'message-1', quote: 'alpha'})
 			.citations.length,

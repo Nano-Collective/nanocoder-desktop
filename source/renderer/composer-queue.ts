@@ -27,7 +27,8 @@ export type FollowUpBridge = Pick<
 	| 'addCitation'
 	| 'removeCitation'
 	| 'stashDraft'
-	| 'popStash'
+	| 'claimStash'
+	| 'consumeStash'
 >;
 
 export interface ComposerStatusInput {
@@ -75,8 +76,8 @@ export type FollowUpClaim =
 	| {status: 'busy'}
 	| {status: 'failed'; message: string};
 
-export type StashRestore =
-	| {status: 'restored'; text: string}
+export type StashClaim =
+	| {status: 'claimed'; stashId: string; claimToken: string; text: string}
 	| {status: 'unavailable'}
 	| {status: 'failed'; message: string};
 
@@ -258,13 +259,21 @@ export function createFollowUpController(options: {
 		return writeState(() => options.bridge.stashDraft({...target, text}));
 	};
 
-	const popStash = async (stashId?: string): Promise<StashRestore> => {
+	const dropCitations = (citationIds: readonly string[]) => {
+		if (disposed || citationIds.length === 0 || state.citations.length === 0)
+			return;
+		const remove = new Set(citationIds);
+		const kept = state.citations.filter(item => !remove.has(item.id));
+		if (kept.length !== state.citations.length) update({citations: kept});
+	};
+
+	const claimStash = async (stashId?: string): Promise<StashClaim> => {
 		const target = scope();
 		if (disposed || !target) return {status: 'unavailable'};
 		const token = generation;
 		begin(token);
 		try {
-			const result = await options.bridge.popStash({
+			const result = await options.bridge.claimStash({
 				...target,
 				...(stashId !== undefined ? {stashId} : {}),
 			});
@@ -274,8 +283,13 @@ export function createFollowUpController(options: {
 				return {status: 'failed', message: result.error.message};
 			}
 			applyState(token, result.value.state);
-			return result.value.restored
-				? {status: 'restored', text: result.value.text}
+			return result.value.claimed
+				? {
+						status: 'claimed',
+						stashId: result.value.stashId,
+						claimToken: result.value.claimToken,
+						text: result.value.text,
+					}
 				: {status: 'unavailable'};
 		} catch {
 			if (!current(token)) return {status: 'unavailable'};
@@ -284,6 +298,17 @@ export function createFollowUpController(options: {
 		} finally {
 			finish(token);
 		}
+	};
+
+	const consumeStash = async (
+		stashId: string,
+		claimToken: string,
+	): Promise<boolean> => {
+		const target = scope();
+		if (disposed || !target) return false;
+		return writeState(() =>
+			options.bridge.consumeStash({...target, stashId, claimToken}),
+		);
 	};
 
 	const claim = async (trigger: FollowUpTrigger): Promise<FollowUpClaim> => {
@@ -332,8 +357,10 @@ export function createFollowUpController(options: {
 		hold,
 		addCitation,
 		removeCitation,
+		dropCitations,
 		stashDraft,
-		popStash,
+		claimStash,
+		consumeStash,
 		claimAuto: () => claim('auto'),
 		claimManual: () => claim('manual'),
 		dispose() {

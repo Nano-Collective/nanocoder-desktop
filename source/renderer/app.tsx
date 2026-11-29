@@ -744,6 +744,7 @@ export function App() {
 	const notReadyReason = processFailed
 		? 'retry this thread before sending'
 		: 'Nanocoder is not ready. retry before sending.';
+	const followUp = useFollowUp(projectId, thread?.id ?? null);
 	const sendReason =
 		replayReason ??
 		(!accepting
@@ -756,8 +757,9 @@ export function App() {
 						? 'a project control change is pending'
 						: configUncertain
 							? CONFIG_UNCERTAINTY_REASON
-							: null);
-	const followUp = useFollowUp(projectId, thread?.id ?? null);
+							: thread !== null && !followUp.loaded
+								? (followUp.error ?? 'loading composer state…')
+								: null);
 	const promptHistory = useMemo(
 		() => extractPromptHistory(transcript.items),
 		[transcript.items],
@@ -766,6 +768,13 @@ export function App() {
 		() => transcript.items.filter(item => item.kind === 'user').length,
 		[transcript.items],
 	);
+	const latestConsumedCitationIds = useMemo(() => {
+		for (let index = transcript.items.length - 1; index >= 0; index--) {
+			const item = transcript.items[index];
+			if (item.kind === 'user') return item.consumedCitationIds;
+		}
+		return undefined;
+	}, [transcript.items]);
 	const draftRef = useRef(draft);
 	draftRef.current = draft;
 	const followUpScopeRef = useRef({
@@ -798,9 +807,25 @@ export function App() {
 			releasingFollowUpRef.current = null;
 			return;
 		}
-		if (userMessageCount > previous.count && followUp.followUp !== null)
-			void followUp.refresh();
-	}, [followUp.followUp, followUp.refresh, threadScope, userMessageCount]);
+		if (userMessageCount > previous.count) {
+			if (latestConsumedCitationIds?.length)
+				followUp.dropCitations(latestConsumedCitationIds);
+			if (
+				followUp.followUp !== null ||
+				followUp.citations.length > 0 ||
+				Boolean(latestConsumedCitationIds?.length)
+			)
+				void followUp.refresh();
+		}
+	}, [
+		followUp.citations.length,
+		followUp.dropCitations,
+		followUp.followUp,
+		followUp.refresh,
+		latestConsumedCitationIds,
+		threadScope,
+		userMessageCount,
+	]);
 	const queueFollowUp = () => {
 		if (!sending || !editable || sendReason !== null || !draft.trim()) return;
 		const queuedDraft = draft;
@@ -864,6 +889,7 @@ export function App() {
 	const send = () => {
 		if (
 			editable &&
+			followUp.loaded &&
 			!replayReason &&
 			!rootBusy &&
 			!modelControls.pending &&
@@ -871,25 +897,22 @@ export function App() {
 			draft.trim()
 		) {
 			const key = attachKey;
-			const citationItems: PromptAttachment[] = followUp.citations.map(
-				item => ({
-					kind: 'citation',
-					id: item.id,
-					quote: item.quote,
-					...(item.comment !== undefined ? {comment: item.comment} : {}),
-				}),
-			);
-			const combined = [...attached, ...citationItems];
+			const citationIds = followUp.citations.map(item => item.id);
 			const selected = followUpScopeRef.current;
 			setStashMenuOpen(false);
 			setStashError(null);
 			void controls
-				.send(combined.length ? combined : undefined)
+				.send(
+					attached.length ? attached : undefined,
+					undefined,
+					undefined,
+					citationIds.length ? citationIds : undefined,
+				)
 				.then(result => {
 					// Attached context goes with one message only, then it is forgotten.
 					if (result?.ok && key)
 						setAttachments(current => clearAttachments(current, key));
-					if (citationItems.length > 0 && followUpScopeRef.current === selected)
+					if (citationIds.length > 0 && followUpScopeRef.current === selected)
 						void followUp.refresh();
 				});
 		}
@@ -935,17 +958,26 @@ export function App() {
 			return;
 		}
 		const selected = followUpScopeRef.current;
+		const beforeDraft = draftRef.current;
 		setStashError(null);
-		void followUp.popStash(stashId).then(result => {
-			if (followUpScopeRef.current !== selected) return;
-			if (result.status === 'restored') {
-				controls.setDraft(result.text);
-				setStashMenuOpen(false);
-				overlays.current?.notify('stashed draft restored');
-				composerInput.current?.focus();
-			} else if (result.status === 'failed') {
-				setStashError(result.message);
+		void followUp.claimStash(stashId).then(result => {
+			if (result.status === 'failed') {
+				if (followUpScopeRef.current === selected)
+					setStashError(result.message);
+				return;
 			}
+			if (result.status !== 'claimed') return;
+			// Leave the stash intact in main if the thread changed or the user started typing.
+			if (
+				followUpScopeRef.current !== selected ||
+				draftRef.current !== beforeDraft
+			)
+				return;
+			controls.setDraft(result.text);
+			setStashMenuOpen(false);
+			overlays.current?.notify('stashed draft restored');
+			composerInput.current?.focus();
+			void followUp.consumeStash(result.stashId, result.claimToken);
 		});
 	};
 	const toggleStashMenu = () => {
@@ -1683,6 +1715,7 @@ export function App() {
 								onRestoreStash={restoreStash}
 								followUp={followUp.followUp}
 								followUpPending={followUp.pending}
+								composerReady={followUp.loaded}
 								promptHistory={promptHistory}
 								historyScope={threadScope}
 								inputRef={composerInput}
@@ -1751,6 +1784,7 @@ export function App() {
 						onOpenLocalUrl={openInBrowser}
 						onCopy={copy}
 						canCite={composerVisible && editable}
+						citeScope={threadScope}
 						citationCount={followUp.citations.length}
 						onCite={citePassage}
 						find={

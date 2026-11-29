@@ -51,8 +51,9 @@ export function useThreads(projectId: string | null, ready: boolean) {
 			attachments?: PromptAttachment[],
 			text?: string,
 			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
+			citationIds?: string[],
 		) =>
-			model.current?.send(attachments, text, followUpClaim) ??
+			model.current?.send(attachments, text, followUpClaim, citationIds) ??
 			Promise.resolve(null),
 		[],
 	);

@@ -5,7 +5,10 @@ import {pathToFileURL} from 'node:url';
 import type {ContentBlock} from '@agentclientprotocol/sdk';
 import test from 'ava';
 import {readTextForAgent} from '@/main/files/acp-fs';
-import {resolveAttachments} from '@/main/files/attachments';
+import {
+	formatCitationAttachments,
+	resolveAttachments,
+} from '@/main/files/attachments';
 import {createFilesRuntime} from '@/main/files/runtime';
 import {connectNanocoder} from '@/main/nanocoder/acp-client';
 import {
@@ -329,18 +332,14 @@ test.serial(
 			[{text: 'Noted the cited passage.'}],
 			{
 				text: 'Explain this recommendation.',
-				blocks: root =>
-					attachmentBlocks(
-						root,
-						[
+				blocks: () =>
+					Promise.resolve(
+						formatCitationAttachments([
 							{
-								kind: 'citation',
-								id: '00000000-0000-4000-8000-000000000073',
 								quote: 'Keep citations strictly in memory.',
 								comment: 'Check reload semantics too.',
 							},
-						],
-						false,
+						]).blocks,
 					),
 			},
 		);

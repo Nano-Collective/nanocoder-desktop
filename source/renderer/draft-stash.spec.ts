@@ -98,11 +98,13 @@ test('Alt or Shift with the key does not match', t => {
 	t.false(isStashShortcut(keyEvent('S', {metaKey: true, shiftKey: true})));
 });
 
-test('other keys, and the key without a modifier, do not match', t => {
+test('other keys, IME composition and the key without a modifier do not match', t => {
 	t.false(isStashShortcut(keyEvent('a', {metaKey: true})));
 	t.false(isStashShortcut(keyEvent('Enter', {ctrlKey: true})));
 	t.false(isStashShortcut(keyEvent('s')));
 	t.false(isStashShortcut(keyEvent('S')));
+	t.false(isStashShortcut(keyEvent('s', {metaKey: true, isComposing: true})));
+	t.false(isStashShortcut(keyEvent('s', {ctrlKey: true, keyCode: 229})));
 });
 
 test('a modal, a read-only composer or a blocked target ignores the shortcut', t => {
@@ -159,9 +161,11 @@ test('no target, and a target without DOM methods, is never blocked', t => {
 	t.false(isBlockedStashTarget({} as EventTarget));
 });
 
-test('a target inside the terminal or a stash-ignore region is blocked', t => {
+test('a target inside the terminal, find bar or a stash-ignore region is blocked', t => {
 	const terminal = new FakeTarget('div', {class: 'terminal-panel'});
 	t.true(isBlockedStashTarget(asTarget(new FakeTarget('span', {}, terminal))));
+	const findBar = new FakeTarget('div', {class: 'find-bar'});
+	t.true(isBlockedStashTarget(asTarget(new FakeTarget('button', {}, findBar))));
 	const ignored = new FakeTarget('section', {'data-stash-ignore': 'true'});
 	t.true(isBlockedStashTarget(asTarget(new FakeTarget('button', {}, ignored))));
 	const notIgnored = new FakeTarget('section', {'data-stash-ignore': 'false'});

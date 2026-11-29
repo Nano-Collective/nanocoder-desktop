@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ClaimFollowUpResult,
+	type ClaimStashResult,
 	type ComposerRequests,
 	type ComposerThreadState,
 	type DraftStash,
@@ -16,7 +17,6 @@ import {
 	MAX_STASH_PREVIEW_LENGTH,
 	MAX_STASHES_PER_THREAD,
 	type PassageCitation,
-	type PopStashResult,
 } from '@/shared/composer';
 
 export interface ComposerStateOptions {
@@ -24,12 +24,18 @@ export interface ComposerStateOptions {
 	isThreadMutable(projectId: string, threadId: string): boolean;
 	activeTurnId(projectId: string, threadId: string): string | null;
 	isProjectBusy(projectId: string, excludeThreadId: string): boolean;
+	getAssistantMessage(
+		projectId: string,
+		threadId: string,
+		rowKey: string,
+	): string | undefined;
 }
 
-export interface CitationConsumptionItem {
-	id: string;
-	quote: string;
-	comment?: string;
+export interface CitationReservation {
+	readonly projectId: string;
+	readonly threadId: string;
+	readonly token: string;
+	readonly ids: readonly string[];
 }
 
 export interface ComposerStateService {
@@ -51,6 +57,13 @@ export interface ComposerStateService {
 		text: string,
 		admittingTurnId?: string,
 	): boolean;
+	getFollowUpCitations(
+		projectId: string,
+		threadId: string,
+		claim: FollowUpClaimToken,
+		text: string,
+		admittingTurnId?: string,
+	): PassageCitation[] | null;
 	consumeClaim(
 		projectId: string,
 		threadId: string,
@@ -62,18 +75,21 @@ export interface ComposerStateService {
 	removeCitation(
 		request: ComposerRequests['removeCitation'],
 	): ComposerThreadState;
-	canConsumeCitations(
+	resolveCitations(
 		projectId: string,
 		threadId: string,
-		citations: readonly CitationConsumptionItem[],
-	): boolean;
-	consumeCitations(
+		citationIds: readonly string[],
+	): PassageCitation[] | null;
+	reserveCitations(
 		projectId: string,
 		threadId: string,
-		citations: readonly CitationConsumptionItem[],
-	): boolean;
+		citationIds: readonly string[],
+	): CitationReservation | null;
+	commitCitationReservation(reservation: CitationReservation): void;
+	releaseCitationReservation(reservation: CitationReservation): void;
 	stashDraft(request: ComposerRequests['stashDraft']): ComposerThreadState;
-	popStash(request: ComposerRequests['popStash']): PopStashResult;
+	claimStash(request: ComposerRequests['claimStash']): ClaimStashResult;
+	consumeStash(request: ComposerRequests['consumeStash']): ComposerThreadState;
 	onTurnStarted(projectId: string, threadId: string, turnId: string): void;
 	onTurnEndedNatural(projectId: string, threadId: string, turnId: string): void;
 	// Without a turn id, every armed follow-up of the thread is held.
@@ -86,9 +102,15 @@ export interface ComposerStateService {
 	dispose(): void;
 }
 
+interface CitationEntry extends PassageCitation {
+	bytes: number;
+	reservedToken: string | null;
+}
+
 interface FollowUpEntry {
 	token: string;
 	text: string;
+	citations: CitationEntry[];
 	bytes: number;
 	status: 'armed' | 'held';
 	turnId: string | null;
@@ -96,12 +118,9 @@ interface FollowUpEntry {
 	claimMode: FollowUpClaimToken['mode'] | null;
 }
 
-interface CitationEntry extends PassageCitation {
-	bytes: number;
-}
-
 interface StashEntry extends DraftStash {
 	bytes: number;
+	claimToken: string | null;
 }
 
 // Memory only: drafts, follow-ups, citations and stashes never touch disk or logs.
@@ -117,17 +136,32 @@ function keyOf(projectId: string, threadId: string): string {
 	return `${projectId}\u0000${threadId}`;
 }
 
+function toPassageCitation({
+	id,
+	rowKey,
+	quote,
+	comment,
+}: CitationEntry): PassageCitation {
+	return comment !== undefined
+		? {id, rowKey, quote, comment}
+		: {id, rowKey, quote};
+}
+
 function viewOf(entry: ThreadEntry | undefined): ComposerThreadState {
 	if (!entry) return {followUp: null, citations: [], stashes: []};
 	return {
 		followUp: entry.followUp
-			? {text: entry.followUp.text, status: entry.followUp.status}
+			? {
+					text: entry.followUp.text,
+					status: entry.followUp.status,
+					...(entry.followUp.citations.length > 0
+						? {citationCount: entry.followUp.citations.length}
+						: {}),
+				}
 			: null,
-		citations: entry.citations.map(({id, rowKey, quote, comment}) =>
-			comment !== undefined
-				? {id, rowKey, quote, comment}
-				: {id, rowKey, quote},
-		),
+		citations: entry.citations
+			.filter(item => item.reservedToken === null)
+			.map(toPassageCitation),
 		stashes: entry.stashes.map(({id, text, preview}) => ({id, text, preview})),
 	};
 }
@@ -155,6 +189,41 @@ function citationBytes(
 		Buffer.byteLength(rowKey) +
 		Buffer.byteLength(quote) +
 		(comment !== undefined ? Buffer.byteLength(comment) : 0)
+	);
+}
+
+function normalizeWhitespace(text: string): string {
+	return text.replace(/\s+/gu, ' ').trim();
+}
+
+function stripMarkdownForMatch(text: string): string {
+	return text
+		.replace(/^```[^\n]*$/gmu, '')
+		.replace(/^~~~[^\n]*$/gmu, '')
+		.replace(/!\[([^\]]*)\]\([^)]*\)/gu, '$1')
+		.replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
+		.replace(/`([^`]+)`/gu, '$1')
+		.replace(/^#{1,6}\s+/gmu, '')
+		.replace(/^>\s?/gmu, '')
+		.replace(/^\s*(?:[-*+]|\d+\.)\s+(?:\[[ xX]\]\s+)?/gmu, '')
+		.replace(/^\s*\|?[\s:-]+(?:\|[\s:-]+)+\|?\s*$/gmu, '')
+		.replace(/\|/gu, ' ')
+		.replace(/(?:\*\*|__|~~|\*|_)/gu, '')
+		.replace(/\\([\\`*_{}[\]()#+\-.!|])/gu, '$1');
+}
+
+// Verifies that the renderer-selected text genuinely occurs inside main's
+// transient assistant message, tolerating CommonMark/GFM formatting stripped
+// during DOM rendering while rejecting forged or cross-message text.
+function quoteMatchesAssistantMessage(
+	assistantText: string,
+	quote: string,
+): boolean {
+	const target = normalizeWhitespace(quote);
+	if (target.length === 0) return false;
+	if (normalizeWhitespace(assistantText).includes(target)) return true;
+	return normalizeWhitespace(stripMarkdownForMatch(assistantText)).includes(
+		target,
 	);
 }
 
@@ -244,26 +313,47 @@ export function createComposerStateService(
 			followUp.completedTurnId !== null &&
 			followUp.completedTurnId === followUp.turnId);
 
-	const matchCitations = (
+	const matchUnreservedCitations = (
 		entry: ThreadEntry | undefined,
-		citations: readonly CitationConsumptionItem[],
-	): Set<string> | null => {
-		if (citations.length === 0) return new Set();
+		citationIds: readonly string[],
+	): CitationEntry[] | null => {
+		if (citationIds.length === 0) return [];
 		if (!entry) return null;
 		const byId = new Map(entry.citations.map(item => [item.id, item]));
-		const ids = new Set<string>();
-		for (const item of citations) {
-			if (ids.has(item.id)) return null;
-			const stored = byId.get(item.id);
-			if (
-				!stored ||
-				stored.quote !== item.quote ||
-				stored.comment !== item.comment
-			)
-				return null;
-			ids.add(item.id);
+		const seen = new Set<string>();
+		const matched: CitationEntry[] = [];
+		for (const id of citationIds) {
+			if (seen.has(id)) return null;
+			const stored = byId.get(id);
+			if (!stored || stored.reservedToken !== null) return null;
+			seen.add(id);
+			matched.push(stored);
 		}
-		return ids;
+		return matched;
+	};
+
+	const matchingFollowUp = (
+		projectId: string,
+		threadId: string,
+		claim: FollowUpClaimToken,
+		text: string,
+		admittingTurnId?: string,
+	): {key: string; entry: ThreadEntry; followUp: FollowUpEntry} | null => {
+		const key = keyOf(projectId, threadId);
+		const entry = entries.get(key);
+		const followUp = entry?.followUp;
+		if (
+			!entry ||
+			!followUp ||
+			followUp.token !== claim.token ||
+			followUp.claimMode !== claim.mode ||
+			followUp.text !== text ||
+			!options.isThreadMutable(projectId, threadId) ||
+			isBusy(projectId, threadId, admittingTurnId) ||
+			!isReleasable(followUp, claim.mode)
+		)
+			return null;
+		return {key, entry, followUp};
 	};
 
 	return {
@@ -284,9 +374,19 @@ export function createComposerStateService(
 					'Another thread in this project is running',
 				);
 			const key = keyOf(projectId, threadId);
-			const previous = entries.get(key)?.followUp ?? null;
-			const bytes = Buffer.byteLength(text);
-			const delta = bytes - (previous?.bytes ?? 0);
+			const existing = entries.get(key);
+			const previous = existing?.followUp ?? null;
+			const textBytes = Buffer.byteLength(text);
+			// Attached unreserved citations move atomically onto the queued follow-up;
+			// their bytes are already counted in storedBytes.
+			const boundCitations = existing
+				? existing.citations.filter(item => item.reservedToken === null)
+				: [];
+			const boundBytes = boundCitations.reduce(
+				(sum, item) => sum + item.bytes,
+				0,
+			);
+			const delta = textBytes - (previous?.bytes ?? 0);
 			ensureCapacity(
 				key,
 				delta,
@@ -295,10 +395,14 @@ export function createComposerStateService(
 			);
 			const turnId = options.activeTurnId(projectId, threadId);
 			const entry = getOrCreate(key, projectId);
+			entry.citations = entry.citations.filter(
+				item => item.reservedToken !== null,
+			);
 			entry.followUp = {
 				token: randomUUID(),
 				text,
-				bytes,
+				citations: boundCitations,
+				bytes: textBytes + boundBytes,
 				status: turnId === null ? 'held' : 'armed',
 				turnId,
 				completedTurnId: null,
@@ -346,36 +450,34 @@ export function createComposerStateService(
 			};
 		},
 		canConsumeClaim(projectId, threadId, claim, text, admittingTurnId) {
-			const followUp = entries.get(keyOf(projectId, threadId))?.followUp;
-			return Boolean(
-				followUp &&
-					followUp.token === claim.token &&
-					followUp.claimMode === claim.mode &&
-					followUp.text === text &&
-					options.isThreadMutable(projectId, threadId) &&
-					!isBusy(projectId, threadId, admittingTurnId) &&
-					isReleasable(followUp, claim.mode),
+			return (
+				matchingFollowUp(projectId, threadId, claim, text, admittingTurnId) !==
+				null
 			);
 		},
+		getFollowUpCitations(projectId, threadId, claim, text, admittingTurnId) {
+			const matched = matchingFollowUp(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			);
+			return matched ? matched.followUp.citations.map(toPassageCitation) : null;
+		},
 		consumeClaim(projectId, threadId, claim, text, admittingTurnId) {
-			const key = keyOf(projectId, threadId);
-			const entry = entries.get(key);
-			const followUp = entry?.followUp;
-			if (
-				!entry ||
-				!followUp ||
-				followUp.token !== claim.token ||
-				followUp.claimMode !== claim.mode ||
-				followUp.text !== text ||
-				!options.isThreadMutable(projectId, threadId) ||
-				isBusy(projectId, threadId, admittingTurnId) ||
-				!isReleasable(followUp, claim.mode)
-			)
-				return false;
-			entry.bytes -= followUp.bytes;
-			storedBytes -= followUp.bytes;
-			entry.followUp = null;
-			pruneIfEmpty(key);
+			const matched = matchingFollowUp(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			);
+			if (!matched) return false;
+			matched.entry.bytes -= matched.followUp.bytes;
+			storedBytes -= matched.followUp.bytes;
+			matched.entry.followUp = null;
+			pruneIfEmpty(matched.key);
 			return true;
 		},
 		addCitation({projectId, threadId, rowKey, quote, comment: rawComment}) {
@@ -386,6 +488,11 @@ export function createComposerStateService(
 				throw new IpcFailure('VALIDATION', 'The cited passage is empty');
 			if (quote.length > MAX_CITATION_QUOTE_LENGTH)
 				throw new IpcFailure('LIMIT', 'The cited passage is too long');
+			if (rawComment !== undefined && /[\r\n]/u.test(rawComment))
+				throw new IpcFailure(
+					'VALIDATION',
+					'The citation comment must be a single line',
+				);
 			const trimmedComment = rawComment?.trim();
 			const comment =
 				trimmedComment && trimmedComment.length > 0
@@ -393,9 +500,27 @@ export function createComposerStateService(
 					: undefined;
 			if (comment && comment.length > MAX_CITATION_COMMENT_LENGTH)
 				throw new IpcFailure('LIMIT', 'The citation comment is too long');
+			const assistantText = options.getAssistantMessage(
+				projectId,
+				threadId,
+				rowKey,
+			);
+			if (assistantText === undefined)
+				throw new IpcFailure(
+					'NOT_FOUND',
+					'The cited assistant message was not found',
+				);
+			if (!quoteMatchesAssistantMessage(assistantText, quote))
+				throw new IpcFailure(
+					'VALIDATION',
+					'The cited passage does not match that assistant message',
+				);
 			const key = keyOf(projectId, threadId);
 			const existing = entries.get(key);
-			if ((existing?.citations.length ?? 0) >= MAX_CITATIONS_PER_THREAD)
+			const activeCount =
+				existing?.citations.filter(item => item.reservedToken === null)
+					.length ?? 0;
+			if (activeCount >= MAX_CITATIONS_PER_THREAD)
 				throw new IpcFailure(
 					'LIMIT',
 					'Too many citations are attached to this thread',
@@ -414,6 +539,7 @@ export function createComposerStateService(
 				quote,
 				...(comment !== undefined ? {comment} : {}),
 				bytes,
+				reservedToken: null,
 			});
 			entry.bytes += bytes;
 			storedBytes += bytes;
@@ -423,7 +549,9 @@ export function createComposerStateService(
 			const key = keyOf(projectId, threadId);
 			const entry = entries.get(key);
 			if (entry) {
-				const index = entry.citations.findIndex(item => item.id === citationId);
+				const index = entry.citations.findIndex(
+					item => item.id === citationId && item.reservedToken === null,
+				);
 				if (index >= 0) {
 					const [removed] = entry.citations.splice(index, 1);
 					entry.bytes -= removed.bytes;
@@ -433,32 +561,42 @@ export function createComposerStateService(
 			}
 			return viewOf(entries.get(key));
 		},
-		canConsumeCitations(projectId, threadId, citations) {
-			if (citations.length === 0) return true;
+		resolveCitations(projectId, threadId, citationIds) {
+			if (citationIds.length === 0) return [];
 			if (
 				!options.hasThread(projectId, threadId) ||
 				!options.isThreadMutable(projectId, threadId)
 			)
-				return false;
-			return (
-				matchCitations(entries.get(keyOf(projectId, threadId)), citations) !==
-				null
+				return null;
+			const matched = matchUnreservedCitations(
+				entries.get(keyOf(projectId, threadId)),
+				citationIds,
 			);
+			return matched ? matched.map(toPassageCitation) : null;
 		},
-		consumeCitations(projectId, threadId, citations) {
-			if (citations.length === 0) return true;
+		reserveCitations(projectId, threadId, citationIds) {
+			if (citationIds.length === 0)
+				return {projectId, threadId, token: randomUUID(), ids: []};
 			if (
 				!options.hasThread(projectId, threadId) ||
 				!options.isThreadMutable(projectId, threadId)
 			)
-				return false;
-			const key = keyOf(projectId, threadId);
+				return null;
+			const entry = entries.get(keyOf(projectId, threadId));
+			const matched = matchUnreservedCitations(entry, citationIds);
+			if (!entry || !matched) return null;
+			const token = randomUUID();
+			for (const item of matched) item.reservedToken = token;
+			return {projectId, threadId, token, ids: matched.map(item => item.id)};
+		},
+		commitCitationReservation(reservation) {
+			if (reservation.ids.length === 0) return;
+			const key = keyOf(reservation.projectId, reservation.threadId);
 			const entry = entries.get(key);
-			const ids = matchCitations(entry, citations);
-			if (!entry || !ids) return false;
+			if (!entry) return;
 			const kept: CitationEntry[] = [];
 			for (const item of entry.citations) {
-				if (ids.has(item.id)) {
+				if (item.reservedToken === reservation.token) {
 					entry.bytes -= item.bytes;
 					storedBytes -= item.bytes;
 				} else {
@@ -467,7 +605,16 @@ export function createComposerStateService(
 			}
 			entry.citations = kept;
 			pruneIfEmpty(key);
-			return true;
+		},
+		releaseCitationReservation(reservation) {
+			if (reservation.ids.length === 0) return;
+			const entry = entries.get(
+				keyOf(reservation.projectId, reservation.threadId),
+			);
+			if (!entry) return;
+			for (const item of entry.citations) {
+				if (item.reservedToken === reservation.token) item.reservedToken = null;
+			}
 		},
 		stashDraft({projectId, threadId, text}) {
 			requireMutableThread(projectId, threadId);
@@ -493,33 +640,51 @@ export function createComposerStateService(
 				text,
 				preview,
 				bytes,
+				claimToken: null,
 			});
 			entry.bytes += bytes;
 			storedBytes += bytes;
 			return viewOf(entry);
 		},
-		popStash({projectId, threadId, stashId}) {
+		claimStash({projectId, threadId, stashId}) {
 			requireMutableThread(projectId, threadId);
 			const key = keyOf(projectId, threadId);
 			const entry = entries.get(key);
 			if (!entry || entry.stashes.length === 0)
-				return {restored: false, state: viewOf(entry)};
+				return {claimed: false, state: viewOf(entry)};
 			let index = -1;
 			if (stashId !== undefined) {
 				index = entry.stashes.findIndex(item => item.id === stashId);
 			} else if (entry.stashes.length === 1) {
 				index = 0;
 			}
-			if (index < 0) return {restored: false, state: viewOf(entry)};
-			const [removed] = entry.stashes.splice(index, 1);
-			entry.bytes -= removed.bytes;
-			storedBytes -= removed.bytes;
-			pruneIfEmpty(key);
+			if (index < 0) return {claimed: false, state: viewOf(entry)};
+			const target = entry.stashes[index];
+			target.claimToken = randomUUID();
 			return {
-				restored: true,
-				text: removed.text,
-				state: viewOf(entries.get(key)),
+				claimed: true,
+				stashId: target.id,
+				claimToken: target.claimToken,
+				text: target.text,
+				state: viewOf(entry),
 			};
+		},
+		consumeStash({projectId, threadId, stashId, claimToken}) {
+			requireMutableThread(projectId, threadId);
+			const key = keyOf(projectId, threadId);
+			const entry = entries.get(key);
+			if (entry) {
+				const index = entry.stashes.findIndex(
+					item => item.id === stashId && item.claimToken === claimToken,
+				);
+				if (index >= 0) {
+					const [removed] = entry.stashes.splice(index, 1);
+					entry.bytes -= removed.bytes;
+					storedBytes -= removed.bytes;
+					pruneIfEmpty(key);
+				}
+			}
+			return viewOf(entries.get(key));
 		},
 		onTurnStarted(projectId, threadId, turnId) {
 			const followUp = entries.get(keyOf(projectId, threadId))?.followUp;

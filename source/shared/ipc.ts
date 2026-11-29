@@ -200,6 +200,8 @@ export type TurnEvent = (
 			attachmentSummary?: string[];
 			// Set on replayed user messages whose attachment provenance cannot be confirmed.
 			excludeFromHistory?: true;
+			// Main-owned citation IDs consumed atomically when this turn was admitted.
+			consumedCitationIds?: string[];
 	  }
 	| {type: 'text'; text: string; messageId?: string}
 	| {type: 'thought'; text: string; messageId?: string}
@@ -472,12 +474,6 @@ export type PromptAttachment =
 			side: 'staged' | 'unstaged';
 			comment: string;
 			excerpt: string;
-	  }
-	| {
-			kind: 'citation';
-			id: string;
-			quote: string;
-			comment?: string;
 	  };
 
 export interface ProjectRequest {
@@ -524,6 +520,7 @@ export interface WorkspaceRequests {
 	promptThread: ThreadRequest & {
 		text: string;
 		attachments?: PromptAttachment[];
+		citationIds?: string[];
 		followUpClaim?: {token: string; mode: 'auto' | 'manual'};
 	};
 	cancelThread: ThreadRequest;

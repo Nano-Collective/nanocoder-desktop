@@ -670,6 +670,8 @@ export function registerIpcHandlers(
 					threads?.activeTurnId(projectId, threadId) ?? null,
 				isProjectBusy: (projectId, excludeThreadId) =>
 					threads?.isProjectBusy(projectId, excludeThreadId) ?? false,
+				getAssistantMessage: (projectId, threadId, rowKey) =>
+					threads?.getAssistantMessage(projectId, threadId, rowKey),
 			})
 		: undefined;
 	const snapshotSupervisor = supervisor;
@@ -742,6 +744,20 @@ export function registerIpcHandlers(
 							text,
 							admittingTurnId,
 						) ?? false,
+					getFollowUpCitations: (
+						projectId,
+						threadId,
+						claim,
+						text,
+						admittingTurnId,
+					) =>
+						composerState?.getFollowUpCitations(
+							projectId,
+							threadId,
+							claim,
+							text,
+							admittingTurnId,
+						) ?? null,
 					consumeFollowUpClaim: (
 						projectId,
 						threadId,
@@ -756,15 +772,18 @@ export function registerIpcHandlers(
 							text,
 							admittingTurnId,
 						) ?? false,
-					canConsumeCitations: (projectId, threadId, citations) =>
-						composerState?.canConsumeCitations(
-							projectId,
-							threadId,
-							citations,
-						) ?? false,
-					consumeCitations: (projectId, threadId, citations) =>
-						composerState?.consumeCitations(projectId, threadId, citations) ??
-						false,
+					resolveCitations: (projectId, threadId, citationIds) =>
+						composerState?.resolveCitations(projectId, threadId, citationIds) ??
+						null,
+					reserveCitations: (projectId, threadId, citationIds) =>
+						composerState?.reserveCitations(projectId, threadId, citationIds) ??
+						null,
+					commitCitationReservation: reservation => {
+						composerState?.commitCitationReservation(reservation);
+					},
+					releaseCitationReservation: reservation => {
+						composerState?.releaseCitationReservation(reservation);
+					},
 					onTurnEndedNatural: (projectId, threadId, turnId) =>
 						composerState?.onTurnEndedNatural(projectId, threadId, turnId),
 					onTurnInterrupted: (projectId, threadId, turnId) =>

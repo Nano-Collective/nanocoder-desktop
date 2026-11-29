@@ -1,9 +1,14 @@
 import {randomUUID} from 'node:crypto';
-import type {ResolvedAttachments} from '@/main/files/attachments';
+import type {CitationReservation} from '@/main/composer/composer-state';
+import {
+	formatCitationAttachments,
+	type ResolvedAttachments,
+} from '@/main/files/attachments';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {ThreadService} from '@/main/ipc/workspace-services';
 import {untilAborted} from '@/main/nanocoder/abort';
 import {
+	isPreDispatchFailure,
 	type NanocoderConnection,
 	NanocoderFailure,
 } from '@/main/nanocoder/acp-client';
@@ -40,6 +45,10 @@ import {mapThreadReplay} from '@/main/threads/thread-history-mapping';
 import {createThreadHistoryObserver} from '@/main/threads/thread-history-observer';
 import {mapThreadLive} from '@/main/threads/thread-live-mapping';
 import {createThreadSequence} from '@/main/threads/thread-sequence';
+import {
+	collectAssistantMessages,
+	type PassageCitation,
+} from '@/shared/composer';
 import type {
 	DiscoveredSession,
 	IpcResult,
@@ -125,6 +134,13 @@ interface ThreadOptions {
 		text: string,
 		admittingTurnId?: string,
 	): boolean;
+	getFollowUpCitations?(
+		projectId: string,
+		threadId: string,
+		claim: {token: string; mode: 'auto' | 'manual'},
+		text: string,
+		admittingTurnId?: string,
+	): PassageCitation[] | null;
 	consumeFollowUpClaim?(
 		projectId: string,
 		threadId: string,
@@ -132,16 +148,18 @@ interface ThreadOptions {
 		text: string,
 		admittingTurnId: string,
 	): boolean;
-	canConsumeCitations?(
+	resolveCitations?(
 		projectId: string,
 		threadId: string,
-		citations: readonly {id: string; quote: string; comment?: string}[],
-	): boolean;
-	consumeCitations?(
+		citationIds: readonly string[],
+	): PassageCitation[] | null;
+	reserveCitations?(
 		projectId: string,
 		threadId: string,
-		citations: readonly {id: string; quote: string; comment?: string}[],
-	): boolean;
+		citationIds: readonly string[],
+	): CitationReservation | null;
+	commitCitationReservation?(reservation: CitationReservation): void;
+	releaseCitationReservation?(reservation: CitationReservation): void;
 	onTurnEndedNatural?(
 		projectId: string,
 		threadId: string,
@@ -194,6 +212,11 @@ type ThreadRuntimeService = AsyncThreadService & {
 	activity(projectId: string): ProjectActivity;
 	activeTurnId(projectId: string, threadId: string): string | null;
 	isProjectBusy(projectId: string, excludeThreadId: string): boolean;
+	getAssistantMessage(
+		projectId: string,
+		threadId: string,
+		rowKey: string,
+	): string | undefined;
 	restore(
 		project: ProjectInfo,
 		connection: NanocoderConnection,
@@ -1163,6 +1186,16 @@ export function createThreadService(
 				return preparing.turnId;
 			return null;
 		},
+		getAssistantMessage: (
+			projectId: string,
+			threadId: string,
+			rowKey: string,
+		) => {
+			if (!options.store.threads.get(projectId, threadId)) return undefined;
+			const current = snapshots.get(threadId);
+			if (!current) return undefined;
+			return collectAssistantMessages(current.events).get(rowKey);
+		},
 		isProjectBusy: (projectId: string, excludeThreadId: string) => {
 			const owner = activeLeases.get(projectId);
 			if (owner && owner.threadId !== excludeThreadId) return true;
@@ -1687,7 +1720,10 @@ export function createThreadService(
 							'Nanocoder is already working on a turn',
 							true,
 						);
-					if (request.followUpClaim && request.attachments?.length)
+					if (
+						request.followUpClaim &&
+						(request.attachments?.length || request.citationIds?.length)
+					)
 						throw new IpcFailure(
 							'VALIDATION',
 							'A queued follow-up cannot include attachments',
@@ -1706,17 +1742,16 @@ export function createThreadService(
 							'NOT_FOUND',
 							'No queued follow-up is ready to send',
 						);
-					const citationAttachments = (request.attachments ?? []).filter(
-						(item): item is Extract<PromptAttachment, {kind: 'citation'}> =>
-							item.kind === 'citation',
-					);
+					const citationIds = request.citationIds ?? [];
 					if (
-						citationAttachments.length > 0 &&
-						(!options.consumeCitations ||
-							!options.canConsumeCitations?.(
+						citationIds.length > 0 &&
+						(!options.reserveCitations ||
+							!options.commitCitationReservation ||
+							!options.releaseCitationReservation ||
+							!options.resolveCitations?.(
 								request.projectId,
 								request.threadId,
-								citationAttachments,
+								citationIds,
 							))
 					)
 						throw new IpcFailure(
@@ -1738,6 +1773,7 @@ export function createThreadService(
 					}
 					const turnId = randomUUID();
 					let turnOutcomeNotified = false;
+					let citationReservation: CitationReservation | null = null;
 					pending.set(thread.projectId, thread.id);
 					promptTurnIds.set(thread.id, {
 						projectId: thread.projectId,
@@ -1880,18 +1916,52 @@ export function createThreadService(
 								turnId,
 							);
 						}
-						if (
-							citationAttachments.length > 0 &&
-							!options.canConsumeCitations?.(
+						let resolvedCitations: PassageCitation[] = [];
+						if (request.followUpClaim) {
+							const bound = options.getFollowUpCitations?.(
 								request.projectId,
 								request.threadId,
-								citationAttachments,
-							)
-						)
-							throw new IpcFailure(
-								'NOT_FOUND',
-								'One or more cited passages are no longer attached',
+								request.followUpClaim,
+								request.text,
+								turnId,
 							);
+							if (bound === null)
+								throw new IpcFailure(
+									'NOT_FOUND',
+									'No queued follow-up is ready to send',
+								);
+							resolvedCitations = bound ?? [];
+						} else if (citationIds.length > 0) {
+							const direct = options.resolveCitations?.(
+								request.projectId,
+								request.threadId,
+								citationIds,
+							);
+							if (!direct)
+								throw new IpcFailure(
+									'NOT_FOUND',
+									'One or more cited passages are no longer attached',
+								);
+							resolvedCitations = direct;
+						}
+						// Confirm the ACP connection can accept a prompt before recording the
+						// user row or consuming queued follow-ups / citations.
+						connection.assertCanPrompt?.(sessionId);
+						const formattedCitations =
+							resolvedCitations.length > 0
+								? formatCitationAttachments(resolvedCitations)
+								: undefined;
+						const combinedBlocks = [
+							...(attached?.blocks ?? []),
+							...(formattedCitations?.blocks ?? []),
+						];
+						const combinedSummary = [
+							...(attached?.summary ?? []),
+							...(formattedCitations?.summary ?? []),
+						];
+						const hasContext =
+							Boolean(request.attachments?.length) ||
+							resolvedCitations.length > 0;
 						const historyScope = {
 							projectId: thread.projectId,
 							threadId: thread.id,
@@ -1908,11 +1978,9 @@ export function createThreadService(
 								previous?.complete ??
 								preparedSessions.get(thread.id)?.source === 'new',
 							accepted: false,
-							promptProvenance: request.attachments?.length
-								? 'with-attachments'
-								: 'typed-only',
+							promptProvenance: hasContext ? 'with-attachments' : 'typed-only',
 							promptTag:
-								!request.attachments?.length && options.promptRecallKey
+								!hasContext && options.promptRecallKey
 									? promptTag(
 											options.promptRecallKey,
 											{...historyScope, turnId},
@@ -1943,6 +2011,19 @@ export function createThreadService(
 						}));
 						remember(thread, connection);
 						signal.throwIfAborted();
+						if (citationIds.length > 0) {
+							citationReservation =
+								options.reserveCitations?.(
+									request.projectId,
+									request.threadId,
+									citationIds,
+								) ?? null;
+							if (!citationReservation)
+								throw new IpcFailure(
+									'NOT_FOUND',
+									'One or more cited passages are no longer attached',
+								);
+						}
 						const preparation = preparationAborts.get(thread.projectId);
 						if (preparation?.abort === abort) preparation.turnStarted = true;
 						started = true;
@@ -1950,8 +2031,11 @@ export function createThreadService(
 							{
 								type: 'user',
 								text: request.text,
-								...(attached?.summary.length
-									? {attachmentSummary: attached.summary}
+								...(combinedSummary.length
+									? {attachmentSummary: combinedSummary}
+									: {}),
+								...(citationReservation && citationReservation.ids.length > 0
+									? {consumedCitationIds: [...citationReservation.ids]}
 									: {}),
 							},
 						]);
@@ -1971,26 +2055,18 @@ export function createThreadService(
 								'NOT_FOUND',
 								'No queued follow-up is ready to send',
 							);
-						if (
-							citationAttachments.length > 0 &&
-							!options.consumeCitations?.(
-								request.projectId,
-								request.threadId,
-								citationAttachments,
-							)
-						)
-							throw new IpcFailure(
-								'NOT_FOUND',
-								'One or more cited passages are no longer attached',
-							);
 						prompted.set(thread.id, connection);
 						dispatched = true;
 						const result = await options.supervisor.prompt(
 							project.id,
 							sessionId,
 							request.text,
-							attached?.blocks,
+							combinedBlocks.length ? combinedBlocks : undefined,
 						);
+						if (citationReservation) {
+							options.commitCitationReservation?.(citationReservation);
+							citationReservation = null;
+						}
 						const liveFailure = liveTurns.get(thread.id)?.failure;
 						if (liveFailure) throw liveFailure;
 						const current = getThread(request);
@@ -2054,6 +2130,12 @@ export function createThreadService(
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
 					} catch (error) {
+						if (citationReservation) {
+							if (isPreDispatchFailure(error))
+								options.releaseCitationReservation?.(citationReservation);
+							else options.commitCitationReservation?.(citationReservation);
+							citationReservation = null;
+						}
 						options.onTurnInterrupted?.(
 							request.projectId,
 							request.threadId,

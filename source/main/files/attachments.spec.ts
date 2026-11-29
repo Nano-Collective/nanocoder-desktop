@@ -11,7 +11,10 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import test, {type ExecutionContext} from 'ava';
-import {resolveAttachments} from '@/main/files/attachments';
+import {
+	formatCitationAttachments,
+	resolveAttachments,
+} from '@/main/files/attachments';
 import {FileService} from '@/main/files/file-service';
 import type {ProjectInfo, PromptAttachment} from '@/shared/ipc';
 
@@ -390,26 +393,16 @@ test('BRW-10 a long title is bounded', async t => {
 	t.true(line.length <= 'Title: '.length + 200);
 });
 
-test('#73 a cited assistant passage resolves to a quoted text block with an optional comment', async t => {
-	const f = fixture(t);
-	const result = await resolveAttachments(
-		f.files,
-		f.project,
-		[
-			{
-				kind: 'citation',
-				id: '00000000-0000-4000-8000-000000000001',
-				quote: 'line one\nline two\n',
-			},
-			{
-				kind: 'citation',
-				id: '00000000-0000-4000-8000-000000000002',
-				quote: 'retry with backoff',
-				comment: 'make the cap configurable',
-			},
-		],
-		false,
-	);
+test('#73 a cited assistant passage formats to a quoted text block with an optional comment', t => {
+	const result = formatCitationAttachments([
+		{
+			quote: 'line one\nline two\n',
+		},
+		{
+			quote: 'retry with backoff',
+			comment: 'make the cap configurable',
+		},
+	]);
 	t.deepEqual(result.blocks, [
 		{
 			type: 'text',

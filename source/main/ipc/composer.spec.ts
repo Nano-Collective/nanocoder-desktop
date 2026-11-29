@@ -82,7 +82,8 @@ function recorder() {
 		addCitation: record('addCitation', empty),
 		removeCitation: record('removeCitation', empty),
 		stashDraft: record('stashDraft', empty),
-		popStash: record('popStash', {restored: false, state: empty}),
+		claimStash: record('claimStash', {claimed: false, state: empty}),
+		consumeStash: record('consumeStash', empty),
 	} as unknown as ComposerStateService;
 	return {service, calls};
 }
@@ -227,14 +228,15 @@ test('service refusals keep their code and message through IPC', async t => {
 	}
 });
 
-test('the composer registers its nine channels', t => {
+test('the composer registers its ten channels', t => {
 	t.deepEqual(fixture(recorder().service).channels(), [
 		'composer:add-citation',
 		'composer:claim-follow-up',
+		'composer:claim-stash',
 		'composer:clear-follow-up',
+		'composer:consume-stash',
 		'composer:get',
 		'composer:hold-follow-up',
-		'composer:pop-stash',
 		'composer:queue-follow-up',
 		'composer:remove-citation',
 		'composer:stash-draft',
@@ -250,6 +252,7 @@ test('queue, read, claim, hold and clear work through IPC with the real service'
 		activeTurnId: () => (running.has(threadId) ? 'turn-1' : null),
 		isProjectBusy: (project, exclude) =>
 			project === projectId && [...running].some(id => id !== exclude),
+		getAssistantMessage: () => 'alpha',
 	});
 	const f = fixture(service);
 	const armed = withFollowUp({text: 'next step', status: 'armed'});
@@ -336,6 +339,16 @@ test('citation and stash schemas refuse bad input before the service runs', asyn
 		],
 		[
 			'addCitation',
+			{
+				projectId,
+				threadId,
+				rowKey: 'assistant:0',
+				quote: 'alpha',
+				comment: 'line 1\nline 2',
+			},
+		],
+		[
+			'addCitation',
 			{projectId, threadId, rowKey: 'message-1', quote: 'alpha', comment: 42},
 		],
 		['removeCitation', {projectId, threadId}],
@@ -348,8 +361,10 @@ test('citation and stash schemas refuse bad input before the service runs', asyn
 			{projectId, threadId, text: 'x'.repeat(MAX_STASH_LENGTH + 1)},
 		],
 		['stashDraft', {projectId, threadId, text: 'draft', preview: 'forged'}],
-		['popStash', {projectId, threadId, stashId: 'not-a-uuid'}],
-		['popStash', {projectId, threadId, text: 'draft'}],
+		['claimStash', {projectId, threadId, stashId: 'not-a-uuid'}],
+		['claimStash', {projectId, threadId, text: 'draft'}],
+		['consumeStash', {projectId, threadId, stashId}],
+		['consumeStash', {projectId, threadId, stashId, claimToken: 'not-a-uuid'}],
 	];
 	for (const [channel, payload] of refusals) {
 		const result = await f.call(channel, payload);
@@ -391,8 +406,18 @@ test('valid citation and stash input reaches the service as sent', async t => {
 	t.true(
 		(await f.call('stashDraft', {projectId, threadId, text: '  draft  '})).ok,
 	);
-	t.true((await f.call('popStash', {projectId, threadId})).ok);
-	t.true((await f.call('popStash', {projectId, threadId, stashId})).ok);
+	t.true((await f.call('claimStash', {projectId, threadId})).ok);
+	t.true((await f.call('claimStash', {projectId, threadId, stashId})).ok);
+	t.true(
+		(
+			await f.call('consumeStash', {
+				projectId,
+				threadId,
+				stashId,
+				claimToken: citationId,
+			})
+		).ok,
+	);
 	t.deepEqual(
 		recorded.calls.map(call => call.channel),
 		[
@@ -400,8 +425,9 @@ test('valid citation and stash input reaches the service as sent', async t => {
 			'addCitation',
 			'removeCitation',
 			'stashDraft',
-			'popStash',
-			'popStash',
+			'claimStash',
+			'claimStash',
+			'consumeStash',
 		],
 	);
 	t.deepEqual(recorded.calls[0]?.request, {
@@ -465,6 +491,7 @@ test('citation and stash refusals keep their codes through IPC', async t => {
 		isThreadMutable: () => false,
 		activeTurnId: () => null,
 		isProjectBusy: () => false,
+		getAssistantMessage: () => 'alpha',
 	});
 	const denied = await fixture(viewOnly).call('addCitation', {
 		projectId,
@@ -486,6 +513,7 @@ test('citations and stashes work through IPC with the real service', async t => 
 		isThreadMutable: () => true,
 		activeTurnId: () => null,
 		isProjectBusy: () => false,
+		getAssistantMessage: () => 'alpha',
 	});
 	const f = fixture(service);
 	const added = await f.call('addCitation', {
@@ -522,15 +550,34 @@ test('citations and stashes work through IPC with the real service', async t => 
 	if (!stashed.ok) return;
 	const [stash] = (stashed.value as ComposerThreadState).stashes;
 	t.is(stash.preview, 'first line');
+	const claimed = await f.call('claimStash', {
+		projectId,
+		threadId,
+		stashId: stash.id,
+	});
+	t.true(claimed.ok);
+	if (!claimed.ok) return;
+	const claimedValue = claimed.value as {
+		claimed: true;
+		stashId: string;
+		claimToken: string;
+		text: string;
+		state: ComposerThreadState;
+	};
+	t.true(claimedValue.claimed);
+	t.is(claimedValue.stashId, stash.id);
+	t.is(claimedValue.text, 'first line\nsecond line');
+	t.is(claimedValue.state.stashes.length, 1);
 	t.deepEqual(
-		await f.call('popStash', {projectId, threadId, stashId: stash.id}),
+		await f.call('consumeStash', {
+			projectId,
+			threadId,
+			stashId: claimedValue.stashId,
+			claimToken: claimedValue.claimToken,
+		}),
 		{
 			ok: true,
-			value: {
-				restored: true,
-				text: 'first line\nsecond line',
-				state: withFollowUp(null),
-			},
+			value: withFollowUp(null),
 		},
 	);
 

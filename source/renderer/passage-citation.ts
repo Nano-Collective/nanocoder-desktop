@@ -1,6 +1,6 @@
 export const CITE_ROW_ATTR = 'data-cite-row-key';
 export const CITE_IGNORE_SELECTOR =
-	'.stream-message-actions, .stream-reported, .stream-code-copy, .stream-copy';
+	'.stream-message-actions, .stream-reported, .stream-code-copy, .stream-copy, .stream-local-link, button, a, input, textarea, select, summary, [role="button"]';
 
 // Structural stand-ins for the DOM types, so the rules run in plain Node tests.
 export interface NodeLike {
@@ -10,11 +10,14 @@ export interface NodeLike {
 export interface ElementLike extends NodeLike {
 	getAttribute(name: string): string | null;
 	closest(selectors: string): ElementLike | null;
+	querySelectorAll?(selectors: string): Iterable<ElementLike>;
 }
 
 export interface RangeLike {
 	readonly startContainer: NodeLike;
 	readonly endContainer: NodeLike;
+	readonly commonAncestorContainer?: NodeLike;
+	intersectsNode?(node: NodeLike): boolean;
 }
 
 export interface SelectionLike {
@@ -55,6 +58,12 @@ export function resolveAssistantSelection(
 	const start = citableRow(range.startContainer);
 	const end = citableRow(range.endContainer);
 	if (!start || !end || start.element !== end.element) return null;
+	if (
+		range.commonAncestorContainer &&
+		inIgnoredControl(range.commonAncestorContainer)
+	)
+		return null;
+	if (intersectsIgnoredDescendant(range, start.element)) return null;
 	return {rowKey: start.key, quote, overLimit: quote.length > maxQuoteLength};
 }
 
@@ -64,6 +73,8 @@ export function validateCitationDraft(
 	if (input.quote.trim() === '') return 'select some text to cite';
 	if (input.quote.length > input.maxQuoteLength)
 		return `passage is over ${limitLabel(input.maxQuoteLength)} characters · select less to cite`;
+	if (input.comment !== undefined && /[\r\n]/u.test(input.comment))
+		return 'comment must be a single line';
 	if ((input.comment?.length ?? 0) > input.maxCommentLength)
 		return `comment is over ${limitLabel(input.maxCommentLength)} characters · shorten it`;
 	if (input.existingCount >= input.maxCitations)
@@ -90,6 +101,26 @@ function citableRow(node: NodeLike): CitableRow | null {
 	const row = element.closest(`[${CITE_ROW_ATTR}]`);
 	const key = row?.getAttribute(CITE_ROW_ATTR);
 	return row && key ? {element: row, key} : null;
+}
+
+function inIgnoredControl(node: NodeLike): boolean {
+	const element = isElementLike(node) ? node : node.parentElement;
+	return Boolean(element?.closest(CITE_IGNORE_SELECTOR));
+}
+
+function intersectsIgnoredDescendant(
+	range: RangeLike,
+	row: ElementLike,
+): boolean {
+	if (
+		typeof range.intersectsNode !== 'function' ||
+		typeof row.querySelectorAll !== 'function'
+	)
+		return false;
+	for (const ignored of row.querySelectorAll(CITE_IGNORE_SELECTOR)) {
+		if (range.intersectsNode(ignored)) return true;
+	}
+	return false;
 }
 
 // Text nodes have no closest(), so their element is the parent.

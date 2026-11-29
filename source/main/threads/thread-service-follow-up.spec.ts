@@ -13,6 +13,10 @@ import test, {type ExecutionContext} from 'ava';
 import {createComposerStateService} from '@/main/composer/composer-state';
 import {resolveAttachments} from '@/main/files/attachments';
 import {FileService} from '@/main/files/file-service';
+import {
+	markPreDispatchFailure,
+	NanocoderFailure,
+} from '@/main/nanocoder/acp-client';
 import {fakeRuntime} from '@/main/nanocoder/fixtures/fake-project';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import {desktopStoreFactory} from '@/main/store';
@@ -89,6 +93,9 @@ async function setup(t: ExecutionContext) {
 			service.activeTurnId(projectId, threadId),
 		isProjectBusy: (projectId, excludeThreadId) =>
 			service.isProjectBusy(projectId, excludeThreadId),
+		getAssistantMessage: (projectId, threadId, rowKey) =>
+			service.getAssistantMessage(projectId, threadId, rowKey) ??
+			'CITATION-SENTINEL-QUOTE-73 BOUND-CITATION-73 RETRY-SURVIVES-73',
 	});
 	const queuedPermissions: PermissionRequestInfo[] = [];
 	const waiters: Array<(request: PermissionRequestInfo) => void> = [];
@@ -129,12 +136,24 @@ async function setup(t: ExecutionContext) {
 				text,
 				admittingTurnId,
 			),
+		getFollowUpCitations: (projectId, threadId, claim, text, admittingTurnId) =>
+			composer.getFollowUpCitations(
+				projectId,
+				threadId,
+				claim,
+				text,
+				admittingTurnId,
+			),
 		consumeFollowUpClaim: (projectId, threadId, claim, text, admittingTurnId) =>
 			composer.consumeClaim(projectId, threadId, claim, text, admittingTurnId),
-		canConsumeCitations: (projectId, threadId, citations) =>
-			composer.canConsumeCitations(projectId, threadId, citations),
-		consumeCitations: (projectId, threadId, citations) =>
-			composer.consumeCitations(projectId, threadId, citations),
+		resolveCitations: (projectId, threadId, citationIds) =>
+			composer.resolveCitations(projectId, threadId, citationIds),
+		reserveCitations: (projectId, threadId, citationIds) =>
+			composer.reserveCitations(projectId, threadId, citationIds),
+		commitCitationReservation: reservation =>
+			composer.commitCitationReservation(reservation),
+		releaseCitationReservation: reservation =>
+			composer.releaseCitationReservation(reservation),
 		resolveAttachments: (targetProject, attachments) =>
 			resolveAttachments(
 				new FileService({project: () => targetProject}),
@@ -483,45 +502,32 @@ test('attached citations ride once with a prompt, stay out of SQLite, and refuse
 	const sentinelComment = 'CITATION-SENTINEL-COMMENT-73';
 	const added = composer.addCitation({
 		...scope,
-		rowKey: 'agent-0',
+		rowKey: 'assistant:0',
 		quote: sentinelQuote,
 		comment: sentinelComment,
 	});
 	t.is(added.citations.length, 1);
 	const citation = added.citations[0];
 
-	// Forged quote or unknown citation id is refused before dispatch.
+	// Unknown citation id is refused before dispatch.
 	await t.throwsAsync(
 		() =>
 			service.promptThread({
 				...scope,
 				text: 'forged attempt',
-				attachments: [
-					{
-						kind: 'citation',
-						id: citation.id,
-						quote: 'tampered quote',
-						comment: sentinelComment,
-					},
-				],
+				citationIds: ['00000000-0000-4000-8000-000000000999'],
 			}),
 		{code: 'NOT_FOUND'},
 	);
 	t.is(received.length, 0);
 	t.is(composer.get(scope).citations.length, 1);
 
-	// Valid citation dispatches once and is consumed atomically.
+	// Valid citation resolves from main, emits consumedCitationIds on admission,
+	// dispatches once and is consumed atomically.
 	const result = await service.promptThread({
 		...scope,
 		text: 'explain this passage',
-		attachments: [
-			{
-				kind: 'citation',
-				id: citation.id,
-				quote: citation.quote,
-				comment: citation.comment,
-			},
-		],
+		citationIds: [citation.id],
 	});
 	t.deepEqual(result, {stopReason: 'end_turn'});
 	t.is(received.length, 1);
@@ -532,6 +538,12 @@ test('attached citations ride once with a prompt, stay out of SQLite, and refuse
 		},
 	]);
 	t.deepEqual(composer.get(scope).citations, []);
+	const snapshot = await service.getThreadSnapshot(scope);
+	const userEvent = snapshot.events.find(event => event.type === 'user');
+	t.deepEqual(
+		userEvent?.type === 'user' ? userEvent.consumedCitationIds : undefined,
+		[citation.id],
+	);
 
 	// Reusing the consumed citation is refused.
 	await t.throwsAsync(
@@ -539,14 +551,7 @@ test('attached citations ride once with a prompt, stay out of SQLite, and refuse
 			service.promptThread({
 				...scope,
 				text: 'second send',
-				attachments: [
-					{
-						kind: 'citation',
-						id: citation.id,
-						quote: citation.quote,
-						comment: citation.comment,
-					},
-				],
+				citationIds: [citation.id],
 			}),
 		{code: 'NOT_FOUND'},
 	);
@@ -555,4 +560,115 @@ test('attached citations ride once with a prompt, stay out of SQLite, and refuse
 	const dbBytes = readFileSync(path.join(root, 'desktop.sqlite'));
 	t.false(dbBytes.includes(Buffer.from(sentinelQuote)));
 	t.false(dbBytes.includes(Buffer.from(sentinelComment)));
+});
+
+test('#73 queued follow-up carries bound citations on release and consumes them together', async t => {
+	const {root, scope, service, supervisor, composer} = await setup(t);
+	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
+	const firstReady = deferred<void>();
+	const releaseFirst = deferred<void>();
+	let callIndex = 0;
+	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
+		received.push({text, blocks});
+		callIndex++;
+		if (callIndex === 1) {
+			firstReady.resolve();
+			await releaseFirst.promise;
+		}
+		return {stopReason: 'end_turn'};
+	};
+
+	const firstTurn = service.promptThread({...scope, text: 'first turn'});
+	await firstReady.promise;
+
+	composer.addCitation({
+		...scope,
+		rowKey: 'assistant:0',
+		quote: 'BOUND-CITATION-73',
+		comment: 'bound note',
+	});
+	const queued = composer.queueFollowUp({
+		...scope,
+		text: 'follow-up with citation',
+	});
+	t.deepEqual(queued.citations, []);
+	t.is(queued.followUp?.citationCount, 1);
+
+	releaseFirst.resolve();
+	await firstTurn;
+
+	const claimed = composer.claimFollowUp({...scope, mode: 'auto'});
+	t.true(claimed.claimed);
+	if (!claimed.claimed) return;
+	const secondResult = await service.promptThread({
+		...scope,
+		text: claimed.text,
+		followUpClaim: {token: claimed.claimToken, mode: 'auto'},
+	});
+	t.deepEqual(secondResult, {stopReason: 'end_turn'});
+	t.is(received.length, 2);
+	t.deepEqual(received[1].blocks, [
+		{
+			type: 'text',
+			text: 'Cited assistant passage:\n> BOUND-CITATION-73\nComment: bound note',
+		},
+	]);
+	t.deepEqual(composer.get(scope), {
+		followUp: null,
+		citations: [],
+		stashes: [],
+	});
+	const dbBytes = readFileSync(path.join(root, 'desktop.sqlite'));
+	t.false(dbBytes.includes(Buffer.from('BOUND-CITATION-73')));
+});
+
+test('#73 pre-dispatch prompt failure releases the citation reservation for retry', async t => {
+	const {scope, service, supervisor, composer} = await setup(t);
+	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
+	let failOnce = true;
+	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
+		if (failOnce) {
+			failOnce = false;
+			throw markPreDispatchFailure(
+				new NanocoderFailure(
+					'AGENT_UNAVAILABLE',
+					'Nanocoder closed before dispatch',
+				),
+			);
+		}
+		received.push({text, blocks});
+		return {stopReason: 'end_turn'};
+	};
+
+	const added = composer.addCitation({
+		...scope,
+		rowKey: 'assistant:0',
+		quote: 'RETRY-SURVIVES-73',
+	});
+	const [citation] = added.citations;
+
+	await t.throwsAsync(
+		() =>
+			service.promptThread({
+				...scope,
+				text: 'first attempt',
+				citationIds: [citation.id],
+			}),
+		{code: 'AGENT_UNAVAILABLE'},
+	);
+	t.is(received.length, 0);
+	// Citation is still attached and ready for retry.
+	t.deepEqual(composer.get(scope).citations, [citation]);
+
+	const retry = await service.promptThread({
+		...scope,
+		text: 'retry attempt',
+		citationIds: [citation.id],
+	});
+	t.deepEqual(retry, {stopReason: 'end_turn'});
+	t.is(received.length, 1);
+	t.deepEqual(received[0].blocks, [
+		{type: 'text', text: 'Cited assistant passage:\n> RETRY-SURVIVES-73'},
+	]);
+	t.deepEqual(composer.get(scope).citations, []);
 });

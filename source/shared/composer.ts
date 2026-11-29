@@ -2,6 +2,7 @@ import {
 	type IpcResult,
 	MAX_PROMPT_LENGTH,
 	type ThreadRequest,
+	type TurnEvent,
 } from '@/shared/ipc';
 
 export const MAX_FOLLOW_UP_LENGTH = MAX_PROMPT_LENGTH;
@@ -23,7 +24,8 @@ export const COMPOSER_CHANNELS = {
 	addCitation: 'composer:add-citation',
 	removeCitation: 'composer:remove-citation',
 	stashDraft: 'composer:stash-draft',
-	popStash: 'composer:pop-stash',
+	claimStash: 'composer:claim-stash',
+	consumeStash: 'composer:consume-stash',
 } as const;
 
 export type FollowUpClaimMode = 'auto' | 'manual';
@@ -37,6 +39,7 @@ export interface FollowUpClaimToken {
 export interface QueuedFollowUp {
 	text: string;
 	status: 'armed' | 'held';
+	citationCount?: number;
 }
 
 // The quote is kept exactly as selected; the comment is trimmed.
@@ -68,9 +71,15 @@ export type ClaimFollowUpResult =
 	  }
 	| {claimed: false; state: ComposerThreadState};
 
-export type PopStashResult =
-	| {restored: true; text: string; state: ComposerThreadState}
-	| {restored: false; state: ComposerThreadState};
+export type ClaimStashResult =
+	| {
+			claimed: true;
+			stashId: string;
+			claimToken: string;
+			text: string;
+			state: ComposerThreadState;
+	  }
+	| {claimed: false; state: ComposerThreadState};
 
 export interface ComposerRequests {
 	get: ThreadRequest;
@@ -85,7 +94,8 @@ export interface ComposerRequests {
 	};
 	removeCitation: ThreadRequest & {citationId: string};
 	stashDraft: ThreadRequest & {text: string};
-	popStash: ThreadRequest & {stashId?: string};
+	claimStash: ThreadRequest & {stashId?: string};
+	consumeStash: ThreadRequest & {stashId: string; claimToken: string};
 }
 
 export interface ComposerResults {
@@ -97,7 +107,8 @@ export interface ComposerResults {
 	addCitation: ComposerThreadState;
 	removeCitation: ComposerThreadState;
 	stashDraft: ComposerThreadState;
-	popStash: PopStashResult;
+	claimStash: ClaimStashResult;
+	consumeStash: ComposerThreadState;
 }
 
 export type ComposerApi = {
@@ -105,3 +116,94 @@ export type ComposerApi = {
 		request: ComposerRequests[K],
 	) => Promise<IpcResult<ComposerResults[K]>>;
 };
+
+export function assistantCiteKey(ordinal: number): string {
+	return `assistant:${ordinal}`;
+}
+
+// Reproduces the renderer's assistant-row grouping over a thread's TurnEvent
+// stream so main can verify cited passages against the exact assistant row.
+export function collectAssistantMessages(
+	events: readonly TurnEvent[],
+): Map<string, string> {
+	const messages = new Map<string, string>();
+	const seenTools = new Set<string>();
+	const seenPlans = new Set<string | null>();
+	const seenCompactions = new Set<string>();
+	const seenSubagents = new Set<string>();
+	let lastKind: string | null = null;
+	let lastMessageId: string | undefined;
+	let currentKey: string | null = null;
+	let assistantCount = 0;
+	const pushOther = (kind: string, messageId?: string) => {
+		lastKind = kind;
+		lastMessageId = messageId;
+		currentKey = null;
+	};
+	for (const event of events) {
+		switch (event.type) {
+			case 'text': {
+				const join =
+					lastKind === 'agent' &&
+					lastMessageId === event.messageId &&
+					currentKey !== null;
+				if (join && currentKey !== null) {
+					messages.set(
+						currentKey,
+						(messages.get(currentKey) ?? '') + event.text,
+					);
+				} else {
+					currentKey = assistantCiteKey(assistantCount++);
+					messages.set(currentKey, event.text);
+				}
+				lastKind = 'agent';
+				lastMessageId = event.messageId;
+				break;
+			}
+			case 'user':
+				seenTools.clear();
+				pushOther('user', event.messageId);
+				break;
+			case 'thought':
+				pushOther('thought', event.messageId);
+				break;
+			case 'tool':
+				if (!seenTools.has(event.id)) {
+					seenTools.add(event.id);
+					pushOther('tool');
+				}
+				break;
+			case 'plan':
+				if (event.content === null) {
+					seenPlans.delete(event.id);
+				} else if (!seenPlans.has(event.id)) {
+					seenPlans.add(event.id);
+					pushOther('plan');
+				}
+				break;
+			case 'compaction':
+			case 'compaction-chunk':
+				if (!seenCompactions.has(event.id)) {
+					seenCompactions.add(event.id);
+					pushOther('compaction');
+				}
+				break;
+			case 'subagent':
+				if (!seenSubagents.has(event.id)) {
+					seenSubagents.add(event.id);
+					pushOther('subagent');
+				}
+				break;
+			case 'notice':
+			case 'session-message':
+				pushOther(event.type);
+				break;
+			case 'metadata':
+				if (lastKind === null) pushOther('turn-metadata');
+				break;
+			default:
+				break;
+		}
+	}
+	return messages;
+}

@@ -80,6 +80,21 @@ const CLIENT_CAPABILITIES: ClientCapabilities = {
 	terminal: false,
 };
 
+const preDispatchFailures = new WeakSet<object>();
+
+export function markPreDispatchFailure<T extends object>(error: T): T {
+	preDispatchFailures.add(error);
+	return error;
+}
+
+export function isPreDispatchFailure(error: unknown): boolean {
+	return (
+		typeof error === 'object' &&
+		error !== null &&
+		preDispatchFailures.has(error)
+	);
+}
+
 export class NanocoderFailure extends Error {
 	constructor(
 		readonly code: 'AGENT_UNAVAILABLE' | 'UNSUPPORTED' | 'NOT_FOUND',
@@ -124,6 +139,7 @@ export interface NanocoderConnection {
 		configId: ProjectConfigSelect['id'],
 		value: string,
 	): Promise<SessionOffers>;
+	assertCanPrompt?(sessionId: string): void;
 	prompt(
 		sessionId: string,
 		text: string,
@@ -680,22 +696,30 @@ export async function connectNanocoder(
 		sessionControls.forget(sessionId);
 	};
 
+	const assertCanPrompt = (sessionId: string): void => {
+		if (!sessionControls.canPrompt())
+			throw markPreDispatchFailure(
+				new NanocoderFailure(
+					'AGENT_UNAVAILABLE',
+					'Restart Nanocoder before sending after an unconfirmed model change',
+				),
+			);
+		if (!readySessions.has(sessionId) || closing) {
+			throw markPreDispatchFailure(
+				new NanocoderFailure(
+					'AGENT_UNAVAILABLE',
+					'The session cannot accept a prompt until its mode is set',
+				),
+			);
+		}
+	};
+
 	const prompt = async (
 		sessionId: string,
 		text: string,
 		attachments: ContentBlock[] = [],
 	): Promise<NanocoderTurnResult> => {
-		if (!sessionControls.canPrompt())
-			throw new NanocoderFailure(
-				'AGENT_UNAVAILABLE',
-				'Restart Nanocoder before sending after an unconfirmed model change',
-			);
-		if (!readySessions.has(sessionId) || closing) {
-			throw new NanocoderFailure(
-				'AGENT_UNAVAILABLE',
-				'The session cannot accept a prompt until its mode is set',
-			);
-		}
+		assertCanPrompt(sessionId);
 		const pending = connection.agent
 			.request(methods.agent.session.prompt, {
 				sessionId,
@@ -916,7 +940,7 @@ export async function connectNanocoder(
 		}
 	};
 
-	return {
+	const api: NanocoderConnection = {
 		agent,
 		stderr,
 		exited,
@@ -935,10 +959,14 @@ export async function connectNanocoder(
 		observeConfigOptions: sessionControls.observeConfigOptions,
 		setMode: sessionControls.setMode,
 		setConfigOption: sessionControls.setConfigOption,
+		assertCanPrompt: sessionId => {
+			if (api.prompt === prompt) assertCanPrompt(sessionId);
+		},
 		prompt,
 		cancel: sessionId =>
 			connection.agent.notify(methods.agent.session.cancel, {sessionId}),
 		probeExtensions,
 		close,
 	};
+	return api;
 }

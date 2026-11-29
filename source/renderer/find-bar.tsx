@@ -33,7 +33,7 @@ export function FindBar({
 }: FindBarProps): React.ReactElement | null {
 	if (!open) return null;
 	return (
-		<div className="find-bar" role="search">
+		<div className="find-bar" role="search" data-stash-ignore="true">
 			<input
 				ref={inputRef}
 				type="search"

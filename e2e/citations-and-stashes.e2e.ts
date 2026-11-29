@@ -114,7 +114,7 @@ test.afterAll(() => {
 });
 
 test('selecting inside one assistant message exposes cite with optional comment, attaches once, and blocks non-assistant selections', async () => {
-	await openFolder(project('cite-flow', 'reported-usage'));
+	await openFolder(project('cite-flow', 'files'));
 	for (const prompt of [
 		'first assistant question',
 		'second assistant question',
@@ -192,20 +192,28 @@ test('selecting inside one assistant message exposes cite with optional comment,
 	await input().press('ArrowUp');
 	await expect(input()).toHaveValue('');
 
-	// Sending consumes the citation once and clears the chip.
+	// Sending dispatches the citation over ACP, consumes it once and clears the chip.
 	await input().fill('please elaborate on the cited line');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(chips).toHaveCount(0);
 	await expect(conversation()).toContainText('cited: “');
+	const citedReply = conversation().locator('.gate-message-agent').last();
+	await expect(citedReply).toContainText(
+		'comment received: Cited assistant passage:',
+	);
+	await expect(citedReply).toContainText('Comment: focus on this part');
 
-	// A follow-up message carries no stale citation.
+	// A follow-up message carries no stale citation on the UI or over ACP.
 	await input().fill('plain follow-up');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(
 		conversation().locator('.gate-message-user').last(),
 	).not.toContainText('cited:');
+	const plainReply = conversation().locator('.gate-message-agent').last();
+	await expect(plainReply).not.toContainText('Cited assistant passage:');
+	await expect(plainReply).not.toContainText('focus on this part');
 });
 
 test('Cmd/Ctrl+S stashes drafts, restores single or multi-stash via keyboard menu, refuses over-limit, and ignores modals/other inputs', async () => {
@@ -244,14 +252,18 @@ test('Cmd/Ctrl+S stashes drafts, restores single or multi-stash via keyboard men
 	await expect(stashListbox()).toHaveCount(0);
 	await page.keyboard.press('Escape');
 
-	// While focused in the find input, Cmd/Ctrl+S must not act.
+	// While focused in the find input or a find-bar button, Cmd/Ctrl+S must not act.
 	await page.keyboard.press(`${modKey}+f`);
 	const findInput = page.getByRole('searchbox');
 	await expect(findInput).toBeFocused();
 	await findInput.fill('query');
 	await findInput.press(`${modKey}+s`);
 	await expect(stashListbox()).toHaveCount(0);
-	await findInput.press('Escape');
+	const closeFindButton = page.getByRole('button', {name: 'close find'});
+	await closeFindButton.focus();
+	await closeFindButton.press(`${modKey}+s`);
+	await expect(stashListbox()).toHaveCount(0);
+	await closeFindButton.click();
 
 	// Empty composer + 2 stashes opens the listbox menu.
 	await input().focus();
@@ -289,7 +301,7 @@ test('Cmd/Ctrl+S stashes drafts, restores single or multi-stash via keyboard men
 test('citations and stashed drafts survive renderer reload in memory and stay out of profile files and diagnostics', async () => {
 	const commentSentinel = 'CITATION_SENTINEL_73_NEVER_PERSIST';
 	const stashSentinel = 'STASH_SENTINEL_73_NEVER_PERSIST';
-	const root = project('cite-stash-privacy', 'reported-usage');
+	const root = project('cite-stash-privacy', 'files');
 	await openFolder(root);
 
 	await input().fill('generate a reply to cite');
@@ -325,9 +337,16 @@ test('citations and stashed drafts survive renderer reload in memory and stay ou
 	await input().press(`${modKey}+s`);
 	await expect(input()).toHaveValue(stashSentinel);
 
-	// Re-stash so the stash sentinel is held in main during database/diagnostics checks.
+	// Re-stash so the stash sentinel is held in main, then dispatch the surviving citation.
 	await input().press(`${modKey}+s`);
 	await expect(input()).toHaveValue('');
+	await input().fill('send after reload');
+	await page.getByRole('button', {name: 'send', exact: true}).click();
+	await expect(turnEnded(page)).toBeVisible();
+	await expect(page.locator('.composer-chip-citation')).toHaveCount(0);
+	await expect(
+		conversation().locator('.gate-message-agent').last(),
+	).toContainText(commentSentinel);
 
 	const database = path.join(profile, 'desktop.sqlite');
 	const assertNoSentinels = (file: string) => {

@@ -32,6 +32,7 @@ import {
 } from '@/renderer/transcript-highlights';
 import {Button} from '@/renderer/ui';
 import {
+	assistantCiteKey,
 	MAX_CITATION_COMMENT_LENGTH,
 	MAX_CITATION_QUOTE_LENGTH,
 	MAX_CITATIONS_PER_THREAD,
@@ -160,16 +161,21 @@ function isAgentTurnItem(item: TranscriptItem) {
 // owners, row keys and tool groups that the render reads by index.
 function indexStream(items: readonly TranscriptItem[]) {
 	const keys = transcriptRowKeys(items);
+	const citeKeys: (string | undefined)[] = [];
 	const runPositions: number[] = [];
 	const groups: (string | undefined)[] = [];
 	const labels = new Map<number, {at?: number}>();
 	let turnStart = -1;
 	let lastFailure = -1;
 	let runs = 0;
+	let assistantOrdinal = 0;
 	let dayTime: number | undefined;
 	// One agent label per turn, timed from the turn's first live agent message.
 	let label: {at?: number} | null = null;
 	for (const [index, item] of items.entries()) {
+		citeKeys.push(
+			item.kind === 'agent' ? assistantCiteKey(assistantOrdinal++) : undefined,
+		);
 		if (isSubagentRun(item)) runs++;
 		runPositions.push(runs);
 		groups.push(toolGroup(items, index));
@@ -198,6 +204,7 @@ function indexStream(items: readonly TranscriptItem[]) {
 		labels,
 		dayTime,
 		keys,
+		citeKeys,
 		runPositions,
 		groups,
 	};
@@ -248,6 +255,7 @@ function CopyMessage({text}: {text: string}) {
 
 const StreamRow = React.memo(function StreamRow({
 	rowKey,
+	citeKey,
 	item,
 	runPosition,
 	runCount,
@@ -261,6 +269,7 @@ const StreamRow = React.memo(function StreamRow({
 	findOpen,
 }: {
 	rowKey: string;
+	citeKey?: string;
 	item: TranscriptItem;
 	runPosition: number;
 	runCount: number;
@@ -311,7 +320,7 @@ const StreamRow = React.memo(function StreamRow({
 					<ReportedMetadata metadata={item.metadata} />
 					<div
 						data-find-id={transcriptFieldId(rowKey, 'agent')}
-						data-cite-row-key={rowKey}
+						data-cite-row-key={citeKey}
 					>
 						<AgentMarkdown text={item.text} />
 					</div>
@@ -555,6 +564,7 @@ export function ConversationStream({
 	onOpenLocalUrl,
 	onCopy,
 	canCite = false,
+	citeScope,
 	citationCount = 0,
 	onCite,
 	find,
@@ -571,6 +581,7 @@ export function ConversationStream({
 	onOpenLocalUrl?: (url: string) => void;
 	onCopy?: (text: string) => void;
 	canCite?: boolean;
+	citeScope?: string;
 	citationCount?: number;
 	onCite?: (citation: {
 		rowKey: string;
@@ -585,6 +596,15 @@ export function ConversationStream({
 	const [localStopping, setLocalStopping] = React.useState(false);
 	const [stopError, setStopError] = React.useState('');
 	const citeBar = React.useRef<HTMLDivElement>(null);
+	const mounted = React.useRef(true);
+	const citeAttempt = React.useRef(0);
+	React.useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+			citeAttempt.current++;
+		};
+	}, []);
 	const [selection, setSelection] = React.useState<AssistantSelection | null>(
 		null,
 	);
@@ -752,8 +772,19 @@ export function ConversationStream({
 		findField,
 	]);
 	React.useEffect(() => clearTranscriptFind, []);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reset citation draft state when switching threads
+	React.useEffect(() => {
+		citeAttempt.current++;
+		setCiting(false);
+		setSelection(null);
+		setPinnedCite(null);
+		setCiteComment('');
+		setCiteError(null);
+	}, [citeScope]);
 	React.useEffect(() => {
 		if (!canCite || !onCite) {
+			citeAttempt.current++;
+			setCiting(false);
 			setSelection(null);
 			setPinnedCite(null);
 			setCiteComment('');
@@ -809,12 +840,17 @@ export function ConversationStream({
 				maxCitations: MAX_CITATIONS_PER_THREAD,
 			})
 		: null;
-	const dismissCite = () => {
+	const clearCiteState = (clearDomSelection: boolean) => {
 		setSelection(null);
 		setPinnedCite(null);
 		setCiteComment('');
 		setCiteError(null);
-		window.getSelection()?.removeAllRanges();
+		if (clearDomSelection) window.getSelection()?.removeAllRanges();
+	};
+	const dismissCite = () => {
+		citeAttempt.current++;
+		setCiting(false);
+		clearCiteState(true);
 	};
 	const submitCite = () => {
 		if (!activeCite || !onCite || citing) return;
@@ -823,29 +859,53 @@ export function ConversationStream({
 			setCiteError(citationValidation);
 			return;
 		}
+		const target = activeCite;
+		const attempt = ++citeAttempt.current;
 		setCiting(true);
 		setCiteError(null);
 		const trimmed = citeComment.trim();
 		void Promise.resolve(
 			onCite({
-				rowKey: activeCite.rowKey,
-				quote: activeCite.quote,
+				rowKey: target.rowKey,
+				quote: target.quote,
 				...(trimmed ? {comment: trimmed} : {}),
 			}),
 		)
 			.then(saved => {
+				if (!mounted.current || citeAttempt.current !== attempt) return;
 				if (saved === false) {
-					setPinnedCite(activeCite);
+					setPinnedCite(target);
 					return;
 				}
-				dismissCite();
+				const current = window.getSelection();
+				const scope = list.current;
+				const matchesSelection =
+					current &&
+					scope &&
+					!current.isCollapsed &&
+					current.rangeCount === 1 &&
+					scope.contains(current.getRangeAt(0).startContainer) &&
+					scope.contains(current.getRangeAt(0).endContainer) &&
+					(() => {
+						const resolved = resolveAssistantSelection(
+							current,
+							MAX_CITATION_QUOTE_LENGTH,
+						);
+						return (
+							resolved?.rowKey === target.rowKey &&
+							resolved.quote === target.quote
+						);
+					})();
+				clearCiteState(Boolean(matchesSelection));
 			})
 			.catch(() => {
-				setPinnedCite(activeCite);
+				if (!mounted.current || citeAttempt.current !== attempt) return;
+				setPinnedCite(target);
 				setCiteError('the citation could not be attached');
 			})
 			.finally(() => {
-				setCiting(false);
+				if (mounted.current && citeAttempt.current === attempt)
+					setCiting(false);
 			});
 	};
 	const context = transcript.context;
@@ -881,6 +941,7 @@ export function ConversationStream({
 								<StreamRow
 									key={key}
 									rowKey={key}
+									citeKey={stream.citeKeys[index]}
 									findOpen={findOpenRow === key}
 									item={item}
 									runPosition={stream.runPositions[index]}
