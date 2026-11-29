@@ -139,6 +139,7 @@ function DiffView({
 	const [window, setWindow] = React.useState(() =>
 		diffWindow(shown.length, 0, 0),
 	);
+	const [viewportHeight, setViewportHeight] = React.useState(0);
 	const [contentWidth, setContentWidth] = React.useState(0);
 	const nodes = React.useRef(new Map<number, HTMLElement>());
 	const pending = React.useRef<number | null>(null);
@@ -184,7 +185,12 @@ function DiffView({
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
 		if (!element) return;
-		const measure = () => updateWindow(element.scrollTop, element.clientHeight);
+		const measure = () => {
+			setViewportHeight(current =>
+				current === element.clientHeight ? current : element.clientHeight,
+			);
+			updateWindow(element.scrollTop, element.clientHeight);
+		};
 		measure();
 		const observer = new ResizeObserver(measure);
 		observer.observe(element);
@@ -217,11 +223,16 @@ function DiffView({
 	}, [shown]);
 	const activeCursor =
 		cursor && interaction.cursorFingerprint === fingerprint ? cursor : null;
-	const [focusedIndex, setFocusedIndex] = React.useState<number | null>(null);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: row coordinates belong to this exact diff
-	React.useEffect(() => {
-		setFocusedIndex(null);
-	}, [fingerprint]);
+	const [focused, setFocused] = React.useState<{
+		fingerprint: string;
+		index: number | null;
+	}>({fingerprint, index: null});
+	const focusedIndex =
+		focused.fingerprint === fingerprint ? focused.index : null;
+	const setFocusedIndex = React.useCallback(
+		(index: number | null) => setFocused({fingerprint, index}),
+		[fingerprint],
+	);
 	React.useLayoutEffect(() => {
 		if (pending.current === null) return;
 		nodes.current.get(pending.current)?.focus();
@@ -279,11 +290,23 @@ function DiffView({
 			targetLine.revision === navigatedRevision.current
 		)
 			return;
+		if (targetRow < 0) {
+			navigatedRevision.current = targetLine.revision;
+			return;
+		}
+		const element = scroller.current;
+		if (!element || viewportHeight <= 0 || element.clientHeight <= 0) return;
 		navigatedRevision.current = targetLine.revision;
-		if (targetRow < 0) return;
 		setFocusedIndex(targetRow);
 		scrollToRow(targetRow);
-	}, [targetLine, loading, targetRow, scrollToRow]);
+	}, [
+		targetLine,
+		loading,
+		targetRow,
+		viewportHeight,
+		scrollToRow,
+		setFocusedIndex,
+	]);
 	const showFind = React.useCallback(
 		(opener: HTMLElement | null) => {
 			if (!find.open) {
@@ -467,7 +490,10 @@ function DiffView({
 			>
 				<div
 					className="diff-spacer"
-					style={{height: window.totalHeight, minWidth: contentWidth}}
+					style={{
+						height: shown.length * DIFF_ROW_HEIGHT,
+						minWidth: contentWidth,
+					}}
 				>
 					{orderedMounted.map(index => {
 						const row = shown[index];

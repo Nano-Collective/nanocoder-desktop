@@ -218,6 +218,80 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	await expect(
 		page.locator('.diff-row[tabindex="0"]', {hasText: 'agent edit'}),
 	).toBeVisible();
+
+	// Growing the already-open diff and jumping to line 202 scrolls it into view and moves the tab stop.
+	put(
+		'src/a.ts',
+		[
+			'export const a = 1;',
+			...Array.from(
+				{length: 205},
+				(_, i) => `export const extra${i + 2} = ${i + 2};`,
+			),
+		].join('\n') + '\n',
+	);
+	await sendMessage('read src/a.ts:202');
+	await expect(readASummaries).toHaveCount(3);
+	await readASummaries.last().click();
+	await page.getByRole('button', {name: 'open src/a.ts at line 202'}).click();
+	const targetA = page.locator('.diff-row[tabindex="0"]', {
+		hasText: 'extra202',
+	});
+	await expect(targetA).toBeVisible();
+	await expect(async () => {
+		const inView = await page.evaluate(() => {
+			const scroller = document.querySelector<HTMLElement>('.diff-lines');
+			const row = document.querySelector<HTMLElement>(
+				'.diff-row[tabindex="0"]',
+			);
+			if (!scroller || !row || scroller.scrollTop <= 0) return false;
+			const s = scroller.getBoundingClientRect();
+			const r = row.getBoundingClientRect();
+			return (
+				row.textContent?.includes('extra202') === true &&
+				r.top >= s.top - 1 &&
+				r.bottom <= s.bottom + 1
+			);
+		});
+		expect(inView).toBe(true);
+	}).toPass({timeout: 5_000});
+
+	// First-opening a different long changed file at line 202 preserves its tab stop and scrolls into view.
+	put(
+		'src/big.ts',
+		Array.from(
+			{length: 210},
+			(_, i) => `export const big${i + 1} = ${i + 1};`,
+		).join('\n') + '\n',
+	);
+	await sendMessage('read src/big.ts:202');
+	const readBig = page.locator('details summary', {
+		hasText: 'read_file: src/big.ts',
+	});
+	await expect(readBig).toHaveCount(1);
+	await readBig.click();
+	await page.getByRole('button', {name: 'open src/big.ts at line 202'}).click();
+	const targetBig = page.locator('.diff-row[tabindex="0"]', {
+		hasText: 'big202',
+	});
+	await expect(targetBig).toBeVisible();
+	await expect(async () => {
+		const inView = await page.evaluate(() => {
+			const scroller = document.querySelector<HTMLElement>('.diff-lines');
+			const row = document.querySelector<HTMLElement>(
+				'.diff-row[tabindex="0"]',
+			);
+			if (!scroller || !row || scroller.scrollTop <= 0) return false;
+			const s = scroller.getBoundingClientRect();
+			const r = row.getBoundingClientRect();
+			return (
+				row.textContent?.includes('big202') === true &&
+				r.top >= s.top - 1 &&
+				r.bottom <= s.bottom + 1
+			);
+		});
+		expect(inView).toBe(true);
+	}).toPass({timeout: 5_000});
 });
 
 test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on Escape, skips .git and ignores terminal input', async () => {
