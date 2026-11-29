@@ -80,6 +80,8 @@ queue. They add no IPC channels or preload capabilities.
 - Thread changes show a separate Undo action until the five-second deadline
   issued by main ([#66](https://github.com/Nano-Collective/nanocoder-desktop/issues/66)).
   `Cmd/Ctrl+Z` can run the latest Undo while the workspace owns the shortcut.
+  A modal dialog keeps the shortcut, and switching projects dismisses the
+  previous project's Undo notices.
   The next composer keypress or edit returns the shortcut to the text field
   while the toast button remains available. A failed restore is announced in
   the active notification region.

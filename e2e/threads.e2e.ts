@@ -18,6 +18,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import type {IpcResult, ProjectEvent, ThreadSnapshot} from '@/shared/ipc';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openFolderFromPalette} from './qa/open-folder';
 import {turnCancelled, turnEnded} from './qa/turn-state';
 
 let work: string;
@@ -40,11 +41,7 @@ test.beforeEach(async () => {
 		}),
 	);
 	copyFileSync('source/main/nanocoder/fixtures/fake-nanocoder.mjs', cli);
-	app = await electron.launch({
-		args: ['.', `--user-data-dir=${path.join(work, 'profile')}`],
-		env: qaEnvironment(process.env, {cliPath: cli, nodePath: process.execPath}),
-	});
-	page = await app.firstWindow();
+	await launchThreadApp();
 	await app.evaluate(({dialog}, root) => {
 		dialog.showOpenDialog = (async () => ({
 			canceled: false,
@@ -52,6 +49,17 @@ test.beforeEach(async () => {
 		})) as typeof dialog.showOpenDialog;
 	}, root);
 });
+
+async function launchThreadApp() {
+	app = await electron.launch({
+		args: ['.', `--user-data-dir=${path.join(work, 'profile')}`],
+		env: qaEnvironment(process.env, {
+			cliPath: path.join(work, 'nanocoder', 'dist', 'cli.js'),
+			nodePath: process.execPath,
+		}),
+	});
+	page = await app.firstWindow();
+}
 
 test.afterEach(async () => {
 	await app?.close();
@@ -377,6 +385,22 @@ test('rename uses the shared dialog and preserves keyboard focus, draft and thre
 
 const undoChord = process.platform === 'darwin' ? 'Meta+z' : 'Control+z';
 
+function undoShortcutWasHandled() {
+	return page.evaluate(
+		mac =>
+			!document.activeElement?.dispatchEvent(
+				new KeyboardEvent('keydown', {
+					key: 'z',
+					metaKey: mac,
+					ctrlKey: !mac,
+					bubbles: true,
+					cancelable: true,
+				}),
+			),
+		process.platform === 'darwin',
+	);
+}
+
 async function openThreadActions(action: string) {
 	await page.getByRole('button', {name: 'thread actions', exact: true}).click();
 	await page
@@ -477,6 +501,91 @@ test('#66 remove hides immediately, restores the same row, then expires on a lat
 	await expect(undo).toHaveCount(0, {timeout: 8000});
 	await page.keyboard.press(undoChord);
 	await expect(row).toHaveCount(0);
+});
+
+test('#66 remove can be undone in the restored project after relaunch', async () => {
+	const row = await openUndoFixture();
+	const id = await row.getAttribute('data-thread-id');
+	await app.close();
+	await launchThreadApp();
+	const restored = page.locator(`.thread-row[data-thread-id="${id}"]`);
+	await expect(restored).toHaveAttribute('data-selected', 'true');
+	await openThreadActions('remove from desktop…');
+	await page
+		.getByRole('dialog', {name: 'remove from desktop', exact: true})
+		.getByRole('button', {name: 'remove from desktop', exact: true})
+		.click();
+	await expect(restored).toHaveCount(0);
+	await page
+		.getByRole('button', {name: 'undo: thread removed from desktop'})
+		.click({timeout: 4000});
+	await expect(restored).toBeVisible();
+});
+
+test('#66 switching projects dismisses the previous Undo and releases its shortcut', async () => {
+	const row = await openUndoFixture();
+	const first = path.join(work, 'project');
+	const second = path.join(work, 'other-project');
+	mkdirSync(second);
+	await app.evaluate(({dialog}, folder) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [folder],
+		})) as typeof dialog.showOpenDialog;
+	}, second);
+	await openFolderFromPalette(page, second);
+	const switchTo = async (folder: string) => {
+		await page.getByRole('button', {name: 'switch project'}).click();
+		await page
+			.getByRole('dialog', {name: 'your projects'})
+			.getByRole('button', {
+				name: `open ${path.basename(folder)}`,
+				exact: true,
+			})
+			.click();
+		await expect(page.locator('.project-switch-root')).toHaveText(folder);
+		await expect(
+			page.getByRole('dialog', {name: 'your projects'}),
+		).toBeHidden();
+	};
+	await switchTo(first);
+	await expect(row).toHaveAttribute('data-selected', 'true');
+	await openThreadActions('archive thread…');
+	await page
+		.getByRole('dialog', {name: 'archive thread', exact: true})
+		.getByRole('button', {name: 'archive thread', exact: true})
+		.click();
+	const undo = page.getByRole('button', {name: 'undo: thread archived'});
+	await expect(undo).toBeVisible();
+	await switchTo(second);
+	await page.getByRole('button', {name: 'switch project'}).focus();
+	expect(await undoShortcutWasHandled()).toBe(false);
+	await expect(undo).toHaveCount(0, {timeout: 800});
+});
+
+test('#66 the approval question dialog owns the shortcut while an Undo is pending', async () => {
+	writeFileSync(path.join(work, 'project', '.fake-nanocoder'), 'ask-user');
+	const row = await openUndoFixture();
+	await page
+		.getByRole('textbox', {name: 'message', exact: true})
+		.fill('fixture question');
+	await openThreadActions('rename…');
+	const rename = page.getByRole('dialog', {name: 'rename thread', exact: true});
+	await rename.getByRole('textbox', {name: 'thread title'}).fill('ask fixture');
+	await rename.getByRole('button', {name: 'save title', exact: true}).click();
+	const undo = page.getByRole('button', {name: 'undo: thread renamed'});
+	await expect(undo).toBeVisible();
+	await page.getByRole('button', {name: 'send', exact: true}).click();
+	const question = page.getByRole('alertdialog', {
+		name: 'Nanocoder needs a choice',
+	});
+	await expect(
+		question.getByRole('button', {name: 'close choice'}),
+	).toBeFocused();
+	expect(await undoShortcutWasHandled()).toBe(false);
+	await page.keyboard.press('Escape');
+	await expect(undo).toBeVisible();
+	await expect(row.locator('.thread-title')).toHaveText('ask fixture');
 });
 
 test('#66 permanent history deletion still requires native consent and offers no Undo', async () => {

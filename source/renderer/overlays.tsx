@@ -170,10 +170,19 @@ export function UndoNotice({
 	);
 }
 
+const notificationClock = {
+	now: Date.now,
+	schedule(callback: () => void, delay: number) {
+		const timer = window.setTimeout(callback, delay);
+		return () => window.clearTimeout(timer);
+	},
+};
+
 export function OverlayProvider({
 	ref,
 	actions,
 	threads = [],
+	undoProjectId = null,
 	pendingApprovalCount = 0,
 	themeChoice = 'dark',
 	effectiveTheme = 'dark',
@@ -189,6 +198,7 @@ export function OverlayProvider({
 	ref?: Ref<OverlayHandle>;
 	actions: PaletteAction[];
 	threads?: PaletteThread[];
+	undoProjectId?: string | null;
 	pendingApprovalCount?: number;
 	themeChoice?: ThemeChoice;
 	effectiveTheme?: EffectiveTheme;
@@ -250,33 +260,23 @@ export function OverlayProvider({
 	const opened = current !== null;
 
 	useEffect(() => {
-		const queue = toastQueue(
-			{
-				schedule(callback, delay) {
-					const timer = window.setTimeout(callback, delay);
-					return () => window.clearTimeout(timer);
-				},
-			},
-			setToast,
-		);
-		const undoQueue = undoToastQueue(
-			{
-				now: () => Date.now(),
-				schedule(callback, delay) {
-					const timer = window.setTimeout(callback, delay);
-					return () => window.clearTimeout(timer);
-				},
-			},
-			setUndoToasts,
-			() => queue.push('could not undo.'),
-		);
+		const queue = toastQueue(notificationClock, setToast);
 		notifications.current = queue;
-		undoNotifications.current = undoQueue;
+		return () => queue.dispose();
+	}, []);
+
+	useLayoutEffect(() => {
+		setUndoToasts(current => (current.length ? [] : current));
+		if (undoProjectId === null) return;
+		const queue = undoToastQueue(notificationClock, setUndoToasts, () =>
+			notifications.current?.push('could not undo.'),
+		);
+		undoNotifications.current = queue;
 		return () => {
 			queue.dispose();
-			undoQueue.dispose();
+			undoNotifications.current = null;
 		};
-	}, []);
+	}, [undoProjectId]);
 
 	const activeThemeRef = useRef(effectiveTheme);
 	activeThemeRef.current = effectiveTheme;
@@ -444,7 +444,8 @@ export function OverlayProvider({
 					alt: event.altKey,
 					shift: event.shiftKey,
 					key,
-					dialogOpen: dialog.current?.open === true,
+					dialogOpen:
+						undoChord && document.querySelector('dialog:modal') !== null,
 					typing: typing && !composer,
 				}) &&
 				undoNotifications.current?.hasShortcut()

@@ -576,7 +576,7 @@ export function App() {
 			window.desktop.onProjectEvent(event => {
 				if (
 					event.type !== 'thread-undo' ||
-					selectedProject.current !== event.projectId
+					activeProjectRef.current !== event.projectId
 				)
 					return;
 				const message = {
@@ -1108,6 +1108,7 @@ export function App() {
 	return (
 		<OverlayProvider
 			ref={overlays}
+			undoProjectId={projectId}
 			pendingApprovalCount={transcript.permissions.length}
 			themeChoice={workspaceSettings.settings.theme}
 			effectiveTheme={effectiveTheme}
