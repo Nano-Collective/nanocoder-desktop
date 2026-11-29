@@ -94,6 +94,11 @@ export function AppShell({
 			content: element.scrollHeight,
 		};
 	}, []);
+	const pauseFollow = React.useCallback(() => {
+		if (!followRef.current.following) return;
+		followRef.current = {...followRef.current, following: false};
+		dispatchFollow({type: 'scroll', atBottom: false});
+	}, []);
 	// Chromium can apply a reader scroll before it dispatches the scroll event.
 	// A concurrent stream update must observe that position before following again.
 	const followStream = React.useCallback(() => {
@@ -105,12 +110,11 @@ export function AppShell({
 			element.clientWidth === metrics.current.width &&
 			element.scrollTop + 2 < Math.min(maxTop, lastFollowedTop.current)
 		) {
-			followRef.current = {...followRef.current, following: false};
-			dispatchFollow({type: 'scroll', atBottom: false});
+			pauseFollow();
 			return;
 		}
 		scrollToEnd();
-	}, [scrollToEnd]);
+	}, [pauseFollow, scrollToEnd]);
 	React.useLayoutEffect(() => {
 		if (followKey !== undefined && follow.key !== followKey) {
 			lastFollowedTop.current = 0;
@@ -272,6 +276,29 @@ export function AppShell({
 								role="region"
 								aria-label="conversation"
 								tabIndex={0}
+								onWheel={event => {
+									const region = event.currentTarget;
+									if (
+										followKey === undefined ||
+										event.ctrlKey ||
+										event.deltaY >= 0 ||
+										region.scrollHeight <= region.clientHeight
+									)
+										return;
+									for (
+										let node: Element | null =
+											event.target instanceof Element ? event.target : null;
+										node && node !== region;
+										node = node.parentElement
+									) {
+										if (
+											node.scrollTop > 0 &&
+											/auto|scroll/.test(getComputedStyle(node).overflowY)
+										)
+											return;
+									}
+									pauseFollow();
+								}}
 								onScroll={event => {
 									if (followKey === undefined || follow.key !== followKey)
 										return;
