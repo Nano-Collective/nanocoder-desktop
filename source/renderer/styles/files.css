@@ -245,7 +245,7 @@
 	max-height: 60vh;
 	overflow: auto;
 	color: var(--colors-on-surface);
-	font-family: var(--typography-code-font-family, inherit);
+	font-family: var(--typography-code-sm-font-family, inherit);
 	font-size: 14px;
 	white-space: pre;
 }
@@ -388,7 +388,7 @@
 	background: var(--colors-surface);
 	font-family: var(
 		--components-diff-font-family,
-		var(--typography-code-font-family, inherit)
+		var(--typography-code-sm-font-family, inherit)
 	);
 	font-size: 13px;
 }

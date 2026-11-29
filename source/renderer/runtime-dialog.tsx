@@ -8,6 +8,7 @@ import type {
 } from '@/shared/ipc';
 
 export interface RuntimeDialogProps {
+	desktopVersion?: string;
 	runtime: IpcResult<NanocoderRuntime> | null;
 	processState: SupervisorState | null;
 	projectRoot: string | null;
@@ -35,6 +36,7 @@ function sourceLabel(runtime: NanocoderRuntime): string {
 }
 
 export function RuntimeDialogBody({
+	desktopVersion,
 	runtime,
 	processState,
 	projectRoot,
@@ -48,6 +50,7 @@ export function RuntimeDialogBody({
 			{reason && <p role="status">{reason}</p>}
 			{runtime?.ok && (
 				<dl className="runtime-rows">
+					{desktopVersion && <div><dt>Desktop</dt><dd>{desktopVersion}</dd></div>}
 					<div>
 						<dt>Nanocoder</dt>
 						<dd>

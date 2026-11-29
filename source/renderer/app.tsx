@@ -1059,6 +1059,7 @@ export function App() {
 			},
 		},
 		runtime: {
+			desktopVersion: info?.version,
 			runtime,
 			processState,
 			projectRoot: currentProject?.canonicalRoot ?? null,
@@ -1093,6 +1094,7 @@ export function App() {
 				}
 			: null,
 		settings: {
+			logoSrc: logoUrl,
 			settings: workspaceSettings.settings,
 			saving: workspaceSettings.saving,
 			error: workspaceSettings.error,
@@ -1300,17 +1302,6 @@ export function App() {
 				sidebarFooter={
 					<SidebarFooter
 						acp={footerAcp}
-						nanocoderVersion={
-							agent?.version ?? (runtime?.ok ? runtime.value.version : null)
-						}
-						notice={
-							gates[projectId ?? '']?.versionPolicy.status === 'untested'
-								? 'untested'
-								: gates[projectId ?? '']?.versionPolicy.status === 'refused'
-									? 'not supported'
-									: undefined
-						}
-						desktopVersion={info?.version ?? 'pre-v0.1'}
 						runtimeError={
 							runtime && !runtime.ok ? runtime.error.message : undefined
 						}

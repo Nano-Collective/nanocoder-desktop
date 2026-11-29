@@ -261,8 +261,32 @@
 	opacity: 1;
 }
 
+.overlay-dialog:has(.dialog-shell--palette) {
+	width: min(512px, calc(100vw - 32px));
+	margin: clamp(12px, 9.76vh, 80px) auto auto;
+}
+
+.dialog-shell--palette .dialog-head {
+	height: 46px;
+	padding: 8px 16px 0;
+}
+
+.dialog-shell--palette .dialog-head h2 {
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.dialog-shell--palette .dialog-body {
+	padding: 8px 16px 14px;
+}
+
+.dialog-shell--palette .palette-option {
+	padding: 6px 10px;
+}
+
 .dialog-shell--palette {
-	max-height: 517px;
+	border-radius: 12px;
+	max-height: min(517px, calc(100dvh - clamp(12px, 9.76vh, 80px) - 16px));
 }
 
 .dialog-shell--palette .dialog-body {
@@ -443,15 +467,11 @@
 .toast-region {
 	position: fixed;
 	z-index: 10;
-	right: auto;
-	bottom: 22px;
-	left: calc(
-		var(--spacing-rail-width) +
-		(100vw - var(--spacing-rail-width)) /
-		2
-	);
-	max-width: calc(100vw - var(--spacing-rail-width) - 48px);
-	transform: translateX(-50%);
+	right: 16px;
+	bottom: 16px;
+	width: max-content;
+	max-width: min(440px, calc(100vw - 32px));
+	overflow-wrap: anywhere;
 	pointer-events: none;
 }
 
@@ -530,18 +550,4 @@
 	color: var(--colors-on-surface);
 	font-size: 13px;
 	line-height: 1.8;
-}
-
-@media (max-width: 1050px) {
-	.toast-region {
-		left: calc(204px + (100vw - 204px) / 2);
-		max-width: calc(100vw - 252px);
-	}
-}
-
-@media (max-width: 840px) {
-	.toast-region {
-		left: calc(188px + (100vw - 188px) / 2);
-		max-width: calc(100vw - 236px);
-	}
 }

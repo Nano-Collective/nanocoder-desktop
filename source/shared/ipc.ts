@@ -280,6 +280,8 @@ export interface TurnResult {
 export type DefaultMode = Exclude<NanocoderMode, 'yolo'>;
 
 export interface DesktopSettings {
+	bodyFont: (typeof import('@/shared/fonts').bodyFonts)[number];
+	codeFont: (typeof import('@/shared/fonts').codeFonts)[number];
 	publicBrowsingEnabled: boolean;
 	defaultMode: DefaultMode;
 	editor: 'system' | 'code' | 'cursor' | 'zed';

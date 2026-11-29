@@ -7,9 +7,6 @@ export type FooterAcpState = AcpBadge | {status: 'acp-starting'} | null;
 
 interface SidebarFooterProps {
 	acp: FooterAcpState;
-	nanocoderVersion: string | null;
-	notice?: string;
-	desktopVersion: string;
 	runtimeError?: string;
 	onCheckRuntime?(): void;
 	onOpenRuntime?(opener: HTMLElement): void;
@@ -37,9 +34,6 @@ function acpLine(acp: FooterAcpState): {
 
 export function SidebarFooter({
 	acp,
-	nanocoderVersion,
-	notice,
-	desktopVersion,
 	runtimeError,
 	onCheckRuntime,
 	onOpenRuntime,
@@ -50,22 +44,16 @@ export function SidebarFooter({
 	return (
 		<div className="sidebar-footer">
 			<div className="footer-runtime">
-				<p className={`footer-acp footer-acp--${line.tone}`}>
-					<span className="footer-acp-dot" aria-hidden="true">
-						●
-					</span>{' '}
-					<span aria-hidden="true">{line.glyph} </span>
-					{line.text}
-				</p>
 				{onOpenRuntime && (
 					<Button
-						className="footer-icon-button"
+						className={`footer-icon-button footer-acp--${line.tone}`}
 						aria-label="runtime details"
 						aria-haspopup="dialog"
-						title="runtime details"
+						title={`Runtime details · ${line.text}`}
 						onClick={event => onOpenRuntime?.(event.currentTarget)}
 					>
 						<Icon name="info" />
+						<span className="overlay-sr-only"><span aria-hidden="true">{line.glyph} </span>{line.text}</span>
 					</Button>
 				)}
 				{onOpenShortcuts && (
@@ -101,13 +89,6 @@ export function SidebarFooter({
 					)}
 				</div>
 			)}
-			<p className="footer-versions">
-				<span>
-					Nanocoder {nanocoderVersion ?? 'not connected'}
-					{notice ? ` · ${notice}` : ''}
-				</span>
-				<span>desktop {desktopVersion}</span>
-			</p>
 		</div>
 	);
 }

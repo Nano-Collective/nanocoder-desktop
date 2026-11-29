@@ -1,6 +1,7 @@
 import * as React from 'react';
-import {DialogShell} from '@/renderer/dialog-shell';
+import {Icon} from '@/renderer/icons';
 import {Dropdown} from '@/renderer/dropdown';
+import {RuntimeDialogBody, RuntimeDialogFooter, type RuntimeDialogProps} from '@/renderer/runtime-dialog';
 import {validateBrowserDefaultInput} from '@/renderer/settings-controller';
 import {ShortcutsList} from '@/renderer/shortcuts-list';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
@@ -11,6 +12,7 @@ import type {
 	DesktopSettings,
 	SettingsPatch,
 } from '@/shared/ipc';
+import {bodyFonts, codeFonts} from '@/shared/fonts';
 import type {RetentionWarnings} from '@/shared/retention';
 
 export type SettingsSection =
@@ -18,6 +20,7 @@ export type SettingsSection =
 	| 'browser'
 	| 'sessions'
 	| 'terminal'
+	| 'runtime'
 	| 'shortcuts';
 
 type Outcome = Promise<boolean> | void;
@@ -39,6 +42,8 @@ export interface SettingsBrowserProps {
 
 export interface SettingsDialogProps {
 	settings: DesktopSettings;
+	logoSrc?: string;
+	runtime?: RuntimeDialogProps;
 	saving: boolean;
 	error: string | null;
 	effectiveTheme: EffectiveTheme;
@@ -57,6 +62,7 @@ const SECTIONS: readonly SettingsSection[] = [
 	'browser',
 	'sessions',
 	'terminal',
+	'runtime',
 	'shortcuts',
 ];
 
@@ -99,10 +105,12 @@ function Appearance({
 	settings,
 	effectiveTheme,
 	onChangeTheme,
-}: Pick<SettingsDialogProps, 'settings' | 'effectiveTheme' | 'onChangeTheme'>) {
+	onUpdateSettings,
+}: Pick<SettingsDialogProps, 'settings' | 'effectiveTheme' | 'onChangeTheme' | 'onUpdateSettings'>) {
 	const {theme} = settings;
 	return (
 		<>
+			<h4>Interface</h4>
 			<div className="settings-options" role="radiogroup" aria-label="theme">
 				{THEMES.map((choice, index) => (
 					<button
@@ -130,6 +138,20 @@ function Appearance({
 					? `stored choice: system · effective theme: ${effectiveTheme} (follows operating system)`
 					: `stored choice: ${theme} · effective theme: ${effectiveTheme}`}
 			</p>
+			<h4>Typography</h4>
+			<div className="font-choices">
+				<label>Body font
+					<select value={settings.bodyFont} onChange={event =>
+						void onUpdateSettings({bodyFont: bodyFonts[event.currentTarget.selectedIndex]})
+					}>{bodyFonts.map(font => <option key={font}>{font}</option>)}</select>
+				</label>
+				<label>Code font
+					<select value={settings.codeFont} onChange={event =>
+						void onUpdateSettings({codeFont: codeFonts[event.currentTarget.selectedIndex]})
+					}>{codeFonts.map(font => <option key={font}>{font}</option>)}</select>
+				</label>
+			</div>
+			<p>Review the changes before sending.<br /><code>const changedFiles = 3;</code></p>
 		</>
 	);
 }
@@ -585,14 +607,10 @@ export function SettingsDialog(props: SettingsDialogProps) {
 	const tabId = (name: SettingsSection) => `${id}-tab-${name}`;
 	const panelId = `${id}-panel`;
 	return (
-		<DialogShell
-			title="settings"
-			closeLabel="close settings"
-			className="dialog-shell--settings"
-			onClose={onClose}
-			footer={<Button onClick={onClose}>close</Button>}
-		>
-			<div className="settings-layout">
+		<div className="settings-layout dialog-shell--settings">
+			<aside className="settings-sidebar">
+				{props.logoSrc && <div className="settings-brand"><img src={props.logoSrc} alt="Nanocoder" width="32" height="32" /><span>Nanocoder Desktop</span></div>}
+				<button className="settings-back" type="button" onClick={onClose} aria-label="back to workspace" title="Back to workspace"><Icon name="back" /><span>Back to workspace</span></button>
 				<div
 					className="settings-nav"
 					role="tablist"
@@ -606,6 +624,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
 							role="tab"
 							id={tabId(name)}
 							className="settings-tab"
+							aria-label={name}
+							title={name}
 							aria-selected={section === name}
 							aria-controls={panelId}
 							tabIndex={section === name ? 0 : -1}
@@ -618,10 +638,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
 								setSection(SECTIONS[next]);
 							}}
 						>
-							{name}
+							<Icon name={({appearance: 'sun', browser: 'files', sessions: 'archive', terminal: 'expand', runtime: 'info', shortcuts: 'keyboard'} as const)[name]} />
+							<span>{name}</span>
 						</button>
 					))}
 				</div>
+			</aside>
 				<div
 					className="settings-body"
 					role="tabpanel"
@@ -645,6 +667,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 							settings={settings}
 							effectiveTheme={props.effectiveTheme}
 							onChangeTheme={props.onChangeTheme}
+							onUpdateSettings={onUpdateSettings}
 						/>
 					)}
 					{section === 'browser' && (
@@ -671,6 +694,13 @@ export function SettingsDialog(props: SettingsDialogProps) {
 					{section === 'terminal' && (
 						<Terminal settings={settings} onUpdateSettings={onUpdateSettings} />
 					)}
+					{section === 'runtime' && props.runtime && (
+						<>
+							<h4>Agent connection</h4>
+							<RuntimeDialogBody {...props.runtime} />
+							<div className="settings-row"><RuntimeDialogFooter {...props.runtime} onClose={onClose} /></div>
+						</>
+					)}
 					{section === 'shortcuts' && (
 						<ShortcutsList
 							mac={props.mac}
@@ -679,6 +709,5 @@ export function SettingsDialog(props: SettingsDialogProps) {
 					)}
 				</div>
 			</div>
-		</DialogShell>
 	);
 }
