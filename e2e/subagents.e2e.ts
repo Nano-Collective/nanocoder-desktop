@@ -136,8 +136,11 @@ test.describe('fc01-shaped delegation cards', () => {
 		await expect(stop()).toHaveCount(1);
 		await input().fill('unsent fixture draft');
 		await expect(
-			page.getByRole('button', {name: 'send', exact: true}),
-		).toBeDisabled();
+			page.getByRole('button', {name: 'queue follow-up', exact: true}),
+		).toBeEnabled();
+		await expect(
+			page.getByRole('region', {name: 'queued follow-up'}),
+		).toHaveCount(0);
 		await stop().focus();
 		await stop().press('Enter');
 		await expect(
