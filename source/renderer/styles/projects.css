@@ -172,15 +172,20 @@
 	line-height: 1.8;
 	overflow-wrap: anywhere;
 }
-/* The mockup's import page is 850px wide, wider than the 740px reading column. */
+/* Keep the project-scoped list compact while the rail remains usable. */
 .technical-gate:has(> .session-import-page) {
 	max-width: none;
-	padding: 28px 0 20px;
+	padding: clamp(16px, 6vh, 64px) 12px 20px;
 }
 .session-import-page {
 	display: grid;
 	gap: 0;
-	width: min(100%, 850px);
+	box-sizing: border-box;
+	width: min(100%, 560px);
+	padding: clamp(14px, 2vw, 22px);
+	border: 1px solid var(--colors-stroke-soft);
+	border-radius: var(--rounded-xl);
+	background: var(--colors-surface-panel);
 	min-width: 0;
 	margin-inline: auto;
 }
@@ -194,17 +199,9 @@
 .shell-stream-scroll:has(.workspace-welcome) > .technical-gate:empty {
 	display: none;
 }
-@media (max-width: 1050px) {
-	.session-import-page {
-		width: calc(100% - 12px);
-	}
-}
 @media (max-width: 840px) {
 	.technical-gate:has(> .session-import-page) {
 		padding-top: 24px;
-	}
-	.session-import-page {
-		width: 100%;
 	}
 }
 .session-import-header {
@@ -289,9 +286,8 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 16px;
-	padding: 17px 19px;
-	border-radius: var(--rounded-xl);
-	background: var(--colors-surface-panel);
+	padding: 10px 0;
+	border-bottom: 1px solid var(--colors-stroke-soft);
 }
 .session-import-body {
 	display: grid;

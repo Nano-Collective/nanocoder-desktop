@@ -443,7 +443,7 @@ export function OverlayProvider({
 					event.preventDefault();
 			} else if (
 				event.key === '?' &&
-				!typing &&
+                (!typing || (target instanceof HTMLInputElement && target.type === 'radio')) &&
 				!event.metaKey &&
 				!event.ctrlKey &&
 				!event.altKey
