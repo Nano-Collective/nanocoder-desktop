@@ -172,9 +172,21 @@ export interface StreamMetadata {
 	}[];
 }
 
+export interface ProjectFileLocation {
+	path: string;
+	line?: number;
+}
+
+export interface StreamToolLocation {
+	path: string;
+	line?: number;
+	// Annotated only in main after canonical project containment and regular-file checks.
+	projectFile?: ProjectFileLocation;
+}
+
 export interface StreamToolDetails {
 	content?: string[];
-	locations?: {path: string; line?: number}[];
+	locations?: StreamToolLocation[];
 	input?: string;
 	output?: string;
 }
@@ -185,7 +197,7 @@ export type StreamPlan =
 			entries: {content: string; priority: string; status: string}[];
 	  }
 	| {kind: 'markdown'; text: string}
-	| {kind: 'file'; uri: string};
+	| {kind: 'file'; uri: string; projectFile?: ProjectFileLocation};
 
 export interface StreamConfigOption {
 	id: string;
@@ -284,6 +296,9 @@ export interface DesktopSettings {
 	nanocoderBrowserEnabled: boolean;
 	// Main-only: sites are added only by the user's answer to the agent's question (DEC-50).
 	browserAllowedSites: string[];
+	// The address a new browser tab starts on; opening it still passes the origin policy.
+	browserDefaultUrl: string | null;
+	terminalAutoStart: boolean;
 }
 
 // Runtime paths are chosen in main, not supplied by a renderer.

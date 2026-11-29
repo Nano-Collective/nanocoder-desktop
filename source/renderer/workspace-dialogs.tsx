@@ -16,6 +16,10 @@ import {
 } from '@/renderer/diagnostics-dialog';
 import {DialogShell} from '@/renderer/dialog-shell';
 import {
+	FilePickerDialog,
+	type FilePickerDialogProps,
+} from '@/renderer/file-picker-dialog';
+import {
 	type WorkspaceDialog,
 	workspaceDialogLabels,
 } from '@/renderer/overlay-model';
@@ -29,6 +33,10 @@ import {
 	RuntimeDialogFooter,
 	type RuntimeDialogProps,
 } from '@/renderer/runtime-dialog';
+import {
+	SettingsDialog,
+	type SettingsDialogProps,
+} from '@/renderer/settings-dialog';
 
 export interface WorkspaceDialogsProps {
 	kind: WorkspaceDialog;
@@ -38,6 +46,8 @@ export interface WorkspaceDialogsProps {
 	capabilities: CapabilitiesDialogProps;
 	archives: ArchivesDialogProps;
 	diagnostics: DiagnosticsDialogProps | null;
+	filePicker: FilePickerDialogProps;
+	settings: Omit<SettingsDialogProps, 'onClose'>;
 }
 
 // Renders inside the shared overlay dialog, which owns focus return and Escape.
@@ -49,6 +59,8 @@ export function WorkspaceDialogs({
 	capabilities,
 	archives,
 	diagnostics,
+	filePicker,
+	settings,
 }: WorkspaceDialogsProps): React.ReactElement | null {
 	const closeLabel = 'dismiss dialog';
 	switch (kind) {
@@ -130,6 +142,10 @@ export function WorkspaceDialogs({
 					/>
 				</DialogShell>
 			);
+		case 'file-picker':
+			return <FilePickerDialog {...filePicker} onClose={onClose} />;
+		case 'settings':
+			return <SettingsDialog {...settings} onClose={onClose} />;
 		default:
 			return null;
 	}

@@ -21,7 +21,9 @@ import {StreamAnnouncements} from '@/renderer/stream-announcements';
 import {SubagentRunCard} from '@/renderer/subagent-run-card';
 import {type Transcript, type TranscriptItem} from '@/renderer/transcript';
 import {
+	formatProjectFileLocation,
 	formatToolLocation,
+	projectFileOpenLabel,
 	type TranscriptFindTarget,
 	transcriptFieldId,
 	transcriptRowKeys,
@@ -37,7 +39,16 @@ import {
 	MAX_CITATION_QUOTE_LENGTH,
 	MAX_CITATIONS_PER_THREAD,
 } from '@/shared/composer';
-import type {StreamMetadata, StreamToolDetails} from '@/shared/ipc';
+import {displayName} from '@/shared/files';
+import type {
+	ProjectFileLocation,
+	StreamMetadata,
+	StreamToolDetails,
+} from '@/shared/ipc';
+
+const ProjectFileContext = React.createContext<
+	((location: ProjectFileLocation) => void) | undefined
+>(undefined);
 
 function ReportedMetadata({metadata}: {metadata?: StreamMetadata}) {
 	if (!metadata) return null;
@@ -100,16 +111,31 @@ function ToolDetails({
 	details: StreamToolDetails;
 	rowKey: string;
 }) {
+	const openFile = React.useContext(ProjectFileContext);
 	return (
 		<div className="stream-tool-details">
-			{details.locations?.map((location, index) => (
-				<p
-					key={`${location.path}:${index}`}
-					data-find-id={transcriptFieldId(rowKey, 'tool-location', index)}
-				>
-					{formatToolLocation(location)}
-				</p>
-			))}
+			{details.locations?.map((location, index) => {
+				const projectFile = location.projectFile;
+				return (
+					<p
+						key={`${location.path}:${index}`}
+						data-find-id={transcriptFieldId(rowKey, 'tool-location', index)}
+					>
+						{projectFile && openFile ? (
+							<button
+								type="button"
+								className="stream-file-link"
+								aria-label={projectFileOpenLabel(projectFile)}
+								onClick={() => openFile(projectFile)}
+							>
+								{displayName(formatProjectFileLocation(projectFile))}
+							</button>
+						) : (
+							formatToolLocation(location)
+						)}
+					</p>
+				);
+			})}
 			{details.input !== undefined && (
 				<>
 					<p>input</p>
@@ -282,6 +308,7 @@ const StreamRow = React.memo(function StreamRow({
 	notice?: React.ReactNode;
 	findOpen: boolean;
 }) {
+	const openFile = React.useContext(ProjectFileContext);
 	let content: React.ReactNode;
 	switch (item.kind) {
 		case 'user':
@@ -473,6 +500,23 @@ const StreamRow = React.memo(function StreamRow({
 						</ul>
 					) : item.content.kind === 'markdown' ? (
 						<AgentMarkdown text={item.content.text} />
+					) : item.content.projectFile && openFile ? (
+						<p>
+							plan file:{' '}
+							<button
+								type="button"
+								className="stream-file-link"
+								aria-label={projectFileOpenLabel(item.content.projectFile)}
+								onClick={() => {
+									if (item.content.kind === 'file' && item.content.projectFile)
+										openFile(item.content.projectFile);
+								}}
+							>
+								{displayName(
+									formatProjectFileLocation(item.content.projectFile),
+								)}
+							</button>
+						</p>
 					) : (
 						<p>
 							plan file not opened: <code>{item.content.uri}</code>
@@ -562,6 +606,7 @@ export function ConversationStream({
 	stopReason,
 	failureNotice,
 	onOpenLocalUrl,
+	onOpenFile,
 	onCopy,
 	canCite = false,
 	citeScope,
@@ -579,6 +624,7 @@ export function ConversationStream({
 	stopReason?: string;
 	failureNotice?: React.ReactNode;
 	onOpenLocalUrl?: (url: string) => void;
+	onOpenFile?: (location: ProjectFileLocation) => void;
 	onCopy?: (text: string) => void;
 	canCite?: boolean;
 	citeScope?: string;
@@ -943,183 +989,189 @@ export function ConversationStream({
 	return (
 		<CopyContext.Provider value={onCopy}>
 			<LocalUrlContext.Provider value={onOpenLocalUrl}>
-				<section
-					className="conversation-stream"
-					data-stop-reason={stopReason}
-					data-empty={transcript.items.length === 0 || undefined}
-				>
-					{transcript.items.length > 0 &&
-						(stream.dayTime === undefined ? (
-							<p className="stream-day-label" title={untimedHistoryTitle}>
-								saved history
-							</p>
-						) : (
-							<p className="stream-day-label">
-								{dayLabel(stream.dayTime, now())}
-							</p>
-						))}
-					<ol ref={list} className="gate-transcript" aria-label="conversation">
-						{transcript.items.map((item, index) => {
-							const key = stream.keys[index];
-							const label = stream.labels.get(index);
-							const row = (
-								<StreamRow
-									key={key}
-									rowKey={key}
-									citeKey={stream.citeKeys[index]}
-									findOpen={findOpenRow === key}
-									item={item}
-									runPosition={stream.runPositions[index]}
-									runCount={stream.runCount}
-									active={running && index > stream.turnStart}
-									outcome={index > stream.turnStart ? outcome : undefined}
-									stopping={stopping || localStopping}
-									onStopTurn={onStopTurn ? stopTurn : undefined}
-									group={stream.groups[index]}
-									notice={
-										index === stream.lastFailure ? failureNotice : undefined
-									}
-									streaming={
-										running &&
-										(item.kind === 'agent' || item.kind === 'thought') &&
-										index === transcript.items.length - 1
-									}
-								/>
-							);
-							return label ? (
-								<React.Fragment key={key}>
-									<AgentLabel at={label.at} />
-									{row}
-								</React.Fragment>
-							) : (
-								row
-							);
-						})}
-					</ol>
-					{activeCite && (
-						<div
-							ref={citeBar}
-							className="stream-cite-bar"
-							role="region"
-							aria-label="cite selected passage"
-							data-stash-ignore="true"
-						>
-							<p className="stream-cite-preview">
-								cite: “{compactText(activeCite.quote, 90)}”
-							</p>
-							{(citationValidation ?? citeError) && (
-								<p className="stream-cite-error" role="alert">
-									{citationValidation ?? citeError}
+				<ProjectFileContext.Provider value={onOpenFile}>
+					<section
+						className="conversation-stream"
+						data-stop-reason={stopReason}
+						data-empty={transcript.items.length === 0 || undefined}
+					>
+						{transcript.items.length > 0 &&
+							(stream.dayTime === undefined ? (
+								<p className="stream-day-label" title={untimedHistoryTitle}>
+									saved history
 								</p>
-							)}
-							<div className="stream-cite-controls">
-								<input
-									type="text"
-									className="stream-cite-comment"
-									aria-label="optional comment on cited passage"
-									placeholder="optional one-line comment…"
-									value={citeComment}
-									disabled={citing || activeCite.overLimit}
-									onFocus={() => {
-										if (selection && !pinnedCite) setPinnedCite(selection);
-									}}
-									onChange={event => {
-										if (selection && !pinnedCite) setPinnedCite(selection);
-										setCiteComment(event.currentTarget.value);
-										setCiteError(null);
-									}}
-									onKeyDown={event => {
-										if (
-											event.key === 'Enter' &&
-											!event.nativeEvent.isComposing
-										) {
-											event.preventDefault();
-											submitCite();
-										} else if (event.key === 'Escape') {
-											event.preventDefault();
-											dismissCite();
+							) : (
+								<p className="stream-day-label">
+									{dayLabel(stream.dayTime, now())}
+								</p>
+							))}
+						<ol
+							ref={list}
+							className="gate-transcript"
+							aria-label="conversation"
+						>
+							{transcript.items.map((item, index) => {
+								const key = stream.keys[index];
+								const label = stream.labels.get(index);
+								const row = (
+									<StreamRow
+										key={key}
+										rowKey={key}
+										citeKey={stream.citeKeys[index]}
+										findOpen={findOpenRow === key}
+										item={item}
+										runPosition={stream.runPositions[index]}
+										runCount={stream.runCount}
+										active={running && index > stream.turnStart}
+										outcome={index > stream.turnStart ? outcome : undefined}
+										stopping={stopping || localStopping}
+										onStopTurn={onStopTurn ? stopTurn : undefined}
+										group={stream.groups[index]}
+										notice={
+											index === stream.lastFailure ? failureNotice : undefined
 										}
-									}}
-								/>
-								<Button
-									className="stream-cite-submit"
-									disabled={citing || Boolean(citationValidation)}
-									onMouseDown={event => {
-										if (!pinnedCite) event.preventDefault();
-									}}
-									onClick={submitCite}
-								>
-									cite
-								</Button>
-								<Button
-									className="stream-cite-dismiss"
-									aria-label="dismiss citation"
-									disabled={citing}
-									onMouseDown={event => {
-										if (!pinnedCite) event.preventDefault();
-									}}
-									onClick={dismissCite}
-								>
-									cancel
-								</Button>
-							</div>
-						</div>
-					)}
-					<StreamAnnouncements
-						transcript={transcript}
-						running={running}
-						outcome={outcome}
-					/>
-					{stopError && <p role="alert">{stopError}</p>}
-					{stopReason !== undefined && stopReason !== 'end_turn' && (
-						<p className="stream-turn-note">
-							{stopReason === 'cancelled'
-								? 'turn interrupted'
-								: 'turn stopped early'}
-						</p>
-					)}
-					{transcript.mode && (
-						<p className="stream-session">reported mode: {transcript.mode}</p>
-					)}
-					{!!transcript.config?.length && (
-						<details className="stream-session">
-							<summary>reported configuration</summary>
-							<dl>
-								{transcript.config.map(option => (
-									<React.Fragment key={option.id}>
-										<dt>{option.name}</dt>
-										<dd>{String(option.value)}</dd>
+										streaming={
+											running &&
+											(item.kind === 'agent' || item.kind === 'thought') &&
+											index === transcript.items.length - 1
+										}
+									/>
+								);
+								return label ? (
+									<React.Fragment key={key}>
+										<AgentLabel at={label.at} />
+										{row}
 									</React.Fragment>
-								))}
-							</dl>
-						</details>
-					)}
-					{context && (
-						<div className="stream-context">
-							<p>
-								reported context: {context.used} / {context.size} tokens
-								{context.cost && (
-									<>
-										{' '}
-										· session cost: {context.cost.amount}{' '}
-										{context.cost.currency}
-									</>
-								)}
-							</p>
+								) : (
+									row
+								);
+							})}
+						</ol>
+						{activeCite && (
 							<div
-								role="progressbar"
-								aria-label="reported context use"
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={percentage}
-								aria-valuetext={`${context.used} of ${context.size} reported context tokens`}
+								ref={citeBar}
+								className="stream-cite-bar"
+								role="region"
+								aria-label="cite selected passage"
+								data-stash-ignore="true"
 							>
-								<span style={{width: `${percentage}%`}} />
+								<p className="stream-cite-preview">
+									cite: “{compactText(activeCite.quote, 90)}”
+								</p>
+								{(citationValidation ?? citeError) && (
+									<p className="stream-cite-error" role="alert">
+										{citationValidation ?? citeError}
+									</p>
+								)}
+								<div className="stream-cite-controls">
+									<input
+										type="text"
+										className="stream-cite-comment"
+										aria-label="optional comment on cited passage"
+										placeholder="optional one-line comment…"
+										value={citeComment}
+										disabled={citing || activeCite.overLimit}
+										onFocus={() => {
+											if (selection && !pinnedCite) setPinnedCite(selection);
+										}}
+										onChange={event => {
+											if (selection && !pinnedCite) setPinnedCite(selection);
+											setCiteComment(event.currentTarget.value);
+											setCiteError(null);
+										}}
+										onKeyDown={event => {
+											if (
+												event.key === 'Enter' &&
+												!event.nativeEvent.isComposing
+											) {
+												event.preventDefault();
+												submitCite();
+											} else if (event.key === 'Escape') {
+												event.preventDefault();
+												dismissCite();
+											}
+										}}
+									/>
+									<Button
+										className="stream-cite-submit"
+										disabled={citing || Boolean(citationValidation)}
+										onMouseDown={event => {
+											if (!pinnedCite) event.preventDefault();
+										}}
+										onClick={submitCite}
+									>
+										cite
+									</Button>
+									<Button
+										className="stream-cite-dismiss"
+										aria-label="dismiss citation"
+										disabled={citing}
+										onMouseDown={event => {
+											if (!pinnedCite) event.preventDefault();
+										}}
+										onClick={dismissCite}
+									>
+										cancel
+									</Button>
+								</div>
 							</div>
-						</div>
-					)}
-					{children}
-				</section>
+						)}
+						<StreamAnnouncements
+							transcript={transcript}
+							running={running}
+							outcome={outcome}
+						/>
+						{stopError && <p role="alert">{stopError}</p>}
+						{stopReason !== undefined && stopReason !== 'end_turn' && (
+							<p className="stream-turn-note">
+								{stopReason === 'cancelled'
+									? 'turn interrupted'
+									: 'turn stopped early'}
+							</p>
+						)}
+						{transcript.mode && (
+							<p className="stream-session">reported mode: {transcript.mode}</p>
+						)}
+						{!!transcript.config?.length && (
+							<details className="stream-session">
+								<summary>reported configuration</summary>
+								<dl>
+									{transcript.config.map(option => (
+										<React.Fragment key={option.id}>
+											<dt>{option.name}</dt>
+											<dd>{String(option.value)}</dd>
+										</React.Fragment>
+									))}
+								</dl>
+							</details>
+						)}
+						{context && (
+							<div className="stream-context">
+								<p>
+									reported context: {context.used} / {context.size} tokens
+									{context.cost && (
+										<>
+											{' '}
+											· session cost: {context.cost.amount}{' '}
+											{context.cost.currency}
+										</>
+									)}
+								</p>
+								<div
+									role="progressbar"
+									aria-label="reported context use"
+									aria-valuemin={0}
+									aria-valuemax={100}
+									aria-valuenow={percentage}
+									aria-valuetext={`${context.used} of ${context.size} reported context tokens`}
+								>
+									<span style={{width: `${percentage}%`}} />
+								</div>
+							</div>
+						)}
+						{children}
+					</section>
+				</ProjectFileContext.Provider>
 			</LocalUrlContext.Provider>
 		</CopyContext.Provider>
 	);

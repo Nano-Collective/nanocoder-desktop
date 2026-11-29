@@ -943,3 +943,51 @@ test('#73 queueing a follow-up while prompt preparation awaits ensureProcess doe
 	t.is(received[1].text, 'queued during preparation');
 	t.is(received[1].blocks, undefined);
 });
+
+test('a queued follow-up rejected before dispatch remains held and leaves no user echo (#70)', async t => {
+	const {scope, service, store, supervisor, composer} = await setup(t);
+	const text = 'follow-up survives pre-dispatch refusal';
+	composer.queueFollowUp({...scope, text});
+	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!claim.claimed) return t.fail('Expected a manual claim');
+	const request = {
+		...scope,
+		text,
+		followUpClaim: {token: claim.claimToken, mode: 'manual' as const},
+	};
+
+	supervisor.prompt = async () => {
+		throw markPreDispatchFailure(
+			new NanocoderFailure('AGENT_UNAVAILABLE', 'Refused before dispatch'),
+		);
+	};
+	await t.throwsAsync(service.promptThread(request), {
+		code: 'AGENT_UNAVAILABLE',
+	});
+	t.deepEqual(composer.get(scope).followUp, {text, status: 'held'});
+	t.false(
+		(await service.getThreadSnapshot(scope)).events.some(
+			event => event.type === 'user' && event.text === text,
+		),
+	);
+	const sessionId = store.threads.get(
+		scope.projectId,
+		scope.threadId,
+	)?.nanocoderSessionId;
+	if (!sessionId) return t.fail('Expected a saved session');
+	t.deepEqual(store.threadHistory.read({...scope, sessionId})?.turns, []);
+
+	let dispatchedText: string | undefined;
+	supervisor.prompt = async (_projectId, _sessionId, prompt) => {
+		dispatchedText = prompt;
+		return {stopReason: 'end_turn'};
+	};
+	const retry = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!retry.claimed) return t.fail('Expected a retry claim');
+	await service.promptThread({
+		...request,
+		followUpClaim: {token: retry.claimToken, mode: 'manual'},
+	});
+	t.is(dispatchedText, text);
+	t.is(composer.get(scope).followUp, null);
+});

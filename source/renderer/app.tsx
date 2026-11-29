@@ -31,6 +31,7 @@ import {
 	isStashShortcut,
 	routeStashShortcut,
 } from '@/renderer/draft-stash';
+import {canTriggerFilePicker} from '@/renderer/file-picker-controller';
 import {FindBar} from '@/renderer/find-bar';
 import {
 	closeFind,
@@ -72,8 +73,13 @@ import {
 	retentionHint,
 } from '@/renderer/retention-notice';
 import {stepRetryFocus} from '@/renderer/retry-focus';
+import {defaultSide, visibleEntries} from '@/renderer/review-controller';
 import {type ReviewPanelHandle} from '@/renderer/review-panel';
 import {SessionImportList} from '@/renderer/session-import-list';
+import {
+	shouldAutoStartTerminal,
+	shouldOpenBrowserDefault,
+} from '@/renderer/settings-controller';
 import {type FooterAcpState, SidebarFooter} from '@/renderer/sidebar-footer';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
 import {
@@ -114,7 +120,9 @@ import {useProjects} from '@/renderer/use-projects';
 import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
 import {useReview} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
+import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
 import {useTerminal} from '@/renderer/use-terminal';
+import {useEffectiveTheme} from '@/renderer/use-theme';
 import {useThreads} from '@/renderer/use-threads';
 import {WelcomePage} from '@/renderer/welcome-page';
 import {Workbench, type WorkbenchTab} from '@/renderer/workbench';
@@ -131,6 +139,7 @@ import type {
 	ConnectResult,
 	IpcResult,
 	NanocoderRuntime,
+	ProjectFileLocation,
 	PromptAttachment,
 } from '@/shared/ipc';
 import {REPLAY_FAILURE_REASON, REPLAY_REASON} from '@/shared/thread-replay';
@@ -150,7 +159,11 @@ export function App() {
 	);
 	const [connecting, setConnecting] = useState(false);
 	const [opened, setOpened] = useState<IpcResult<ConnectResult> | null>(null);
-	const projectControls = useProjects(() => setOpened(null));
+	const fileOpenToken = useRef(0);
+	const projectControls = useProjects(() => {
+		setOpened(null);
+		++fileOpenToken.current;
+	});
 	const [agents, setAgents] = useState<Record<string, ConnectedAgent>>({});
 	const [gates, setGates] = useState<Record<string, CapabilityGates>>({});
 	const [supervisors, setSupervisors] = useState<SupervisorIndex>({});
@@ -160,6 +173,13 @@ export function App() {
 	);
 	const selectedProject = useRef<string | null>(null);
 	const projectId = attemptedProjectId ?? projectControls.activeProjectId;
+	const activeProjectRef = useRef<string | null>(projectId);
+	activeProjectRef.current = projectId;
+	const workspaceSettings = useSettings();
+	const {effectiveTheme, applyChoice} = useEffectiveTheme(
+		workspaceSettings.settings.theme,
+		workspaceSettings.loaded,
+	);
 	const terminal = useTerminal(projectId);
 	const [terminalOpen, setTerminalOpen] = useState(false);
 	const terminalTrigger = useRef<HTMLButtonElement>(null);
@@ -260,7 +280,10 @@ export function App() {
 		filesTabOpen,
 		inspector === 'review',
 	);
-	const browser = useBrowser(projectId);
+	const browser = useBrowser(projectId, {
+		settings: workspaceSettings.settings,
+		updateSettings: workspaceSettings.update,
+	});
 	const modalOpen = useModalOpen();
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
 	const attachKey =
@@ -400,6 +423,21 @@ export function App() {
 		if (route === 'transcript') openTranscriptFind(focusedElement());
 		return route !== 'ignore';
 	};
+	const onQuickOpen = (event: KeyboardEvent, dialogOpen: boolean) => {
+		const allowed = canTriggerFilePicker({
+			modalOpen: modalOpen || dialogOpen,
+			inTerminal: detectFindFocusContext(event.target).inTerminal,
+			hasTrustedProject: Boolean(projectId && currentProject?.trusted),
+		});
+		if (!allowed) return false;
+		openDialog('file-picker', focusedElement());
+		return true;
+	};
+	useEffect(() => {
+		void projectId;
+		++fileOpenToken.current;
+		overlays.current?.closeIf('file-picker');
+	}, [projectId]);
 	// What is happening in other projects, kept apart from the one in view (CHAT-22).
 	const activity = useProjectActivity(id => {
 		if (id !== selectedProject.current) projectControls.onOpen(id);
@@ -560,6 +598,21 @@ export function App() {
 			const previous = supervisorIndex.current;
 			const next = observeSupervisor(previous, event);
 			if (next === previous) return;
+			// Invalidate any in-flight file open synchronously after event acceptance, before React renders.
+			if (event.type === 'project') {
+				if (activeProjectRef.current !== event.projectId) {
+					activeProjectRef.current = event.projectId;
+					++fileOpenToken.current;
+				}
+			} else if (event.type === 'project-removed') {
+				if (
+					selectedProject.current === event.projectId ||
+					activeProjectRef.current === event.projectId
+				) {
+					activeProjectRef.current = null;
+					++fileOpenToken.current;
+				}
+			}
 			supervisorIndex.current = next;
 			setSupervisors(next);
 			if (event.type === 'project') {
@@ -622,9 +675,115 @@ export function App() {
 			message => overlays.current?.notify(message),
 		);
 	}, []);
+	const terminalDisabledReason =
+		!currentProject?.trusted || currentProject.availability !== 'available'
+			? 'trust and open the project before starting its terminal'
+			: null;
+	const browserOpen = useOncePerOpen({
+		open: browserTabOpen,
+		ready:
+			workspaceSettings.loaded &&
+			!browser.loading &&
+			browser.snapshot !== null &&
+			browser.snapshot.projectId === projectId,
+		run: () => {
+			const targetUrl = workspaceSettings.settings.browserDefaultUrl;
+			if (
+				targetUrl &&
+				shouldOpenBrowserDefault({
+					browserTabOpen,
+					projectId,
+					defaultUrl: targetUrl,
+					snapshot: browser.snapshot,
+					pending: browser.pending,
+					loading: browser.loading,
+				})
+			)
+				void browser.open(targetUrl);
+		},
+	});
+	const terminalOpenCycle = useOncePerOpen({
+		open: terminalOpen,
+		ready:
+			workspaceSettings.loaded &&
+			!terminal.loading &&
+			terminal.snapshot !== null &&
+			terminal.snapshot.projectId === projectId,
+		run: () => {
+			if (
+				shouldAutoStartTerminal({
+					terminalOpen,
+					autoStart: workspaceSettings.settings.terminalAutoStart,
+					projectId,
+					disabledReason: terminalDisabledReason ?? undefined,
+					snapshot: terminal.snapshot,
+					pending: terminal.pending,
+					loading: terminal.loading,
+				})
+			)
+				terminal.action('start');
+		},
+	});
+	const onTerminalAction = (action: Parameters<typeof terminal.action>[0]) => {
+		terminalOpenCycle.consume();
+		return terminal.action(action);
+	};
+	const onBrowserSetProfile = (profile: string) => {
+		browserOpen.consume();
+		browser.setProfile(profile);
+	};
+	const onBrowserDeleteProfile = (id: string) => {
+		browserOpen.consume();
+		return browser.deleteProfile(id);
+	};
+	const onBrowserClearData = (profile: string) => {
+		browserOpen.consume();
+		return browser.clearData(profile);
+	};
 	const openInBrowser = (url: string) => {
+		browserOpen.consumeNextOpen();
 		showPanel('browser');
 		void browser.open(url);
+	};
+	const openProjectFile = (location: ProjectFileLocation) => {
+		if (!projectId || !currentProject?.trusted) return;
+		const targetProject = projectId;
+		const token = ++fileOpenToken.current;
+		void window.desktop.review
+			.status({projectId: targetProject})
+			.catch(() => null)
+			.then(result => {
+				if (
+					activeProjectRef.current !== targetProject ||
+					fileOpenToken.current !== token
+				)
+					return;
+				const changed =
+					result?.ok && result.value.available
+						? visibleEntries(result.value, 'all').find(
+								entry => entry.path === location.path,
+							)
+						: undefined;
+				if (changed) {
+					reviewPanel.openInProject(
+						targetProject,
+						changed.path,
+						defaultSide(changed, 'all'),
+						location.line,
+					);
+					showPanel('review');
+					return;
+				}
+				files.openInProject(targetProject, location.path, location.line);
+				showPanel('files');
+			});
+	};
+	const openFromFilePicker = (filePath: string) => {
+		overlays.current?.closeIf('file-picker');
+		if (!projectId || !currentProject?.trusted) return;
+		++fileOpenToken.current;
+		files.openInProject(projectId, filePath);
+		showPanel('files');
 	};
 	const editorFailure = async (
 		work: Promise<{ok: boolean; error?: {message: string}}>,
@@ -1312,18 +1471,58 @@ export function App() {
 					onExport: review.exportSnapshot,
 				}
 			: null,
+		filePicker: {
+			projectId: currentProject?.trusted ? projectId : null,
+			onSelect: openFromFilePicker,
+		},
+		settings: {
+			settings: workspaceSettings.settings,
+			saving: workspaceSettings.saving,
+			error: workspaceSettings.error,
+			effectiveTheme,
+			onChangeTheme: theme => {
+				void overlays.current?.selectTheme(theme);
+			},
+			onUpdateSettings: async patch =>
+				(await workspaceSettings.update(patch)).ok,
+			browser: {
+				projectId,
+				snapshot: browser.snapshot,
+				profiles: browser.profiles,
+				pending: browser.pending,
+				error: browser.error,
+				setProfile: onBrowserSetProfile,
+				createProfile: browser.createProfile,
+				deleteProfile: onBrowserDeleteProfile,
+				clearData: onBrowserClearData,
+				setAgentPaused: browser.setAgentPaused,
+				interruptAgent: browser.interruptAgent,
+				forgetSite: browser.forgetSite,
+			},
+			gates: gates[projectId ?? ''] ?? null,
+			retention,
+			mac: navigator.platform.startsWith('Mac'),
+		},
 	};
 
 	return (
 		<OverlayProvider
 			ref={overlays}
 			pendingApprovalCount={transcript.permissions.length}
+			themeChoice={workspaceSettings.settings.theme}
+			effectiveTheme={effectiveTheme}
+			onSelectTheme={async theme => {
+				const result = await workspaceSettings.update({theme});
+				if (!result.ok) return null;
+				return applyChoice(workspaceSettings.current().theme);
+			}}
 			canClose={request => request !== 'diagnostics' || !review.busy}
 			onClosed={request => {
 				if (request === 'diagnostics') review.close();
 			}}
 			onOpenChange={setOverlayOpen}
 			onFind={onFind}
+			onQuickOpen={onQuickOpen}
 			renderDialog={(request, api) =>
 				typeof request === 'string' ? (
 					<WorkspaceDialogs
@@ -1361,6 +1560,19 @@ export function App() {
 					ready: sessionImports.ready,
 					onImport: openImportPage,
 				}),
+				{
+					id: 'file-picker',
+					label: 'go to file',
+					glyph: '▤',
+					shortcut: `${commandModifier(navigator.platform)}P`,
+					keywords: 'open quick file search path preview',
+					opensDialog: true,
+					disabledReason:
+						projectId && currentProject?.trusted
+							? undefined
+							: 'open a trusted project first',
+					run: () => openDialog('file-picker'),
+				},
 				...(['files', 'review'] as const).map(tab => ({
 					id: `panel-${tab}`,
 					label:
@@ -1440,6 +1652,14 @@ export function App() {
 						void connect();
 					},
 				},
+				{
+					id: 'open-settings',
+					label: 'settings',
+					glyph: '⚙',
+					keywords: 'preferences workspace browser terminal sessions',
+					opensDialog: true,
+					run: () => openDialog('settings'),
+				},
 			]}
 		>
 			<AppShell
@@ -1480,6 +1700,7 @@ export function App() {
 						onCheckRuntime={checkRuntime}
 						onOpenRuntime={opener => openDialog('runtime', opener)}
 						onOpenShortcuts={opener => openOverlay('shortcuts', opener)}
+						onOpenSettings={opener => openDialog('settings', opener)}
 					/>
 				}
 				palette={
@@ -1536,13 +1757,8 @@ export function App() {
 							key={projectId}
 							{...terminal}
 							projectName={currentProject?.displayName ?? 'selected project'}
-							disabledReason={
-								!currentProject?.trusted ||
-								currentProject.availability !== 'available'
-									? 'trust and open the project before starting its terminal'
-									: null
-							}
-							onAction={terminal.action}
+							disabledReason={terminalDisabledReason}
+							onAction={onTerminalAction}
 							onData={terminal.write}
 							onResize={terminal.resize}
 							onOpenUrl={openInBrowser}
@@ -1593,10 +1809,10 @@ export function App() {
 												onInterruptAgent={browser.interruptAgent}
 												onForgetSite={browser.forgetSite}
 												onAllowAndOpen={browser.allowAndOpen}
-												onProfile={browser.setProfile}
+												onProfile={onBrowserSetProfile}
 												onCreateProfile={browser.createProfile}
-												onDeleteProfile={browser.deleteProfile}
-												onClearData={browser.clearData}
+												onDeleteProfile={onBrowserDeleteProfile}
+												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
 												onSendToChat={url =>
@@ -1841,6 +2057,9 @@ export function App() {
 						}
 						running={sending}
 						onOpenLocalUrl={openInBrowser}
+						onOpenFile={
+							projectId && currentProject?.trusted ? openProjectFile : undefined
+						}
 						onCopy={copy}
 						canCite={composerVisible && editable}
 						citeScope={threadScope}
