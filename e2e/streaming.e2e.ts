@@ -426,6 +426,31 @@ test('transcript follows only at the end and copies exact message and fence text
 	await expect(latest).toHaveCount(0);
 	await expect(turnEnded(page)).toBeVisible();
 
+	// The resize observer can run before the scroll event from the same frame.
+	const previousTop = await scroller.evaluate(
+		element =>
+			new Promise<number>(resolve =>
+				requestAnimationFrame(() => {
+					element.scrollTop -= 100;
+					const top = element.scrollTop;
+					const extra = document.createElement('div');
+					extra.id = 'stream-growth-fixture';
+					extra.style.height = '120px';
+					element.querySelector('.technical-gate')?.append(extra);
+					resolve(top);
+				}),
+			),
+	);
+	await expect(latest).toBeVisible();
+	expect(await scroller.evaluate(element => element.scrollTop)).toBe(
+		previousTop,
+	);
+	await page
+		.locator('#stream-growth-fixture')
+		.evaluate(element => element.remove());
+	await latest.click();
+	await expect.poll(atEnd).toBe(true);
+
 	for (const size of [
 		{width: 840, height: 650},
 		{width: 1240, height: 900},

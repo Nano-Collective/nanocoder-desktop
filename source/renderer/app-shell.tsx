@@ -106,6 +106,7 @@ export function AppShell({
 		if (!element || !followRef.current.following) return;
 		const maxTop = element.scrollHeight - element.clientHeight;
 		if (
+			element.scrollHeight >= metrics.current.content &&
 			element.clientHeight === metrics.current.height &&
 			element.clientWidth === metrics.current.width &&
 			element.scrollTop + 2 < Math.min(maxTop, lastFollowedTop.current)
@@ -139,7 +140,7 @@ export function AppShell({
 		if (!element || followKey === undefined) return;
 		const observer = new ResizeObserver(() => {
 			if (followRef.current.key === followKey && followRef.current.following)
-				scrollToEnd();
+				followStream();
 			else
 				metrics.current = {
 					height: element.clientHeight,
