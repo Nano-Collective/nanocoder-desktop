@@ -265,11 +265,14 @@ test('CHAT-22 waiting before quitting lets the turn finish, then the app quits b
 	await expect(
 		page.getByRole('region', {name: 'Permission request'}),
 	).toBeVisible();
+	const approval = page.getByRole('alertdialog');
+	await approval.getByRole('radio', {name: 'Allow', exact: true}).check();
+	const confirm = approval.getByRole('button', {name: 'Confirm', exact: true});
+	await expect(confirm).toBeEnabled();
 	const closed = app?.waitForEvent('close');
-	await page
-		.getByRole('region', {name: 'Permission request'})
-		.getByRole('radio', {name: 'Allow'})
-		.press('1');
+	// The app can exit before Playwright finishes the key-up phase of a press.
+	await confirm.focus();
+	await page.keyboard.down('Enter');
 	await closed;
 	app = undefined;
 });

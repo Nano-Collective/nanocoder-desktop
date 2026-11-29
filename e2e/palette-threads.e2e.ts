@@ -171,6 +171,20 @@ test('opening the current thread waits for pending selection before focusing the
 	).toBeFocused();
 });
 
+test('New Thread from the palette keeps a renamed empty draft and focuses its new sibling', async () => {
+	const {currentId} = await seedThreads();
+	const rows = page.locator('.thread-row[data-thread-id]');
+	const before = await rows.count();
+	await page.keyboard.press(paletteKey);
+	await paletteSearch().fill('new thread');
+	await page.keyboard.press('Enter');
+	await expect(rows).toHaveCount(before + 1);
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(page.getByRole('textbox', {name: 'message', exact: true})).toBeFocused();
+	await expect(page.locator(`[data-thread-id="${currentId}"]`)).toContainText('keyboard current');
+	await expect(page.locator('.thread-row[data-selected="true"] .thread-title')).toHaveText('new thread');
+});
+
 test('returning to a pending approval preserves its focus and numbered shortcuts', async () => {
 	await seedThreads();
 	const composer = page.getByRole('textbox', {name: 'message', exact: true});
@@ -184,6 +198,37 @@ test('returning to a pending approval preserves its focus and numbered shortcuts
 	await expect(approval).toBeFocused();
 	await page.keyboard.press('1');
 	await expect(approval).toBeHidden();
+});
+
+test('project pages hide the selected thread approval and return focus to it without answering', async () => {
+	await seedThreads();
+	const composer = page.getByRole('textbox', {name: 'message', exact: true});
+	await composer.fill('fake approval turn');
+	await composer.press('Enter');
+	const approval = page.getByRole('alertdialog');
+	const draft = page.getByRole('button', {name: 'Show saved draft', exact: true});
+	await expect(approval).toBeFocused();
+	await page.getByRole('button', {name: /^archived/}).click();
+	const archive = page.getByRole('region', {name: 'archived threads', exact: true});
+	const back = archive.getByRole('button', {name: 'Back to conversation'});
+	await expect(back).toBeFocused();
+	await expect(approval).toHaveCount(0);
+	await expect(draft).toHaveCount(0);
+	await back.press('1');
+	await back.click();
+	await expect(approval).toBeFocused();
+
+	await page.keyboard.press(paletteKey);
+	await paletteSearch().fill('import saved sessions');
+	await page.keyboard.press('Enter');
+	const imports = page.getByRole('region', {name: 'import saved sessions', exact: true});
+	await expect(imports).toBeVisible();
+	await expect(approval).toHaveCount(0);
+	await expect(draft).toHaveCount(0);
+	await imports.getByRole('button', {name: 'back to selected thread'}).click();
+	await expect(approval).toBeFocused();
+	await approval.press('2');
+	await expect(composer).toBeFocused();
 });
 
 test('a live archive moves the highlighted thread between groups without changing its identity', async () => {

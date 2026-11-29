@@ -3178,6 +3178,21 @@ test('new thread is metadata-only until the first prompt (CHAT-03, CHAT-04)', as
 	t.deepEqual(calls, []);
 });
 
+test('New Thread reuses only an untouched selected draft, including when a manual title matches the initial label', async t => {
+	const {project, service, calls} = await fixture(t);
+	const projectId = project.id;
+	const draft = await service.createThread({projectId});
+	const request = {projectId, reuseDraftId: draft.id};
+	t.deepEqual(await service.createThread(request), draft);
+	await service.renameThread({projectId, threadId: draft.id, title: draft.title});
+	const next = await service.createThread(request);
+	t.not(next.id, draft.id);
+	t.is(next.mode, project.defaultMode);
+	t.is(next.nanocoderSessionId, null);
+	t.deepEqual((await service.listThreads({projectId, archiveState: 'active'})).map(row => row.id).sort(), [draft.id, next.id].sort());
+	t.deepEqual(calls, []);
+});
+
 test('thread lifecycle attachment reports activity without creating or resuming any session (CHAT-03, ACP-13)', async t => {
 	const {service, project, calls, clock} = await fixture(t);
 	t.deepEqual(service.activity(project.id), {

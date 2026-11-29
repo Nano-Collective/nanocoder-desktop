@@ -89,7 +89,7 @@ const workspaceSchemas: {
 		archiveState: z.enum(['active', 'archived']),
 	}),
 	getRetentionWarnings: empty,
-	createThread: projectRequest,
+	createThread: z.strictObject({...project, reuseDraftId: id.optional()}),
 	openThread: threadRequest,
 	getThreadSnapshot: threadRequest,
 	renameThread: z.strictObject({

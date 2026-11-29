@@ -337,7 +337,7 @@ export const states: CaptureState[] = [
 				name: 'archived threads',
 				exact: true,
 			});
-			await expect(archivePage).toBeVisible();
+			await expect(archivePage.getByRole('button', {name: 'Back to conversation'})).toBeFocused();
 			const archived = archivePage.getByRole('list', {
 				name: 'archived threads',
 				exact: true,

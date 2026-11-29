@@ -61,9 +61,9 @@ export function useThreads(projectId: string | null, ready: boolean) {
 		reload,
 		undo,
 		setDraft: (draft: string) => model.current?.setDraft(draft),
-		create: async () => {
+		create: async (reuseDraftId?: string) => {
 			const current = model.current;
-			if (!current || !(await current.create())) return null;
+			if (!current || !(await current.create(reuseDraftId))) return null;
 			return current.getState().workspace.activeThreadId;
 		},
 		open: (id: string) => model.current?.open(id) ?? Promise.resolve(false),
