@@ -21,7 +21,8 @@ export type AttachmentStore = Record<string, PendingAttachment[]>;
 // Rebuild the strict page request. Main resolves the title from the live page.
 export function promptAttachments(items: readonly PendingAttachment[]): PromptAttachment[] {
 	return items.map(item => item.kind === 'browser-page'
-		? {kind: 'browser-page', url: item.url}
+		&& 'displayTitle' in item
+		? {kind: 'browser-page', url: item.url, expectedTitle: item.displayTitle}
 		: item);
 }
 

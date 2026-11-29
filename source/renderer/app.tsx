@@ -112,6 +112,7 @@ import {
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useProjects} from '@/renderer/use-projects';
 import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
+import {reviewedPageTitle} from '@/shared/page-title';
 import {useReview} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
 import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
@@ -1445,9 +1446,9 @@ export function App() {
 												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
-												pageAttached={attached.some(item => item.kind === 'browser-page' && item.url === browser.snapshot?.url)}
+												pageAttached={attached.some(item => item.kind === 'browser-page' && item.url === browser.snapshot?.url && 'displayTitle' in item && item.displayTitle === reviewedPageTitle(browser.snapshot.title ?? ''))}
 												onSendToChat={url => {
-													attach({kind: 'browser-page', url, displayTitle: browser.snapshot?.title?.trim().slice(0, 200) ?? ''});
+													attach({kind: 'browser-page', url, displayTitle: reviewedPageTitle(browser.snapshot?.title ?? '')});
 													if (document.querySelector('.shell-canvas[data-takeover="true"]'))
 														setInspector(null);
 													requestAnimationFrame(() => composerInput.current?.focus());
