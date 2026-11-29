@@ -584,6 +584,15 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 			).toBe(1);
 			for (const width of [1240, 1020, 932, 931, 841, 840, 839]) {
 				await page.setViewportSize({width, height: 900});
+				const rail = page.getByRole('complementary', {name: 'project rail'});
+				const handle = rail.getByRole('separator', {name: 'resize sidebar'});
+				const initial = (await rail.boundingBox())?.width;
+				expect(initial).toBeDefined();
+				await expect(handle).toHaveAttribute('aria-valuenow', String(initial));
+				await handle.press('ArrowRight');
+				expect((await rail.boundingBox())?.width).toBe(Number(initial) + 16);
+				await handle.press('Enter');
+				expect((await rail.boundingBox())?.width).toBe(initial);
 				const typedDraft = `typed ${theme} ${width} draft`;
 				await page
 					.getByRole('textbox', {name: 'fixture draft'})

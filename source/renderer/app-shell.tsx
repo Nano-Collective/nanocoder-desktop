@@ -132,7 +132,7 @@ export function AppShell({
 	const [sizes, setSize] = usePanelSizes();
 	const viewport = useViewport();
 	// A saved size is kept between the limits the handles use, so a stored 1 cannot hide a panel.
-	const railMax = Math.min(420, viewport.width - 480);
+	const railMax = Math.min(420, viewport.width - 420);
 	const defaultRail = viewport.width <= 840 ? 212 : viewport.width <= 1050 ? 232 : 260;
 	const rail = clampSize(sizes.rail ?? defaultRail, 180, railMax);
 	const workbenchDefault = Math.min(
