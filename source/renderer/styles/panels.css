@@ -259,3 +259,13 @@
 	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 }
+
+.shell-canvas[data-takeover="true"] .shell-stream,
+.shell-canvas[data-takeover="true"] .shell-workbench-resize {
+	display: none;
+}
+
+.shell-canvas[data-takeover="true"] .shell-workbench {
+	flex-basis: 100%;
+	border-left: 0;
+}

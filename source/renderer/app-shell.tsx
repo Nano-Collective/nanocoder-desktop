@@ -4,7 +4,7 @@ import {clampSize, ResizeHandle, usePanelSizes} from '@/renderer/resize-handle';
 import {initialFollowState, reduceFollow} from '@/renderer/transcript-follow';
 import {Button} from '@/renderer/ui';
 
-const defaults = {rail: 260, bottom: 360};
+const defaults = {bottom: 360};
 
 const readViewport = () => ({
 	width: globalThis.innerWidth ?? 1280,
@@ -133,23 +133,23 @@ export function AppShell({
 	const viewport = useViewport();
 	// A saved size is kept between the limits the handles use, so a stored 1 cannot hide a panel.
 	const railMax = Math.min(420, viewport.width - 480);
-	const rail = sizes.rail ? clampSize(sizes.rail, 180, railMax) : defaults.rail;
+	const defaultRail = viewport.width <= 840 ? 212 : viewport.width <= 1050 ? 232 : 260;
+	const rail = clampSize(sizes.rail ?? defaultRail, 180, railMax);
 	const workbenchDefault = Math.min(
 		720,
 		Math.round((viewport.width - rail) * 0.42),
 	);
 	const workbenchMax = viewport.width - rail - 420;
-	const workbenchSize = sizes.workbench
-		? clampSize(sizes.workbench, 280, workbenchMax)
-		: workbenchDefault;
+	const takeover = viewport.width <= 840 || workbenchMax < 280;
+	const workbenchSize = clampSize(sizes.workbench ?? workbenchDefault, 280, workbenchMax);
 	// Reserve room for the wrapped header, composer and visible transcript rows.
 	const bottomMax = Math.min(viewport.height * 0.75, viewport.height - 300);
 	const bottomHeight = (saved?: number) =>
 		clampSize(saved ?? defaults.bottom, 160, bottomMax);
 	const bottom = bottomHeight(sizes.bottom);
 	const style = {
-		...(sizes.rail && {'--shell-rail-width': `${rail}px`}),
-		...(sizes.workbench && {'--shell-workbench-width': `${workbenchSize}px`}),
+		'--shell-rail-width': `${rail}px`,
+		'--shell-workbench-width': `${workbenchSize}px`,
 		'--shell-bottom-height': `${bottom}px`,
 	} as React.CSSProperties;
 	return (
@@ -202,7 +202,7 @@ export function AppShell({
 						{palette}
 					</div>
 				</header>
-				<div className="shell-canvas" data-workbench-open={Boolean(workbench)}>
+				<div className="shell-canvas" data-workbench-open={Boolean(workbench)} data-takeover={Boolean(workbench) && takeover}>
 					<main
 						className="shell-stream"
 						aria-label="conversation workspace"
@@ -314,7 +314,7 @@ export function AppShell({
 								<Button
 									className="close-button"
 									aria-label={
-										viewport.width <= 840 ? 'back to chat' : 'close panel'
+										takeover ? 'back to chat' : 'close panel'
 									}
 									onClick={workbench.onClose}
 								>

@@ -369,8 +369,8 @@ export function App() {
 	}, [findFocus]);
 	const openTranscriptFind = (opener: HTMLElement | null) => {
 		if (!thread || importOpen) return;
-		// At 840px and below an open workbench covers the conversation, so it steps aside.
-		if (inspectorOpen && window.matchMedia('(max-width: 840px)').matches)
+		// Return to the conversation when the workbench occupies the canvas.
+		if (inspectorOpen && document.querySelector('.shell-canvas[data-takeover="true"]'))
 			setInspector(null);
 		if (!transcriptFind.open) findOpener.current = opener;
 		setTranscriptFind(openFind(liveFind));
@@ -884,7 +884,7 @@ export function App() {
 	const openPaletteThread = (id: string) => {
 		const target = workspace.threads.find(row => row.id === id);
 		if (!target) return;
-		if (window.matchMedia('(max-width: 840px)').matches) setInspector(null);
+		if (document.querySelector('.shell-canvas[data-takeover="true"]')) setInspector(null);
 		const request = {
 			projectId,
 			threadId: id,
