@@ -1756,11 +1756,11 @@ test('issue 71 a version seven database keeps its settings when the setting tabl
 	);
 	store.close();
 	t.true(readdirSync(f.root).some(name => name.includes('.backup')));
-	const database8 = f.driver.open(f.filename);
-	t.teardown(() => database8.close());
-	t.is(schemaVersion(database8), 8);
+	const upgraded = f.driver.open(f.filename);
+	t.teardown(() => upgraded.close());
+	t.is(schemaVersion(upgraded), migrations.length);
 	t.throws(() =>
-		database8.prepare('INSERT INTO setting VALUES (?, ?)').run('apiKey', '""'),
+		upgraded.prepare('INSERT INTO setting VALUES (?, ?)').run('apiKey', '""'),
 	);
 });
 
