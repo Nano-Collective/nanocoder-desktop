@@ -466,7 +466,6 @@ export function OverlayProvider({
 		const resolved = (await latestHooks.current.onSelectTheme?.(theme)) ?? null;
 		if (!resolved) {
 			setThemeError('theme could not be saved. try again.');
-			notifications.current?.push('theme could not be saved. try again.');
 			return false;
 		}
 		notifications.current?.push(
