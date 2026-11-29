@@ -69,6 +69,10 @@ import {stepRetryFocus} from '@/renderer/retry-focus';
 import {defaultSide, visibleEntries} from '@/renderer/review-controller';
 import {type ReviewPanelHandle} from '@/renderer/review-panel';
 import {SessionImportList} from '@/renderer/session-import-list';
+import {
+	shouldAutoStartTerminal,
+	shouldOpenBrowserDefault,
+} from '@/renderer/settings-controller';
 import {type FooterAcpState, SidebarFooter} from '@/renderer/sidebar-footer';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
 import {
@@ -77,6 +81,7 @@ import {
 	type SupervisorIndex,
 } from '@/renderer/supervisor-state';
 import {TerminalPanel} from '@/renderer/terminal-panel';
+import {resolveTheme, watchSystemTheme} from '@/renderer/theme';
 import {threadComposerState} from '@/renderer/thread-composer-state';
 import {type ThreadDialogData, ThreadDialogs} from '@/renderer/thread-dialogs';
 import {
@@ -108,6 +113,7 @@ import {useProjects} from '@/renderer/use-projects';
 import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
 import {useReview} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
+import {useSettings} from '@/renderer/use-settings';
 import {useTerminal} from '@/renderer/use-terminal';
 import {useThreads} from '@/renderer/use-threads';
 import {WelcomePage} from '@/renderer/welcome-page';
@@ -160,6 +166,32 @@ export function App() {
 	const projectId = attemptedProjectId ?? projectControls.activeProjectId;
 	const activeProjectRef = useRef<string | null>(projectId);
 	activeProjectRef.current = projectId;
+	const workspaceSettings = useSettings();
+	const [prefersLight, setPrefersLight] = useState(() =>
+		typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+			? window.matchMedia('(prefers-color-scheme: light)').matches
+			: false,
+	);
+	const prefersLightRef = useRef(prefersLight);
+	prefersLightRef.current = prefersLight;
+	useEffect(() => {
+		if (
+			typeof window === 'undefined' ||
+			typeof window.matchMedia !== 'function'
+		)
+			return;
+		const media = window.matchMedia('(prefers-color-scheme: light)');
+		setPrefersLight(media.matches);
+		return watchSystemTheme(media, setPrefersLight);
+	}, []);
+	const effectiveTheme = resolveTheme(
+		workspaceSettings.settings.theme,
+		prefersLight,
+	);
+	useLayoutEffect(() => {
+		if (!workspaceSettings.loaded) return;
+		document.documentElement.dataset.theme = effectiveTheme;
+	}, [workspaceSettings.loaded, effectiveTheme]);
 	const terminal = useTerminal(projectId);
 	const [terminalOpen, setTerminalOpen] = useState(false);
 	const terminalTrigger = useRef<HTMLButtonElement>(null);
@@ -260,7 +292,10 @@ export function App() {
 		filesTabOpen,
 		inspector === 'review',
 	);
-	const browser = useBrowser(projectId);
+	const browser = useBrowser(projectId, {
+		settings: workspaceSettings.settings,
+		updateSettings: workspaceSettings.update,
+	});
 	const modalOpen = useModalOpen();
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
 	const attachKey =
@@ -671,7 +706,127 @@ export function App() {
 			message => overlays.current?.notify(message),
 		);
 	}, []);
+	const browserOpenCycle = useRef(0);
+	const wasBrowserOpen = useRef(false);
+	const browserDefaultAttempted = useRef<number | null>(null);
+	const terminalOpenCycle = useRef(0);
+	const wasTerminalOpen = useRef(false);
+	const terminalAutoStartAttempted = useRef<number | null>(null);
+	const terminalDisabledReason =
+		!currentProject?.trusted || currentProject.availability !== 'available'
+			? 'trust and open the project before starting its terminal'
+			: null;
+	const consumeBrowserDefaultCycle = () => {
+		browserDefaultAttempted.current = browserOpenCycle.current;
+	};
+	const consumeTerminalAutoStartCycle = () => {
+		terminalAutoStartAttempted.current = terminalOpenCycle.current;
+	};
+	useEffect(() => {
+		if (!browserTabOpen) {
+			wasBrowserOpen.current = false;
+			browserDefaultAttempted.current = null;
+			return;
+		}
+		if (!wasBrowserOpen.current) {
+			wasBrowserOpen.current = true;
+			browserOpenCycle.current += 1;
+		}
+		if (!workspaceSettings.loaded) return;
+		const cycle = browserOpenCycle.current;
+		const settled =
+			!browser.loading &&
+			browser.snapshot !== null &&
+			browser.snapshot.projectId === projectId;
+		if (!settled || browserDefaultAttempted.current === cycle) return;
+		browserDefaultAttempted.current = cycle;
+		if (
+			shouldOpenBrowserDefault({
+				browserTabOpen,
+				projectId,
+				defaultUrl: workspaceSettings.settings.browserDefaultUrl,
+				snapshot: browser.snapshot,
+				pending: browser.pending,
+				loading: browser.loading,
+				alreadyAttempted: false,
+			})
+		) {
+			const targetUrl = workspaceSettings.settings.browserDefaultUrl;
+			if (targetUrl) void browser.open(targetUrl);
+		}
+	}, [
+		browserTabOpen,
+		projectId,
+		workspaceSettings.loaded,
+		workspaceSettings.settings.browserDefaultUrl,
+		browser.snapshot,
+		browser.pending,
+		browser.loading,
+		browser.open,
+	]);
+	useEffect(() => {
+		if (!terminalOpen) {
+			wasTerminalOpen.current = false;
+			terminalAutoStartAttempted.current = null;
+			return;
+		}
+		if (!wasTerminalOpen.current) {
+			wasTerminalOpen.current = true;
+			terminalOpenCycle.current += 1;
+		}
+		if (!workspaceSettings.loaded) return;
+		const cycle = terminalOpenCycle.current;
+		const settled =
+			!terminal.loading &&
+			terminal.snapshot !== null &&
+			terminal.snapshot.projectId === projectId;
+		if (!settled || terminalAutoStartAttempted.current === cycle) return;
+		terminalAutoStartAttempted.current = cycle;
+		if (
+			shouldAutoStartTerminal({
+				terminalOpen,
+				autoStart: workspaceSettings.settings.terminalAutoStart,
+				projectId,
+				disabledReason: terminalDisabledReason ?? undefined,
+				snapshot: terminal.snapshot,
+				pending: terminal.pending,
+				loading: terminal.loading,
+				alreadyAttempted: false,
+			})
+		) {
+			terminal.action('start');
+		}
+	}, [
+		terminalOpen,
+		projectId,
+		workspaceSettings.loaded,
+		workspaceSettings.settings.terminalAutoStart,
+		terminalDisabledReason,
+		terminal.snapshot,
+		terminal.pending,
+		terminal.loading,
+		terminal.action,
+	]);
+	const onTerminalAction = (action: Parameters<typeof terminal.action>[0]) => {
+		consumeTerminalAutoStartCycle();
+		return terminal.action(action);
+	};
+	const onBrowserSetProfile = (profile: string) => {
+		consumeBrowserDefaultCycle();
+		browser.setProfile(profile);
+	};
+	const onBrowserDeleteProfile = (id: string) => {
+		consumeBrowserDefaultCycle();
+		return browser.deleteProfile(id);
+	};
+	const onBrowserClearData = (profile: string) => {
+		consumeBrowserDefaultCycle();
+		return browser.clearData(profile);
+	};
 	const openInBrowser = (url: string) => {
+		wasBrowserOpen.current = true;
+		browserOpenCycle.current += 1;
+		browserDefaultAttempted.current = browserOpenCycle.current;
 		showPanel('browser');
 		void browser.open(url);
 	};
@@ -970,12 +1125,51 @@ export function App() {
 			projectId: currentProject?.trusted ? projectId : null,
 			onSelect: openFromFilePicker,
 		},
+		settings: {
+			settings: workspaceSettings.settings,
+			saving: workspaceSettings.saving,
+			error: workspaceSettings.error,
+			effectiveTheme,
+			onChangeTheme: theme => {
+				void overlays.current?.selectTheme(theme);
+			},
+			onUpdateSettings: async patch =>
+				(await workspaceSettings.update(patch)).ok,
+			browser: {
+				projectId,
+				snapshot: browser.snapshot,
+				profiles: browser.profiles,
+				pending: browser.pending,
+				error: browser.error,
+				setProfile: onBrowserSetProfile,
+				createProfile: browser.createProfile,
+				deleteProfile: onBrowserDeleteProfile,
+				clearData: onBrowserClearData,
+				setAgentPaused: browser.setAgentPaused,
+				interruptAgent: browser.interruptAgent,
+				forgetSite: browser.forgetSite,
+			},
+			gates: gates[projectId ?? ''] ?? null,
+			retention,
+			mac: navigator.platform.startsWith('Mac'),
+		},
 	};
 
 	return (
 		<OverlayProvider
 			ref={overlays}
 			pendingApprovalCount={transcript.permissions.length}
+			themeChoice={workspaceSettings.settings.theme}
+			effectiveTheme={effectiveTheme}
+			onSelectTheme={async theme => {
+				const result = await workspaceSettings.update({theme});
+				if (!result.ok) return false;
+				document.documentElement.dataset.theme = resolveTheme(
+					workspaceSettings.current().theme,
+					prefersLightRef.current,
+				);
+				return true;
+			}}
 			canClose={request => request !== 'diagnostics' || !review.busy}
 			onClosed={request => {
 				if (request === 'diagnostics') review.close();
@@ -1112,6 +1306,14 @@ export function App() {
 						void connect();
 					},
 				},
+				{
+					id: 'open-settings',
+					label: 'settings',
+					glyph: '⚙',
+					keywords: 'preferences workspace browser terminal sessions',
+					opensDialog: true,
+					run: () => openDialog('settings'),
+				},
 			]}
 		>
 			<AppShell
@@ -1152,6 +1354,7 @@ export function App() {
 						onCheckRuntime={checkRuntime}
 						onOpenRuntime={opener => openDialog('runtime', opener)}
 						onOpenShortcuts={opener => openOverlay('shortcuts', opener)}
+						onOpenSettings={opener => openDialog('settings', opener)}
 					/>
 				}
 				palette={
@@ -1208,13 +1411,8 @@ export function App() {
 							key={projectId}
 							{...terminal}
 							projectName={currentProject?.displayName ?? 'selected project'}
-							disabledReason={
-								!currentProject?.trusted ||
-								currentProject.availability !== 'available'
-									? 'trust and open the project before starting its terminal'
-									: null
-							}
-							onAction={terminal.action}
+							disabledReason={terminalDisabledReason}
+							onAction={onTerminalAction}
 							onData={terminal.write}
 							onResize={terminal.resize}
 							onOpenUrl={openInBrowser}
@@ -1265,10 +1463,10 @@ export function App() {
 												onInterruptAgent={browser.interruptAgent}
 												onForgetSite={browser.forgetSite}
 												onAllowAndOpen={browser.allowAndOpen}
-												onProfile={browser.setProfile}
+												onProfile={onBrowserSetProfile}
 												onCreateProfile={browser.createProfile}
-												onDeleteProfile={browser.deleteProfile}
-												onClearData={browser.clearData}
+												onDeleteProfile={onBrowserDeleteProfile}
+												onClearData={onBrowserClearData}
 												onOpenExternal={browser.openExternal}
 												attachReason={attachReason}
 												onSendToChat={url =>
