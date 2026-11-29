@@ -821,6 +821,70 @@ test('a snapshot carrying the late echo keeps the latest user-authored draft and
 	);
 });
 
+test('pre-dispatch results roll back direct and queued echoes without clobbering drafts', t => {
+	const failure = {
+		ok: false,
+		error: {
+			code: 'AGENT_UNAVAILABLE',
+			message: 'Nanocoder refused before dispatch',
+			retryable: true,
+			preDispatch: true,
+		},
+	} as IpcResult<TurnResult>;
+
+	// A direct prompt restores its submitted draft and removes the optimistic user row.
+	{
+		const {conversations} = fixture();
+		conversations.setDraft('direct prompt');
+		const ticket = conversations.beginTurn('a');
+		if (!ticket) return t.fail('expected direct turn ticket');
+		conversations.receive(turn([{type: 'user', text: 'direct prompt'}]));
+		t.true(conversations.finishTurn(ticket, failure));
+		t.is(conversations.getState().draft, 'direct prompt');
+		t.deepEqual(
+			conversations.getState().transcript.items.map(item => item.kind),
+			['failure'],
+		);
+	}
+
+	// A queued prompt has no submitted draft to restore; newer typing survives its rollback.
+	{
+		const {conversations} = fixture();
+		conversations.setDraft('separate draft');
+		const ticket = conversations.beginTurn('a', 'queued prompt');
+		if (!ticket) return t.fail('expected queued turn ticket');
+		conversations.setDraft('newer separate draft');
+		conversations.receive(turn([{type: 'user', text: 'queued prompt'}]));
+		conversations.receive({...turn([]), result: failure});
+		t.true(conversations.finishTurn(ticket, failure));
+		t.is(conversations.getState().draft, 'newer separate draft');
+		t.deepEqual(
+			conversations.getState().transcript.items.map(item => item.kind),
+			['failure'],
+		);
+	}
+});
+
+test('a queued draft acknowledgement clears only its original thread revision', t => {
+	const {conversations} = fixture();
+	conversations.setDraft('queued text');
+	const original = conversations.readDraft('project-a', 'a');
+
+	conversations.selectThread('b');
+	conversations.setDraft('draft for B');
+	t.true(conversations.clearDraftIfMatch('project-a', 'a', original.revision));
+	t.is(conversations.getState().draft, 'draft for B');
+	conversations.selectThread('a');
+	t.is(conversations.getState().draft, '');
+
+	conversations.setDraft('same text after an edit');
+	const stale = conversations.readDraft('project-a', 'a');
+	conversations.setDraft('temporary edit');
+	conversations.setDraft('same text after an edit');
+	t.false(conversations.clearDraftIfMatch('project-a', 'a', stale.revision));
+	t.is(conversations.getState().draft, 'same text after an edit');
+});
+
 test('the view cache keeps the open thread, unsent drafts and live turns, and drops the least recently written idle thread (PERF-04)', t => {
 	const conversations = createThreadConversations({
 		onChange() {},

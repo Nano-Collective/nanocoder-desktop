@@ -64,7 +64,7 @@ export function useThreads(projectId: string | null, ready: boolean) {
 		readDraft: (targetProjectId: string, threadId: string) =>
 			model.current?.readDraft(targetProjectId, threadId) ?? {
 				text: '',
-				revision: 0,
+				revision: -1,
 			},
 		clearDraftIfMatch: (
 			targetProjectId: string,
