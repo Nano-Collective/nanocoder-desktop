@@ -64,19 +64,26 @@ export function FilePreviewHeader({
 					<span>{name}</span>
 					<ChevronDown size={12} aria-hidden="true" />
 				</summary>
-				<p className="file-preview-path">{displayName(preview.path)}</p>
-				{value && (
-					<p className="file-preview-meta">
-						{value.kind === 'metadata' && !value.size
-							? 'size unknown'
-							: formatSize(value.size)}
-						{value.kind === 'text' && ` · ${ENCODINGS[value.encoding]}`}
-						{preview.line !== undefined && ` · line ${preview.line}`}
-						{value.kind === 'text' &&
-							!value.highlight &&
-							' · no highlighting (large file)'}
-					</p>
-				)}
+				<div
+					className="file-preview-details"
+					role="region"
+					aria-label="file metadata"
+					tabIndex={0}
+				>
+					<p className="file-preview-path">{displayName(preview.path)}</p>
+					{value && (
+						<p className="file-preview-meta">
+							{value.kind === 'metadata' && !value.size
+								? 'size unknown'
+								: formatSize(value.size)}
+							{value.kind === 'text' && ` · ${ENCODINGS[value.encoding]}`}
+							{preview.line !== undefined && ` · line ${preview.line}`}
+							{value.kind === 'text' &&
+								!value.highlight &&
+								' · no highlighting (large file)'}
+						</p>
+					)}
+				</div>
 			</details>
 			<div
 				className="file-preview-actions"

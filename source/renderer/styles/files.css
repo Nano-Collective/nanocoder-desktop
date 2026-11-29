@@ -207,6 +207,11 @@
 	cursor: pointer;
 }
 
+.file-preview-details {
+	max-height: min(8rem, 20dvh);
+	overflow: auto;
+}
+
 .file-preview-info summary span {
 	overflow: hidden;
 	text-overflow: ellipsis;
