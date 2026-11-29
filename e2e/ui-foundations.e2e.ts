@@ -307,6 +307,8 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	});
 	await expect(terminal).toHaveAttribute('aria-expanded', 'false');
 	await expect(page.locator('.shell-bottom-panel')).toHaveCount(0);
+	const allow = card.getByRole('radio', {name: 'Allow', exact: true});
+	const latest = page.getByRole('button', {name: 'latest', exact: true});
 	const focusOrder = [
 		page.getByRole('button', {name: 'new thread', exact: true}),
 		page.getByRole('button', {name: 'Collapse project threads'}),
@@ -323,13 +325,21 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		page.getByRole('button', {name: 'command palette', exact: true}),
 		page.getByRole('region', {name: 'conversation', exact: true}),
 		...(await page.getByRole('button', {name: 'copy text', exact: true}).all()),
-		card.getByRole('radio', {name: 'Allow', exact: true}),
+		allow,
 		page.getByRole('button', {name: 'Show saved draft'}),
 		page.getByRole('button', {name: 'cancel turn', exact: true}),
 	];
 	await focusOrder[0].focus();
 	for (const [index, control] of focusOrder.entries()) {
 		if (index > 0) await page.keyboard.press('Tab');
+		// Tabbing through copy buttons can scroll away from the end of a short viewport.
+		if (
+			control === allow &&
+			(await latest.and(page.locator(':focus')).count())
+		) {
+			await expect(latest).toHaveCSS('outline-width', '2px');
+			await page.keyboard.press('Tab');
+		}
 		await expect(control).toBeFocused();
 		await expect(control).toHaveCSS('outline-width', '2px');
 	}
