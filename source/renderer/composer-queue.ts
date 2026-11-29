@@ -378,9 +378,8 @@ export function createFollowUpController(options: {
 	): Promise<boolean> => {
 		const target = scope();
 		if (disposed || !target) return false;
-		return writeState(
-			() => options.bridge.consumeStash({...target, stashId, claimToken}),
-			'stash',
+		return writeState(() =>
+			options.bridge.consumeStash({...target, stashId, claimToken}),
 		);
 	};
 

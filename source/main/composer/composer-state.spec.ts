@@ -1703,3 +1703,33 @@ test('citations match HTML5 named entities rendered by AgentMarkdown and reject 
 		{instanceOf: IpcFailure, code: 'VALIDATION'},
 	);
 });
+
+test('citations share AgentMarkdown block splitting for list-nested link references (#73)', t => {
+	const service = createComposerStateService({
+		hasThread: () => true,
+		isThreadMutable: () => true,
+		activeTurnId: () => null,
+		isProjectBusy: () => false,
+		getAssistantMessage: (_projectId, _threadId, rowKey) =>
+			rowKey === 'assistant:0'
+				? '- [ref]: https://example.com/private\n\n[Visible label][ref]'
+				: undefined,
+	});
+	// AgentMarkdown splits blocks here, so the second block renders literal "[Visible label][ref]".
+	const cited = service.addCitation({
+		...ref,
+		rowKey: 'assistant:0',
+		quote: '[Visible label][ref]',
+	});
+	t.is(cited.citations.length, 1);
+	t.is(cited.citations[0].quote, '[Visible label][ref]');
+	t.throws(
+		() =>
+			service.addCitation({
+				...ref,
+				rowKey: 'assistant:0',
+				quote: 'private',
+			}),
+		{instanceOf: IpcFailure, code: 'VALIDATION'},
+	);
+});

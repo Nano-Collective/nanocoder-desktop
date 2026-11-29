@@ -2194,6 +2194,29 @@ export function createThreadService(
 											trailing.text === request.text
 										)
 											snapshot?.events.pop();
+										const live = liveTurns.get(thread.id);
+										if (live?.accepted && live.history) {
+											try {
+												const nextRevision =
+													options.store.threadHistory.rollbackUnstartedTurn?.(
+														live.scope,
+														live.turnId,
+														live.history.revision,
+													);
+												if (nextRevision !== undefined) {
+													live.history = {
+														...live.history,
+														revision: nextRevision,
+														turns: live.history.turns.filter(
+															item => item.id !== live.turnId,
+														),
+													};
+													live.accepted = false;
+												}
+											} catch {
+												// Keep the primary pre-dispatch failure visible.
+											}
+										}
 									}
 									const safe = requestFailure(error);
 									const terminal: IpcResult<TurnResult> = {
@@ -2202,6 +2225,7 @@ export function createThreadService(
 											code: safe.code,
 											message: safe.message,
 											retryable: safe.retryable,
+											...(preDispatch && {preDispatch: true as const}),
 										},
 									};
 									if (preDispatch) {
@@ -2227,6 +2251,15 @@ export function createThreadService(
 									lastActivityAt: now(),
 								}));
 							}
+						}
+						if (preDispatch) {
+							const safe = requestFailure(error);
+							throw new IpcFailure(
+								safe.code,
+								safe.message,
+								safe.retryable,
+								true,
+							);
 						}
 						return failure(error);
 					} finally {

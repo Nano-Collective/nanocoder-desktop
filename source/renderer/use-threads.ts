@@ -61,6 +61,30 @@ export function useThreads(projectId: string | null, ready: boolean) {
 		...scoped,
 		reload,
 		setDraft: (draft: string) => model.current?.setDraft(draft),
+		readDraft: (targetProjectId: string, threadId: string) =>
+			model.current?.readDraft(targetProjectId, threadId) ?? {
+				text: '',
+				revision: 0,
+			},
+		clearDraftIfMatch: (
+			targetProjectId: string,
+			threadId: string,
+			revision: number,
+		) =>
+			model.current?.clearDraftIfMatch(targetProjectId, threadId, revision) ??
+			false,
+		setDraftIfMatch: (
+			targetProjectId: string,
+			threadId: string,
+			revision: number,
+			text: string,
+		) =>
+			model.current?.setDraftIfMatch(
+				targetProjectId,
+				threadId,
+				revision,
+				text,
+			) ?? false,
 		create: () => model.current?.create() ?? Promise.resolve(false),
 		open: (id: string) => model.current?.open(id) ?? Promise.resolve(false),
 		send,

@@ -643,7 +643,8 @@ test('#73 queued follow-up carries bound citations on release and consumes them 
 });
 
 test('#73 pre-dispatch prompt failure releases the citation reservation for retry', async t => {
-	const {scope, service, supervisor, composer, turnEvents} = await setup(t);
+	const {scope, service, store, supervisor, composer, turnEvents} =
+		await setup(t);
 	const received: Array<{text: string; blocks?: ContentBlock[]}> = [];
 	let failOnce = true;
 	supervisor.prompt = async (_projectId, _sessionId, text, blocks) => {
@@ -667,7 +668,7 @@ test('#73 pre-dispatch prompt failure releases the citation reservation for retr
 	});
 	const [citation] = added.citations;
 
-	await t.throwsAsync(
+	const rejected = await t.throwsAsync(
 		() =>
 			service.promptThread({
 				...scope,
@@ -676,16 +677,29 @@ test('#73 pre-dispatch prompt failure releases the citation reservation for retr
 			}),
 		{code: 'AGENT_UNAVAILABLE'},
 	);
+	t.true((rejected as {preDispatch?: boolean} | undefined)?.preDispatch);
 	t.is(received.length, 0);
 	// Citation is still attached and ready for retry.
 	t.deepEqual(composer.get(scope).citations, [citation]);
-	// Unsent prompt is rolled back from snapshot and marked preDispatch on the terminal turn event.
+	// Unsent prompt is rolled back from snapshot, SQLite turn identities, and marked preDispatch on the terminal turn event.
 	const snapshotAfterFailure = await service.getThreadSnapshot(scope);
 	t.false(
 		snapshotAfterFailure.events.some(
 			event => event.type === 'user' && event.text === 'first attempt',
 		),
 	);
+	const sessionIdAfterFailure = store.threads.get(
+		scope.projectId,
+		scope.threadId,
+	)?.nanocoderSessionId;
+	t.truthy(sessionIdAfterFailure);
+	if (sessionIdAfterFailure) {
+		const historyAfterFailure = store.threadHistory.read({
+			...scope,
+			sessionId: sessionIdAfterFailure,
+		});
+		t.deepEqual(historyAfterFailure?.turns ?? [], []);
+	}
 	const preDispatchTerminal = turnEvents.find(
 		event => event.result && !event.result.ok,
 	);
@@ -702,6 +716,14 @@ test('#73 pre-dispatch prompt failure releases the citation reservation for retr
 		{type: 'text', text: 'Cited assistant passage:\n> RETRY-SURVIVES-73'},
 	]);
 	t.deepEqual(composer.get(scope).citations, []);
+	if (sessionIdAfterFailure) {
+		const historyAfterRetry = store.threadHistory.read({
+			...scope,
+			sessionId: sessionIdAfterFailure,
+		});
+		t.is(historyAfterRetry?.turns.length, 1);
+		t.is(historyAfterRetry?.turns[0]?.ordinal, 0);
+	}
 });
 
 test('#73 live history write failure before dispatch releases the direct citation reservation', async t => {

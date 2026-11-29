@@ -1,20 +1,7 @@
 import {MAX_CLIPBOARD_LENGTH} from '@/shared/ipc';
+import {isFenceClose, matchFenceOpen} from '@/shared/markdown';
 
-const fenceOpen = /^ {0,3}(`{3,}|~{3,})/;
-const fenceClose = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:\r\n|\r|\n)?$/;
-
-export function matchFenceOpen(line: string): string | null {
-	return fenceOpen.exec(line)?.[1] ?? null;
-}
-
-export function isFenceClose(line: string, fence: string): boolean {
-	const closing = fenceClose.exec(line);
-	return (
-		closing !== null &&
-		closing[1][0] === fence[0] &&
-		closing[1].length >= fence.length
-	);
-}
+export {isFenceClose, matchFenceOpen};
 
 export function fencedCodeText(
 	source: string,

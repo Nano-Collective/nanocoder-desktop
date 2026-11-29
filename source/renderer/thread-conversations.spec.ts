@@ -1264,3 +1264,108 @@ test('a pre-dispatch terminal failure before any user row restores the draft wit
 	t.true(conversations.finishTurn(second, failed));
 	t.is(conversations.getState().draft, 'newer user typing');
 });
+
+test('a prompt reply beating the pre-dispatch rollback event still removes the unsent user row and restores the draft (#73)', t => {
+	// Case 1: reply carries preDispatch: true before the turn event arrives.
+	{
+		const {conversations} = fixture();
+		conversations.setDraft('unsent prompt');
+		const ticket = conversations.beginTurn('a');
+		if (!ticket) return t.fail('Expected turn ticket');
+		conversations.receive(turn([{type: 'user', text: 'unsent prompt'}]));
+		const failed: IpcResult<TurnResult> = {
+			ok: false,
+			error: {
+				code: 'AGENT_UNAVAILABLE',
+				message: 'Nanocoder refused before dispatch',
+				retryable: true,
+				preDispatch: true,
+			},
+		};
+		t.true(conversations.finishTurn(ticket, failed));
+		t.is(conversations.getState().draft, 'unsent prompt');
+		t.deepEqual(
+			conversations.getState().transcript.items.map(item => item.kind),
+			['failure'],
+		);
+		// Late preDispatch terminal event is idempotent and does not duplicate the failure.
+		conversations.receive({
+			...turn([], 'a', 'project-a'),
+			result: failed,
+			preDispatch: true,
+		});
+		t.is(conversations.getState().draft, 'unsent prompt');
+		t.deepEqual(
+			conversations.getState().transcript.items.map(item => item.kind),
+			['failure'],
+		);
+	}
+
+	// Case 2: reply lacks preDispatch flag, then late turn event carries preDispatch: true.
+	{
+		const {conversations} = fixture();
+		conversations.setDraft('late rollback draft');
+		const ticket = conversations.beginTurn('a');
+		if (!ticket) return t.fail('Expected turn ticket');
+		conversations.receive(turn([{type: 'user', text: 'late rollback draft'}]));
+		const failed: IpcResult<TurnResult> = {
+			ok: false,
+			error: {
+				code: 'AGENT_UNAVAILABLE',
+				message: 'Nanocoder refused before dispatch',
+				retryable: true,
+			},
+		};
+		t.true(conversations.finishTurn(ticket, failed));
+		conversations.receive({
+			...turn([], 'a', 'project-a'),
+			result: failed,
+			preDispatch: true,
+		});
+		t.is(conversations.getState().draft, 'late rollback draft');
+		t.deepEqual(
+			conversations.getState().transcript.items.map(item => item.kind),
+			['failure'],
+		);
+	}
+});
+
+test('revision-scoped draft read/clear works across thread switches and prevents same-render double consumption (#73)', t => {
+	const {conversations} = fixture();
+	conversations.setDraft('draft in thread A');
+	const snapA = conversations.readDraft('project-a', 'a');
+	t.is(snapA.text, 'draft in thread A');
+
+	// Switch to thread B before stash IPC resolves, then clear A by revision.
+	conversations.selectThread('b');
+	conversations.setDraft('draft in thread B');
+	t.true(conversations.clearDraftIfMatch('project-a', 'a', snapA.revision));
+	t.is(conversations.getState().draft, 'draft in thread B');
+
+	// Returning to A finds its draft cleared rather than duplicated.
+	conversations.selectThread('a');
+	t.is(conversations.getState().draft, '');
+
+	// Newer edits bump revision so a stale clear does not erase them.
+	conversations.setDraft('first edit');
+	const beforeEdit = conversations.readDraft('project-a', 'a');
+	conversations.setDraft('second edit');
+	t.false(
+		conversations.clearDraftIfMatch('project-a', 'a', beforeEdit.revision),
+	);
+	t.is(conversations.getState().draft, 'second edit');
+
+	// beginTurn synchronously clears readDraft so a same-render stash cannot consume it again.
+	const ticket = conversations.beginTurn('a');
+	t.truthy(ticket);
+	t.is(conversations.readDraft('project-a', 'a').text, '');
+
+	// A new draft typed during the running turn is readable and stashable.
+	conversations.setDraft('follow-up while running');
+	const duringTurn = conversations.readDraft('project-a', 'a');
+	t.is(duringTurn.text, 'follow-up while running');
+	t.true(
+		conversations.clearDraftIfMatch('project-a', 'a', duringTurn.revision),
+	);
+	t.is(conversations.readDraft('project-a', 'a').text, '');
+});

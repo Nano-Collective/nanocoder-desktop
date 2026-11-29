@@ -19,6 +19,7 @@ export interface IpcError {
 	code: ErrorCode;
 	message: string;
 	retryable: boolean;
+	preDispatch?: true;
 }
 
 export type IpcResult<T> = {ok: true; value: T} | {ok: false; error: IpcError};

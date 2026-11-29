@@ -2,7 +2,11 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import Markdown, {type Components} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import {localHref, MARKDOWN_ALLOWED_ELEMENTS} from '@/shared/markdown';
+import {
+	localHref,
+	MARKDOWN_ALLOWED_ELEMENTS,
+	splitMarkdownBlocks,
+} from '@/shared/markdown';
 
 const allowedElements = [...MARKDOWN_ALLOWED_ELEMENTS];
 
@@ -28,28 +32,32 @@ function decodeMarkupEntities(text: string): string {
 		.replace(/&amp;/gu, '&');
 }
 
-// Projects Markdown source through the exact react-markdown + remark-gfm parser
-// and allow-list that AgentMarkdown uses, yielding only visible rendered text.
+// Projects Markdown source through the exact block splitter, react-markdown +
+// remark-gfm parser and allow-list that AgentMarkdown uses, yielding only visible rendered text.
 export function projectMarkdownText(markdown: string): string {
-	const html = renderToStaticMarkup(
-		React.createElement(
-			Markdown,
-			{
-				skipHtml: true,
-				remarkPlugins: [remarkGfm],
-				unwrapDisallowed: true,
-				urlTransform: url => localHref(url) ?? '',
-				allowedElements,
-				components: textComponents,
-			},
-			markdown,
-		),
-	);
-	const plain = html
-		.replace(
-			/<\/?(?:p|div|li|tr|td|th|h[1-6]|pre|blockquote|br|hr)\b[^>]*>/giu,
-			' ',
-		)
-		.replace(/<[^>]+>/gu, '');
-	return decodeMarkupEntities(plain);
+	return splitMarkdownBlocks(markdown)
+		.map(block => {
+			const html = renderToStaticMarkup(
+				React.createElement(
+					Markdown,
+					{
+						skipHtml: true,
+						remarkPlugins: [remarkGfm],
+						unwrapDisallowed: true,
+						urlTransform: url => localHref(url) ?? '',
+						allowedElements,
+						components: textComponents,
+					},
+					block,
+				),
+			);
+			const plain = html
+				.replace(
+					/<\/?(?:p|div|li|tr|td|th|h[1-6]|pre|blockquote|br|hr)\b[^>]*>/giu,
+					' ',
+				)
+				.replace(/<[^>]+>/gu, '');
+			return decodeMarkupEntities(plain);
+		})
+		.join(' ');
 }
