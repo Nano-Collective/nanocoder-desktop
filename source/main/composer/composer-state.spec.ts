@@ -35,14 +35,6 @@ const uuid =
 // Four UTF-8 bytes and two UTF-16 units per emoji.
 const emoji = '😀'.repeat(MAX_FOLLOW_UP_LENGTH / 2);
 
-const markdownQuoteHost = {
-	matches: async ({markdown, quote}: {markdown: string; quote: string}) =>
-		createMarkdownQuoteMatcher(markdown).matchesAsync(quote),
-	clearThread: () => {},
-	clearProject: () => {},
-	dispose: () => {},
-};
-
 interface Run {
 	projectId: string;
 	threadId: string;
@@ -60,6 +52,22 @@ const defaultAssistantMessage = [
 	'x'.repeat(MAX_CITATION_QUOTE_LENGTH),
 	emoji,
 ].join('\n');
+
+// Capacity tests reuse the same reply across hundreds of citations. Project it
+// once so the coverage run exercises composer limits without redoing Markdown.
+const defaultAssistantMatcher = createMarkdownQuoteMatcher(
+	defaultAssistantMessage,
+);
+const markdownQuoteHost = {
+	matches: async ({markdown, quote}: {markdown: string; quote: string}) =>
+		(markdown === defaultAssistantMessage
+			? defaultAssistantMatcher
+			: createMarkdownQuoteMatcher(markdown)
+		).matchesAsync(quote),
+	clearThread: () => {},
+	clearProject: () => {},
+	dispose: () => {},
+};
 
 // Fake thread store: which threads exist, take follow-ups and run turns.
 function fixture(
