@@ -43,7 +43,6 @@ function render(
 ) {
 	const data: ThreadDialogData = {
 		threads,
-		projectId: 'fixture-project',
 		projectName: 'tide',
 		pending: false,
 		projectBusy: false,

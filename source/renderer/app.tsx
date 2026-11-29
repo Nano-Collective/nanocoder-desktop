@@ -1075,7 +1075,6 @@ export function App() {
 
 	const threadDialogData: ThreadDialogData = {
 		threads: workspace.threads,
-		projectId,
 		projectName: currentProject?.displayName ?? 'selected project',
 		pending,
 		projectBusy: rootBusy,

@@ -61,11 +61,6 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 						className={`thread-glyph thread-glyph--${status.tone}`}
 					>
 						{status.glyph}
-						{selected && (
-							<span className="overlay-sr-only thread-state-label">
-								{status.label}
-							</span>
-						)}
 					</span>
 					<span className="thread-copy">
 						<span className="thread-title">{thread.title}</span>

@@ -671,7 +671,7 @@ test('user messages fit their text at the right edge and wrap long prompts', asy
 		const bubble = page.locator('.gate-message-user').nth(index);
 		await expect(bubble.locator('.stream-plain')).toHaveText(prompt);
 		await expect(bubble.locator('time')).toBeVisible();
-		for (const width of [1280, 840]) {
+		for (const width of [1280, 840, 640]) {
 			await page.setViewportSize({width, height: 800});
 			for (const theme of ['dark', 'light']) {
 				await page.evaluate(theme => {
@@ -679,8 +679,10 @@ test('user messages fit their text at the right edge and wrap long prompts', asy
 				}, theme);
 				const bounds = await bubble.evaluate(element => {
 					const rect = element.getBoundingClientRect();
-					const column = element.parentElement!.getBoundingClientRect();
-					const text = element.querySelector<HTMLElement>('.stream-plain')!;
+					const column = element.parentElement?.getBoundingClientRect();
+					const text = element.querySelector<HTMLElement>('.stream-plain');
+					if (!column || !text)
+						throw new Error('Expected a transcript row with prompt text');
 					const range = document.createRange();
 					range.selectNodeContents(text);
 					const css = getComputedStyle(element);
