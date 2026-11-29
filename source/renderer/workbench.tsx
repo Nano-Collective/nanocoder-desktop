@@ -2,6 +2,7 @@ import * as React from 'react';
 import {FilePreview} from '@/renderer/file-preview';
 import {FileSearch} from '@/renderer/file-search';
 import {FileTree} from '@/renderer/file-tree';
+import {Icon} from '@/renderer/icons';
 import {keyHint} from '@/renderer/overlay-model';
 import {ReviewPanel, type ReviewPanelHandle} from '@/renderer/review-panel';
 import {Button} from '@/renderer/ui';
@@ -20,7 +21,7 @@ const TABS: Array<{id: WorkbenchTab; label: string}> = [
 export interface WorkbenchProps {
 	tab: WorkbenchTab;
 	searchProjectId: string | null;
-	searchInput: React.Ref<HTMLInputElement>;
+	searchInput: React.RefObject<HTMLInputElement | null>;
 	onSearchSelect(path: string): void;
 	onSearchEscape(): void;
 	onTab(tab: WorkbenchTab): void;
@@ -112,9 +113,11 @@ export function Workbench({
 							files.refresh();
 							review.refresh();
 						}}
+						aria-label="refresh"
+						className="workbench-refresh"
 						title="list the open folders and the changes again"
 					>
-						refresh
+						<Icon name="reload" size={15} />
 					</Button>
 				)}
 			</div>
@@ -145,11 +148,12 @@ export function Workbench({
 							onSelect={onSearchSelect}
 							onEscape={onSearchEscape}
 						>
-						<p className="files-hint">
+						<details className="files-shortcuts files-hint">
+							<summary>tree shortcuts</summary>
 							{keyHint(
 								'↑↓ move · → expand · ← collapse · ↵ open · ⇧↵ attach to chat',
 							)}
-						</p>
+						</details>
 						{files.state.directories['']?.status === 'loading' &&
 							!files.state.directories[''].listing && (
 								<p role="status">reading the project…</p>

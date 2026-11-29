@@ -614,3 +614,81 @@
 .composer-page-label > span {
 	color: var(--colors-on-surface-muted);
 }
+
+.shell-workbench:has(.workbench) > .shell-workbench-header {
+	position: absolute;
+	inset: 4px 6px auto auto;
+	padding: 0;
+}
+
+.shell-workbench:has(.workbench) > .shell-workbench-header h2 {
+	display: none;
+}
+
+.workbench {
+	padding-inline: 8px;
+}
+
+.workbench-bar {
+	min-height: 40px;
+	padding-right: 36px;
+	border-bottom: 1px solid var(--colors-stroke);
+}
+
+.workbench-tabs {
+	gap: 2px;
+}
+
+.workbench-tab {
+	padding-inline: 6px;
+}
+
+.workbench-tab[aria-selected="true"] {
+	border-color: transparent;
+}
+
+.ui-button.workbench-refresh {
+	padding: 4px;
+	min-height: 28px;
+	border-color: transparent;
+	background: transparent;
+}
+
+.files-explorer .palette-search {
+	position: relative;
+}
+
+.files-explorer .palette-search input {
+	min-height: 28px;
+	padding: 4px 24px 4px 6px;
+	border-color: var(--colors-stroke);
+	font-size: inherit;
+}
+
+.file-search-clear {
+	position: absolute;
+	top: 50%;
+	right: 2px;
+	transform: translateY(-50%);
+	padding: 3px;
+	border: 0;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	cursor: pointer;
+}
+
+.files-shortcuts {
+	margin-block: 6px;
+}
+
+.review-entry {
+	flex-direction: row;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.review-state {
+	text-align: end;
+	overflow-wrap: anywhere;
+}
