@@ -104,7 +104,7 @@ test('the rail uses the body stack and code faces load from bundled app resource
 	expect(fonts.bundledFont.bytes).toBeGreaterThan(1000);
 	for (const resource of fonts.resources) {
 		expect(resource).toMatch(
-			/^app:\/\/renderer\/(?:assets\/fira-code-|fonts\/[a-z]+\.woff2$)/,
+			/^app:\/\/renderer\/(?:assets\/fira-code-|fonts\/[a-z0-9]+\.woff2$)/,
 		);
 	}
 	expect(requests.filter(url => /^https?:/.test(url))).toEqual([]);
@@ -159,9 +159,13 @@ test('the production CSP refuses remote font requests', async () => {
 test('both themes apply and keep the technical gate readable at all three widths', async () => {
 	await page.emulateMedia({reducedMotion: 'reduce'});
 	for (const theme of ['light', 'dark']) {
-		await page.evaluate(theme => {
-			document.documentElement.dataset.theme = theme;
-		}, theme);
+		await page.getByRole('button', {name: 'settings', exact: true}).click();
+		const settings = page.getByRole('dialog', {name: 'settings', exact: true});
+		const choice = settings.getByRole('radio', {name: theme, exact: true});
+		await choice.click();
+		await expect(choice).toHaveAttribute('aria-checked', 'true');
+		await page.keyboard.press('Escape');
+		await expect(settings).toBeHidden();
 		await expect(page.locator('html')).toHaveCSS(
 			'background-color',
 			theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(22, 22, 22)',
@@ -249,6 +253,7 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 		palette,
 		page.getByRole('region', {name: 'conversation', exact: true}),
 		input,
+		page.getByRole('button', {name: 'open files to attach context'}),
 		mode,
 		page.getByRole('button', {
 			name: 'mode and project default details',
@@ -282,7 +287,9 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 });
 
 test('approval parts have named actions and no new contrast gaps in either theme', async () => {
-	await page.getByRole('button', {name: 'send', exact: true}).click();
+	await openFolderFromPalette(page, project);
+	await page.getByRole('textbox', {name: 'message'}).fill('check approval');
+	await page.getByRole('button', {name: 'send', exact: true}).press('Enter');
 	const card = page.getByRole('region', {name: 'permission request'});
 	await expect(card).toBeVisible();
 	const dialog = card.getByRole('alertdialog');
@@ -581,7 +588,10 @@ test('a child exit shows a failed turn without a stale ACP readiness claim in ei
 		expect(
 			contrast(rendered.foreground, rendered.background),
 		).toBeGreaterThanOrEqual(4.5);
-		await expect(selected).toHaveCSS('border-left-width', '2px');
+		await expect(selected.getByRole('button')).toHaveAttribute(
+			'aria-current',
+			'true',
+		);
 		expect(await visibleTextContrast(page, theme)).toEqual([]);
 	}
 });
