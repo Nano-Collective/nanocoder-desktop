@@ -151,10 +151,13 @@ async function openFiles() {
 	await expect(tree()).toBeVisible();
 }
 
+const transcript = () =>
+	page.getByRole('list', {name: 'conversation', exact: true});
+
 async function send(text: string) {
 	await composer().fill(text);
 	await page.getByRole('button', {name: 'send', exact: true}).click();
-	await expect(page.getByText('files fixture done')).toBeVisible();
+	await expect(transcript().getByText('files fixture done')).toBeVisible();
 }
 
 async function projectId(): Promise<string> {
@@ -388,9 +391,9 @@ test('SP-09 FILE-08 CHAT-16 an attached file reaches Nanocoder through the check
 	await expect(chips().getByRole('listitem')).toHaveCount(1);
 	await send('please look at this file');
 	await expect(
-		page.getByText('read src/a.ts: export const a = 1;'),
+		transcript().getByText('read src/a.ts: export const a = 1;'),
 	).toBeVisible();
-	await expect(page.getByText('attached: src/a.ts')).toBeVisible();
+	await expect(transcript().getByText('attached: src/a.ts')).toBeVisible();
 	await expect(chips()).toHaveCount(0);
 	// Attached context is not stored with the thread.
 	const stored = readdirSync(profile)
@@ -412,7 +415,7 @@ test('SP-09 an attachment can be removed before sending', async () => {
 	await page.getByRole('button', {name: 'remove README.md'}).click();
 	await expect(chips()).toHaveCount(0);
 	await send('nothing attached');
-	await expect(page.getByText(/read README\.md/)).toHaveCount(0);
+	await expect(transcript().getByText(/read README\.md/)).toHaveCount(0);
 });
 
 test('SP-08 GIT-02 GIT-03 the review lists the real work tree, including changes made outside the agent', async () => {
@@ -550,13 +553,17 @@ test('SP-09 GIT-07 CHAT-16 a comment on selected diff lines reaches only the nex
 	await composer().fill('please address the comment');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect(
-		page.getByText(
+		transcript().getByText(
 			new RegExp(
 				`comment received: Review comment on src/a\\.ts, lines 1-2 \\(unstaged changes\\)`,
 			),
 		),
 	).toBeVisible();
-	await expect(page.getByText(/\+agent edit/).first()).toBeVisible();
+	await expect(
+		transcript()
+			.getByText(/\+agent edit/)
+			.first(),
+	).toBeVisible();
 	await expect(chips()).toHaveCount(0);
 	await app.close();
 	const stored = readdirSync(profile)
@@ -766,7 +773,7 @@ test('SP-09 GIT-04 GIT-07 a 5,000-row diff stays virtual and comments use full-m
 	await expect(chips().getByText('src/large.ts:1-2 (comment)')).toBeVisible();
 	await send('review the bounded fake comment');
 	await expect(
-		page.getByText(
+		transcript().getByText(
 			/comment received: Review comment on src\/large\.ts, lines 1-2/,
 		),
 	).toBeVisible();

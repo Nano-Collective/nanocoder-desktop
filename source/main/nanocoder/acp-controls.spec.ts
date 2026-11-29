@@ -78,6 +78,8 @@ test('ACP provider acknowledgement replaces the model for all project sessions u
 		connection.getSessionOffers(two.id)?.configOptions?.[1]?.currentValue,
 		'confirmed',
 	);
+	// The stdout acknowledgement can arrive before the fixture's stderr record.
+	await connection.close();
 	t.is(
 		fakeEvents(connection.stderr.lines()).filter(
 			event => event.method === 'session/set_config_option',
