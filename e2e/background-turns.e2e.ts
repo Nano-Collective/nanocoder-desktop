@@ -268,8 +268,8 @@ test('CHAT-22 waiting before quitting lets the turn finish, then the app quits b
 	const closed = app?.waitForEvent('close');
 	await page
 		.getByRole('region', {name: 'Permission request'})
-		.getByRole('button', {name: 'Allow'})
-		.click();
+		.getByRole('radio', {name: 'Allow'})
+		.press('1');
 	await closed;
 	app = undefined;
 });
@@ -355,8 +355,8 @@ test('CHAT-22 an unfocused active project keeps background chrome clean, preserv
 
 	await page
 		.getByRole('region', {name: 'Permission request'})
-		.getByRole('button', {name: 'Allow'})
-		.click();
+		.getByRole('radio', {name: 'Allow'})
+		.press('1');
 	await expect(page.getByText('Tool ran.')).toBeVisible();
 	await expect
 		.poll(() => activityStatuses(projectId))
@@ -420,8 +420,8 @@ test('CHAT-22 a focused active project records no finished attention when its tu
 	await startTurn();
 	await page
 		.getByRole('region', {name: 'Permission request'})
-		.getByRole('button', {name: 'Allow'})
-		.click();
+		.getByRole('radio', {name: 'Allow'})
+		.press('1');
 	await expect(page.getByText('Tool ran.')).toBeVisible();
 	await expect
 		.poll(() => activityStatuses(projectId))

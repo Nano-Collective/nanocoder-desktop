@@ -490,7 +490,8 @@ test('BRW-13 a sensitive click waits for the user in the chat, and only an appro
 	expect(received).not.toContain('POST /save');
 
 	const approved = agent('desktop_browser_click', {selector: 'form button'});
-	await question.getByRole('button', {name: 'allow once', exact: true}).click();
+	await question.getByRole('radio', {name: 'allow once', exact: true}).click();
+	await question.getByRole('button', {name: 'Confirm', exact: true}).click();
 	expect((await approved).isError).toBe(false);
 	await expect.poll(() => received.includes('POST /save')).toBe(true);
 });
@@ -502,7 +503,8 @@ test('BRW-13 data the page sends during an agent click is asked about, and typin
 	const ping = agent('desktop_browser_click', {selector: '#ping'});
 	const send = card('The page wants to send data (POST to');
 	await expect(send).toBeVisible();
-	await send.getByRole('button', {name: 'allow once', exact: true}).click();
+	await send.getByRole('radio', {name: 'allow once', exact: true}).click();
+	await send.getByRole('button', {name: 'Confirm', exact: true}).click();
 	expect((await ping).isError).toBe(false);
 	await expect.poll(() => received.includes('POST /ping')).toBe(true);
 
@@ -513,7 +515,8 @@ test('BRW-13 data the page sends during an agent click is asked about, and typin
 	const password = card('it is a password field');
 	await expect(password).toBeVisible();
 	await expect(password).not.toContainText('hunter2');
-	await password.getByRole('button', {name: 'allow once', exact: true}).click();
+	await password.getByRole('radio', {name: 'allow once', exact: true}).click();
+	await password.getByRole('button', {name: 'Confirm', exact: true}).click();
 	expect((await typing).isError).toBe(false);
 	expect(await inPage("document.getElementById('pw').value")).toBe('hunter2');
 });

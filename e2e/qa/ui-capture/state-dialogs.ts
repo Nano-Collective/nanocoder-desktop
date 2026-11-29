@@ -38,7 +38,7 @@ async function send(page: Page, text: string): Promise<void> {
 async function finishedTurn(page: Page, text: string): Promise<void> {
 	await send(page, text);
 	const approval = page.getByRole('region', {name: 'permission request'});
-	await approval.getByRole('button', {name: 'Allow', exact: true}).click();
+	await approval.getByRole('radio', {name: 'Allow', exact: true}).press('1');
 	await expect(turnEnded(page)).toBeVisible(SLOW);
 	await expect(row(page, text)).toBeVisible();
 }

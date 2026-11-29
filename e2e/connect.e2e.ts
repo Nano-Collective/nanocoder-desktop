@@ -332,7 +332,7 @@ test("shows the permission request with Nanocoder's options and waits for the us
 	// Nothing answers for the user: the turn is still open.
 	await expect(page.locator('[data-stop-reason]')).toHaveCount(0);
 	await expect(page.getByRole('button', {name: 'Send'})).toBeDisabled();
-	await card.getByRole('button', {name: 'Deny'}).click();
+	await card.getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 });
 
@@ -340,8 +340,8 @@ test('allow once: the tool runs and the turn ends', async () => {
 	await startTurn('allow-once');
 	await page
 		.getByRole('region', {name: 'Permission request'})
-		.getByRole('button', {name: 'Allow'})
-		.click();
+		.getByRole('radio', {name: 'Allow'})
+		.press('1');
 
 	const conversation = page.getByRole('list', {name: 'Conversation'});
 	await expect(conversation.locator('.gate-message-user')).toContainText(
@@ -365,8 +365,8 @@ test('reject once: the tool is marked failed and the turn goes on', async () => 
 	await startTurn('reject-once');
 	await page
 		.getByRole('region', {name: 'Permission request'})
-		.getByRole('button', {name: 'Deny'})
-		.click();
+		.getByRole('radio', {name: 'Deny'})
+		.press('2');
 
 	const conversation = page.getByRole('list', {name: 'Conversation'});
 	await expect(conversation).toContainText('failed execute_bash: echo hi');
@@ -414,16 +414,18 @@ test('only an option Nanocoder offered can answer a waiting request', async () =
 
 test('shows every waiting request, so none is left unanswerable', async () => {
 	await startTurn('two-requests', 'two-tools');
-	await expect(cards()).toHaveCount(2);
+	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	await expect(cards().first()).toContainText('execute_bash: echo call_1');
-	await expect(cards().last()).toContainText('execute_bash: echo call_2');
+	await page.getByText('1 more request', {exact: true}).click();
+	await page.getByRole('button', {name: /call_2/}).click();
+	await expect(cards()).toContainText('execute_bash: echo call_2');
 
-	await cards().last().getByRole('button', {name: 'Deny'}).click();
+	await cards().last().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(cards()).toHaveCount(1);
 	await expect(cards().first()).toContainText('echo call_1');
 	await expect(page.locator('[data-stop-reason]')).toHaveCount(0);
 
-	await cards().first().getByRole('button', {name: 'Allow'}).click();
+	await cards().first().getByRole('radio', {name: 'Allow'}).press('1');
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(page.getByRole('list', {name: 'Conversation'})).toContainText(
 		'Both answered.',
@@ -441,7 +443,7 @@ test('opening another project is not blocked by a turn left open', async () => {
 
 	await expect(cards()).toBeVisible();
 	await expect(page.getByText('already working')).toHaveCount(0);
-	await cards().getByRole('button', {name: 'Allow'}).click();
+	await cards().getByRole('radio', {name: 'Allow'}).press('1');
 	await expect(turnEnded(page)).toBeVisible();
 });
 
@@ -459,7 +461,7 @@ test('conversation and tool text never enters the desktop database', async () =>
 		.getByLabel('Message')
 		.fill(`synthetic bounded title ${'x'.repeat(80)} ${marker}`);
 	await page.getByRole('button', {name: 'Send'}).click();
-	await cards().getByRole('button', {name: 'Allow'}).click();
+	await cards().getByRole('radio', {name: 'Allow'}).press('1');
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(page.getByRole('list', {name: 'Conversation'})).toContainText(
 		marker,
@@ -533,7 +535,7 @@ test('two project processes keep simultaneous turns, events and approvals separa
 	expect(
 		new Set(states.map(state => state.ok && state.value.activeThreadId)).size,
 	).toBe(2);
-	await cards().getByRole('button', {name: 'Allow'}).click();
+	await cards().getByRole('radio', {name: 'Allow'}).press('1');
 	await expect(turnEnded(page)).toBeVisible();
 	await openFolder(first);
 	await expect(cards()).toBeVisible();
@@ -543,7 +545,7 @@ test('two project processes keep simultaneous turns, events and approvals separa
 	await expect(
 		page.getByRole('list', {name: 'Conversation'}),
 	).not.toContainText('Second project only');
-	await cards().getByRole('button', {name: 'Deny'}).click();
+	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(page.getByRole('list', {name: 'Conversation'})).toContainText(
 		'Tool denied.',
@@ -640,7 +642,7 @@ test('a missing cached session stays view-only until the user explicitly starts 
 	const root = project('resume-clean-retry');
 	await openFolder(root);
 	await sendMessage();
-	await cards().getByRole('button', {name: 'Deny'}).click();
+	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 	const projectId = await recoveryProjectId(root);
 	const stopped = await page.evaluate(
@@ -676,7 +678,7 @@ test('a missing cached session stays view-only until the user explicitly starts 
 	);
 	await sendMessage();
 	await expect(cards()).toBeVisible();
-	await cards().getByRole('button', {name: 'Deny'}).click();
+	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 });
 
@@ -686,7 +688,7 @@ test('reloading during approval cancels hidden requests and leaves a usable sess
 	await openFolder(root);
 	const projectId = await recoveryProjectId(root);
 	await sendMessage();
-	await expect(cards()).toHaveCount(2);
+	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	const stale = (await permissionIds()).at(-1) ?? '';
 	await page.reload();
 	await expect
@@ -705,9 +707,9 @@ test('reloading during approval cancels hidden requests and leaves a usable sess
 	await openFolder(root);
 	await expect(cards()).toHaveCount(0);
 	await sendMessage();
-	await expect(cards()).toHaveCount(2);
-	await cards().first().getByRole('button', {name: 'Deny'}).click();
-	await cards().first().getByRole('button', {name: 'Deny'}).click();
+	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
+	await cards().first().getByRole('radio', {name: 'Deny'}).press('2');
+	await cards().first().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
@@ -762,7 +764,7 @@ test('closing and reopening the macOS window cancels hidden approval state', asy
 	await openFolder(root);
 	await sendMessage();
 	await expect(cards()).toBeVisible();
-	await cards().getByRole('button', {name: 'Deny'}).click();
+	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 });
 
@@ -776,7 +778,7 @@ test('reload during new or resumed mode preparation frees the latch before anoth
 		if (resume) {
 			await openFolder(root);
 			await sendMessage();
-			await cards().getByRole('button', {name: 'Deny'}).click();
+			await cards().getByRole('radio', {name: 'Deny'}).press('2');
 			await expect(turnEnded(page)).toBeVisible();
 			const projectId = await recoveryProjectId(root);
 			expect(
@@ -840,7 +842,7 @@ test('reload during new or resumed mode preparation frees the latch before anoth
 		await expectConnectedAgent(root);
 		await sendMessage();
 		await expect(cards()).toBeVisible();
-		await cards().getByRole('button', {name: 'Deny'}).click();
+		await cards().getByRole('radio', {name: 'Deny'}).press('2');
 		await expect(turnEnded(page)).toBeVisible();
 		await expect(page.getByRole('alert')).toHaveCount(0);
 	}
@@ -927,7 +929,7 @@ test('a detached folder picker cannot hold the latch or reopen its late selectio
 	await expectConnectedAgent(replacement);
 	await sendMessage();
 	await expect(cards()).toBeVisible();
-	await cards().getByRole('button', {name: 'Deny'}).click();
+	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 });
 
@@ -975,7 +977,7 @@ test('a detached trust dialog cannot hold the latch or grant its late confirmati
 	await expectConnectedAgent(replacement);
 	await sendMessage();
 	await expect(cards()).toBeVisible();
-	await cards().getByRole('button', {name: 'Deny'}).click();
+	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 	expect(existsSync(path.join(late, '.fake-trusted'))).toBe(false);
 });
@@ -1029,6 +1031,6 @@ test('a second reload cancels an open still queued behind bounded process cleanu
 	await expectConnectedAgent(replacement);
 	await sendMessage();
 	await expect(cards()).toBeVisible();
-	await cards().getByRole('button', {name: 'Deny'}).click();
+	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 });

@@ -195,8 +195,8 @@ for (const [state, label] of [
 				await expect(approval).toBeVisible();
 				if (state !== 'waiting') {
 					await approval
-						.getByRole('button', {name: 'Deny', exact: true})
-						.click();
+						.getByRole('radio', {name: 'Deny', exact: true})
+						.press('2');
 					await expect(turnEnded(page)).toBeVisible();
 				}
 			}

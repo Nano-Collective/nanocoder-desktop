@@ -394,7 +394,7 @@ test('approval with palette open uses its existing count, without duplicate wait
 	await page.keyboard.press('Escape');
 	const approval = page.getByRole('alertdialog');
 	await expect(approval).toBeFocused();
-	await approval.getByRole('button', {name: 'Allow', exact: true}).click();
+	await approval.getByRole('radio', {name: 'Allow', exact: true}).press('1');
 	await expect(announcement()).toContainText('turn completed');
 	await expect(announcement()).toContainText('response finished: Tool ran.');
 });

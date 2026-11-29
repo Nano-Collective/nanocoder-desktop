@@ -316,10 +316,9 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		page.getByRole('button', {name: 'command palette', exact: true}),
 		page.getByRole('region', {name: 'conversation', exact: true}),
 		...(await page.getByRole('button', {name: 'copy text', exact: true}).all()),
-		card.getByRole('button', {name: 'Allow', exact: true}),
-		card.getByRole('button', {name: 'Deny', exact: true}),
+		card.getByRole('radio', {name: 'Allow', exact: true}),
+		page.getByRole('button', {name: 'Show saved draft'}),
 		page.getByRole('button', {name: 'cancel turn', exact: true}),
-		page.getByRole('textbox', {name: 'message'}),
 	];
 	await focusOrder[0].focus();
 	for (const [index, control] of focusOrder.entries()) {
@@ -329,6 +328,7 @@ test('approval parts have named actions and no new contrast gaps in either theme
 			await expect(control).toHaveCSS('outline-style', 'none');
 		else await expect(control).toHaveCSS('outline-width', '2px');
 	}
+	await page.getByRole('button', {name: 'Show saved draft'}).click();
 	await expect(
 		page.getByRole('button', {name: 'send', exact: true}),
 	).toBeDisabled();
@@ -341,11 +341,11 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		page.getByRole('status').filter({hasText: 'approval'}),
 	).toBeVisible();
 	await expect(
-		card.getByRole('button', {name: 'Allow', exact: true}),
-	).toHaveClass(/ui-button--allow/);
+		card.getByRole('radio', {name: 'Allow', exact: true}),
+	).not.toBeChecked();
 	await expect(
-		card.getByRole('button', {name: 'Deny', exact: true}),
-	).toHaveClass(/ui-button--reject/);
+		card.getByRole('radio', {name: 'Deny', exact: true}),
+	).not.toBeChecked();
 	await page.emulateMedia({reducedMotion: 'reduce'});
 	for (const theme of ['dark', 'light']) {
 		await page.evaluate(theme => {
@@ -353,7 +353,7 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		}, theme);
 		expect(await visibleTextContrast(page, theme)).toEqual([]);
 	}
-	await card.getByRole('button', {name: 'Deny', exact: true}).click();
+	await card.getByRole('radio', {name: 'Deny', exact: true}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 });
 

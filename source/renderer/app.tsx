@@ -1541,6 +1541,8 @@ export function App() {
 							mode={thread.mode}
 							busy={sending}
 							fallbackFocus={composerInput}
+							stopping={stopping}
+							onCancel={() => void cancel()}
 							onAnswer={(id, optionId) =>
 								controls.answer(thread.id, id, optionId)
 							}

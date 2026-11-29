@@ -414,8 +414,8 @@ test('ordinary reopen preserves the existing conversation when no replay is prod
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await page
 		.getByRole('region', {name: 'permission request'})
-		.getByRole('button', {name: 'Deny', exact: true})
-		.click();
+		.getByRole('radio', {name: 'Deny', exact: true})
+		.press('2');
 	await expect(turnEnded(page)).toBeVisible();
 	const conversation = page.getByRole('list', {name: 'conversation'});
 	// The author label is a row of its own, so compare messages, not rows.
@@ -497,8 +497,8 @@ for (const {failure, action} of [
 		).toBeVisible();
 		await page
 			.getByRole('region', {name: 'permission request'})
-			.getByRole('button', {name: 'Deny', exact: true})
-			.click();
+			.getByRole('radio', {name: 'Deny', exact: true})
+			.press('2');
 		await expect(turnEnded(page)).toBeVisible();
 		await expect(page.getByRole('alert')).toHaveCount(0);
 		expect(

@@ -221,9 +221,9 @@ test('shell geometry and pinned composer follow all three widths without an empt
 	await expect(stream).toHaveAttribute('data-composer-placement', 'centred');
 	await page.getByRole('textbox', {name: 'message'}).fill('check the layout');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
-	const allow = page.getByRole('button', {name: 'Allow', exact: true});
+	const allow = page.getByRole('radio', {name: 'Allow', exact: true});
 	await expect(allow).toBeVisible();
-	await allow.click();
+	await allow.press('1');
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(stream).toHaveAttribute('data-composer-placement', 'bottom');
 	await page.emulateMedia({reducedMotion: 'reduce'});
@@ -521,15 +521,15 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 			await expect.poll(atEnd).toBe(true);
 			await page.keyboard.press('Enter');
 			const permission = page.getByRole('region', {name: 'permission request'});
-			const allow = permission.getByRole('button', {
+			const allow = permission.getByRole('radio', {
 				name: 'Allow',
 				exact: true,
 			});
-			const deny = permission.getByRole('button', {name: 'Deny', exact: true});
+			const deny = permission.getByRole('radio', {name: 'Deny', exact: true});
 			await expect(allow).toBeVisible();
 			await expect.poll(atEnd).toBe(true);
-			await allow.focus();
-			await page.keyboard.press('Tab');
+			await allow.check();
+			await page.keyboard.press('ArrowDown');
 			await expect(deny).toBeFocused();
 			await expect(deny).toHaveCSS('outline-width', '2px');
 			await page.keyboard.press('Enter');
