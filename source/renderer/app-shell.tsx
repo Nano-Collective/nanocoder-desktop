@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
+import {WorkspaceNotifications} from '@/renderer/overlays';
 import {clampSize, ResizeHandle, usePanelSizes} from '@/renderer/resize-handle';
 import {initialFollowState, reduceFollow} from '@/renderer/transcript-follow';
 import {Button} from '@/renderer/ui';
@@ -262,6 +263,7 @@ export function AppShell({
 						{palette}
 					</div>
 				</header>
+				<WorkspaceNotifications />
 				<div
 					className="shell-canvas"
 					data-workbench-open={Boolean(workbench)}

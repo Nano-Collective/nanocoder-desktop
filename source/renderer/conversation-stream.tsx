@@ -322,7 +322,6 @@ const StreamRow = React.memo(function StreamRow({
 		case 'agent':
 			content = (
 				<>
-					<CopyMessage text={item.text} />
 					<ReportedMetadata metadata={item.metadata} />
 					<div data-find-id={transcriptFieldId(rowKey, 'agent')}>
 						<AgentMarkdown text={item.text} />
@@ -332,6 +331,7 @@ const StreamRow = React.memo(function StreamRow({
 							▌
 						</span>
 					)}
+					<CopyMessage text={item.text} />
 				</>
 			);
 			break;

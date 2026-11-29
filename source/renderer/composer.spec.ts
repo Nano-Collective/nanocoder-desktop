@@ -229,7 +229,7 @@ test('the draft textarea describes its state and keyboard hint together', t => {
 	t.true(html.includes(`aria-describedby="${descriptionId}"`));
 	t.true(html.includes(`<p id="${helpId}" class="sr-only composer-help">`));
 	t.true(html.includes(keyHint('↵ send · ⇧↵ newline')));
-	t.true(html.includes('<p class="gate-hint">ready for your next message</p>'));
+	t.false(html.includes('composer-hint-row'));
 	const busy = render({
 		running: true,
 		modePending: false,

@@ -689,8 +689,12 @@ for (const modal of ['closed', 'palette', 'shortcuts'] as const) {
 			const trigger = page.getByRole('button', {name: 'command palette'});
 			const notifications = page.locator('.toast-region');
 			await expect(notifications).toHaveCount(2);
-			const previousRegion = await notifications
-				.nth(modal === 'closed' ? 1 : 0)
+			const previousRegion = await page
+				.locator(
+					modal === 'closed'
+						? '.shell-main-area > .toast-region'
+						: 'dialog .toast-region',
+				)
 				.elementHandle();
 			if (!previousRegion) throw new Error('Missing persistent notification');
 			await trigger.click();

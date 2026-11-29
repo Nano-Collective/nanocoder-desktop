@@ -7,7 +7,7 @@
 .approval-requests .ui-card--approval {
 	display: block;
 	padding: 14px 17px;
-	border: 1px solid var(--colors-warning);
+	border: 1px solid var(--colors-stroke);
 	border-radius: 11px;
 	background: var(--colors-surface-panel);
 	color: var(--colors-on-surface);
@@ -102,6 +102,10 @@
 }
 .approval-confirm {
 	justify-self: end;
+}
+.approval-confirm:not(:disabled) {
+	background: var(--colors-on-surface);
+	color: var(--colors-surface);
 }
 .approval-toolbar {
 	display: flex;

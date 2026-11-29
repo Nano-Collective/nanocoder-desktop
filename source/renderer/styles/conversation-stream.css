@@ -334,13 +334,6 @@ details[open] > summary .stream-disclosure::before {
 	overflow-wrap: anywhere;
 }
 
-.gate-transcript > li {
-	padding-left: 0;
-	border-left: 0;
-}
-.gate-transcript > .gate-message-thought {
-	border-left-style: dashed;
-}
 .gate-transcript > .gate-message-user {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
@@ -372,11 +365,6 @@ details[open] > summary .stream-disclosure::before {
 	font-style: normal;
 }
 
-/* Consecutive reports share a guide in the reading column. */
-.gate-message-tool:not(:has(.subagent-run-card)) {
-	padding-inline-start: 12px;
-	border-inline-start: 2px solid var(--colors-stroke);
-}
 .gate-message-tool.stream-tool-middle:not(:has(.subagent-run-card)),
 .gate-message-tool.stream-tool-last:not(:has(.subagent-run-card)) {
 	margin-top: -18px;
@@ -397,7 +385,6 @@ details[open] > summary .stream-disclosure::before {
 	font-size: 13px;
 }
 .gate-message-failure {
-	border-left: 3px solid var(--colors-error);
 	padding: 12px 16px;
 	background: var(--colors-surface-panel);
 	border-radius: 10px;
@@ -410,5 +397,46 @@ details[open] > summary .stream-disclosure::before {
 @media (max-width: 840px) {
 	.gate-transcript > .gate-message-user {
 		max-width: calc(100% - 30px);
+	}
+}
+
+.technical-gate:has(> .conversation-stream) {
+	max-width: 1088px;
+}
+.gate-message-agent .stream-markdown {
+	max-width: 78ch;
+}
+.gate-message-agent > .stream-message-actions {
+	justify-content: flex-start;
+	margin: 2px 0 0;
+}
+.stream-copy {
+	background: transparent;
+	border-color: transparent;
+}
+@media (hover: hover) and (pointer: fine) {
+	.gate-message-user {
+		position: relative;
+	}
+	.gate-message-user > .stream-author,
+	.gate-message-user > .stream-message-actions {
+		position: absolute;
+		bottom: 100%;
+		opacity: 0;
+	}
+	.gate-message-user > .stream-author {
+		right: 34px;
+		white-space: nowrap;
+	}
+	.gate-message-user > .stream-message-actions {
+		right: 0;
+	}
+	.gate-message-agent > .stream-message-actions {
+		opacity: 0;
+	}
+	.gate-transcript
+		> li:is(:hover, :focus-within)
+		> :is(.stream-message-actions, .stream-author) {
+		opacity: 1;
 	}
 }

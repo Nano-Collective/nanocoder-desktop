@@ -132,19 +132,21 @@ export function Composer(props: ComposerProps) {
 	return (
 		<>
 			{props.emptyThread && <h2 className="composer-title">New thread</h2>}
-			<div className="composer-hint-row">
-				<p className="gate-hint">{hint}</p>
-				{props.running && (
-					<Button
-						variant="reject"
-						className="composer-cancel"
-						disabled={props.stopping}
-						onClick={props.onCancel}
-					>
-						{props.stopping ? 'cancelling turn' : 'cancel turn'}
-					</Button>
-				)}
-			</div>
+			{(sendReason || props.running) && (
+				<div className="composer-hint-row">
+					<p className="gate-hint">{hint}</p>
+					{props.running && (
+						<Button
+							variant="reject"
+							className="composer-cancel"
+							disabled={props.stopping}
+							onClick={props.onCancel}
+						>
+							{props.stopping ? 'cancelling turn' : 'cancel turn'}
+						</Button>
+					)}
+				</div>
+			)}
 			<form
 				className="gate-composer composer"
 				aria-label="composer"
@@ -243,37 +245,7 @@ export function Composer(props: ComposerProps) {
 							title={props.filesDisabledReason ?? 'Attach from Files'}
 							onClick={props.onOpenFiles}
 						>
-							<Icon name="files" />
-						</Button>
-					)}
-					{options.length ? (
-						options.map(option => (
-							<Dropdown
-								key={option.id}
-								className={`composer-pill${option.id === 'model' ? ' composer-model' : ''}`}
-								placement="up"
-								aria-label={`${option.id} for ${modelTarget}`}
-								aria-describedby={noteId}
-								value={option.currentValue}
-								disabled={!!modelReason}
-								options={option.options.map(value => ({
-									value: value.value,
-									label: value.name,
-								}))}
-								onChange={value => props.onConfig(option.id, value)}
-							/>
-						))
-					) : (
-						<Button
-							disabled
-							aria-label={`model and provider for ${modelTarget}`}
-							aria-describedby={noteId}
-						>
-							model
-							<span className="composer-model-hint">
-								{' '}
-								· after first message
-							</span>
+							<Icon name="plus" />
 						</Button>
 					)}
 					<Dropdown
@@ -297,6 +269,33 @@ export function Composer(props: ComposerProps) {
 					>
 						<Icon name="more" size={16} />
 					</button>
+					{options.length ? (
+						options.map(option => (
+							<Dropdown
+								key={option.id}
+								className={`composer-pill${option.id === 'model' ? ' composer-model' : ''}`}
+								placement="up"
+								aria-label={`${option.id} for ${modelTarget}`}
+								aria-describedby={noteId}
+								value={option.currentValue}
+								disabled={!!modelReason}
+								options={option.options.map(value => ({
+									value: value.value,
+									label: value.name,
+								}))}
+								onChange={value => props.onConfig(option.id, value)}
+							/>
+						))
+					) : (
+						<Button
+							disabled
+							title={modelReason ?? undefined}
+							aria-label={`model and provider for ${modelTarget}`}
+							aria-describedby={noteId}
+						>
+							model
+						</Button>
+					)}
 					{context && (
 						<span className="composer-pill composer-context">
 							ctx {percentage}%
@@ -306,6 +305,7 @@ export function Composer(props: ComposerProps) {
 						className="composer-send"
 						type="submit"
 						aria-label="send"
+						title="Send message"
 						data-state={
 							props.running
 								? 'running'

@@ -476,6 +476,26 @@
 	pointer-events: none;
 }
 
+.shell-main-area > .toast-region {
+	position: relative;
+	inset: auto;
+	align-self: stretch;
+	flex: none;
+	width: auto;
+	max-width: none;
+	max-height: 24dvh;
+	overflow-y: auto;
+	pointer-events: auto;
+}
+.shell-main-area > .toast-region .overlay-undo-list {
+	margin: 0;
+}
+.shell-main-area > .toast-region :is(.overlay-toast, .overlay-undo-toast) {
+	border: 0;
+	border-radius: 0;
+	padding: 4px 24px;
+}
+
 .overlay-toast {
 	padding: 10px 16px;
 	border: 1px solid var(--colors-stroke);

@@ -13,7 +13,7 @@
 	padding: 0 10px;
 	border-color: transparent;
 	border-radius: 6px;
-	background: var(--colors-surface-elevated);
+	background: transparent;
 	font-size: 13px;
 }
 
@@ -117,12 +117,13 @@
 }
 
 .composer .composer-model {
-	width: 210px;
+	width: auto;
+	max-width: 210px;
 	padding: 0;
 }
 
 .composer .composer-mode {
-	width: 140px;
+	width: auto;
 	padding: 0;
 }
 
@@ -133,6 +134,7 @@
 
 .composer .composer-pill .dropdown-trigger {
 	height: 34px;
+	background: transparent;
 	font-size: 13px;
 }
 
@@ -265,10 +267,6 @@
 }
 
 @container (max-width: 520px) {
-	.composer-model-hint {
-		display: none;
-	}
-
 	.composer .composer-control-rail {
 		flex-wrap: wrap;
 	}
@@ -277,4 +275,29 @@
 .shell-stream[data-composer-placement="centred"] .composer {
 	max-width: 672px;
 	margin-inline: auto;
+}
+
+.composer-options .sr-only {
+	bottom: 0;
+}
+
+.composer-options-toggle + :is(.dropdown, .ui-button) {
+	margin-inline-start: auto;
+}
+.composer-control-rail .composer-send {
+	margin-inline-start: 0;
+}
+.shell-stream[data-composer-placement="bottom"] .shell-composer,
+.shell-stream[data-composer-placement="bottom"] .shell-approval-shelf {
+	max-width: 1120px;
+}
+.shell-stream[data-composer-placement="bottom"] .shell-conversation-footer {
+	padding-inline: 24px;
+}
+.shell-stream[data-composer-placement="centred"] .shell-composer {
+	max-width: 672px;
+}
+.shell-stream[data-composer-placement="centred"]
+	.technical-gate:has(> .conversation-stream[data-empty]) {
+	padding-block: 0;
 }

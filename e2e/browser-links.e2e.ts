@@ -119,6 +119,23 @@ async function browserUrl(): Promise<string | null> {
 	});
 }
 
+async function expectAttachmentAboveBrowser() {
+	const toast = page.locator('.overlay-toast');
+	await expect(toast).toContainText('attached');
+	const box = await toast.boundingBox();
+	if (!box) throw new Error('Expected the attachment notification');
+	await expect
+		.poll(() =>
+			app.evaluate(({BrowserWindow, WebContentsView}) => {
+				const view = BrowserWindow.getAllWindows()[0].contentView.children.find(
+					child => child instanceof WebContentsView,
+				);
+				return view?.getVisible() ? view.getBounds().y : -1;
+			}),
+		)
+		.toBeGreaterThanOrEqual(box.y + box.height);
+}
+
 async function startServerInTerminal() {
 	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
 	await page.getByRole('button', {name: 'start terminal'}).click();
@@ -184,6 +201,7 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 	const chips = page.getByRole('list', {name: 'attached to your next message'});
 	await expect(chips.getByText('A page', {exact: true})).toBeVisible();
 	await expect(chips.getByText(origin, {exact: true})).toBeVisible();
+	await expectAttachmentAboveBrowser();
 	await expect(composer()).toBeFocused();
 	await composer().fill('what is on this page?');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
@@ -215,6 +233,9 @@ test('UI-12 attaching a page from the compact browser returns to the draft and r
 	await expect(page.locator('.shell-workbench')).toHaveCount(0);
 	await expect(composer()).toBeFocused();
 	await expect(composer()).toHaveValue('keep this text');
+	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await expectAttachmentAboveBrowser();
+	await page.getByRole('button', {name: 'back to chat'}).click();
 	await page.getByRole('button', {name: `remove A page · ${origin}`}).click();
 	await expect(composer()).toBeFocused();
 	await expect(composer()).toHaveValue('keep this text');

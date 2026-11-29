@@ -3,7 +3,6 @@
 	gap: 8px;
 	min-width: 0;
 	padding: 8px 12px;
-	border-inline-start: 2px solid var(--colors-stroke);
 	color: var(--colors-on-surface);
 	font-size: 13px;
 	line-height: 24px;
