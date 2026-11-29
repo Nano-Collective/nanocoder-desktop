@@ -36,12 +36,15 @@ const props = {
 
 test('project switch escapes the selected name and root and opens a dialog', t => {
 	const html = renderToStaticMarkup(
-		createElement(ProjectSwitch, {selected: project, onOpen: () => {}}),
+		createElement(ProjectSwitch, {selected: project, expanded: true, pending: false, importReady: false, shortcut: '⌘N', onToggle() {}, onNew() {}, onFiles() {}, onImport() {}, onOpen() {}}),
 	);
 	t.notRegex(html, /<script\b/i);
 	t.true(html.includes('&lt;script&gt;fixture&lt;/script&gt;'));
 	t.true(html.includes('aria-label="switch project"'));
 	t.true(html.includes('aria-haspopup="dialog"'));
+	t.true(html.includes('aria-label="Project actions"'));
+	t.is(html.match(/role="menuitem"/g)?.length, 4);
+	t.regex(html, /role="menuitem"[^>]*disabled[^>]*>[\s\S]*?Import saved sessions…/);
 });
 
 test('recent projects escape names and paths and explain why missing roots cannot open', t => {

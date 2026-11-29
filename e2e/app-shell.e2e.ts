@@ -375,7 +375,7 @@ test('the compact shell exposes real controls and omits unused later surfaces', 
 	).toBeVisible();
 	const threads = page.getByRole('region', {name: 'project threads'});
 	await expect(
-		threads.getByRole('button', {name: 'new thread', exact: true}),
+		page.getByRole('button', {name: 'new thread', exact: true}),
 	).toBeEnabled();
 	await expect(
 		threads.locator('.thread-open[aria-current="true"]'),
@@ -395,6 +395,27 @@ test('the compact shell exposes real controls and omits unused later surfaces', 
 	await page.keyboard.press('Escape');
 	await expect(projects).toBeHidden();
 });
+test('project actions support arrow keys, scoped commands and focus return', async () => {
+	await open(project('project-menu'));
+	const trigger = page.getByRole('button', {name: 'Project actions'});
+	const menu = page.getByRole('menu', {name: 'Project actions'});
+	await trigger.press('ArrowDown');
+	await expect(menu.getByRole('menuitem')).toHaveText([
+		'New thread', 'Show files', 'Import saved sessions…', 'Manage projects…',
+	]);
+	await expect(menu.getByRole('menuitem').first()).toBeFocused();
+	await page.keyboard.press('End');
+	await page.keyboard.press('Enter');
+	await expect(page.getByRole('dialog', {name: 'your projects'})).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(trigger).toBeFocused();
+	await trigger.press('ArrowUp');
+	await expect(menu.getByRole('menuitem').last()).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden();
+	await expect(trigger).toBeFocused();
+});
+
 test('keyboard controls remain reachable and visibly focused inside the stream in both themes and all widths', async () => {
 	for (const theme of ['dark', 'light']) {
 		await page.evaluate(theme => {
@@ -444,19 +465,17 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 				name: 'conversation',
 				exact: true,
 			});
-			await expect(
-				rail.locator('.sidebar-link', {hasText: 'import sessions'}),
-			).toBeVisible();
 			const mode = page.getByRole('combobox', {
 				name: 'mode for this thread',
 				exact: true,
 			});
 			const focusOrder = [
+				page.getByRole('button', {name: 'new thread', exact: true}),
+				page.getByRole('button', {name: 'Collapse project threads'}),
 				switcher,
-				rail.getByRole('button', {name: 'new thread', exact: true}),
+				page.getByRole('button', {name: 'Project actions'}),
 				...(await rail.locator('.thread-open').all()),
 				rail.locator('.sidebar-link', {hasText: 'archived'}),
-				rail.locator('.sidebar-link', {hasText: 'import sessions'}),
 				page.getByRole('button', {name: 'runtime details', exact: true}),
 				page.getByRole('button', {name: 'keyboard shortcuts', exact: true}),
 				page.getByRole('button', {name: 'settings', exact: true}),
