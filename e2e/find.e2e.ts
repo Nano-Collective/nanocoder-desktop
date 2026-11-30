@@ -466,7 +466,8 @@ test('#72 diff find covers the 5,000-row cap, routes by focus and leaves termina
 		});
 		await expect(lines.getByRole('option').first()).toBeVisible();
 
-		await lines.getByRole('option', {name: /removed line 1:/}).focus();
+		const opener = lines.getByRole('option', {name: /removed line 1:/});
+		await opener.focus();
 		await page.keyboard.press(findKey);
 		const diffInput = diffBar(page).locator('input');
 		await expect(diffInput).toBeFocused();
@@ -523,15 +524,13 @@ test('#72 diff find covers the 5,000-row cap, routes by focus and leaves termina
 		const mountedRows = await lines.getByRole('option').count();
 		expect(mountedRows).toBeLessThan(150);
 
+		await diffInput.fill('new line 2450');
+		await expect(active).toBeInViewport();
+		await expect(opener).not.toBeInViewport();
 		await page.keyboard.press('Escape');
 		await expect(diffBar(page)).toHaveCount(0);
-		await expect
-			.poll(() =>
-				page.evaluate(() =>
-					Boolean(document.activeElement?.closest('.diff-view')),
-				),
-			)
-			.toBe(true);
+		await expect(opener).toBeFocused();
+		await expect(opener).toBeInViewport();
 
 		// Cmd/Ctrl+F from the review comment textarea opens diff find and returns focus on Escape.
 		await lines

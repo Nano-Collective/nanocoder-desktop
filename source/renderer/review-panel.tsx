@@ -376,6 +376,9 @@ function DiffView({
 		if (focusInDiff(diffRoot.current)) {
 			const target =
 				opener?.isConnected && !opener.matches(':disabled') ? opener : fallback;
+			if (target?.matches('.diff-row')) {
+				target.scrollIntoView({block: 'nearest', inline: 'nearest'});
+			}
 			target?.focus({preventScroll: true});
 		}
 	}, [find.open, tabbable]);
@@ -648,8 +651,8 @@ function DiffView({
 									row.selectable ? index >= low && index <= high : undefined
 								}
 								aria-disabled={row.selectable ? undefined : true}
-								aria-posinset={index + 1}
-								aria-setsize={shown.length}
+								aria-posinset={index - headerCount + 1}
+								aria-setsize={shown.length - headerCount}
 								tabIndex={index === tabbable ? 0 : -1}
 								data-find-active={activeRow === index ? 'true' : undefined}
 								className={`diff-row diff-row--${row.kind}${

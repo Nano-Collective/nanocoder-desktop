@@ -839,12 +839,11 @@ test('SP-09 GIT-04 GIT-07 a 5,000-row diff stays virtual and comments use full-m
 		name: /unstaged changes in src\/large\.ts/,
 	});
 	await expect(lines).toBeVisible();
-	await expect(lines.getByRole('option').first()).toHaveAttribute(
-		'aria-setsize',
-		'5000',
-	);
+	const first = lines.getByRole('option').first();
+	await expect(first).toHaveAttribute('aria-posinset', '1');
+	await expect(first).toHaveAttribute('aria-setsize', '4995');
 	await expect.poll(() => lines.getByRole('option').count()).toBeLessThan(80);
-	await expect(lines.locator('[aria-posinset="5000"]')).toHaveCount(0);
+	await expect(lines.locator('[aria-posinset="4995"]')).toHaveCount(0);
 	await expect(page.getByText('15 more lines not shown.')).toBeVisible();
 	writeFileSync(path.join(project, 'README.md'), '# demo\nsecond change\n');
 	writeFileSync(path.join(project, 'src/a.ts'), 'export const a = 2;\n');
@@ -852,15 +851,15 @@ test('SP-09 GIT-04 GIT-07 a 5,000-row diff stays virtual and comments use full-m
 	const changedFiles = page.getByRole('list', {name: 'changed files'});
 	await expect(changedFiles.getByRole('listitem')).toHaveCount(4);
 	expect((await changedFiles.boundingBox())?.height ?? 0).toBeGreaterThan(40);
-	await lines.locator('[aria-posinset="6"]').focus();
+	await first.focus();
 	await page.keyboard.press('End');
-	const last = lines.locator('[aria-posinset="5000"]');
+	const last = lines.locator('[aria-posinset="4995"]');
 	await expect(last).toBeFocused();
-	await expect(last).toHaveAttribute('aria-posinset', '5000');
-	await expect(last).toHaveAttribute('aria-setsize', '5000');
+	await expect(last).toHaveAttribute('aria-posinset', '4995');
+	await expect(last).toHaveAttribute('aria-setsize', '4995');
 	await expect(last).toHaveAccessibleName(/added line 2490: new line 2490/);
 	expect(await lines.getByRole('option').count()).toBeLessThan(80);
-	await expect(lines.locator('[aria-posinset="5001"]')).toHaveCount(0);
+	await expect(lines.locator('[aria-posinset="4996"]')).toHaveCount(0);
 	await expect(lines.getByRole('option', {name: /new line 2491/})).toHaveCount(
 		0,
 	);
