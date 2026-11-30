@@ -122,6 +122,7 @@ export function ThreadDetails({
 	const dialog = React.useRef<HTMLDialogElement>(null);
 	const id = React.useId();
 	const [open, setOpen] = React.useState(false);
+	const [openRevision, setOpenRevision] = React.useState(0);
 	const agents = React.useMemo(
 		() => (open ? previousAgentRuns(transcript) : []),
 		[open, transcript],
@@ -138,6 +139,7 @@ export function ThreadDetails({
 				aria-expanded={open}
 				onClick={() => {
 					dialog.current?.showModal();
+					setOpenRevision(revision => revision + 1);
 					setOpen(true);
 				}}
 			>
@@ -149,7 +151,10 @@ export function ThreadDetails({
 				className="thread-details-dialog"
 				aria-label="Thread details"
 				closedby="any"
-				onClose={() => setOpen(false)}
+				onClose={event => {
+					// The native close event is queued and can arrive after a reopen.
+					if (!event.currentTarget.open) setOpen(false);
+				}}
 			>
 				<div data-stream-announcement-host="modal" />
 				<header>
@@ -181,7 +186,7 @@ export function ThreadDetails({
 						</p>
 						{project.trusted && project.availability === 'available' ? (
 							<GitDetails
-								key={project.id}
+								key={openRevision}
 								projectId={project.id}
 								onOpenReview={() => {
 									dialog.current?.close();

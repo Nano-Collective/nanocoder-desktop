@@ -39,6 +39,23 @@ test('thread details refreshes the working tree and keeps workspace shortcuts in
 		writeFileSync(path.join(folder, 'notes.txt'), 'review the changes\n');
 		await trigger.press('Enter');
 		await expect(changes).toHaveAccessibleDescription('2 files');
+		writeFileSync(
+			path.join(folder, 'more-notes.txt'),
+			'review after reopening\n',
+		);
+		// Exercise a reopen before Chromium has dispatched the queued close event.
+		await trigger.evaluate(button => {
+			if (!(button instanceof HTMLButtonElement))
+				throw new Error('Expected Thread details button');
+			const dialog = document.getElementById(
+				button.getAttribute('aria-controls') ?? '',
+			);
+			if (!(dialog instanceof HTMLDialogElement) || !dialog.open)
+				throw new Error('Expected open Thread details');
+			dialog.close();
+			button.click();
+		});
+		await expect(changes).toHaveAccessibleDescription('3 files');
 		await changes.click();
 		await expect(
 			page.getByRole('tab', {name: 'review', exact: true}),

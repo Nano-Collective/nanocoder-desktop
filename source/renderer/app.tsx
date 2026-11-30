@@ -836,47 +836,61 @@ export function App() {
 		browserOpen.consume();
 		return browser.clearData(profile);
 	};
-	const openInBrowser = (url: string) => {
-		browserOpen.consumeNextOpen();
-		showPanel('browser');
-		requestAnimationFrame(() =>
-			document.querySelector<HTMLInputElement>('.browser-address')?.focus(),
-		);
-		void browser.open(url);
-	};
-	const openProjectFile = (location: ProjectFileLocation) => {
-		if (!projectId || !currentProject?.trusted) return;
-		const targetProject = projectId;
-		const token = ++fileOpenToken.current;
-		void window.desktop.review
-			.status({projectId: targetProject})
-			.catch(() => null)
-			.then(result => {
-				if (
-					activeProjectRef.current !== targetProject ||
-					fileOpenToken.current !== token
-				)
-					return;
-				const changed =
-					result?.ok && result.value.available
-						? visibleEntries(result.value, 'all').find(
-								entry => entry.path === location.path,
-							)
-						: undefined;
-				if (changed) {
-					reviewPanel.openInProject(
-						targetProject,
-						changed.path,
-						defaultSide(changed, 'all'),
-						location.line,
-					);
-					showPanel('review');
-					return;
-				}
-				files.openInProject(targetProject, location.path, location.line);
-				showPanel('files');
-			});
-	};
+	const showPanel = useCallback((tab: WorkbenchTab) => {
+		setSearchReturn(null);
+		setInspector(tab);
+	}, []);
+	const {open: openBrowserAddress} = browser;
+	const {openInProject: openReviewFile} = reviewPanel;
+	const {openInProject: openFilePreview} = files;
+	const projectTrusted = currentProject?.trusted === true;
+	const openInBrowser = useCallback(
+		(url: string) => {
+			browserOpen.consumeNextOpen();
+			showPanel('browser');
+			requestAnimationFrame(() =>
+				document.querySelector<HTMLInputElement>('.browser-address')?.focus(),
+			);
+			void openBrowserAddress(url);
+		},
+		[browserOpen, openBrowserAddress, showPanel],
+	);
+	const openProjectFile = useCallback(
+		(location: ProjectFileLocation) => {
+			if (!projectId || !projectTrusted) return;
+			const targetProject = projectId;
+			const token = ++fileOpenToken.current;
+			void window.desktop.review
+				.status({projectId: targetProject})
+				.catch(() => null)
+				.then(result => {
+					if (
+						activeProjectRef.current !== targetProject ||
+						fileOpenToken.current !== token
+					)
+						return;
+					const changed =
+						result?.ok && result.value.available
+							? visibleEntries(result.value, 'all').find(
+									entry => entry.path === location.path,
+								)
+							: undefined;
+					if (changed) {
+						openReviewFile(
+							targetProject,
+							changed.path,
+							defaultSide(changed, 'all'),
+							location.line,
+						);
+						showPanel('review');
+						return;
+					}
+					openFilePreview(targetProject, location.path, location.line);
+					showPanel('files');
+				});
+		},
+		[projectId, projectTrusted, openReviewFile, openFilePreview, showPanel],
+	);
 	const openFromFilePicker = (filePath: string) => {
 		setSearchReturn(null);
 		if (!projectId || !currentProject?.trusted) return;
@@ -908,10 +922,6 @@ export function App() {
 		projectId
 			? editorFailure(window.desktop.files.reveal({projectId, path}))
 			: Promise.resolve('open a project first');
-	const showPanel = (tab: WorkbenchTab) => {
-		setSearchReturn(null);
-		setInspector(tab);
-	};
 	const hidePanel = () => {
 		setSearchReturn(null);
 		setInspector(null);

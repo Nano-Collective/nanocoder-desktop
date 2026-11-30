@@ -32,7 +32,7 @@ interface GateWindow {
 		end?: number;
 		prefix?: number;
 		usable?: number;
-		inputMs: number[];
+		inputMs?: Promise<number>;
 	};
 }
 
@@ -111,7 +111,7 @@ for (const outcome of ['complete', 'fail', 'missing'] as const) {
 			await input.fill('draft before replay');
 			await page.evaluate(scope => {
 				const state = window as unknown as GateWindow;
-				state.probe = {events: [], inputMs: []};
+				state.probe = {events: []};
 				state.desktop.onProjectEvent(event => {
 					if (
 						event.type !== 'turn' ||
@@ -123,13 +123,6 @@ for (const outcome of ['complete', 'fail', 'missing'] as const) {
 					state.probe.events.push({...event.replay, sequence: event.sequence});
 					if (event.replay.phase === 'complete')
 						state.probe.end = performance.now();
-				});
-				document.querySelector('textarea')?.addEventListener('input', () => {
-					if (state.probe.end === undefined) return;
-					const at = performance.now();
-					requestAnimationFrame(() =>
-						state.probe.inputMs.push(performance.now() - at),
-					);
 				});
 				const frame = () => {
 					if (state.probe.usable !== undefined) return;
@@ -348,18 +341,31 @@ for (const outcome of ['complete', 'fail', 'missing'] as const) {
 				() => (window as unknown as GateWindow).probe.usable !== undefined,
 			);
 			await expect(input).toHaveValue('editable memory-only draft');
+			await input.evaluate(node => {
+				const {probe} = window as unknown as GateWindow;
+				probe.inputMs = new Promise<number>(resolve => {
+					node.addEventListener(
+						'input',
+						() => {
+							const at = performance.now();
+							requestAnimationFrame(() => resolve(performance.now() - at));
+						},
+						{once: true},
+					);
+				});
+			});
 			await input.pressSequentially('x');
-			await page.waitForFunction(
-				() => (window as unknown as GateWindow).probe.inputMs.length > 0,
-			);
+			await expect(input).toHaveValue('editable memory-only draftx');
 			const metrics = await page.evaluate(async () => {
 				const probe = (window as unknown as GateWindow).probe;
 				if (
 					probe.end === undefined ||
 					probe.usable === undefined ||
-					probe.prefix === undefined
+					probe.prefix === undefined ||
+					probe.inputMs === undefined
 				)
 					throw new Error('Missing replay timing');
+				const inputMs = await probe.inputMs;
 				const scroller = document.querySelector<HTMLElement>(
 					'.shell-stream-scroll',
 				);
@@ -394,7 +400,7 @@ for (const outcome of ['complete', 'fail', 'missing'] as const) {
 					messages: 200,
 					prefixMs: probe.prefix - probe.end,
 					usableMs: probe.usable - probe.end,
-					inputMs: Math.max(...probe.inputMs),
+					inputMs,
 					scrollMs,
 					frameMs,
 					eventLoopMs,
@@ -406,13 +412,21 @@ for (const outcome of ['complete', 'fail', 'missing'] as const) {
 				JSON.stringify(metrics, null, 2),
 			);
 			expect(metrics.usableMs).toBeLessThanOrEqual(2000);
-			for (const response of [
+			expect(
 				metrics.inputMs,
+				'composer input to next frame',
+			).toBeLessThanOrEqual(100);
+			expect(
 				metrics.scrollMs,
-				metrics.frameMs,
+				'transcript scroll to next frame',
+			).toBeLessThanOrEqual(100);
+			expect(metrics.frameMs, 'consecutive frame interval').toBeLessThanOrEqual(
+				100,
+			);
+			expect(
 				metrics.eventLoopMs,
-			])
-				expect(response).toBeLessThanOrEqual(100);
+				'renderer event-loop response',
+			).toBeLessThanOrEqual(100);
 			await test.step('apply an actual post-replay mode and model', async () => {
 				await choose(mode, 'plan');
 				await expectValue(mode, 'plan');
