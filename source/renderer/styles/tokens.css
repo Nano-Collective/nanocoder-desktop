@@ -229,10 +229,10 @@
 		--typography-body-sm-line-height
 	);
 	--components-view-only-notice-rounded: var(--rounded-lg);
-	--components-composer-background-color: var(--colors-surface-panel);
+	--components-composer-background-color: var(--colors-surface-elevated);
 	--components-composer-text-color: var(--colors-on-surface);
-	--components-composer-rounded: var(--rounded-xl);
-	--components-composer-padding: 10px;
+	--components-composer-rounded: 18px;
+	--components-composer-padding: 12px 12px 8px;
 	--components-composer-pill-text-color: var(--colors-on-surface-muted);
 	--components-composer-pill-font-family: var(--typography-caption-font-family);
 	--components-composer-pill-font-size: var(--typography-caption-font-size);

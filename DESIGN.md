@@ -177,10 +177,10 @@ components:
     typography: "{typography.body-sm}"
     rounded: "{rounded.lg}"
   composer:
-    backgroundColor: "{colors.surface-panel}"
+    backgroundColor: "{colors.surface-elevated}"
     textColor: "{colors.on-surface}"
-    rounded: "{rounded.xl}"
-    padding: 10px
+    rounded: 18px
+    padding: 12px 12px 8px
   composer-pill:
     textColor: "{colors.on-surface-muted}"
     typography: "{typography.caption}"
@@ -386,7 +386,7 @@ A compact full-height sidebar beside the conversation canvas. The title bar belo
 
 Reference sidebar widths are 260px wide, 232px at 1050 and 212px at 840. The sidebar, the right workbench and the bottom terminal can each be resized by dragging their inner edge or with the arrow keys on that edge (a labelled separator); double-click or Enter restores the default, and the chosen sizes are kept on this device only. The sidebar stays between 180px and 420px, the workbench opens at 45% of the space beside the sidebar after reserving the gutters (720px at most) and leaves at least 420px for the conversation, and the bottom panel stays between 160px and three quarters of the window. A saved size outside these limits is brought back inside them. Reading-region horizontal padding is 40px, 30px and 24px. Do not squeeze three reading surfaces together at narrow widths. The window cannot be made narrower than 640px, because below about 560px the header actions leave it. A long project name is cut with an ellipsis in the header.
 
-Files search opens inside the workbench. Review expands the selected diff beneath its file row. Browser navigation and profile choice use the native view owned by the main process.
+Files search opens inside the workbench. Review expands the selected diff beneath its file row. Changed lines appear first. Disclosures hold the repository details and Git headers, and Find can reveal a matching header. Browser navigation and profile choice use the native view owned by the main process.
 
 ## Elevation & Depth
 
@@ -420,7 +420,7 @@ A question offers only provided choices, no invented free-text reply. The deskto
 
 ### Composer
 
-Panel fill, 15px reading input, 13px corners, blue focus border. That border is the only focus mark while typing: the input draws no inner ring. Send is a round button with an arrow icon, filled primary when ready. Compact model/mode controls below the input, with send aligned right. Model, mode and browser profile choices use one custom dropdown: a combobox button with a listbox that opens above the composer, keyboard-driven (arrows, Home, End, Enter, Space, Escape, and typing the start of an option's name to move to it, which opens a closed list on the match without changing the value), with the active option on a primary-soft fill and the selected one in primary ink. Model applies to the whole project; mode changes only between turns; yolo needs native consent and is never restored or a default. State refusals appear beside the locked control. Drafts remain editable and unqueued where allowed.
+The composer uses the elevated surface, 18px corners, a 15px input and a blue focus border. Attached files and pages sit beside the draft. Their chips provide visible confirmation whenever the draft is in view. That border is the only focus mark while typing: the input draws no inner ring. Send is a round button with an arrow icon, filled primary when ready. Compact model/mode controls below the input, with send aligned right. Model, mode and browser profile choices use one custom dropdown: a combobox button with a listbox that opens above the composer, keyboard-driven (arrows, Home, End, Enter, Space, Escape, and typing the start of an option's name to move to it, which opens a closed list on the match without changing the value), with the active option on a primary-soft fill and the selected one in primary ink. Model applies to the whole project; mode changes only between turns; yolo needs native consent and is never restored or a default. State refusals appear beside the locked control. Drafts remain editable and unqueued where allowed.
 
 Only reported context use can produce the context pill/gauge. No token estimate or context figure is fabricated. Helper text uses readable muted ink. Disabled input is not faded to unreadable opacity.
 
