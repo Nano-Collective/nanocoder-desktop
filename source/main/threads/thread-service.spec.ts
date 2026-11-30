@@ -2805,6 +2805,68 @@ for (const mode of [
 	});
 }
 
+test('another thread takes a prompt on the same process after a failed recovery resume (ACP-13, CHAT-09)', async t => {
+	const {project, service, store, supervisor, clock, connections} =
+		await fixture(t, true, undefined, true);
+	const thread = await service.createThread({projectId: project.id});
+	const marker = path.join(project.canonicalRoot, '.fake-nanocoder');
+	const crashed = nextFailure(supervisor);
+	writeFileSync(marker, 'die-in-turn');
+	await t.throwsAsync(
+		service.promptThread({
+			projectId: project.id,
+			threadId: thread.id,
+			text: 'synthetic failure',
+		}),
+	);
+	await crashed;
+	writeFileSync(marker, 'resume-fails');
+	const ready = deferred<void>();
+	const off = supervisor.subscribe(event => {
+		if (event.type === 'supervisor' && event.state.status === 'ready')
+			ready.resolve();
+	});
+	clock.advance(1000);
+	await ready.promise;
+	off();
+	const connection = supervisor.getConnection(project.id);
+	const launched = connections.length;
+
+	const other = await service.createThread({projectId: project.id});
+	const denied = supervisor.subscribe(event => {
+		if (event.type !== 'turn') return;
+		for (const item of event.events)
+			if (item.type === 'permission')
+				queueMicrotask(() =>
+					supervisor.answerPermission(
+						project.id,
+						event.threadId,
+						item.request.id,
+						'deny',
+					),
+				);
+	});
+	t.deepEqual(
+		await service.promptThread({
+			projectId: project.id,
+			threadId: other.id,
+			text: 'another prompt',
+		}),
+		{stopReason: 'end_turn'},
+	);
+	denied();
+
+	t.is(supervisor.getConnection(project.id), connection);
+	t.is(connections.length, launched);
+	t.is(supervisor.getState(project.id).status, 'ready');
+	t.is(store.threads.get(project.id, other.id)?.runState, 'ready');
+	t.not(
+		store.threads.get(project.id, other.id)?.nanocoderSessionId,
+		'fake-session',
+	);
+	t.is(store.threads.get(project.id, thread.id)?.runState, 'failed');
+});
+
 test('Nanocoder dying during a recovery resume is retried as a process without resuming that thread again (ACP-13, CHAT-09)', async t => {
 	const {project, service, store, supervisor, clock, connections} =
 		await fixture(t, true, undefined, true);

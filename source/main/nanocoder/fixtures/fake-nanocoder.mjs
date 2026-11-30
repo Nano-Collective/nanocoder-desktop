@@ -136,7 +136,7 @@ const results = {
 		return {
 			sessionId: scopedSessions
 				? `${sessionPrefix}-${randomUUID()}`
-				: mode === 'multiple-sessions'
+				: ['multiple-sessions', 'resume-fails'].includes(mode)
 					? `fake-session-${++nextSession}`
 					: 'fake-session',
 			modes: modeState(),
