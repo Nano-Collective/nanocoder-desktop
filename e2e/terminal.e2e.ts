@@ -460,9 +460,6 @@ test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and sto
 		await expect(input).toBeFocused();
 	});
 	await step('type UTF-8', async () => {
-		await expect(
-			page.getByRole('button', {name: 'screen-reader mode off'}),
-		).toHaveAttribute('aria-pressed', 'false');
 		await page.keyboard.insertText(
 			"printf '\\143\\141\\146\\303\\251 UI_READY\\n'",
 		);
@@ -546,6 +543,12 @@ test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and sto
 		},
 	);
 	await step('keyboard escape and focus return', async () => {
+		await page.emulateMedia({forcedColors: 'active'});
+		await expect(page.locator('.terminal-view')).toHaveCSS(
+			'outline-style',
+			'solid',
+		);
+		await page.emulateMedia({forcedColors: 'none'});
 		await input.press('Control+Shift+Tab');
 		await expect(
 			page.getByRole('button', {name: 'focus your terminal'}),
@@ -556,9 +559,13 @@ test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and sto
 		await expect(input).toBeFocused();
 	});
 	await step('screen-reader mode', async () => {
-		await page.getByRole('button', {name: 'screen-reader mode off'}).click();
+		await page.getByRole('button', {name: 'terminal options'}).click();
 		await expect(
-			page.getByRole('button', {name: 'screen-reader mode on'}),
+			page.getByRole('button', {name: 'Screen-reader mode off'}),
+		).toHaveAttribute('aria-pressed', 'false');
+		await page.getByRole('button', {name: 'Screen-reader mode off'}).click();
+		await expect(
+			page.getByRole('button', {name: 'Screen-reader mode on'}),
 		).toHaveAttribute('aria-pressed', 'true');
 		await expect(page.locator('.xterm-accessibility')).toHaveCount(1);
 		await expect(page.locator('.xterm-accessibility')).toContainText(
@@ -569,7 +576,9 @@ test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and sto
 		);
 	});
 	await step('clear terminal', async () => {
-		await page.getByRole('button', {name: 'clear', exact: true}).click();
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', {name: 'terminal options'}).click();
+		await page.getByRole('button', {name: 'Clear output', exact: true}).click();
 		await expect
 			.poll(async () => {
 				const state = await call('get', {projectId});
@@ -577,11 +586,16 @@ test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and sto
 			})
 			.toBe('');
 		await expect(page.locator('.terminal-view')).not.toContainText('UI_READY');
+		await expect(page.locator('.terminal-options')).toBeHidden();
+		await expect(
+			page.getByRole('button', {name: 'terminal options'}),
+		).toBeFocused();
 	});
 	await step('restart terminal', async () => {
 		const before = await call('get', {projectId});
 		if (!before.ok) throw new Error('No terminal before restart');
-		await page.getByRole('button', {name: 'restart', exact: true}).click();
+		await page.getByRole('button', {name: 'terminal options'}).click();
+		await page.getByRole('button', {name: 'Restart terminal'}).click();
 		await expect(input).toBeFocused();
 		await expect
 			.poll(async () => {

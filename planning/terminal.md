@@ -112,7 +112,8 @@ scrollbar rules are among the mirrored sheets.
 - The header control explicitly returns focus to input. Closing the panel
   returns focus to its opener. Start/restart return focus only when the
   user has not moved elsewhere while the request completes.
-- A visible toggle enables xterm's supported screen-reader mode and
+- Terminal options groups Restart, Clear output and Screen-reader mode.
+  Preview opens the last detected local address. The accessibility toggle enables xterm's supported screen-reader mode and
   accessible output tree. This preference lasts only for the mounted
   panel. It changes display and announcements, never permissions or PTY
   ownership.

@@ -157,7 +157,9 @@ async function startServerInTerminal() {
 
 test('TERM-05 starting a dev server and opening its address takes one action', async () => {
 	await startServerInTerminal();
-	const open = page.getByRole('button', {name: `open ${host} in the browser`});
+	const open = page.getByRole('button', {
+		name: `Preview ${host} in the browser`,
+	});
 	await expect(open).toBeVisible();
 	await open.click();
 	await expect(page.getByRole('textbox', {name: 'address'})).toHaveValue(
@@ -169,7 +171,7 @@ test('TERM-05 starting a dev server and opening its address takes one action', a
 test('TERM-05 the address in the terminal output is itself a link that opens the browser', async () => {
 	await startServerInTerminal();
 	await expect(
-		page.getByRole('button', {name: `open ${host} in the browser`}),
+		page.getByRole('button', {name: `Preview ${host} in the browser`}),
 	).toBeVisible();
 	const link = page
 		.locator('.xterm-rows')
