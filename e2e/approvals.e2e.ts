@@ -132,7 +132,10 @@ test('cancel closes every pending permission as Interrupted, never allowed, and 
 		'execute_bash: echo call_1',
 		'execute_bash: echo call_2',
 	]);
-	await expect(tools.locator('.stream-tool-state')).toHaveText(['failed', 'failed']);
+	await expect(tools.locator('.stream-tool-state')).toHaveText([
+		'failed',
+		'failed',
+	]);
 	await prompt();
 	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	await page.getByRole('button', {name: 'cancel turn', exact: true}).click();
@@ -781,4 +784,54 @@ test.describe('approval focus recovery', () => {
 		await expect(dialogs).toHaveCount(1);
 		await expect(dialogs.nth(0)).toBeFocused();
 	});
+});
+
+test('a file attachment stays announced while approval draft disclosure controls its visible confirmation', async () => {
+	await page.setViewportSize({width: 1440, height: 900});
+	await open();
+	writeFileSync(
+		path.join(work, `project-${projectCount}`, 'notes.txt'),
+		'notes',
+	);
+	await prompt();
+	await expect(cards()).toBeVisible();
+	const files = page.getByRole('button', {name: 'open project files'});
+	if ((await files.getAttribute('aria-expanded')) !== 'true')
+		await files.click();
+	await page.getByRole('tab', {name: 'files', exact: true}).click();
+	const file = page.getByRole('treeitem', {name: 'notes.txt'});
+	await file.click();
+	await expect(input()).toBeHidden();
+
+	// Keep one notification alive as it moves between disclosure and modal states.
+	const time = new Date('2030-01-01T00:00:00Z');
+	await page.clock.install({time});
+	await page.clock.pauseAt(new Date(time.getTime() + 60_000));
+	try {
+		await file.press('Shift+Enter');
+		const notice = page
+			.getByRole('status', {name: 'notification'})
+			.getByText('attached notes.txt to your next message', {exact: true});
+		const chip = page
+			.getByRole('list', {name: 'attached to your next message'})
+			.getByText('notes.txt', {exact: true});
+		await expect(chip).toBeHidden();
+		await expect(notice).toBeVisible();
+		await expect(notice).toHaveCSS('clip-path', 'none');
+
+		await page.getByRole('button', {name: 'Show saved draft'}).press('Enter');
+		await expect(chip).toBeVisible();
+		await expect(notice).toHaveCSS('clip-path', 'inset(50%)');
+		await page.keyboard.press(paletteKey);
+		const modal = page.getByRole('dialog', {name: 'command palette'});
+		await expect(
+			modal.getByRole('status', {name: 'notification'}),
+		).toHaveAttribute('aria-live', 'polite');
+		await expect(notice).toHaveCSS('clip-path', 'none');
+		await page.keyboard.press('Escape');
+		await expect(notice).toHaveCSS('clip-path', 'inset(50%)');
+	} finally {
+		await page.clock.resume();
+		await cancel();
+	}
 });

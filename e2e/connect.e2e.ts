@@ -355,7 +355,9 @@ test('allow once: the tool runs and the turn ends', async () => {
 		/^you( \d{2}:\d{2})?$/,
 	);
 	const tool = conversation.locator('.gate-message-tool');
-	await expect(tool.locator('.stream-tool-name')).toHaveText('execute_bash: echo hi');
+	await expect(tool.locator('.stream-tool-name')).toHaveText(
+		'execute_bash: echo hi',
+	);
 	await expect(tool.getByText('completed', {exact: true})).toHaveCount(1);
 	await expect(conversation).toContainText('Tool ran.');
 	await expect(turnEnded(page)).toBeVisible();
@@ -373,7 +375,9 @@ test('reject once: the tool is marked failed and the turn goes on', async () => 
 
 	const conversation = page.getByRole('list', {name: 'Conversation'});
 	const tool = conversation.locator('.gate-message-tool');
-	await expect(tool.locator('.stream-tool-name')).toHaveText('execute_bash: echo hi');
+	await expect(tool.locator('.stream-tool-name')).toHaveText(
+		'execute_bash: echo hi',
+	);
 	await expect(tool.getByText('failed', {exact: true})).toHaveCount(1);
 	await expect(conversation).toContainText('Tool denied.');
 	await expect(turnEnded(page)).toBeVisible();

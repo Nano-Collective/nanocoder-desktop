@@ -240,6 +240,17 @@ export function App() {
 		replay: activeReplay,
 		pending: workspace.loading || workspace.pending,
 	});
+	const renderComposer =
+		readingChat &&
+		composerState.visible &&
+		(outcome?.status === 'connected' || thread?.runState === 'new');
+	const approvalThread =
+		readingChat && transcript.permissions.length > 0 ? thread?.id : undefined;
+	const [expandedDraftThread, setExpandedDraftThread] = useState<string>();
+	if (expandedDraftThread && expandedDraftThread !== approvalThread)
+		setExpandedDraftThread(undefined);
+	const showSavedDraft =
+		!!approvalThread && expandedDraftThread === approvalThread;
 	const editable = composerState.editable;
 	const centredComposer =
 		composerState.visible &&
@@ -1197,7 +1208,9 @@ export function App() {
 		<OverlayProvider
 			ref={overlays}
 			undoProjectId={projectId}
-			composerVisible={readingChat && composerState.visible && !chatCovered}
+			composerVisible={
+				renderComposer && !chatCovered && (!approvalThread || showSavedDraft)
+			}
 			pendingApprovalCount={transcript.permissions.length}
 			themeChoice={workspaceSettings.settings.theme}
 			effectiveTheme={effectiveTheme}
@@ -1654,6 +1667,10 @@ export function App() {
 							mode={thread.mode}
 							busy={sending}
 							fallbackFocus={composerInput}
+							showDraft={showSavedDraft}
+							onToggleDraft={() =>
+								setExpandedDraftThread(showSavedDraft ? undefined : thread.id)
+							}
 							stopping={stopping}
 							onCancel={() => void cancel()}
 							onAnswer={(id, optionId) =>
@@ -1666,9 +1683,8 @@ export function App() {
 					!readingChat ? null : thread?.runState === 'view-only' ? (
 						<ViewOnlyFooter />
 					) : (
-						(outcome?.status === 'connected' || thread?.runState === 'new') &&
-						thread &&
-						composerState.visible && (
+						renderComposer &&
+						thread && (
 							<Composer
 								emptyThread={centredComposer}
 								onOpenFiles={() => showPanel('files')}

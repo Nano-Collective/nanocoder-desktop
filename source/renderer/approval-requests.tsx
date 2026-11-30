@@ -443,6 +443,8 @@ export function ApprovalRequests({
 	mode,
 	busy,
 	fallbackFocus,
+	showDraft = false,
+	onToggleDraft,
 	onCancel,
 	stopping,
 	onAnswer,
@@ -451,6 +453,8 @@ export function ApprovalRequests({
 	mode: NanocoderMode;
 	busy: boolean;
 	fallbackFocus?: React.RefObject<HTMLElement | null>;
+	showDraft?: boolean;
+	onToggleDraft?(): void;
 	onCancel?(): void;
 	stopping?: boolean;
 	onAnswer(id: string, optionId: string): Promise<IpcResult<null>>;
@@ -461,7 +465,6 @@ export function ApprovalRequests({
 		() => new Set(),
 	);
 	const [visibleId, setVisibleId] = React.useState<string | null>(null);
-	const [showDraft, setShowDraft] = React.useState(false);
 	const ordered = React.useMemo(() => {
 		const visible = requests.find(request => request.id === visibleId);
 		return visible
@@ -471,10 +474,7 @@ export function ApprovalRequests({
 	const active = ordered[0];
 	const questionId = openQuestionId(ordered, collapsed);
 	React.useEffect(() => {
-		if (!active) {
-			setVisibleId(null);
-			setShowDraft(false);
-		}
+		if (!active) setVisibleId(null);
 	}, [active]);
 	const {container, dialogs, collapsedFocus} = useApprovalFocus(
 		ordered,
@@ -563,11 +563,8 @@ export function ApprovalRequests({
 							))}
 						</details>
 					)}
-					{fallbackFocus && (
-						<Button
-							aria-expanded={showDraft}
-							onClick={() => setShowDraft(value => !value)}
-						>
+					{onToggleDraft && (
+						<Button aria-expanded={showDraft} onClick={onToggleDraft}>
 							{showDraft ? 'Hide saved draft' : 'Show saved draft'}
 						</Button>
 					)}
