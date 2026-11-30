@@ -153,7 +153,8 @@ export function ThreadDetails({
 			>
 				<div data-stream-announcement-host="modal" />
 				<header>
-					<h3>Local workspace</h3>
+					<Icon name="folder" />
+					<h3>{project.displayName}</h3>
 					<button
 						type="button"
 						className="dialog-close"
@@ -165,17 +166,13 @@ export function ThreadDetails({
 				</header>
 				{open && (
 					<>
-						<p className="thread-details-row">
-							<Icon name="folder" />
-							<strong>{project.displayName}</strong>
-						</p>
 						<p
 							className="thread-details-root thread-details-muted"
 							title={project.canonicalRoot}
 						>
 							<bdi>{shortRoot(project.canonicalRoot)}</bdi>
 						</p>
-						<p className="thread-details-row thread-details-thread">
+						<p className="thread-details-row">
 							<Icon name="thread" />
 							<span>
 								<span className="overlay-sr-only">Current thread: </span>

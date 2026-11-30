@@ -35,21 +35,22 @@
 }
 
 .thread-details-dialog header,
+.thread-details-row,
+.thread-details-agents summary,
 .thread-details-changes {
 	display: flex;
 	align-items: center;
 	gap: 8px;
 }
 
-.thread-details-dialog header {
-	justify-content: space-between;
+.thread-details-dialog .dialog-close {
+	margin-inline-start: auto;
 }
 
 .thread-details-dialog h3 {
 	margin: 0;
-	color: var(--colors-on-surface-muted);
-	font-size: 12px;
-	font-weight: 500;
+	font: inherit;
+	font-weight: 600;
 }
 
 .thread-details-dialog p,
@@ -86,13 +87,7 @@
 	margin-inline-start: auto;
 }
 
-.thread-details-row,
-.thread-details-agents summary {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-}
-
+.thread-details-dialog header > svg,
 .thread-details-row svg,
 .thread-details-agents svg {
 	flex: none;
@@ -109,7 +104,7 @@
 	font-size: 12px;
 }
 
-.thread-details-dialog .thread-details-thread,
+.thread-details-dialog .thread-details-row + .thread-details-row,
 .thread-details-agents {
 	margin-top: 10px;
 	padding-top: 10px;

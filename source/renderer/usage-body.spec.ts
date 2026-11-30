@@ -43,6 +43,7 @@ test('loaded activity and the latest report retain their own scopes', t => {
 	t.true(html.includes('<dt>Your messages</dt><dd>2</dd>'));
 	t.true(html.includes('<dt>Tool calls</dt><dd>1</dd>'));
 	t.true(html.includes('23 / 100 tokens'));
+	t.regex(html, /<meter[^>]+max="100" value="23"/);
 	t.true(html.includes('2 EUR'));
 	t.true(html.includes('<dt>Output tokens</dt><dd>0</dd>'));
 	t.true(html.includes('<dt>Estimated cost</dt><dd>0 USD</dd>'));
@@ -66,8 +67,35 @@ test('ACP zero padding is ambiguous for total-only and one-sided token reports',
 				},
 			],
 		});
-		t.true(html.includes('<dt>Total tokens</dt><dd>400</dd>'));
+		t.true(
+			/Total tokens<\/dt><dd>(?:<meter[^>]*><\/meter>)?400<\/dd>/.test(html),
+		);
+		t.is(html.includes('<meter'), inputTokens > 0 || outputTokens > 0);
 		t.is(html.includes('Input tokens'), inputTokens > 0);
 		t.is(html.includes('Output tokens'), outputTokens > 0);
 	}
+});
+
+test('partial token counts share one scale and retain an explicit zero', t => {
+	const html = render({
+		...emptyTranscript,
+		items: [
+			{
+				kind: 'turn-metadata',
+				metadata: {
+					usage: {inputTokens: 60, thoughtTokens: 12, cachedReadTokens: 0},
+				},
+			},
+		],
+	});
+	t.deepEqual(
+		Array.from(
+			html.matchAll(
+				/<meter aria-hidden="true" min="0" max="60" value="(\d+)"/g,
+			),
+			match => match[1],
+		),
+		['60', '12', '0'],
+	);
+	t.false(html.includes('Total tokens'));
 });
