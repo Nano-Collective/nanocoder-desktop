@@ -488,11 +488,15 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	await expect(filename).toHaveText(name);
 	expect(
 		await filename.evaluate(node => {
-			const text = document.createRange();
+			const text = node.ownerDocument.createRange();
 			text.selectNodeContents(node);
 			const box = node.getBoundingClientRect();
-			return [...text.getClientRects()].every(
-				line => line.left >= box.left - 1 && line.right <= box.right + 1,
+			const lines = [...text.getClientRects()];
+			return (
+				lines.length > 1 &&
+				lines.every(
+					line => line.left >= box.left - 1 && line.right <= box.right + 1,
+				)
 			);
 		}),
 	).toBe(true);
