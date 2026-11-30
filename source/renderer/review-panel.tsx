@@ -32,7 +32,7 @@ import {
 	setFindQuery,
 	stepFind,
 } from '@/renderer/find-model';
-import {focusReturn, keyHint} from '@/renderer/overlay-model';
+import {keyHint} from '@/renderer/overlay-model';
 import {
 	defaultSide,
 	describeEntry,
@@ -186,22 +186,18 @@ function DiffView({
 		[shown],
 	);
 	const headerCount = Math.max(0, firstBody);
-	const sourceHeaders = React.useMemo(
-		() =>
-			shown
-				.slice(0, headerCount)
-				.map(row => row.text)
-				.join('\n'),
+	const source = React.useRef<HTMLDetailsElement | null>(null);
+	const openedForFind = React.useRef(false);
+	const sourceRows = React.useMemo(
+		() => shown.slice(0, headerCount),
 		[shown, headerCount],
 	);
-	const offset =
-		activeRow !== undefined && activeRow < headerCount ? 0 : headerCount;
 	const scopeLabel = diffScopeLabel(rows.length, MAX_DIFF_ROWS);
 	const updateWindow = React.useCallback(
 		(top: number, height: number) => {
 			const next = diffWindow(
 				shown.length,
-				top + offset * DIFF_ROW_HEIGHT,
+				top + headerCount * DIFF_ROW_HEIGHT,
 				height,
 			);
 			setWindow(current =>
@@ -212,7 +208,7 @@ function DiffView({
 					: next,
 			);
 		},
-		[shown.length, offset],
+		[shown.length, headerCount],
 	);
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
@@ -308,15 +304,15 @@ function DiffView({
 			const element = scroller.current;
 			if (!element) return;
 			const top = scrollTopForRow(
-				index - offset,
+				index - headerCount,
 				element.scrollTop,
 				element.clientHeight,
-				shown.length - offset,
+				shown.length - headerCount,
 			);
 			if (top !== element.scrollTop) element.scrollTop = top;
 			updateWindow(top, element.clientHeight);
 		},
-		[shown.length, offset, updateWindow],
+		[shown.length, headerCount, updateWindow],
 	);
 	const focusRow = (index: number) => {
 		pending.current = index;
@@ -376,8 +372,12 @@ function DiffView({
 		if (!find.open) return;
 		setFind(current => closeFind(current));
 		const fallback = nodes.current.get(tabbable) ?? scroller.current;
-		if (fallback && focusInDiff(diffRoot.current))
-			focusReturn(findOpener.current, fallback)();
+		const opener = findOpener.current;
+		if (focusInDiff(diffRoot.current)) {
+			const target =
+				opener?.isConnected && !opener.matches(':disabled') ? opener : fallback;
+			target?.focus({preventScroll: true});
+		}
 	}, [find.open, tabbable]);
 	const changeFindQuery = React.useCallback(
 		(query: string) => {
@@ -408,13 +408,34 @@ function DiffView({
 		findInput.current?.select();
 	}, [findFocusRequest]);
 	React.useLayoutEffect(() => {
+		const disclosure = source.current;
+		if (
+			activeMatch &&
+			activeMatch.target.rowIndex < headerCount &&
+			disclosure
+		) {
+			pendingHorizontalReveal.current = null;
+			if (!disclosure.open) {
+				openedForFind.current = true;
+				disclosure.open = true;
+			}
+			disclosure.querySelector('.find-hit--active')?.scrollIntoView({
+				block: 'nearest',
+				inline: 'nearest',
+			});
+			return;
+		}
+		if (openedForFind.current) {
+			if (disclosure) disclosure.open = false;
+			openedForFind.current = false;
+		}
 		if (!activeMatch) {
 			pendingHorizontalReveal.current = null;
 			return;
 		}
 		pendingHorizontalReveal.current = activeMatch.id;
 		scrollToRow(activeMatch.target.rowIndex);
-	}, [activeMatch, scrollToRow]);
+	}, [activeMatch, headerCount, scrollToRow]);
 	// Runs once per active-match navigation after the target row mounts, so
 	// manual horizontal panning is never undone by vertical scrolling.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: window changes mount the target row
@@ -498,11 +519,27 @@ function DiffView({
 			/>
 			<header className="diff-header">
 				{headerCount > 0 ? (
-					<details className="diff-source">
-						<summary aria-label={`diff source: ${described}`}>
+					<details ref={source} className="diff-source">
+						<summary
+							onClick={() => {
+								openedForFind.current = false;
+							}}
+						>
 							{label} source
 						</summary>
-						<pre>{sourceHeaders}</pre>
+						<pre>
+							{sourceRows.map((row, index) => {
+								const hits = hitsByRow.get(index);
+								return (
+									<React.Fragment key={diffRowKey(index)}>
+										{index > 0 && '\n'}
+										{hits
+											? findHighlights(row.text, hits, find.activeId)
+											: row.text}
+									</React.Fragment>
+								);
+							})}
+						</pre>
 					</details>
 				) : (
 					<span className="diff-side">{label}</span>
@@ -590,13 +627,13 @@ function DiffView({
 				<div
 					className="diff-spacer"
 					style={{
-						height: (shown.length - offset) * DIFF_ROW_HEIGHT,
+						height: (shown.length - headerCount) * DIFF_ROW_HEIGHT,
 						minWidth: contentWidth.width,
 					}}
 				>
 					{orderedMounted.map(index => {
 						const row = shown[index];
-						if (!row || index < offset) return null;
+						if (!row || index < headerCount) return null;
 						const hits = hitsByRow.get(index);
 						return (
 							<div
@@ -621,7 +658,7 @@ function DiffView({
 										: ''
 								}`}
 								style={{
-									transform: `translateY(${(index - offset) * DIFF_ROW_HEIGHT}px)`,
+									transform: `translateY(${(index - headerCount) * DIFF_ROW_HEIGHT}px)`,
 									height: DIFF_ROW_HEIGHT,
 									lineHeight: `${DIFF_ROW_HEIGHT}px`,
 								}}

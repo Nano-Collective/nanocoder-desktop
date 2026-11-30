@@ -513,23 +513,73 @@ test('SP-08 GIT-02 GIT-03 the review lists the real work tree, including changes
 	await expect(page.getByText(/git 2\./)).toBeVisible();
 	await source.press('Space');
 	await expect(page.getByText(/git 2\./)).toBeHidden();
-	const diffSource = page.locator(
-		'summary[aria-label="diff source: unstaged changes"]',
+});
+
+test('diff source Find reveals the header without moving the virtual body or losing selection', async () => {
+	await start();
+	put(
+		'README.md',
+		Array.from({length: 400}, (_, i) => `body line ${i + 1}\n`).join(''),
 	);
-	await expect(page.locator('.diff-lines .diff-row--file')).toHaveCount(0);
-	await diffSource.press('Enter');
-	await expect(page.locator('.diff-source pre')).toContainText('diff --git');
-	await diffSource.press('Space');
-	await expect(page.locator('.diff-source pre')).toBeHidden();
+	await filesButton().click();
+	await page.getByRole('tab', {name: 'review'}).click();
 	const diff = page.getByRole('region', {name: 'diff', exact: true});
-	await diff.getByRole('button', {name: 'find', exact: true}).click();
+	const summary = diff.getByText('unstaged source', {exact: true});
+	await expect(summary).toHaveAccessibleName('unstaged source');
+	const headers = diff.locator('.diff-source pre');
+	await summary.press('Enter');
+	await expect(headers).toBeVisible();
+	await summary.press('Space');
+	await expect(headers).toBeHidden();
+
+	const lines = diff.getByRole('listbox');
+	await lines.getByRole('option', {name: /added line 1:/}).click();
+	const find = diff.getByRole('button', {name: 'find', exact: true});
+	await find.click();
 	const query = diff.getByRole('searchbox');
+	const top = await lines.evaluate(element => {
+		element.scrollTop = 800;
+		return element.scrollTop;
+	});
+	expect(top).toBeGreaterThan(0);
 	await query.fill('diff --git');
-	await expect(
-		diff.locator('.diff-row--file mark.find-hit--active'),
-	).toBeInViewport();
+	await expect(headers.locator('mark.find-hit--active')).toBeInViewport();
+	await expect(query).toBeFocused();
+	await expect(lines.locator('.diff-row--file')).toHaveCount(0);
+	expect(await lines.evaluate(element => element.scrollTop)).toBe(top);
 	await query.press('Escape');
-	await expect(diff.locator('.diff-row--file')).toHaveCount(0);
+	await expect(headers).toBeHidden();
+	await expect(find).toBeFocused();
+	expect(await lines.evaluate(element => element.scrollTop)).toBe(top);
+	await expect(
+		lines.getByRole('option', {selected: true}),
+	).toHaveAccessibleName(/added line 1:/);
+
+	await summary.press('Enter');
+	await find.click();
+	await expect(headers.locator('mark.find-hit--active')).toBeInViewport();
+	await query.fill('body line 350');
+	await expect(lines.locator('mark.find-hit--active')).toBeInViewport();
+	await query.press('Escape');
+	await expect(headers).toBeVisible();
+});
+
+test('diff source Find keeps a header-only mode change searchable in the body', async () => {
+	await start();
+	git('config', 'core.filemode', 'false');
+	git('update-index', '--chmod=+x', 'README.md');
+	await filesButton().click();
+	await page.getByRole('tab', {name: 'review'}).click();
+	const diff = page.getByRole('region', {name: 'diff', exact: true});
+	await expect(
+		diff.getByRole('option', {name: /new mode 100755/}),
+	).toBeVisible();
+	await expect(diff.locator('.diff-source')).toHaveCount(0);
+	await diff.getByRole('button', {name: 'find', exact: true}).click();
+	await diff.getByRole('searchbox').fill('100755');
+	await expect(
+		diff.getByRole('listbox').locator('mark.find-hit--active'),
+	).toBeInViewport();
 });
 
 test('SP-08 GIT-05 GIT-04 after a turn the files its tools edited are labelled, with the real diff', async () => {
