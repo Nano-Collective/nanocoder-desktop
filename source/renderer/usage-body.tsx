@@ -44,10 +44,11 @@ export function UsageBody({
 	}
 
 	const usage = latestUsage;
-	// ACP may fill missing input/output counts with zero on a total-only report.
-	const incompleteBreakdown =
+	// ACP pads missing input and output counts when it supplies the full token triple.
+	const hasAcpBreakdown =
 		usage?.totalTokens !== undefined &&
-		usage.totalTokens > (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
+		usage.inputTokens !== undefined &&
+		usage.outputTokens !== undefined;
 	return (
 		<>
 			<p className="dialog-note">Loaded conversation · {thread.title}</p>
@@ -75,7 +76,7 @@ export function UsageBody({
 							const count = usage[key as keyof typeof tokenLabels];
 							if (
 								count === undefined ||
-								(incompleteBreakdown &&
+								(hasAcpBreakdown &&
 									count === 0 &&
 									(key === 'inputTokens' || key === 'outputTokens'))
 							)

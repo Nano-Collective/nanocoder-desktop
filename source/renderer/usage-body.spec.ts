@@ -50,17 +50,24 @@ test('loaded activity and the latest report retain their own scopes', t => {
 	t.false(html.includes('Input tokens'));
 });
 
-test('a total-only ACP report may carry zero-filled input and output counts', t => {
-	const html = render({
-		...emptyTranscript,
-		items: [
-			{
-				kind: 'turn-metadata',
-				metadata: {usage: {totalTokens: 400, inputTokens: 0, outputTokens: 0}},
-			},
-		],
-	});
-	t.true(html.includes('<dt>Total tokens</dt><dd>400</dd>'));
-	t.false(html.includes('Input tokens'));
-	t.false(html.includes('Output tokens'));
+test('ACP zero padding is ambiguous for total-only and one-sided token reports', t => {
+	for (const [inputTokens, outputTokens] of [
+		[0, 0],
+		[400, 0],
+		[0, 400],
+		[320, 80],
+	] as const) {
+		const html = render({
+			...emptyTranscript,
+			items: [
+				{
+					kind: 'turn-metadata',
+					metadata: {usage: {totalTokens: 400, inputTokens, outputTokens}},
+				},
+			],
+		});
+		t.true(html.includes('<dt>Total tokens</dt><dd>400</dd>'));
+		t.is(html.includes('Input tokens'), inputTokens > 0);
+		t.is(html.includes('Output tokens'), outputTokens > 0);
+	}
 });
