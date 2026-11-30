@@ -51,13 +51,17 @@ function holdListStderr(root: string) {
 async function waitForFakeMethod(
 	connection: NanocoderConnection,
 	method: string,
+	count = 1,
 ) {
 	const {stderr} = connection;
 	const write = stderr.write;
 	try {
 		await new Promise<void>(resolve => {
 			const check = () => {
-				if (fakeEvents(stderr.lines()).some(event => event.method === method)) {
+				const seen = fakeEvents(stderr.lines()).filter(
+					e => e.method === method,
+				);
+				if (seen.length >= count) {
 					resolve();
 				}
 			};
@@ -1090,6 +1094,7 @@ test("BRW-18 turns Nanocoder's own browser off on new and resumed sessions, read
 });
 
 test('BRW-18 a session whose browser Nanocoder does not confirm off is refused and closed, before its mode is set (DEC-48)', async t => {
+	t.timeout(10_000);
 	const connection = await connect(fakeProject('no-disabled-echo'), {
 		disabledTools: () => ['browser'],
 	});
@@ -1105,6 +1110,7 @@ test('BRW-18 a session whose browser Nanocoder does not confirm off is refused a
 			"Nanocoder did not confirm that its own browser tool is off for this session. Update Nanocoder, or allow Nanocoder's browser in the browser tab.",
 		);
 	}
+	await waitForFakeMethod(connection, 'session/close', 2);
 	const methods = fakeEvents(connection.stderr.lines()).map(e => e.method);
 	t.false(methods.includes('session/set_mode'));
 	t.is(methods.filter(method => method === 'session/close').length, 2);
