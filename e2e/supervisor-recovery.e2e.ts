@@ -432,7 +432,7 @@ test('ordinary reopen preserves the existing conversation when no replay is prod
 	const expected = [
 		/fixture conversation$/,
 		/^Working on it\.$/,
-		/execute_bash: echo hi$/,
+		/execute_bash: echo hi\s+failed$/,
 		/^Tool denied\.$/,
 	];
 	const before = await conversation.innerText();
