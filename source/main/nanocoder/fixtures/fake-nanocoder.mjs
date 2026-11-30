@@ -235,6 +235,7 @@ async function resume(id, params) {
 		});
 		return;
 	}
+	if (mode === 'die-on-resume') process.exit(3);
 	if (mode === 'resume-fails') {
 		send({id, error: {code: -32603, message: 'Internal error'}});
 		return;
