@@ -230,8 +230,13 @@ test('direct bridge additions refresh empty recents without reload or project ac
 	).toBeEnabled();
 	await expect(recent.locator('.projects-dialog-meta')).toHaveText([
 		otherRoot,
-		`${root} · selected`,
+		root,
 	]);
+	const current = recent.locator('[aria-current="true"]');
+	await expect(current).toHaveCount(1);
+	await expect(current).toHaveAccessibleName('open project');
+	await expect(current).toHaveAccessibleDescription(root);
+	await expect(current.locator('.projects-dialog-check')).toBeVisible();
 	await expect(page.locator('button.project-switch')).toHaveAttribute(
 		'title',
 		root,

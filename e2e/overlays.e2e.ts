@@ -223,7 +223,7 @@ test('overlays match both themes at every width and retain visible keyboard focu
 			).toBeLessThan(1);
 			await expect(palette.locator('.dialog-shell')).toHaveCSS(
 				'box-shadow',
-				'none',
+				'rgba(0, 0, 0, 0.14) 0px 2px 10px 0px',
 			);
 			await expect(
 				page.getByRole('combobox', {
