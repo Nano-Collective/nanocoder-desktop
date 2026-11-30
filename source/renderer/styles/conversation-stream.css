@@ -176,14 +176,6 @@
 	color: var(--colors-primary);
 }
 
-.stream-disclosure::before {
-	content: "▸ ";
-}
-
-details[open] > summary .stream-disclosure::before {
-	content: "▾ ";
-}
-
 .stream-tool-details {
 	padding: var(--spacing-md) 0 var(--spacing-md) var(--spacing-lg);
 	font-size: var(--typography-meta-font-size);
@@ -400,7 +392,7 @@ details[open] > summary .stream-disclosure::before {
 	font-size: var(--typography-meta-font-size);
 }
 
-.gate-message-tool .stream-disclosure::before {
+.stream-disclosure::before {
 	content: "";
 	display: block;
 	width: 6px;
@@ -411,7 +403,7 @@ details[open] > summary .stream-disclosure::before {
 	transform: rotate(45deg);
 }
 
-.gate-message-tool details[open] > summary .stream-disclosure::before {
+details[open] > summary .stream-disclosure::before {
 	transform: rotate(135deg);
 }
 .gate-message-failure {

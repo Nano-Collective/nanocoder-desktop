@@ -146,7 +146,7 @@ test.serial(
 			);
 		};
 		try {
-			// A viewport of 1280 by 800 gives the rail 180 to 420, the workbench 280 to 440 and the bottom 160 to 500.
+			// A 1280 by 800 viewport reserves the pane gutters before clamping each handle.
 			const small = render({rail: 1, workbench: 1, bottom: 1});
 			t.true(small.includes('--shell-rail-width:180px'));
 			t.true(small.includes('--shell-workbench-width:280px'));
@@ -154,8 +154,8 @@ test.serial(
 			t.regex(small, /aria-label="resize sidebar"[^>]*aria-valuenow="180"/);
 			const large = render({rail: 99999, workbench: 99999, bottom: 99999});
 			t.true(large.includes('--shell-rail-width:420px'));
-			t.true(large.includes('--shell-workbench-width:440px'));
-			t.true(large.includes('--shell-bottom-height:500px'));
+			t.true(large.includes('--shell-workbench-width:425px'));
+			t.true(large.includes('--shell-bottom-height:490px'));
 			const ordinary = render({rail: 300, workbench: 400, bottom: 400});
 			t.true(ordinary.includes('--shell-rail-width:300px'));
 			t.true(ordinary.includes('--shell-workbench-width:400px'));

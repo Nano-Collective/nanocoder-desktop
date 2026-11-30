@@ -354,7 +354,9 @@ test('allow once: the tool runs and the turn ends', async () => {
 	await expect(conversation.locator('.stream-author').first()).toHaveText(
 		/^you( \d{2}:\d{2})?$/,
 	);
-	await expect(conversation).toContainText('completed execute_bash: echo hi');
+	const tool = conversation.locator('.gate-message-tool');
+	await expect(tool.locator('.stream-tool-name')).toHaveText('execute_bash: echo hi');
+	await expect(tool.getByText('completed', {exact: true})).toHaveCount(1);
 	await expect(conversation).toContainText('Tool ran.');
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(
@@ -370,7 +372,9 @@ test('reject once: the tool is marked failed and the turn goes on', async () => 
 		.press('2');
 
 	const conversation = page.getByRole('list', {name: 'Conversation'});
-	await expect(conversation).toContainText('failed execute_bash: echo hi');
+	const tool = conversation.locator('.gate-message-tool');
+	await expect(tool.locator('.stream-tool-name')).toHaveText('execute_bash: echo hi');
+	await expect(tool.getByText('failed', {exact: true})).toHaveCount(1);
 	await expect(conversation).toContainText('Tool denied.');
 	await expect(turnEnded(page)).toBeVisible();
 	// Nanocoder confirms the mode set when the session opened (nanocoder#1912); that adds no line to the stream.

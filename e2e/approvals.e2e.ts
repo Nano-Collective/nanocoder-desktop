@@ -127,10 +127,12 @@ test('cancel closes every pending permission as Interrupted, never allowed, and 
 	await expect(page.locator('.ui-badge--interrupted')).toBeVisible();
 	await expect(input()).toBeEnabled();
 	await expect(input()).toBeFocused();
-	await expect(page.locator('.gate-message-tool')).toHaveText([
-		/failed execute_bash: echo call_1/,
-		/failed execute_bash: echo call_2/,
+	const tools = page.locator('.gate-message-tool');
+	await expect(tools.locator('.stream-tool-name')).toHaveText([
+		'execute_bash: echo call_1',
+		'execute_bash: echo call_2',
 	]);
+	await expect(tools.locator('.stream-tool-state')).toHaveText(['failed', 'failed']);
 	await prompt();
 	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	await page.getByRole('button', {name: 'cancel turn', exact: true}).click();
