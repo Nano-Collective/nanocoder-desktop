@@ -338,6 +338,10 @@ export function App() {
 						? 'view-only'
 						: null;
 	const composerInput = useRef<HTMLTextAreaElement>(null);
+	const [pageAttachmentFocus, setPageAttachmentFocus] = useState(0);
+	useLayoutEffect(() => {
+		if (pageAttachmentFocus > 0) composerInput.current?.focus();
+	}, [pageAttachmentFocus]);
 	const retryFocus = useRef(false);
 	const retryScope = useRef<string | null>(null);
 	const retrying = useRef(false);
@@ -1536,9 +1540,7 @@ export function App() {
 													setArchiveFor(null);
 													setImportFor(null);
 													revealChat();
-													requestAnimationFrame(() =>
-														composerInput.current?.focus(),
-													);
+													setPageAttachmentFocus(request => request + 1);
 												}}
 											/>
 										}

@@ -531,12 +531,14 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	expect(
 		await metadata.evaluate(node => node.scrollHeight > node.clientHeight),
 	).toBe(true);
-	await metadata.focus();
+	await details.press('Tab');
 	await expect(metadata).toBeFocused();
 	await page.keyboard.press('ArrowDown');
 	await expect
 		.poll(() => metadata.evaluate(node => node.scrollTop))
 		.toBeGreaterThan(0);
+	await metadata.press('ArrowUp');
+	await expect.poll(() => metadata.evaluate(node => node.scrollTop)).toBe(0);
 	const header = await page.locator('.file-preview-header').boundingBox();
 	const explorer = await page.locator('.files-explorer').boundingBox();
 	const document = await preview.boundingBox();

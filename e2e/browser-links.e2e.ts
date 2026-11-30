@@ -296,6 +296,7 @@ test('BRW-10 a page that changed after it was attached is refused with a reason'
 	await page.getByRole('button', {name: 'send page to chat'}).click();
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/b`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
+	await expect(composer()).toHaveValue('');
 	await expect.poll(browserUrl).toBe(`${origin}/b`);
 	await composer().fill('look');
 	await page.getByRole('button', {name: 'send', exact: true}).click();

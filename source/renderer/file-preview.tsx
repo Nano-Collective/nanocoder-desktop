@@ -36,6 +36,22 @@ function previewName(preview: PreviewState): string {
 	);
 }
 
+function scrollMetadata(event: React.KeyboardEvent<HTMLDivElement>): void {
+	if (
+		(event.key !== 'ArrowDown' && event.key !== 'ArrowUp') ||
+		event.altKey ||
+		event.ctrlKey ||
+		event.metaKey ||
+		event.shiftKey
+	)
+		return;
+	const region = event.currentTarget;
+	const previousTop = region.scrollTop;
+	const lineHeight = Number.parseFloat(getComputedStyle(region).lineHeight);
+	region.scrollTop += event.key === 'ArrowDown' ? lineHeight : -lineHeight;
+	if (region.scrollTop !== previousTop) event.preventDefault();
+}
+
 export function FilePreviewHeader({
 	preview,
 	attachReason,
@@ -68,6 +84,7 @@ export function FilePreviewHeader({
 					className="file-preview-details"
 					role="region"
 					aria-label="file metadata"
+					onKeyDown={scrollMetadata}
 					tabIndex={0}
 				>
 					<p className="file-preview-path">{displayName(preview.path)}</p>
