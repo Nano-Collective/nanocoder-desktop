@@ -146,6 +146,12 @@ export function Composer(props: ComposerProps) {
 					)}
 				</div>
 			)}
+			{props.emptyThread && (
+				<p className="composer-project">
+					<Icon name="folder" />
+					{props.projectName}
+				</p>
+			)}
 			<form
 				className="gate-composer composer"
 				aria-label="composer"
@@ -155,12 +161,6 @@ export function Composer(props: ComposerProps) {
 					send();
 				}}
 			>
-				{props.emptyThread && (
-					<p className="composer-project">
-						<Icon name="folder" />
-						{props.projectName}
-					</p>
-				)}
 				<span id={descriptionId} className="sr-only" aria-hidden="true">
 					{description}
 				</span>
@@ -175,6 +175,7 @@ export function Composer(props: ComposerProps) {
 								className="composer-chip"
 								data-page={chip.page ? true : undefined}
 							>
+								<Icon name={chip.page ? 'browser' : 'file'} size={14} />
 								{chip.page ? (
 									<span className="composer-page-label">
 										<strong>{chip.page.title}</strong>
@@ -189,7 +190,7 @@ export function Composer(props: ComposerProps) {
 									aria-label={`remove ${chip.label}`}
 									onClick={() => props.onRemoveAttachment?.(chip.id)}
 								>
-									remove
+									<Icon name="close" size={14} />
 								</button>
 							</li>
 						))}
@@ -236,87 +237,92 @@ export function Composer(props: ComposerProps) {
 					}}
 				/>
 				<div className="composer-control-rail">
-					{props.onOpenFiles && (
-						<Button
-							aria-label="open files to attach context"
-							disabled={!!props.filesDisabledReason}
-							aria-description={props.filesDisabledReason}
-							title={props.filesDisabledReason ?? 'Attach from Files'}
-							onClick={props.onOpenFiles}
-						>
-							<Icon name="plus" />
-						</Button>
-					)}
-					<Dropdown
-						className="composer-pill composer-mode"
-						placement="up"
-						aria-label="mode for this thread"
-						aria-describedby={noteId}
-						value={props.mode}
-						disabled={!!modeReason}
-						options={modes.map(mode => ({value: mode, label: mode}))}
-						onChange={value => props.onMode(value as NanocoderMode)}
-					/>
-					<button
-						type="button"
-						className="composer-options-toggle"
-						aria-label="mode and project default details"
-						title="mode and project default"
-						aria-expanded={optionsOpen}
-						aria-controls={optionsId}
-						onClick={() => setOptionsOpen(open => !open)}
-					>
-						<Icon name="more" size={16} />
-					</button>
-					{options.length ? (
-						options.map(option => (
-							<Dropdown
-								key={option.id}
-								className={`composer-pill${option.id === 'model' ? ' composer-model' : ''}`}
-								placement="up"
-								aria-label={`${option.id} for ${modelTarget}`}
-								aria-describedby={noteId}
-								value={option.currentValue}
-								disabled={!!modelReason}
-								options={option.options.map(value => ({
-									value: value.value,
-									label: value.name,
-								}))}
-								onChange={value => props.onConfig(option.id, value)}
-							/>
-						))
-					) : (
-						<Button
-							disabled
-							title={modelReason ?? undefined}
-							aria-label={`model and provider for ${modelTarget}`}
+					<div className="composer-control-group composer-input-actions">
+						{props.onOpenFiles && (
+							<Button
+								aria-label="open files to attach context"
+								disabled={!!props.filesDisabledReason}
+								aria-description={props.filesDisabledReason}
+								title={props.filesDisabledReason ?? 'Attach from Files'}
+								onClick={props.onOpenFiles}
+							>
+								<Icon name="plus" />
+							</Button>
+						)}
+						<Dropdown
+							className="composer-pill composer-mode"
+							placement="up"
+							aria-label="mode for this thread"
 							aria-describedby={noteId}
+							value={props.mode}
+							disabled={!!modeReason}
+							options={modes.map(mode => ({value: mode, label: mode}))}
+							onChange={value => props.onMode(value as NanocoderMode)}
+						/>
+						<button
+							type="button"
+							className="composer-options-toggle"
+							aria-label="mode and project default details"
+							title="mode and project default"
+							aria-expanded={optionsOpen}
+							aria-controls={optionsId}
+							onClick={() => setOptionsOpen(open => !open)}
 						>
-							model
+							<Icon name="more" size={16} />
+						</button>
+					</div>
+					<div className="composer-control-group composer-send-actions">
+						{options.length ? (
+							options.map(option => (
+								<Dropdown
+									key={option.id}
+									className={`composer-pill${option.id === 'model' ? ' composer-model' : ''}`}
+									placement="up"
+									aria-label={`${option.id} for ${modelTarget}`}
+									aria-describedby={noteId}
+									value={option.currentValue}
+									disabled={!!modelReason}
+									options={option.options.map(value => ({
+										value: value.value,
+										label: value.name,
+									}))}
+									onChange={value => props.onConfig(option.id, value)}
+								/>
+							))
+						) : (
+							<Button
+								disabled
+								title={modelReason ?? undefined}
+								aria-label={`model and provider for ${modelTarget}`}
+								aria-describedby={noteId}
+							>
+								<Icon name="runtime" size={14} />
+								model
+							</Button>
+						)}
+						{context && (
+							<span className="composer-pill composer-context">
+								ctx {percentage}%
+							</span>
+						)}
+						<Button
+							className="composer-send"
+							type="submit"
+							aria-label="send"
+							title="Send message"
+							data-state={
+								props.running
+									? 'running'
+									: props.editable
+										? 'ready'
+										: 'unavailable'
+							}
+							disabled={!!sendReason || emptyDraft}
+							aria-describedby={descriptionId}
+						>
+							<Icon name="send" size={18} />
 						</Button>
-					)}
-					{context && (
-						<span className="composer-pill composer-context">
-							ctx {percentage}%
-						</span>
-					)}
-					<Button
-						className="composer-send"
-						type="submit"
-						aria-label="send"
-						title="Send message"
-						data-state={
-							props.running
-								? 'running'
-								: props.editable
-									? 'ready'
-									: 'unavailable'
-						}
-						disabled={!!sendReason || emptyDraft}
-						aria-describedby={descriptionId}
-					>
-						<Icon name="send" size={18} />
-					</Button>
+					</div>
 				</div>
 				<p id={helpId} className="sr-only composer-help">
 					<span>{keyHint('↵ send · ⇧↵ newline')}</span>

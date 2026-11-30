@@ -182,6 +182,7 @@ export function focusReturn(target: FocusTarget | null, fallback: FocusTarget) {
 }
 
 export interface Toast {
+	kind?: 'attachment';
 	id: number;
 	message: string;
 	exiting: boolean;
@@ -361,9 +362,11 @@ export function toastQueue(
 		}, 2400);
 	};
 	return {
-		push(message: string) {
+		push(message: string, kind?: Toast['kind']) {
 			if (disposed) return;
-			pending.push({id: ++sequence, message, exiting: false});
+			const toast: Toast = {id: ++sequence, message, exiting: false};
+			if (kind) toast.kind = kind;
+			pending.push(toast);
 			if (!active) next();
 		},
 		dispose() {

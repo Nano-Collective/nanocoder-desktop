@@ -47,7 +47,7 @@ export interface OverlayHandle {
 	open(request: OverlayRequest, opener?: HTMLElement | null): void;
 	close(): void;
 	closeIf(request: OverlayRequest): void;
-	notify(message: string): void;
+	notify(message: string, kind?: Toast['kind']): void;
 	notifyUndo(action: UndoAction): void;
 	selectTheme(theme: ThemeChoice): Promise<boolean>;
 }
@@ -84,6 +84,7 @@ export function WorkspaceNotifications() {
 function Notifications({
 	active,
 	toast,
+	quiet = false,
 	undoToasts,
 	onUndo,
 	error,
@@ -91,6 +92,7 @@ function Notifications({
 }: {
 	active: boolean;
 	toast: Toast | null;
+	quiet?: boolean;
 	undoToasts: UndoToast[];
 	onUndo(toast: UndoToast): void;
 	error: string;
@@ -114,7 +116,7 @@ function Notifications({
 			{active && toast && (
 				<div
 					key={toast.id}
-					className="overlay-toast"
+					className={quiet ? 'overlay-sr-only' : 'overlay-toast'}
 					data-exiting={toast.exiting}
 				>
 					{toast.message}
@@ -172,6 +174,7 @@ export function OverlayProvider({
 	actions,
 	threads = [],
 	undoProjectId = null,
+	composerVisible = false,
 	pendingApprovalCount = 0,
 	themeChoice = 'dark',
 	effectiveTheme = 'dark',
@@ -188,6 +191,7 @@ export function OverlayProvider({
 	actions: PaletteAction[];
 	threads?: PaletteThread[];
 	undoProjectId?: string | null;
+	composerVisible?: boolean;
 	pendingApprovalCount?: number;
 	themeChoice?: ThemeChoice;
 	effectiveTheme?: EffectiveTheme;
@@ -293,8 +297,8 @@ export function OverlayProvider({
 		}
 	}, [current]);
 
-	const notify = useCallback((message: string) => {
-		notifications.current?.push(message);
+	const notify = useCallback((message: string, kind?: Toast['kind']) => {
+		notifications.current?.push(message, kind);
 	}, []);
 	const notifyUndo = useCallback((action: UndoAction) => {
 		undoNotifications.current?.push(action);
@@ -555,6 +559,7 @@ export function OverlayProvider({
 				value={
 					<Notifications
 						active={!opened}
+						quiet={composerVisible && toast?.kind === 'attachment'}
 						toast={toast}
 						undoToasts={undoToasts}
 						onUndo={runUndo}

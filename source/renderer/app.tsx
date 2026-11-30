@@ -750,7 +750,10 @@ export function App() {
 	const attach = (item: PendingAttachment) => {
 		if (!attachKey || attachReason) return;
 		setAttachments(current => addAttachment(current, attachKey, item));
-		overlays.current?.notify(`attached ${labelFor(item)} to your next message`);
+		overlays.current?.notify(
+			`attached ${labelFor(item)} to your next message`,
+			'attachment',
+		);
 	};
 	const copy = useCallback((text: string) => {
 		void copyContent(
@@ -1194,6 +1197,7 @@ export function App() {
 		<OverlayProvider
 			ref={overlays}
 			undoProjectId={projectId}
+			composerVisible={readingChat && composerState.visible && !chatCovered}
 			pendingApprovalCount={transcript.permissions.length}
 			themeChoice={workspaceSettings.settings.theme}
 			effectiveTheme={effectiveTheme}
