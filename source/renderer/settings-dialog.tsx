@@ -1,6 +1,7 @@
 import * as React from 'react';
-import {Icon} from '@/renderer/icons';
+import {profileLabel, profileOptions} from '@/renderer/browser-profile-options';
 import {Dropdown} from '@/renderer/dropdown';
+import {Icon} from '@/renderer/icons';
 import {
 	RuntimeDialogBody,
 	RuntimeDialogFooter,
@@ -11,12 +12,12 @@ import {ShortcutsList} from '@/renderer/shortcuts-list';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
 import {Button} from '@/renderer/ui';
 import type {BrowserProfileList, BrowserSnapshot} from '@/shared/browser';
+import {bodyFonts, codeFonts} from '@/shared/fonts';
 import type {
 	CapabilityGates,
 	DesktopSettings,
 	SettingsPatch,
 } from '@/shared/ipc';
-import {bodyFonts, codeFonts} from '@/shared/fonts';
 import type {RetentionWarnings} from '@/shared/retention';
 
 export type SettingsSection =
@@ -93,13 +94,6 @@ function stepIndex(key: string, current: number, count: number): number | null {
 function focusSibling(event: React.KeyboardEvent<HTMLElement>, index: number) {
 	const item = event.currentTarget.parentElement?.children[index];
 	if (item instanceof HTMLElement) item.focus();
-}
-
-function profileLabel(current: string, profiles: BrowserProfileList): string {
-	if (current === 'project') return "this project's own profile";
-	if (current === 'default') return 'the shared default profile';
-	if (current === 'incognito') return 'incognito';
-	return `the ${profiles.profiles.find(entry => entry.id === current)?.name ?? 'named'} profile`;
 }
 
 function Appearance({
@@ -476,15 +470,7 @@ function Profiles({
 					aria-label="browser profile"
 					value={current}
 					disabled={browser.pending}
-					options={[
-						{value: 'project', label: "this project's own"},
-						{value: 'default', label: 'shared default'},
-						...profiles.profiles.map(entry => ({
-							value: entry.id,
-							label: entry.name,
-						})),
-						{value: 'incognito', label: 'incognito, not saved'},
-					]}
+					options={profileOptions(profiles)}
 					onChange={value => {
 						endConfirm(false);
 						browser.setProfile(value);

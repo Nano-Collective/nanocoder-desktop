@@ -4,8 +4,9 @@
 	flex-direction: column;
 	gap: 8px;
 	min-height: 0;
-	padding: 0 13px 13px;
+	padding: 0 8px 13px;
 	font-size: 13px;
+	container-type: inline-size;
 }
 
 .workbench .sr-only {
@@ -23,11 +24,14 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
+	min-height: 40px;
+	padding-right: 36px;
+	border-bottom: 1px solid var(--colors-stroke);
 }
 
 .workbench-tabs {
 	display: flex;
-	gap: 4px;
+	gap: 2px;
 }
 
 .workbench-tab {
@@ -133,6 +137,14 @@
 
 .file-name {
 	min-width: 0;
+}
+
+.file-name,
+.file-preview-info summary span,
+.composer-chip-label,
+.files-explorer .file-picker-name > span,
+.files-explorer .file-picker-dir,
+.composer-page-label > * {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -212,12 +224,6 @@
 .file-preview-details {
 	max-height: min(8rem, 20dvh);
 	overflow: auto;
-}
-
-.file-preview-info summary span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
 }
 
 .file-preview-info svg {
@@ -568,12 +574,6 @@
 	font-size: 13px;
 }
 
-.composer-chip-label {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .composer-chip-remove {
 	display: grid;
 	place-items: center;
@@ -635,13 +635,6 @@
 	min-width: 0;
 }
 
-.files-explorer .file-picker-name > span,
-.files-explorer .file-picker-dir {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .files-explorer .file-picker-name > span + span {
 	flex-shrink: 0;
 	max-width: 45%;
@@ -663,12 +656,6 @@
 	min-width: 0;
 }
 
-.composer-page-label > * {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
 .composer-page-label > span {
 	color: var(--colors-on-surface-muted);
 }
@@ -681,21 +668,6 @@
 
 .shell-workbench:has(.workbench) > .shell-workbench-header h2 {
 	display: none;
-}
-
-.workbench {
-	container-type: inline-size;
-	padding-inline: 8px;
-}
-
-.workbench-bar {
-	min-height: 40px;
-	padding-right: 36px;
-	border-bottom: 1px solid var(--colors-stroke);
-}
-
-.workbench-tabs {
-	gap: 2px;
 }
 
 @container (max-width: 300px) {

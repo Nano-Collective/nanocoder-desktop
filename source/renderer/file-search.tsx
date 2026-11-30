@@ -7,17 +7,9 @@ import {
 	type FilePickerState,
 	formatTruncationNotice,
 } from '@/renderer/file-picker-controller';
+import {parentPath} from '@/renderer/files-controller';
 import {Icon} from '@/renderer/icons';
 import {displayName} from '@/shared/files';
-
-function splitDirectory(filePath: string): {name: string; directory: string} {
-	const index = filePath.lastIndexOf('/');
-	if (index < 0) return {name: filePath, directory: ''};
-	return {
-		name: filePath.slice(index + 1),
-		directory: filePath.slice(0, index),
-	};
-}
 
 export function FileSearch({
 	projectId,
@@ -42,17 +34,11 @@ export function FileSearch({
 	useEffect(() => {
 		const next = new FilePickerController(window.desktop.files, setState);
 		controller.current = next;
+		next.setProject(projectId);
 		return () => {
 			next.dispose();
 			controller.current = null;
 		};
-	}, []);
-
-	useEffect(() => {
-		const current = controller.current;
-		if (!current) return;
-		current.setProject(projectId);
-		return () => current.close();
 	}, [projectId]);
 
 	const activeId =
@@ -148,63 +134,61 @@ export function FileSearch({
 				</p>
 			)}
 			<div hidden={state.open}>{children}</div>
-			{state.open &&
-				(state.error ? (
-					<p className="palette-empty" role="alert">
-						{state.error}
-					</p>
-				) : state.entries.length > 0 ? (
-					<div
-						id="file-picker-results"
-						role="listbox"
-						aria-label="matching project files"
-						className="palette-results"
-					>
-						{state.entries.map((entry, index) => {
-							const {name, directory} = splitDirectory(entry.path);
-							const selected = index === state.selectedIndex;
-							const dot = name.lastIndexOf('.');
-							const stem = dot > 0 ? name.slice(0, dot) : name;
-							const extension = dot > 0 ? name.slice(dot) : '';
-							return (
-								<div
-									key={entry.path}
-									id={`file-picker-option-${index}`}
-									role="option"
-									aria-label={displayName(entry.path)}
-									tabIndex={-1}
-									aria-selected={selected}
-									className="palette-option file-picker-option"
-									title={displayName(entry.path)}
-									onPointerMove={() => controller.current?.selectIndex(index)}
-									onMouseDown={event => event.preventDefault()}
-									onClick={() => choose(entry.path)}
-									onKeyDown={event => {
-										if (event.key === 'Enter') choose(entry.path);
-									}}
-								>
-									<span className="file-picker-name">
-										<span>{displayName(stem)}</span>
-										{extension && <span>{displayName(extension)}</span>}
+			{state.error ? (
+				<p className="palette-empty" role="alert">
+					{state.error}
+				</p>
+			) : state.entries.length > 0 ? (
+				<div
+					id="file-picker-results"
+					role="listbox"
+					aria-label="matching project files"
+					className="palette-results"
+				>
+					{state.entries.map((entry, index) => {
+						const {name} = entry;
+						const directory = parentPath(entry.path);
+						const selected = index === state.selectedIndex;
+						const dot = name.lastIndexOf('.');
+						const stem = dot > 0 ? name.slice(0, dot) : name;
+						const extension = dot > 0 ? name.slice(dot) : '';
+						return (
+							<div
+								key={entry.path}
+								id={`file-picker-option-${index}`}
+								role="option"
+								aria-label={displayName(entry.path)}
+								tabIndex={-1}
+								aria-selected={selected}
+								className="palette-option file-picker-option"
+								title={displayName(entry.path)}
+								onPointerMove={() => controller.current?.selectIndex(index)}
+								onMouseDown={event => event.preventDefault()}
+								onClick={() => choose(entry.path)}
+								onKeyDown={event => {
+									if (event.key === 'Enter') choose(entry.path);
+								}}
+							>
+								<span className="file-picker-name">
+									<span>{displayName(stem)}</span>
+									{extension && <span>{displayName(extension)}</span>}
+								</span>
+								{directory && (
+									<span className="file-picker-dir">
+										<bdi>{displayName(directory)}</bdi>
 									</span>
-									{directory && (
-										<span className="file-picker-dir">
-											<bdi>{displayName(directory)}</bdi>
-										</span>
-									)}
-								</div>
-							);
-						})}
-					</div>
-				) : state.status === 'loading' ? (
-					<p className="palette-empty" role="status">
-						searching project files…
-					</p>
-				) : (
-					<p className="palette-empty" role="status">
-						no matching files in this project.
-					</p>
-				))}
+								)}
+							</div>
+						);
+					})}
+				</div>
+			) : state.open ? (
+				<p className="palette-empty" role="status">
+					{state.status === 'loading'
+						? 'searching project files…'
+						: 'no matching files in this project.'}
+				</p>
+			) : null}
 		</div>
 	);
 }

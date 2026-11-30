@@ -5,6 +5,7 @@ import {
 	Paperclip,
 } from 'lucide-react';
 import * as React from 'react';
+import {profileLabel, profileOptions} from '@/renderer/browser-profile-options';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
 import {Button} from '@/renderer/ui';
@@ -67,16 +68,6 @@ function downloadText(download: BrowserDownload): string {
 			: 'saving';
 	if (download.state === 'done') return 'saved';
 	return download.state === 'cancelled' ? 'cancelled' : 'failed';
-}
-
-function profileLabel(
-	current: string,
-	profiles: BrowserProfileList | null,
-): string {
-	if (current === 'project') return "this project's own profile";
-	if (current === 'default') return 'the shared default profile';
-	if (current === 'incognito') return 'incognito';
-	return `the ${profiles?.profiles.find(entry => entry.id === current)?.name ?? 'named'} profile`;
 }
 
 function hostOf(url: string): string {
@@ -365,15 +356,7 @@ export function BrowserPanel({
 						aria-label="browser profile"
 						value={current}
 						disabled={!profiles || pending}
-						options={[
-							{value: 'project', label: "this project's own"},
-							{value: 'default', label: 'shared default'},
-							...(profiles?.profiles.map(entry => ({
-								value: entry.id,
-								label: entry.name,
-							})) ?? []),
-							{value: 'incognito', label: 'incognito, not saved'},
-						]}
+						options={profileOptions(profiles)}
 						onChange={value => {
 							setConfirming(null);
 							onProfile(value);
@@ -516,58 +499,30 @@ export function BrowserPanel({
 			)}
 			{blocked && (
 				<div className="browser-notice" role="alert">
-					{blocked.reason === 'public-off' ? (
-						<>
-							<p>
-								{hostOf(blocked.url)} is a public site, and public sites are
-								off. only localhost pages open.
-							</p>
-							<div className="browser-notice-actions">
-								<Button onClick={() => onAllowAndOpen(blocked.url)}>
-									turn on public sites and open it
-								</Button>
-								<Button
-									onClick={() => {
-										setDismissed(blocked.id);
-										address.current?.focus();
-									}}
-								>
-									stay on localhost
-								</Button>
-							</div>
-						</>
-					) : blocked.reason === 'popup' ? (
-						<>
-							<p>
-								a page tried to open a new window. it was blocked, so nothing
-								else opened.
-							</p>
-							<div className="browser-notice-actions">
-								<Button
-									onClick={() => {
-										setDismissed(blocked.id);
-										address.current?.focus();
-									}}
-								>
-									dismiss
-								</Button>
-							</div>
-						</>
-					) : (
-						<>
-							<p>only http and https pages open here.</p>
-							<div className="browser-notice-actions">
-								<Button
-									onClick={() => {
-										setDismissed(blocked.id);
-										address.current?.focus();
-									}}
-								>
-									dismiss
-								</Button>
-							</div>
-						</>
-					)}
+					<p>
+						{blocked.reason === 'public-off'
+							? `${hostOf(blocked.url)} is a public site, and public sites are off. only localhost pages open.`
+							: blocked.reason === 'popup'
+								? 'a page tried to open a new window. it was blocked, so nothing else opened.'
+								: 'only http and https pages open here.'}
+					</p>
+					<div className="browser-notice-actions">
+						{blocked.reason === 'public-off' && (
+							<Button onClick={() => onAllowAndOpen(blocked.url)}>
+								turn on public sites and open it
+							</Button>
+						)}
+						<Button
+							onClick={() => {
+								setDismissed(blocked.id);
+								address.current?.focus();
+							}}
+						>
+							{blocked.reason === 'public-off'
+								? 'stay on localhost'
+								: 'dismiss'}
+						</Button>
+					</div>
 				</div>
 			)}
 			{!snapshot?.blocked && error && (
