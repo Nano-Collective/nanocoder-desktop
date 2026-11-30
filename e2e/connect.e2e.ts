@@ -719,7 +719,9 @@ test('reloading during approval cancels hidden requests and leaves a usable sess
 	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	for (const call of ['call_1', 'call_2']) {
 		const request = cards().getByRole('alertdialog').filter({hasText: call});
-		await request.getByRole('radio', {name: 'Deny'}).press('2');
+		const deny = request.getByRole('radio', {name: 'Deny'});
+		await expect(deny).toBeEnabled();
+		await deny.press('2');
 	}
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(page.getByRole('alert')).toHaveCount(0);
