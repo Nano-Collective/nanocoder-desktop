@@ -163,14 +163,19 @@ export function FileSearch({
 						{state.entries.map((entry, index) => {
 							const {name, directory} = splitDirectory(entry.path);
 							const selected = index === state.selectedIndex;
+							const dot = name.lastIndexOf('.');
+							const stem = dot > 0 ? name.slice(0, dot) : name;
+							const extension = dot > 0 ? name.slice(dot) : '';
 							return (
 								<div
 									key={entry.path}
 									id={`file-picker-option-${index}`}
 									role="option"
+									aria-label={displayName(entry.path)}
 									tabIndex={-1}
 									aria-selected={selected}
 									className="palette-option file-picker-option"
+									title={displayName(entry.path)}
 									onPointerMove={() => controller.current?.selectIndex(index)}
 									onMouseDown={event => event.preventDefault()}
 									onClick={() => choose(entry.path)}
@@ -178,10 +183,13 @@ export function FileSearch({
 										if (event.key === 'Enter') choose(entry.path);
 									}}
 								>
-									<span className="file-picker-name">{displayName(name)}</span>
+									<span className="file-picker-name">
+										<span>{displayName(stem)}</span>
+										{extension && <span>{displayName(extension)}</span>}
+									</span>
 									{directory && (
 										<span className="file-picker-dir">
-											{displayName(directory)}
+											<bdi>{displayName(directory)}</bdi>
 										</span>
 									)}
 								</div>

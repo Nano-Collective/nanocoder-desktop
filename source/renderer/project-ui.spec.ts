@@ -68,7 +68,6 @@ test('recent projects escape names and paths and explain why missing roots canno
 	t.true(
 		html.includes('class="projects-dialog-root" title="/fixture/&lt;script'),
 	);
-	t.true(html.includes('· selected</span>'));
 	t.true(html.includes('· folder missing</span>'));
 	t.true(html.includes('aria-describedby="projects-dialog-meta-0"'));
 	t.true(html.includes('id="projects-dialog-meta-0"'));

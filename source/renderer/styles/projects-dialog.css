@@ -106,6 +106,8 @@ button.projects-dialog-row {
 }
 
 .projects-dialog-root {
+	direction: rtl;
+	text-align: left;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;

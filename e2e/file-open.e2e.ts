@@ -439,10 +439,16 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	const search = page.getByRole('combobox', {
 		name: 'find a file in this project',
 	});
+	await page.getByRole('separator', {name: 'resize side panel'}).press('Home');
+	await expect(page.locator('.shell-workbench')).toHaveCSS('width', '280px');
 	await search.fill('reconciliation-summary');
-	await expect(
-		page.getByRole('option', {name: new RegExp(name)}),
-	).toBeVisible();
+	const result = page.getByRole('option', {name: path, exact: true});
+	await expect(result).toHaveAttribute('title', path);
+	const extension = result.locator('.file-picker-name > :last-child');
+	await expect(extension).toHaveText('.ts');
+	expect(await extension.evaluate(el => el.clientWidth >= el.scrollWidth)).toBe(
+		true,
+	);
 	await search.press('Enter');
 	const preview = page.getByRole('region', {name: `preview of ${name}`});
 	await expect(preview).toBeFocused();

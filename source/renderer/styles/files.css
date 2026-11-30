@@ -619,8 +619,27 @@
 	gap: 0;
 }
 
+.files-explorer .file-picker-name {
+	display: flex;
+	min-width: 0;
+}
+
+.files-explorer .file-picker-name > span,
 .files-explorer .file-picker-dir {
-	text-align: start;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.files-explorer .file-picker-name > span + span {
+	flex-shrink: 0;
+	max-width: 45%;
+}
+
+/* Keep the nearest enclosing folder visible when several filenames match. */
+.files-explorer .file-picker-dir {
+	direction: rtl;
+	text-align: left;
 }
 
 .composer-chip[data-page] {
@@ -757,4 +776,16 @@
 .review-entry .diff-counts {
 	flex: none;
 	white-space: nowrap;
+}
+
+/* File details still exposes exact bytes. Keep them in the row's accessible
+   name when the preview leaves just a narrow strip for the explorer. */
+@container (max-width: 440px) {
+	.files-layout[data-preview="true"] .file-size {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
 }

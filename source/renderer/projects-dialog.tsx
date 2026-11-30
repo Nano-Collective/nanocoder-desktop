@@ -47,13 +47,8 @@ export function ProjectsDialogBody({
 												className="projects-dialog-root"
 												title={project.canonicalRoot}
 											>
-												{project.canonicalRoot}
+												<bdi>{project.canonicalRoot}</bdi>
 											</span>
-											{selected && (
-												<span className="projects-dialog-status">
-													{' · selected'}
-												</span>
-											)}
 											{!available && (
 												<span className="projects-dialog-status">
 													{` · folder ${project.availability}`}
