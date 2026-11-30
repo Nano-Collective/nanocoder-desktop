@@ -245,13 +245,6 @@
 	padding-bottom: 0;
 }
 
-.composer-title {
-	margin: 0 0 18px;
-	text-align: center;
-	font-size: 24px;
-	font-weight: 500;
-}
-
 .composer-project {
 	display: flex;
 	align-items: center;

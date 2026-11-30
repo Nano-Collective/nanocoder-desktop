@@ -2,6 +2,7 @@
 	display: grid;
 	grid-template-columns: var(--spacing-rail-width) minmax(0, 1fr);
 	height: 100dvh;
+	background: var(--colors-surface-elevated);
 	overflow: hidden;
 }
 
@@ -12,7 +13,7 @@
 	min-width: 0;
 	padding: 0 8px 8px;
 	overflow: auto;
-	background: var(--colors-surface-panel);
+	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface-muted);
 	font-size: var(--typography-caption-font-size);
 	border-right: 1px solid var(--colors-stroke);
@@ -58,6 +59,53 @@
 
 .shell-main-area {
 	flex-direction: column;
+	background: var(--colors-surface);
+	border-start-start-radius: 10px;
+	border-end-start-radius: 10px;
+	overflow: clip;
+}
+
+/* A split panel owns the full height beside chat, including its own toolbar.
+   Takeover retains the workspace header and its navigation above the panel. */
+.shell-main-area[data-split="true"] {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) var(--shell-workbench-width);
+	grid-template-rows: auto auto minmax(0, 1fr);
+	grid-template-areas:
+		"title panel"
+		"notice panel"
+		"chat panel";
+}
+
+.shell-main-area[data-split="true"] .shell-canvas {
+	display: contents;
+}
+
+.shell-main-area[data-split="true"] .shell-title-bar {
+	grid-area: title;
+	flex-wrap: wrap;
+	gap: 4px 8px;
+	padding-block: 4px;
+}
+
+.shell-main-area[data-split="true"] .shell-identity {
+	min-width: min(150px, 100%);
+}
+
+.shell-main-area[data-split="true"] .shell-header-actions {
+	margin-inline-start: auto;
+}
+
+.shell-main-area > .toast-region {
+	grid-area: notice;
+}
+
+.shell-chat-column {
+	grid-area: chat;
+}
+
+.shell-workbench {
+	grid-area: panel;
 }
 
 .shell-title-bar {

@@ -131,7 +131,6 @@ export function Composer(props: ComposerProps) {
 		: 0;
 	return (
 		<>
-			{props.emptyThread && <h2 className="composer-title">New thread</h2>}
 			{(sendReason || props.running) && (
 				<div className="composer-hint-row">
 					<p className="gate-hint">{hint}</p>

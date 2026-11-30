@@ -234,7 +234,10 @@ export function AppShell({
 					<footer className="shell-sidebar-footer">{sidebarFooter}</footer>
 				)}
 			</aside>
-			<div className="shell-main-area">
+			<div
+				className="shell-main-area"
+				data-split={Boolean(workbench) && !takeover}
+			>
 				<header className="shell-title-bar">
 					<div className="shell-identity">
 						<h2 title={inThread ? threadTitle : undefined}>

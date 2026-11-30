@@ -13,7 +13,7 @@ Visual decisions remain in [`DESIGN.md`](../DESIGN.md). The M1 workspace follows
 
 The compact project switcher retains recent-root, add and locate actions. While a project is open, a small "in the background" section appears under the thread rail only when another project is running, needs approval, has finished or has failed. Each row opens that project, and the section is not there otherwise (`CHAT-22`). Thread-title search remains a labelled new idea, not part of M1. Today/earlier ordering stays last activity; archive stays separate. The selected thread reports its state in words as well as a glyph.
 
-At 1240, 1020 and 840 CSS pixels the default sidebar measures 260, 232 and 212 pixels. The workbench shares a row with chat when there is room for a 280px panel and a 420px conversation. At 840px and below the panel occupies the conversation canvas. The same takeover applies above 840px when the sidebar leaves too little room. The terminal shares the chat column and fits the available height. Navigation commands reveal the requested destination in either layout.
+At 1240, 1020 and 840 CSS pixels the default sidebar measures 260, 232 and 212 pixels. When there is room for a 280px panel and a 420px conversation, the workbench occupies a full-height column alongside the chat header, notices, conversation and terminal. At 840px and below the panel occupies the conversation canvas. The same takeover applies above 840px when the sidebar leaves too little room. The terminal shares the chat column and fits the available height. Navigation commands reveal the requested destination in either layout.
 
 ## ACP status
 

@@ -8,6 +8,7 @@
 }
 
 .thread-rail {
+	container-type: inline-size;
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	gap: 12px;
@@ -32,7 +33,7 @@
 	min-height: 36px;
 	padding: 4px 8px;
 	border-color: transparent;
-	background: var(--colors-surface-panel);
+	background: var(--colors-surface-elevated);
 	font-size: 13px;
 	line-height: 20px;
 }
@@ -91,7 +92,7 @@
 }
 
 .thread-row:hover {
-	background: var(--colors-surface-elevated);
+	background: var(--colors-stroke-soft);
 }
 
 .thread-row[data-selected="true"] {
@@ -429,4 +430,10 @@
 .project-menu button:hover:not(:disabled),
 .project-menu button:focus-visible {
 	background: var(--colors-surface-panel);
+}
+
+@container (max-width: 215px) {
+	.thread-open:not(:focus-visible):not(:hover) .thread-age {
+		display: none;
+	}
 }

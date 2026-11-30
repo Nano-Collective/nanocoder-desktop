@@ -60,7 +60,11 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 						aria-hidden="true"
 						className={`thread-glyph thread-glyph--${status.tone}`}
 					>
-						{status.glyph}
+						{thread.runState === 'ready' ? (
+							<Icon name="thread" size={14} />
+						) : (
+							status.glyph
+						)}
 					</span>
 					<span className="thread-copy">
 						<span className="thread-title">{thread.title}</span>

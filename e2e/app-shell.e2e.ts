@@ -638,6 +638,13 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 				} else {
 					await expect(chat).toBeVisible();
 					expect((await chat.boundingBox())?.width).toBeGreaterThanOrEqual(420);
+					const panelBox = await panel.boundingBox();
+					const headerBox = await page
+						.locator('.shell-main-area[data-split="true"] > header')
+						.boundingBox();
+					if (!panelBox || !headerBox) throw new Error('Missing split header');
+					expect(panelBox.y).toBe(headerBox.y);
+					expect(headerBox.x + headerBox.width).toBe(panelBox.x);
 				}
 				const close = panel.getByRole('button', {
 					name: width < 932 ? 'back to chat' : 'close panel',
