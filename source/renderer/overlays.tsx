@@ -101,6 +101,7 @@ function Notifications({
 	return (
 		<div
 			className="toast-region"
+			tabIndex={-1}
 			role="status"
 			aria-label="notification"
 			aria-live={active ? 'polite' : 'off'}

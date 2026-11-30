@@ -34,11 +34,15 @@ test.beforeAll(async () => {
 			bin: {nanocoder: 'dist/cli.js'},
 		}),
 	);
-	app = await electron.launch({
-		args: ['.', `--user-data-dir=${path.join(work, 'profile')}`],
+	app = await launchApp('profile');
+});
+
+function launchApp(profile: string) {
+	return electron.launch({
+		args: ['.', `--user-data-dir=${path.join(work, profile)}`],
 		env: qaEnvironment(process.env, {cliPath: cli, nodePath: process.execPath}),
 	});
-});
+}
 
 test.afterAll(async () => {
 	await app?.close();
@@ -380,6 +384,39 @@ test('settled toast contrast passes in both themes and active hosts without focu
 	expect(setting.ok && setting.value.theme).toBe('dark');
 	await page.reload();
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('Tab passes a departing notification on the way to the conversation', async () => {
+	const focusApp = await launchApp('focus-profile');
+	try {
+		const page = await focusApp.firstWindow();
+		await page.setViewportSize({width: 840, height: 900});
+		await page.emulateMedia({reducedMotion: 'reduce'});
+		const time = new Date('2030-01-01T00:00:00Z');
+		await page.clock.install({time});
+		await page.clock.pauseAt(new Date(time.getTime() + 60_000));
+		const palette = page.getByRole('button', {name: 'command palette'});
+		await palette.press('Enter');
+		await page
+			.getByRole('combobox', {name: 'find a thread or action'})
+			.fill('switch to');
+		await page.keyboard.press('Enter');
+		const notification = page.getByRole('status', {name: 'notification'});
+		const toast = notification.getByText(/^switched to (light|dark) theme$/);
+		await expect(toast).toHaveAttribute('data-exiting', 'false');
+		await page.clock.runFor(2400);
+		await expect(toast).toHaveAttribute('data-exiting', 'true');
+		await expect(palette).toBeFocused();
+		await page.keyboard.press('Tab');
+		const conversation = page.getByRole('region', {
+			name: 'conversation',
+			exact: true,
+		});
+		await expect(conversation).toBeFocused();
+		await expect(conversation).toHaveCSS('outline-width', '2px');
+	} finally {
+		await focusApp.close();
+	}
 });
 
 test('projects dialog adds and the palette opens and locates projects through the existing project controls', async () => {
