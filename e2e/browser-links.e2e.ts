@@ -201,9 +201,9 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 	const chips = page.getByRole('list', {name: 'attached to your next message'});
 	await expect(chips.getByText('A page', {exact: true})).toBeVisible();
 	await expect(chips.getByText(origin, {exact: true})).toBeVisible();
-	await expect(
-		page.getByRole('status', {name: 'notification'}),
-	).toContainText('attached A page');
+	await expect(page.getByRole('status', {name: 'notification'})).toContainText(
+		'attached A page',
+	);
 	await expect(page.locator('.overlay-toast')).toHaveCount(0);
 	await expect(composer()).toBeFocused();
 	await composer().fill('what is on this page?');
