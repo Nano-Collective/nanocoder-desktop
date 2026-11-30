@@ -264,12 +264,20 @@
 }
 
 .shell-stream-scroll {
+	position: relative;
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
 	overflow-wrap: anywhere;
 	overscroll-behavior: contain;
 	scrollbar-gutter: stable;
+}
+
+@media (forced-colors: none) {
+	.shell-stream-scroll[data-transcript="true"] {
+		scrollbar-width: none;
+		scrollbar-gutter: auto;
+	}
 }
 
 .shell-stream-tools,

@@ -284,6 +284,7 @@ export function AppShell({
 							<div
 								ref={scroller}
 								className="shell-stream-scroll"
+								data-transcript={followKey !== undefined}
 								role="region"
 								aria-label="conversation"
 								tabIndex={0}

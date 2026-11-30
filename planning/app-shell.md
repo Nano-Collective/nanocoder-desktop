@@ -21,7 +21,7 @@ At 1240, 1020 and 840 CSS pixels the default sidebar measures 260, 232 and 212 p
 
 Runtime in Settings derives ACP ready/exited from the selected project's current supervisor state, not its historical connect result or prompt error. Only ready with an agent produces ready. A stopped/failed process with a reported exit produces exited, showing the actual numeric code when present. Signal-only exits do not invent a code. Other states show no ACP claim. A real ready event after reconnect restores ready. A failed provider turn does not itself imply that the process exited.
 
-The turn badge retains the existing derivation from pending permissions, running prompts and turn/open results. It is independent of the process badge, so a failed turn and a genuinely ready process can appear together.
+The header shows turn status during work, approvals, failures, interruptions and view-only history. An idle conversation leaves this space empty. Settings → Runtime shows the independent process status.
 
 ## Tests and QA
 

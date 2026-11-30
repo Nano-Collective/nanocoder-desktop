@@ -165,6 +165,10 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 		.press('Enter');
 	await expect(page.locator('.file-preview-path')).toHaveText('src/long.ts');
 	await expect(page.locator('.file-preview-meta')).toContainText('line 45');
+	await expect(preview.locator('.cm-scroller')).toHaveCSS(
+		'scrollbar-width',
+		'thin',
+	);
 	await expect(preview.locator('.cm-target-line')).toContainText('line45');
 
 	// Plan file URI inside the project opens preview at its line; external URI stays plain.
@@ -252,6 +256,10 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 		hasText: 'extra202',
 	});
 	await expect(targetA).toBeVisible();
+	await expect(page.locator('.diff-lines')).toHaveCSS(
+		'scrollbar-width',
+		'thin',
+	);
 	await expect(async () => {
 		const inView = await page.evaluate(() => {
 			const scroller = document.querySelector<HTMLElement>('.diff-lines');

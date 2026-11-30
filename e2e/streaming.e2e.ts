@@ -387,6 +387,7 @@ test('transcript follows only at the end and copies exact message and fence text
 	await input.fill(prompt);
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect.poll(itemCount).toBeGreaterThanOrEqual(20);
+	await expect(scroller).toHaveCSS('scrollbar-width', 'none');
 	await expect.poll(atEnd).toBe(true);
 	const firstAgentRow = await page
 		.locator('.gate-message-agent')
@@ -554,6 +555,7 @@ test('fenced copy stays outside long code at narrow widths and after horizontal 
 		const block = page.locator('.stream-code-block');
 		await block.scrollIntoViewIfNeeded();
 		const code = block.locator('pre');
+		await expect(code).toHaveCSS('scrollbar-width', 'thin');
 		await expect
 			.poll(() =>
 				code.evaluate(element => element.scrollWidth > element.clientWidth),
@@ -574,6 +576,15 @@ test('fenced copy stays outside long code at narrow widths and after horizontal 
 			);
 		}
 	}
+	await page.emulateMedia({forcedColors: 'active'});
+	await expect(page.locator('.shell-stream-scroll')).toHaveCSS(
+		'scrollbar-width',
+		'auto',
+	);
+	await expect(page.locator('.stream-code-block pre')).toHaveCSS(
+		'scrollbar-color',
+		'auto',
+	);
 });
 
 test('stream semantics keyboard disclosure reduced motion and both themes at three widths (CHAT-05 CHAT-19 CHAT-20)', async () => {

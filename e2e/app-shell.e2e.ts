@@ -91,6 +91,9 @@ test('Runtime reports child exit, not unrelated provider failure, in both themes
 		}, theme);
 		const folder = project(`exit-${theme}`, 'die-in-turn');
 		await open(folder);
+		await expect(
+			page.locator('.shell-header-actions [role="status"]'),
+		).toHaveCount(0);
 		await expectRuntimeProcess(page, '✓ ACP connected');
 		await page.getByRole('textbox', {name: 'message'}).fill('fixture exit');
 		await page.getByRole('button', {name: 'send', exact: true}).click();

@@ -335,7 +335,7 @@ export function App() {
 					? 'interrupted'
 					: thread?.runState === 'view-only'
 						? 'view-only'
-						: 'ready';
+						: null;
 	const composerInput = useRef<HTMLTextAreaElement>(null);
 	const retryFocus = useRef(false);
 	const retryScope = useRef<string | null>(null);
@@ -1605,7 +1605,9 @@ export function App() {
 					</>
 				}
 				statusBadges={
-					readingChat && thread && <StatusBadge status={turnStatus} />
+					readingChat &&
+					thread &&
+					turnStatus && <StatusBadge status={turnStatus} />
 				}
 				streamTools={
 					<>
