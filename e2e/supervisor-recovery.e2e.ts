@@ -407,7 +407,7 @@ test('a failed turn keeps the unsent draft typed while it ran', async () => {
 		.getByRole('main', {name: 'conversation workspace'})
 		.getByRole('region', {name: 'Nanocoder recovery', exact: true});
 	await expect(recovery).toContainText('exit code 3');
-	await expect(recovery).toContainText('Nanocoder stopped unexpectedly');
+	await expect(recovery).toContainText('Nanocoder stopped during the turn');
 	await expect(recovery).toContainText(
 		'your thread and unsent draft are still here.',
 	);

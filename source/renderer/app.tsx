@@ -91,10 +91,7 @@ import {
 	threadSearchPalette,
 } from '@/renderer/thread-palette';
 import {ThreadRail} from '@/renderer/thread-rail';
-import {
-	ThreadRecoveryNotice,
-	ViewOnlyFooter,
-} from '@/renderer/thread-recovery-notice';
+import {ThreadRecoveryNotice} from '@/renderer/thread-recovery-notice';
 import {
 	findTranscriptMatches,
 	type TranscriptFindTarget,
@@ -1681,73 +1678,69 @@ export function App() {
 					)
 				}
 				composer={
-					!readingChat ? null : thread?.runState === 'view-only' ? (
-						<ViewOnlyFooter />
-					) : (
-						renderComposer &&
-						thread && (
-							<Composer
-								emptyThread={centredComposer}
-								onOpenFiles={() => showPanel('files')}
-								filesDisabledReason={
-									projectId && currentProject?.trusted
-										? undefined
-										: 'open a trusted project first'
-								}
-								draft={draft}
-								editable={editable}
-								sendReason={sendReason}
-								controlReason={
-									rootControlReason ??
-									(modelControls.pending
-										? 'a project control change is pending'
-										: null)
-								}
-								projectName={currentProject?.displayName ?? 'selected project'}
-								projectControls={controlsForThread(
-									modelControls.controls,
-									workspace.activeThreadId,
-								)}
-								mode={thread.mode}
-								defaultMode={currentProject?.defaultMode ?? 'normal'}
-								modePending={thread.nanocoderSessionId === null}
-								running={sending}
-								stopping={connecting || stopping}
-								error={
-									modelControls.error ??
-									(cancellation && !cancellation.ok
-										? cancellation.error.message
-										: null)
-								}
-								commands={transcript.commands ?? []}
-								context={transcript.context}
-								attachments={chips(attached)}
-								onRemoveAttachment={id => {
-									if (attachKey)
-										setAttachments(current =>
-											removeAttachment(current, attachKey, id),
-										);
-									composerInput.current?.focus();
-								}}
-								inputRef={composerInput}
-								onDraft={controls.setDraft}
-								onSend={send}
-								onCancel={() => {
-									void cancel();
-								}}
-								onMode={mode => {
-									void controls.setMode(thread.id, mode);
-								}}
-								onDefault={mode => {
-									void modelControls.setDefault(mode).then(result => {
-										if (result) void projectControls.refresh();
-									});
-								}}
-								onConfig={(id, value) => {
-									void modelControls.setConfig(id, value);
-								}}
-							/>
-						)
+					renderComposer &&
+					thread && (
+						<Composer
+							emptyThread={centredComposer}
+							onOpenFiles={() => showPanel('files')}
+							filesDisabledReason={
+								projectId && currentProject?.trusted
+									? undefined
+									: 'open a trusted project first'
+							}
+							draft={draft}
+							editable={editable}
+							sendReason={sendReason}
+							controlReason={
+								rootControlReason ??
+								(modelControls.pending
+									? 'a project control change is pending'
+									: null)
+							}
+							projectName={currentProject?.displayName ?? 'selected project'}
+							projectControls={controlsForThread(
+								modelControls.controls,
+								workspace.activeThreadId,
+							)}
+							mode={thread.mode}
+							defaultMode={currentProject?.defaultMode ?? 'normal'}
+							modePending={thread.nanocoderSessionId === null}
+							running={sending}
+							stopping={connecting || stopping}
+							error={
+								modelControls.error ??
+								(cancellation && !cancellation.ok
+									? cancellation.error.message
+									: null)
+							}
+							commands={transcript.commands ?? []}
+							context={transcript.context}
+							attachments={chips(attached)}
+							onRemoveAttachment={id => {
+								if (attachKey)
+									setAttachments(current =>
+										removeAttachment(current, attachKey, id),
+									);
+								composerInput.current?.focus();
+							}}
+							inputRef={composerInput}
+							onDraft={controls.setDraft}
+							onSend={send}
+							onCancel={() => {
+								void cancel();
+							}}
+							onMode={mode => {
+								void controls.setMode(thread.id, mode);
+							}}
+							onDefault={mode => {
+								void modelControls.setDefault(mode).then(result => {
+									if (result) void projectControls.refresh();
+								});
+							}}
+							onConfig={(id, value) => {
+								void modelControls.setConfig(id, value);
+							}}
+						/>
 					)
 				}
 			>

@@ -270,7 +270,7 @@ const drivers: CaptureState[] = [
 				.first();
 			await expect(recovery).toContainText('exit code 3');
 			await expect(recovery).toContainText(
-				'Nanocoder stopped before it was ready (exit code 3)',
+				'Nanocoder could not start (exit code 3)',
 				{timeout: 15_000},
 			);
 			await expect(recovery.getByRole('button')).toHaveText([

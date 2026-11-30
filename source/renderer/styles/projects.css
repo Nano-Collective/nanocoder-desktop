@@ -331,14 +331,6 @@
 	font-size: 13px;
 	line-height: 1.8;
 }
-.view-only-footer {
-	margin: 0;
-	padding-top: 12px;
-	color: var(--colors-on-surface-muted);
-	font-size: 13px;
-	line-height: 1.6;
-	text-align: center;
-}
 
 .welcome-recent-list .ui-button:disabled {
 	color: var(--colors-on-surface-muted);

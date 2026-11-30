@@ -730,8 +730,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 						status: 'failed',
 						exit,
 						activeThreadId: null,
-						reason:
-							'Nanocoder stopped. Start the project again when you are ready.',
+						reason: 'Start the project again when you are ready.',
 					};
 					this.scheduleRetry(entry);
 					this.publish(entry);

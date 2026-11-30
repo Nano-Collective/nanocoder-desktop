@@ -253,7 +253,7 @@ test('redacts secrets in the message', async t => {
 
 test('falls back to the exit code when Nanocoder leaves no message', async t => {
 	const error = await failure(fakeProject('crash'));
-	t.is(error.message, 'Nanocoder stopped before it was ready (exit code 3)');
+	t.is(error.message, 'Nanocoder could not start (exit code 3)');
 });
 
 test('reports a runtime that cannot start', async t => {
@@ -659,11 +659,11 @@ test('does not call Nanocoder stopping during a resume a missing session', async
 test('describes how Nanocoder stopped', t => {
 	t.is(
 		describeExit({code: null, signal: 'SIGKILL'}),
-		'Nanocoder stopped before it was ready (signal SIGKILL)',
+		'Nanocoder could not start (signal SIGKILL)',
 	);
 	t.is(
 		describeExit({code: 2, signal: null}),
-		'Nanocoder stopped before it was ready (exit code 2)',
+		'Nanocoder could not start (exit code 2)',
 	);
 	t.is(describeExit({code: null, signal: null}), 'Nanocoder could not start');
 });
