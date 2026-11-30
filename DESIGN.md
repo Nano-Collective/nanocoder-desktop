@@ -409,6 +409,10 @@ Message times are live only. A user message shows the moment it was sent, and an
 
 Subagents use flat panel cards with reported task/state and truthful unknown values. The only stop action stops the whole owning turn, with its refusal and busy states unchanged. No child transcript tree or per-child cancellation.
 
+The transcript scrolls without a visible track in ordinary color modes. Code, file previews and diffs retain narrow draggable handles when content overflows. System scrollbars take precedence in forced-colors mode.
+
+The sidebar footer opens Usage for the selected conversation. Counts describe the loaded transcript; context, token breakdowns and costs appear only when available. Shortcuts remain in Settings. An idle conversation leaves the header status area empty.
+
 ### Approval shelf
 
 The permission sheet names the action and shows its source, effect and the options Nanocoder offered. Keep one decision prominent, keep the draft available, and make the queued requests discoverable. Keyboard selection, confirmation and the return to the composer belong to the current request. Failed answers remain visible.

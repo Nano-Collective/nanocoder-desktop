@@ -316,6 +316,20 @@ test('100 updates per second keep ordered content and input and scroll response 
 		Array.from({length: 300}, (_, index) => `item ${index + 1}`),
 	);
 	await expect(page.locator('.stream-token-chip')).toHaveText('+400 tok');
+	const usageButton = page.getByRole('button', {name: 'usage and stats'});
+	await usageButton.click();
+	const usage = page.getByRole('dialog', {name: 'usage and stats'});
+	await expect(usage.getByText('Total tokens').locator('..')).toHaveText(
+		'Total tokens400',
+	);
+	await expect(
+		usage.getByText('Reported session cost').locator('..'),
+	).toHaveText('Reported session cost0.5 USD');
+	await expect(usage.getByText('Estimated cost').locator('..')).toHaveText(
+		'Estimated cost0.01 USD',
+	);
+	await page.keyboard.press('Escape');
+	await expect(usageButton).toBeFocused();
 	await expect(page.getByRole('progressbar')).toHaveCount(1);
 	await expect(page.locator('.stream-context')).toHaveText(
 		'reported context: 1250 / 10000 tokens · session cost: 0.5 USD',

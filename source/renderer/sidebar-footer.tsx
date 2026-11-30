@@ -5,28 +5,28 @@ import {Button} from '@/renderer/ui';
 interface SidebarFooterProps {
 	runtimeError?: string;
 	onCheckRuntime?(): void;
-	onOpenShortcuts?(opener: HTMLElement): void;
+	onOpenUsage?(opener: HTMLElement): void;
 	onOpenSettings?(opener: HTMLElement): void;
 }
 
 export function SidebarFooter({
 	runtimeError,
 	onCheckRuntime,
-	onOpenShortcuts,
+	onOpenUsage,
 	onOpenSettings,
 }: SidebarFooterProps): React.ReactElement {
 	return (
 		<div className="sidebar-footer">
 			<div className="footer-navigation">
-				{onOpenShortcuts && (
+				{onOpenUsage && (
 					<Button
 						className="footer-icon-button"
-						aria-label="keyboard shortcuts"
+						aria-label="usage and stats"
 						aria-haspopup="dialog"
-						title="Keyboard shortcuts (?)"
-						onClick={event => onOpenShortcuts?.(event.currentTarget)}
+						title="Usage and stats"
+						onClick={event => onOpenUsage?.(event.currentTarget)}
 					>
-						<Icon name="keyboard" /> Shortcuts
+						<Icon name="usage" /> Usage
 					</Button>
 				)}
 				{onOpenSettings && (

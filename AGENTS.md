@@ -116,6 +116,7 @@ Details are in [`planning/architecture.md`](planning/architecture.md); the secur
 | `planning/streaming-conversation.md` | Phase 1.6 stream semantics, metadata boundaries, performance and remaining integration seams |
 | `source/renderer/subagent-run-card.tsx`, `source/renderer/styles/subagents.css` | U.7 flat reported progress, truthful fallback and the owner's whole-turn stop callback |
 | `planning/subagents.md` | Phase 1.10 source limits, SUB-05 composition contract and subagent verification gaps |
+| `source/renderer/usage-body.tsx` | Sidebar Usage dialog for the selected thread’s loaded messages, tools and reported usage (`CHAT-19`). |
 | `source/renderer/recovery-tools.tsx` | Compact process recovery and captured diagnostics review/export controls |
 | `source/renderer/app-shell.tsx`, `source/renderer/styles/app-shell.css` | Compact chronological navigation, constrained chat and optional workbench/bottom slots; open workbench owns the canvas at 840px and below or whenever a split leaves less than 420px for chat |
 | `source/renderer/thread-rail.tsx`, `source/renderer/thread-rail-model.ts` | Plain-prop U.3 chronological groups, state glyphs and thread selection; metadata actions open from the header thread actions dialog; presentation uses `styles/threads.css` |

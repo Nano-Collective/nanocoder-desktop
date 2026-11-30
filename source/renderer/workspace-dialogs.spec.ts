@@ -91,6 +91,7 @@ const runtimeProps = {
 function dialogs(kind: WorkspaceDialog) {
 	return {
 		kind,
+		usage: null,
 		onClose() {},
 		projects: projectProps,
 		runtime: runtimeProps,
@@ -317,6 +318,7 @@ test('each workspace dialog titles itself in the shared shell', t => {
 		truncated: false,
 	};
 	const titles: Array<[WorkspaceDialog, string, string]> = [
+		['usage', 'usage and stats', 'dialog-shell dialog-shell--usage'],
 		['projects', 'your projects', 'dialog-shell projects-dialog'],
 		['capabilities', 'capabilities, with reasons', 'dialog-shell'],
 		['diagnostics', 'review captured diagnostics', 'dialog-shell'],

@@ -597,3 +597,31 @@
 	font-size: 13px;
 	line-height: 1.8;
 }
+
+.dialog-shell--usage {
+	max-height: calc(100dvh - 48px);
+}
+
+.dialog-shell--usage .dialog-body {
+	flex-shrink: 1;
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.usage-metrics {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.usage-metrics > div {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--spacing-xl);
+	padding: 6px 0;
+	border-bottom: 1px solid var(--colors-stroke-soft);
+}
+
+.usage-metrics dd {
+	margin: 0;
+	text-align: end;
+}

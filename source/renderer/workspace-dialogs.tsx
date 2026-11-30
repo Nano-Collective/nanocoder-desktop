@@ -25,7 +25,10 @@ import {
 	type SettingsDialogProps,
 } from '@/renderer/settings-dialog';
 
+import {type ThreadUsage, UsageBody} from '@/renderer/usage-body';
+
 export interface WorkspaceDialogsProps {
+	usage: ThreadUsage | null;
 	kind: WorkspaceDialog;
 	onClose(): void;
 	projects: ProjectsDialogProps;
@@ -38,6 +41,7 @@ export interface WorkspaceDialogsProps {
 // Renders inside the shared overlay dialog, which owns focus return and Escape.
 export function WorkspaceDialogs({
 	kind,
+	usage,
 	onClose,
 	projects,
 	runtime,
@@ -47,6 +51,17 @@ export function WorkspaceDialogs({
 }: WorkspaceDialogsProps): React.ReactElement | null {
 	const closeLabel = 'dismiss dialog';
 	switch (kind) {
+		case 'usage':
+			return (
+				<DialogShell
+					className="dialog-shell--usage"
+					title={workspaceDialogLabels.usage}
+					closeLabel={closeLabel}
+					onClose={onClose}
+				>
+					<UsageBody thread={usage} />
+				</DialogShell>
+			);
 		case 'projects':
 			return (
 				<DialogShell

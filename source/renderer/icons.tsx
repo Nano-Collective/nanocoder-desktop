@@ -5,6 +5,7 @@ import {
 	ArrowLeft,
 	ArrowRight,
 	ArrowUp,
+	ChartNoAxesColumn,
 	ChevronDown,
 	ChevronRight,
 	Copy,
@@ -35,6 +36,7 @@ import * as React from 'react';
 
 export const icons = {
 	archive: Archive,
+	usage: ChartNoAxesColumn,
 	back: ArrowLeft,
 	browser: Globe,
 	close: X,

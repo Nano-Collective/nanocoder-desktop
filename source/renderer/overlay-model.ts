@@ -35,6 +35,7 @@ export type ThreadDialog =
 
 export const workspaceDialogLabels = {
 	projects: 'your projects',
+	usage: 'usage and stats',
 	runtime: 'settings',
 	capabilities: 'capabilities, with reasons',
 	diagnostics: 'review captured diagnostics',

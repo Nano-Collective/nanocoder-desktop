@@ -7,20 +7,20 @@ import {
 	useState,
 } from 'react';
 import {AppShell} from '@/renderer/app-shell';
-import {ArchivedThreads} from '@/renderer/archives-dialog';
 import {ApprovalRequests} from '@/renderer/approval-requests';
+import {ArchivedThreads} from '@/renderer/archives-dialog';
 import logoUrl from '@/renderer/assets/nano-collective-avatar.png';
 import {
 	type AttachmentStore,
 	addAttachment,
 	attachmentKey,
-	type PendingAttachment,
-	promptAttachments,
 	chips,
 	clearAttachments,
 	forgetProjectAttachments,
 	labelFor,
 	MAX_ATTACHMENTS,
+	type PendingAttachment,
+	promptAttachments,
 	removeAttachment,
 } from '@/renderer/attachments';
 import {BackgroundProjects} from '@/renderer/background-projects';
@@ -109,7 +109,6 @@ import {
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useProjects} from '@/renderer/use-projects';
 import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
-import {reviewedPageTitle} from '@/shared/page-title';
 import {useReview} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
 import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
@@ -133,6 +132,7 @@ import type {
 	ProjectFileLocation,
 	ThreadInfo,
 } from '@/shared/ipc';
+import {reviewedPageTitle} from '@/shared/page-title';
 import {REPLAY_FAILURE_REASON, REPLAY_REASON} from '@/shared/thread-replay';
 
 // A dialog only needs the current element; the opener is kept across replacements.
@@ -1126,6 +1126,7 @@ export function App() {
 		},
 	};
 	const workspaceDialogData: Omit<WorkspaceDialogsProps, 'kind' | 'onClose'> = {
+		usage: thread ? {title: thread.title, transcript} : null,
 		projects: {
 			projects: projectControls.projects,
 			activeProjectId: projectId,
@@ -1385,7 +1386,7 @@ export function App() {
 							runtime && !runtime.ok ? runtime.error.message : undefined
 						}
 						onCheckRuntime={checkRuntime}
-						onOpenShortcuts={opener => openOverlay('shortcuts', opener)}
+						onOpenUsage={opener => openDialog('usage', opener)}
 						onOpenSettings={opener => openDialog('settings', opener)}
 					/>
 				}
