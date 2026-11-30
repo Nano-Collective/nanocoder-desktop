@@ -146,12 +146,8 @@ export function FileSearch({
 					className="palette-results"
 				>
 					{state.entries.map((entry, index) => {
-						const {name} = entry;
 						const directory = parentPath(entry.path);
 						const selected = index === state.selectedIndex;
-						const dot = name.lastIndexOf('.');
-						const stem = dot > 0 ? name.slice(0, dot) : name;
-						const extension = dot > 0 ? name.slice(dot) : '';
 						return (
 							<div
 								key={entry.path}
@@ -170,8 +166,7 @@ export function FileSearch({
 								}}
 							>
 								<span className="file-picker-name">
-									<span>{displayName(stem)}</span>
-									{extension && <span>{displayName(extension)}</span>}
+									{displayName(entry.name)}
 								</span>
 								{directory && (
 									<span className="file-picker-dir">

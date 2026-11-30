@@ -484,11 +484,18 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	await search.fill('reconciliation-summary');
 	const result = page.getByRole('option', {name: path, exact: true});
 	await expect(result).toHaveAttribute('title', path);
-	const extension = result.locator('.file-picker-name > :last-child');
-	await expect(extension).toHaveText('.ts');
-	expect(await extension.evaluate(el => el.clientWidth >= el.scrollWidth)).toBe(
-		true,
-	);
+	const filename = result.locator('.file-picker-name');
+	await expect(filename).toHaveText(name);
+	expect(
+		await filename.evaluate(node => {
+			const text = document.createRange();
+			text.selectNodeContents(node);
+			const box = node.getBoundingClientRect();
+			return [...text.getClientRects()].every(
+				line => line.left >= box.left - 1 && line.right <= box.right + 1,
+			);
+		}),
+	).toBe(true);
 	await search.press('Enter');
 	const preview = page.getByRole('region', {name: `preview of ${name}`});
 	await expect(preview).toBeFocused();

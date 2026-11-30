@@ -142,8 +142,6 @@
 .file-name,
 .file-preview-info summary span,
 .composer-chip-label,
-.files-explorer .file-picker-name > span,
-.files-explorer .file-picker-dir,
 .composer-page-label > * {
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -630,19 +628,7 @@
 	gap: 0;
 }
 
-.files-explorer .file-picker-name {
-	display: flex;
-	min-width: 0;
-}
-
-.files-explorer .file-picker-name > span + span {
-	flex-shrink: 0;
-	max-width: 45%;
-}
-
-/* Keep the nearest enclosing folder visible when several filenames match. */
 .files-explorer .file-picker-dir {
-	direction: rtl;
 	text-align: left;
 }
 
