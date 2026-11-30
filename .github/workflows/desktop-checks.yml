@@ -42,7 +42,7 @@ jobs:
           fi
 
   unit:
-    name: Unit Tests (${{ matrix.os }}, Node ${{ matrix.node }})
+    name: Unit Tests (${{ matrix.os }}, Node ${{ matrix.node }}, ${{ matrix.part }})
     if: github.event_name != 'push'
     runs-on: ${{ matrix.os }}
     strategy:
@@ -50,8 +50,13 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest]
         node: ['22', '24']
-        # macOS runners queue for most of a run, so pull requests test macOS on Electron's Node 24 only; Windows keeps both.
-        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"macos-latest","node":"22"}]' || '[]') }}
+        part: ['1', '2']
+        # macOS runners queue for most of a run, so macOS runs in one part, and pull requests test it on Electron's Node 24 only.
+        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"macos-latest","part":"2"},{"os":"macos-latest","node":"22"}]' || '[{"os":"macos-latest","part":"2"}]') }}
+    env:
+      # AVA splits the test files between the parts it finds in these variables.
+      CI_NODE_INDEX: ${{ matrix.os == 'windows-latest' && (matrix.part == '2' && '1' || '0') || '0' }}
+      CI_NODE_TOTAL: ${{ matrix.os == 'windows-latest' && '2' || '1' }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
