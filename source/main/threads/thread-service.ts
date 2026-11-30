@@ -2003,8 +2003,12 @@ export function createThreadService(
 										append(current, [], terminal, false);
 									}
 								}
+								// Detach stops the child, which can reject a still-pending prompt.
+								const live = liveTurns.get(thread.id);
+								const interrupted =
+									scope.aborted && !live?.failure && live?.outcome !== 'failed';
 								updateThread(current, () => ({
-									runState: 'failed',
+									runState: interrupted ? 'interrupted' : 'failed',
 									lastActivityAt: now(),
 								}));
 							}

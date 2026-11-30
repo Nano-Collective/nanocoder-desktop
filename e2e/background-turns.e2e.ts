@@ -25,9 +25,14 @@ const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-bg-')));
 const fakeCli = path.join(work, 'nanocoder', 'dist', 'cli.js');
 let app: ElectronApplication | undefined;
 let page: Page;
-const profiles: string[] = [];
+const profiles = new Set<string>();
 
-async function launch(env: Record<string, string> = {}) {
+async function launch(
+	env: Record<string, string> = {},
+	profile = realpathSync.native(
+		mkdtempSync(path.join(tmpdir(), 'nd-bg-profile-')),
+	),
+) {
 	mkdirSync(path.dirname(fakeCli), {recursive: true});
 	writeFileSync(
 		path.join(work, 'nanocoder', 'package.json'),
@@ -39,10 +44,7 @@ async function launch(env: Record<string, string> = {}) {
 		}),
 	);
 	copyFileSync('source/main/nanocoder/fixtures/fake-nanocoder.mjs', fakeCli);
-	const profile = realpathSync.native(
-		mkdtempSync(path.join(tmpdir(), 'nd-bg-profile-')),
-	);
-	profiles.push(profile);
+	profiles.add(profile);
 	app = await electron.launch({
 		args: ['.', `--user-data-dir=${profile}`],
 		env: qaEnvironment(
@@ -80,6 +82,7 @@ async function launch(env: Record<string, string> = {}) {
 				if (item.type === 'permission') seen.push(item.request.id);
 		});
 	});
+	return profile;
 }
 
 test.afterEach(async () => {
@@ -236,7 +239,7 @@ const quit = () =>
 		.catch(() => undefined);
 
 test('CHAT-22 quitting with an unfinished turn asks first, keeps working when told to, and ends it only when told to', async () => {
-	await launch({NANOCODER_E2E_EXIT_PROMPT: '1'});
+	const profile = await launch({NANOCODER_E2E_EXIT_PROMPT: '1'});
 	await openFolder(project('alpha-quit'));
 	await startTurn();
 	await stubQuitQuestion(0);
@@ -254,6 +257,36 @@ test('CHAT-22 quitting with an unfinished turn asks first, keeps working when to
 	await quit();
 	await closed;
 	app = undefined;
+	await launch({}, profile);
+	await expect(
+		page.getByRole('button', {name: /go.*interrupted/i}),
+	).toBeVisible();
+});
+
+test('CHAT-22 choosing Cancel it and leave during a running prompt persists interrupted on relaunch', async () => {
+	const profile = await launch({NANOCODER_E2E_EXIT_PROMPT: '1'});
+	const folder = project('running-quit');
+	writeFileSync(path.join(folder, '.fake-nanocoder'), 'wait-for-cancel');
+	await openFolder(folder);
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('Wait for the handoff');
+	await input.press('Enter');
+	await expect(page.getByRole('button', {name: 'cancel turn'})).toBeVisible();
+	await stubQuitQuestion(2);
+	const closed = app?.waitForEvent('close');
+	await quit();
+	await closed;
+	app = undefined;
+
+	await launch({}, profile);
+	const interrupted = page.getByRole('button', {
+		name: /Wait for the handoff.*interrupted/i,
+	});
+	await expect(interrupted).toBeVisible();
+	await interrupted.click();
+	await expect(
+		page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeEnabled();
 });
 
 test('CHAT-22 waiting before quitting lets the turn finish, then the app quits by itself', async () => {
