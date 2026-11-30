@@ -19,6 +19,7 @@ import {
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
 const root = path.resolve(import.meta.dirname, '..');
 const shortcut = process.platform === 'darwin' ? 'Meta+p' : 'Control+p';
@@ -129,6 +130,12 @@ test.afterEach(async () => {
 	await app?.close();
 	if (work) rmSync(work, {recursive: true, force: true});
 });
+
+const fileSearch = () =>
+	page.getByRole('combobox', {
+		name: 'find a file in this project',
+		exact: true,
+	});
 
 async function sendMessage(text: string) {
 	const box = page.getByRole('textbox', {name: 'message'});
@@ -369,10 +376,7 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 
 test('the workbench reopens the last tab, returns focus on close and opens Files directly by shortcut', async () => {
 	await start();
-	const toggle = page.getByRole('button', {
-		name: 'Toggle workbench',
-		exact: true,
-	});
+	const toggle = workbenchToggle(page);
 	const files = page.getByRole('tab', {name: 'files', exact: true});
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 	await toggle.click();
@@ -394,9 +398,7 @@ test('the workbench reopens the last tab, returns focus on close and opens Files
 	await expect(toggle).toBeFocused();
 	await page.keyboard.press(shortcut);
 	await expect(files).toHaveAttribute('aria-selected', 'true');
-	const search = page.getByRole('combobox', {
-		name: 'find a file in this project',
-	});
+	const search = fileSearch();
 	await expect(search).toBeFocused();
 	await search.press('Escape');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -405,14 +407,9 @@ test('the workbench reopens the last tab, returns focus on close and opens Files
 
 test('quick open returns to Browser and Review controls and forgets an abandoned search', async () => {
 	await start();
-	await page
-		.getByRole('button', {name: 'Toggle workbench', exact: true})
-		.click();
-	await page.getByRole('tab', {name: 'browser', exact: true}).click();
+	await openWorkbenchTab(page, 'browser');
 	const address = page.locator('.browser-toolbar .browser-address');
-	const search = page.getByRole('combobox', {
-		name: 'find a file in this project',
-	});
+	const search = fileSearch();
 	await address.focus();
 	await page.keyboard.press(shortcut);
 	await expect(search).toBeFocused();
@@ -440,13 +437,11 @@ test('quick open returns to Browser and Review controls and forgets an abandoned
 
 test('quick-open restores the focused file-tree row after displaying results', async () => {
 	await start();
-	await page.getByRole('button', {name: 'Toggle workbench'}).click();
+	await workbenchToggle(page).click();
 	const row = page.getByRole('treeitem', {name: /src/}).first();
 	await row.focus();
 	await page.keyboard.press(shortcut);
-	const search = page.getByRole('combobox', {
-		name: 'find a file in this project',
-	});
+	const search = fileSearch();
 	await search.fill('a.ts');
 	await expect(
 		page.getByRole('listbox', {name: 'matching project files'}),
@@ -483,9 +478,7 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	put(path, 'export const reconciled = true;\n');
 	await page.setViewportSize({width: 1240, height: 400});
 	await page.keyboard.press(shortcut);
-	const search = page.getByRole('combobox', {
-		name: 'find a file in this project',
-	});
+	const search = fileSearch();
 	await page.getByRole('separator', {name: 'resize side panel'}).press('Home');
 	await expect(page.locator('.shell-workbench')).toHaveCSS('width', '280px');
 	await search.fill('reconciliation-summary');
@@ -557,7 +550,7 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 
 test('FILE-05 collapsed folders refresh when re-expanded after on-disk changes', async () => {
 	await start();
-	await page.getByRole('button', {name: 'Toggle workbench'}).click();
+	await workbenchToggle(page).click();
 	const srcRow = page.getByRole('treeitem', {name: /src/});
 	await expect(srcRow).toBeVisible();
 

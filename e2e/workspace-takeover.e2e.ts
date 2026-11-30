@@ -1,6 +1,7 @@
 import {rmSync} from 'node:fs';
 import {expect, test} from '@playwright/test';
 import {launchCapture} from './qa/ui-capture/harness';
+import {openWorkbenchTab} from './qa/workbench';
 
 test('workspace commands reveal their destination during workbench takeover', async () => {
 	const capture = await launchCapture();
@@ -13,8 +14,7 @@ test('workspace commands reveal their destination during workbench takeover', as
 		await expect(message).toBeEnabled();
 		for (const width of [840, 900]) {
 			await page.setViewportSize({width, height: 768});
-			await tool('Toggle workbench').click();
-			await page.getByRole('tab', {name: 'browser', exact: true}).click();
+			await openWorkbenchTab(page, 'browser');
 			await expect(message).toBeHidden();
 			await tool('open terminal').click();
 			await expect(terminal).toBeVisible();
@@ -33,8 +33,7 @@ test('workspace commands reveal their destination during workbench takeover', as
 			await search.press('Enter');
 			await expect(terminal).toBeVisible();
 			await tool('open terminal').click();
-			await tool('Toggle workbench').click();
-			await page.getByRole('tab', {name: 'files', exact: true}).click();
+			await openWorkbenchTab(page, 'files');
 			await tool('new thread').click();
 			await expect(message).toBeFocused();
 			await tool('Toggle workbench').click();

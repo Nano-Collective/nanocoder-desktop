@@ -20,6 +20,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
 const PUBLIC_HOST = 'settings-public.test';
 const paletteKey = process.platform === 'darwin' ? 'Meta+k' : 'Control+k';
@@ -263,10 +264,7 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	await dialog.getByRole('button', {name: 'save', exact: true}).click();
 	await page.keyboard.press('Escape');
 
-	await page
-		.getByRole('button', {name: 'Toggle workbench', exact: true})
-		.click();
-	await page.getByRole('tab', {name: 'browser', exact: true}).click();
+	await openWorkbenchTab(page, 'browser');
 	const browserPanel = page.getByRole('tabpanel', {
 		name: 'browser',
 		exact: true,
@@ -341,9 +339,7 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	// Browser remains closed after clearing profile data and sent zero requests to the server.
 	await expect(browserPanel).toContainText('no page open');
 	expect(serverHits).toBe(hitsBeforeClear);
-	await page
-		.getByRole('button', {name: 'Toggle workbench', exact: true})
-		.click();
+	await workbenchToggle(page).click();
 
 	// Toggling public sites syncs immediately between Settings and BrowserPanel.
 	const reopened = await openSettingsFromFooter();
@@ -358,9 +354,7 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	await expect(publicSitesToggle).toBeChecked();
 	await page.keyboard.press('Escape');
 
-	await page
-		.getByRole('button', {name: 'Toggle workbench', exact: true})
-		.click();
+	await workbenchToggle(page).click();
 	await page.getByRole('button', {name: 'browser options'}).click();
 	const panelPublicSites = browserPanel.getByRole('checkbox', {
 		name: 'allow public sites',
@@ -369,9 +363,7 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	// Turn public sites back off from BrowserPanel and verify Settings sees it.
 	await panelPublicSites.click();
 	await expect(panelPublicSites).not.toBeChecked();
-	await page
-		.getByRole('button', {name: 'Toggle workbench', exact: true})
-		.click();
+	await workbenchToggle(page).click();
 
 	// Close the localhost page so the public default address runs against an empty browser tab.
 	const closed = await page.evaluate(
@@ -407,15 +399,11 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	);
 	await page.keyboard.press('Escape');
 
-	await page
-		.getByRole('button', {name: 'Toggle workbench', exact: true})
-		.click();
+	await workbenchToggle(page).click();
 	await expect(
 		browserPanel.getByText(/is a public site, and public sites are off/),
 	).toBeVisible();
-	await page
-		.getByRole('button', {name: 'Toggle workbench', exact: true})
-		.click();
+	await workbenchToggle(page).click();
 
 	const cleanup = await openSettingsFromFooter();
 	await cleanup.dialog.getByRole('tab', {name: 'browser', exact: true}).click();

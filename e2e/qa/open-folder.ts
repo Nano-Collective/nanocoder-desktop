@@ -3,9 +3,7 @@ import path from 'node:path';
 import {expect, type Page} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 
-// Starts the open-folder command from the header palette and waits for the palette to close.
-// The welcome button exists only before a thread is open, so the palette is the entry in a thread.
-export async function startFolderFromPalette(page: Page): Promise<void> {
+async function findFolderCommand(page: Page) {
 	const palette = page.getByRole('dialog', {
 		name: 'command palette',
 		exact: true,
@@ -22,6 +20,13 @@ export async function startFolderFromPalette(page: Page): Promise<void> {
 	await trigger.click();
 	await search.fill('open a project folder');
 	await expect(command).not.toHaveAttribute('aria-disabled', 'true');
+	return {palette, search};
+}
+
+// Starts the open-folder command from the header palette and waits for the palette to close.
+// The welcome button exists only before a thread is open, so the palette is the entry in a thread.
+export async function startFolderFromPalette(page: Page): Promise<void> {
+	const {palette, search} = await findFolderCommand(page);
 	await expect(search).toHaveAttribute(
 		'aria-activedescendant',
 		'palette-option-action-open-folder',
@@ -79,22 +84,7 @@ export async function openFolderFromPalette(
 			})
 			.toBe(true);
 	}
-	const palette = page.getByRole('dialog', {
-		name: 'command palette',
-		exact: true,
-	});
-	const trigger = page.getByRole('button', {
-		name: 'command palette',
-		exact: true,
-	});
-	const command = page.getByRole('option', {name: /open a project folder/});
-	const search = page.getByRole('combobox', {
-		name: 'find a thread or action',
-		exact: true,
-	});
-	await trigger.click();
-	await search.fill('open a project folder');
-	await expect(command).not.toHaveAttribute('aria-disabled', 'true');
+	const {palette} = await findFolderCommand(page);
 	await page.keyboard.press('Escape');
 	await expect(palette).toBeHidden();
 }
