@@ -48,6 +48,21 @@ function reasonsFor(thread: ThreadInfo, data: ThreadDialogData) {
 function ThreadMenuDialog({thread, data, api}: BodyProps) {
 	const reasons = reasonsFor(thread, data);
 	const reasonId = React.useId();
+	const menu = React.useRef<HTMLDivElement>(null);
+	const focusedCommand = React.useRef<HTMLButtonElement>(null);
+	React.useLayoutEffect(() => {
+		const previous = focusedCommand.current;
+		if (!previous || (previous.isConnected && !previous.disabled)) return;
+		const active = document.activeElement;
+		if (
+			active === previous ||
+			active === document.body ||
+			active === menu.current?.closest('dialog')
+		)
+			menu.current
+				?.querySelector<HTMLButtonElement>('button:not(:disabled)')
+				?.focus();
+	});
 	const commands = [
 		{
 			label: 'rename…',
@@ -80,7 +95,12 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 	const first = commands.find(command => !command.reason);
 	return (
 		<div
+			ref={menu}
 			className="dialog-shell dialog-shell--thread-menu"
+			onFocusCapture={event => {
+				if (event.target instanceof HTMLButtonElement)
+					focusedCommand.current = event.target;
+			}}
 			role="group"
 			aria-label={`thread actions for ${thread.title}`}
 			onKeyDown={event => {

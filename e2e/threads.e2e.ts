@@ -317,6 +317,56 @@ test('the first thread prompt persists its real session before mapped content an
 	}
 });
 
+test('thread actions keep keyboard focus as running and idle commands change', async () => {
+	writeFileSync(
+		path.join(work, 'project', '.fake-nanocoder'),
+		'wait-for-cancel',
+	);
+	await page.getByRole('button', {name: 'open a project folder'}).click();
+	await expect(page.getByRole('textbox', {name: 'message'})).toBeEnabled();
+	const scope = await page.evaluate(async () => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		const ui = await desktop.getUiState({});
+		if (!ui.ok || !ui.value.activeProjectId || !ui.value.activeThreadId)
+			throw new Error('Expected a selected thread');
+		return {
+			projectId: ui.value.activeProjectId,
+			threadId: ui.value.activeThreadId,
+		};
+	});
+	const trigger = page.getByRole('button', {
+		name: 'thread actions',
+		exact: true,
+	});
+	await trigger.press('Enter');
+	const menu = page.getByRole('dialog', {name: 'thread actions', exact: true});
+	const archive = menu.getByRole('button', {name: 'archive thread…'});
+	await archive.focus();
+	const turn = page.evaluate(scope => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		return desktop.promptThread({...scope, text: 'wait for cancellation'});
+	}, scope);
+	const close = menu.getByRole('button', {name: 'close', exact: true});
+	await expect(archive).toBeDisabled();
+	await expect(close).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(trigger).toBeFocused();
+	await trigger.press('Enter');
+	await expect(close).toBeFocused();
+	const stopped = await page.evaluate(scope => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		return desktop.cancelThread(scope);
+	}, scope);
+	expect(stopped.ok).toBe(true);
+	await turn;
+	await expect(close).toHaveCount(0);
+	await expect(menu.locator('button:enabled').first()).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(menu.locator('button:enabled').nth(1)).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(trigger).toBeFocused();
+});
+
 test('rename uses the shared dialog and preserves keyboard focus, draft and thread identity', async () => {
 	await page
 		.getByRole('button', {name: 'open a project folder', exact: true})

@@ -153,9 +153,12 @@
 	background: var(--colors-surface-elevated);
 }
 
+.dialog-shell--confirm .dialog-note {
+	overflow-wrap: anywhere;
+}
+
 .dialog-shell--confirm .dialog-note strong {
 	color: var(--colors-on-surface);
-	overflow-wrap: anywhere;
 }
 
 :is(.dialog-shell--confirm, .dialog-shell--rename, .dialog-shell--other-thread)
