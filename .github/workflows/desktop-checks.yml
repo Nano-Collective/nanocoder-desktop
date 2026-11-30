@@ -62,8 +62,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Windows process recovery can outlast AVA's 10s inactivity watchdog.
-      - run: pnpm test:ava ${{ runner.os == 'Windows' && '--timeout=30s' || '' }}
+      - run: pnpm test:ava
 
   # Fails when the committed notices no longer match the packages the build bundles, or a package has a
   # licence outside scripts/notice-policy.json (REL-06). The script builds first, because the list comes from the bundler.

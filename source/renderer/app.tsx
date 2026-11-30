@@ -283,6 +283,7 @@ export function App() {
 		inspector !== null &&
 		inspector !== 'browser' &&
 		projectId !== null &&
+		!projectControls.pending &&
 		currentProject?.trusted === true;
 	const inspectorOpen = browserTabOpen || filesTabOpen;
 	const [takeover, setTakeover] = useState(false);

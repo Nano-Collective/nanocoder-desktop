@@ -59,11 +59,9 @@ async function waitForFakeMethod(
 		await new Promise<void>(resolve => {
 			const check = () => {
 				const seen = fakeEvents(stderr.lines()).filter(
-					e => e.method === method,
-				);
-				if (seen.length >= count) {
-					resolve();
-				}
+					event => event.method === method,
+				).length;
+				if (seen >= count) resolve();
 			};
 			stderr.write = chunk => {
 				write.call(stderr, chunk);
