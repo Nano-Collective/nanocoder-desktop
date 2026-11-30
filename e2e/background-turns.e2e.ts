@@ -272,6 +272,12 @@ test('CHAT-22 choosing Cancel it and leave during a running prompt persists inte
 	await input.fill('Wait for the handoff');
 	await input.press('Enter');
 	await expect(page.getByRole('button', {name: 'cancel turn'})).toBeVisible();
+	// Cancel is also available during session setup. Quit once the agent has the prompt.
+	await expect(
+		page
+			.getByRole('list', {name: 'Conversation'})
+			.getByText('Working on it.', {exact: true}),
+	).toBeVisible();
 	await stubQuitQuestion(2);
 	const closed = app?.waitForEvent('close');
 	await quit();
