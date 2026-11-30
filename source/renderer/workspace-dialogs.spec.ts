@@ -227,7 +227,6 @@ test('archived rows escape titles and offer unarchive without selection wording'
 	const html = renderToStaticMarkup(
 		createElement(ArchivedThreads, {
 			threads: [thread],
-			projectName: 'fixture',
 			now: new Date('2026-03-20T12:00:00.000Z'),
 			pending: false,
 			onUnarchive() {},
@@ -236,13 +235,12 @@ test('archived rows escape titles and offer unarchive without selection wording'
 	);
 	t.notRegex(html, /<script\b/i);
 	t.true(html.includes('&lt;script&gt;thread&lt;/script&gt;'));
-	t.true(html.includes('fixture · 1 week ago'));
-	t.true(html.includes('restoring a row does not select, resume or send'));
+	t.true(html.includes('>1 week ago</span>'));
+	t.true(html.includes('Open it separately to resume in Nanocoder.'));
 	t.true(html.includes('aria-label="unarchive &lt;script&gt;thread'));
 	const empty = renderToStaticMarkup(
 		createElement(ArchivedThreads, {
 			threads: [],
-			projectName: 'fixture',
 			now: new Date(),
 			pending: false,
 			onUnarchive() {},

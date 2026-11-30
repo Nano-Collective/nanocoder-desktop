@@ -4,7 +4,6 @@ import type {ThreadInfo} from '@/shared/ipc';
 
 interface ArchivesProps {
 	threads: readonly ThreadInfo[];
-	projectName: string | undefined;
 	now: Date;
 	pending: boolean;
 	onBack(): void;
@@ -24,7 +23,6 @@ export function archivedAge(lastActivityAt: string, now: Date): string {
 
 export function ArchivedThreads({
 	threads,
-	projectName,
 	now,
 	pending,
 	onUnarchive,
@@ -61,12 +59,10 @@ export function ArchivedThreads({
 			<Button ref={back} onClick={onBack}>
 				Back to conversation
 			</Button>
-			<h2>Archived threads</h2>
-			<p>{projectName}</p>
 			<div ref={root}>
 				<p>
-					desktop metadata only. restoring a row does not select, resume or send
-					to Nanocoder.
+					Unarchive a thread to return it to the project list. Open it
+					separately to resume in Nanocoder.
 				</p>
 				{rows === 0 ? (
 					<p>no archived threads</p>
@@ -77,9 +73,7 @@ export function ArchivedThreads({
 								<span className="archives-dialog-text">
 									<span className="archives-dialog-title">{thread.title}</span>
 									<span className="archives-dialog-meta">
-										{[projectName, archivedAge(thread.lastActivityAt, now)]
-											.filter(Boolean)
-											.join(' · ')}
+										{archivedAge(thread.lastActivityAt, now)}
 									</span>
 								</span>
 								<Button

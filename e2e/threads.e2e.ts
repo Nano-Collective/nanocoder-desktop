@@ -335,7 +335,25 @@ test('rename uses the shared dialog and preserves keyboard focus, draft and thre
 	await page.keyboard.press('Enter');
 	const menu = page.getByRole('dialog', {name: 'thread actions', exact: true});
 	const rename = menu.getByRole('button', {name: 'rename…', exact: true});
-	await rename.focus();
+	await expect(rename).toBeFocused();
+	const triggerRect = await actions.boundingBox();
+	const menuRect = await menu.boundingBox();
+	if (!triggerRect || !menuRect) throw new Error('Thread menu has no bounds');
+	expect(
+		Math.abs(menuRect.y - triggerRect.y - triggerRect.height),
+	).toBeLessThan(8);
+	expect(menuRect.width).toBeLessThanOrEqual(280);
+	expect(
+		await menu.evaluate(
+			node => getComputedStyle(node, '::backdrop').backgroundColor,
+		),
+	).toBe('rgba(0, 0, 0, 0)');
+	await page.keyboard.press('ArrowDown');
+	await expect(
+		menu.getByRole('button', {name: 'archive thread…'}),
+	).toBeFocused();
+	await page.keyboard.press('ArrowUp');
+	await expect(rename).toBeFocused();
 	await page.keyboard.press('Enter');
 	const dialog = page.getByRole('dialog', {name: 'rename thread', exact: true});
 	const title = dialog.getByRole('textbox', {
@@ -424,6 +442,7 @@ async function openUndoFixture() {
 
 test('#66 archive Undo by shortcut restores and selects the same thread', async () => {
 	const row = await openUndoFixture();
+	const title = await row.locator('.thread-title').innerText();
 	await openThreadActions('archive thread…');
 	const confirmation = page.getByRole('dialog', {
 		name: 'archive thread',
@@ -434,7 +453,7 @@ test('#66 archive Undo by shortcut restores and selects the same thread', async 
 		.click();
 	await expect(confirmation).toHaveCount(0);
 	const undo = page.getByRole('button', {
-		name: 'undo: thread archived',
+		name: `undo: thread archived · ${title}`,
 		exact: true,
 	});
 	await expect(undo).toBeVisible();
@@ -456,7 +475,7 @@ test('#66 composer editing reclaims native text undo while rename Undo stays cli
 	await rename.getByRole('button', {name: 'save title', exact: true}).click();
 	await expect(rename).toHaveCount(0);
 	const undo = page.getByRole('button', {
-		name: 'undo: thread renamed',
+		name: 'undo: thread renamed · temporary fixture title',
 		exact: true,
 	});
 	await expect(undo).toBeVisible();
@@ -481,6 +500,7 @@ test('#66 composer editing reclaims native text undo while rename Undo stays cli
 
 test('#66 remove hides immediately, restores the same row, then expires on a later removal', async () => {
 	const row = await openUndoFixture();
+	const title = await row.locator('.thread-title').innerText();
 	const remove = async () => {
 		await openThreadActions('remove from desktop…');
 		const confirmation = page.getByRole('dialog', {
@@ -494,7 +514,7 @@ test('#66 remove hides immediately, restores the same row, then expires on a lat
 		await expect(row).toHaveCount(0);
 	};
 	const undo = page.getByRole('button', {
-		name: 'undo: thread removed from desktop',
+		name: `undo: thread removed from desktop · ${title}`,
 		exact: true,
 	});
 	await remove();

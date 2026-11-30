@@ -155,7 +155,7 @@
 /* Keep the project-scoped list compact while the rail remains usable. */
 .technical-gate:has(> .session-import-page) {
 	max-width: none;
-	padding: clamp(16px, 6vh, 64px) 12px 20px;
+	padding: 20px 12px;
 }
 .session-import-page {
 	display: grid;
@@ -184,26 +184,10 @@
 		padding-top: 24px;
 	}
 }
-.session-import-header {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	margin-bottom: 12px;
-}
-.session-import-heading {
-	margin: 0;
-	font-size: 24px;
-	font-weight: 400;
-	line-height: 1.35;
-	letter-spacing: -0.65px;
-}
 .session-import-actions {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	margin-bottom: 18px;
 }
 .session-import-back {
 	border-color: transparent;
@@ -217,8 +201,7 @@
 	color: var(--colors-on-surface);
 }
 .session-import-intro {
-	max-width: 670px;
-	margin: 0 0 26px;
+	margin: 0 0 8px;
 	color: var(--colors-on-surface-muted);
 	font-size: 14px;
 	line-height: 1.6;
@@ -232,32 +215,9 @@
 .session-import-note:not(:last-child) {
 	margin-bottom: 18px;
 }
-.session-import-footnote {
-	font-size: 13px;
-	line-height: 1.6;
-}
-.session-import-notice {
-	margin-bottom: 18px;
-	padding: 16px 18px;
-	border-radius: var(--rounded-xl);
-	background: var(--colors-surface-panel);
-	color: var(--colors-on-surface-muted);
-	font-size: 13px;
-	line-height: 1.6;
-}
-.session-import-notice p {
-	margin: 0 0 14px;
-}
-.session-import-notice p:first-child {
-	margin-bottom: 8px;
-	color: var(--colors-on-surface);
-	font-size: 15px;
-	line-height: 1.35;
-}
 .session-import-list {
 	display: grid;
-	gap: 10px;
-	margin: 0 0 24px;
+	margin: 0 0 12px;
 	padding: 0;
 	list-style: none;
 }
@@ -271,13 +231,13 @@
 }
 .session-import-body {
 	display: grid;
-	gap: 5px;
+	gap: 2px;
 	min-width: 0;
 }
 .session-import-title {
 	margin: 0;
 	color: var(--colors-on-surface);
-	font-size: 17px;
+	font-size: 15px;
 	font-weight: 400;
 	line-height: 1.35;
 	overflow-wrap: anywhere;

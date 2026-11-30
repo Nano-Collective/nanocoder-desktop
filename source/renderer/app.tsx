@@ -134,6 +134,7 @@ import type {
 	IpcResult,
 	NanocoderRuntime,
 	ProjectFileLocation,
+	ThreadInfo,
 } from '@/shared/ipc';
 import {REPLAY_FAILURE_REASON, REPLAY_REASON} from '@/shared/thread-replay';
 
@@ -608,29 +609,42 @@ export function App() {
 			document.removeEventListener('pointerdown', endRetryFocus, true);
 	}, []);
 
-	useEffect(
-		() =>
-			window.desktop.onProjectEvent(event => {
-				if (
-					event.type !== 'thread-undo' ||
-					activeProjectRef.current !== event.projectId
-				)
-					return;
-				const message = {
-					archive: 'thread archived',
-					unarchive: 'thread unarchived',
-					remove: 'thread removed from desktop',
-					rename: 'thread renamed',
-				}[event.kind];
-				overlays.current?.notifyUndo({
-					message,
-					expiresAt: event.expiresAt,
-					threadId: event.threadId,
-					undo: () => undoThreadAction(event),
-				});
-			}),
-		[undoThreadAction],
-	);
+	// Removal drops the row before its Undo offer arrives. Keep its display name
+	// in this window only. The other changes publish the updated row first.
+	const removalTarget = useRef<Pick<
+		ThreadInfo,
+		'id' | 'projectId' | 'title'
+	> | null>(null);
+	useEffect(() => {
+		let updated: Pick<ThreadInfo, 'id' | 'title'> | null = null;
+		return window.desktop.onProjectEvent(event => {
+			if (
+				event.projectId !== projectId ||
+				activeProjectRef.current !== projectId
+			)
+				return;
+			if (event.type === 'thread') {
+				updated = {id: event.thread.id, title: event.thread.title};
+				return;
+			}
+			if (event.type !== 'thread-undo') return;
+			const target = event.kind === 'remove' ? removalTarget.current : updated;
+			const name = target?.id === event.threadId ? target.title : null;
+			if (event.kind === 'remove') removalTarget.current = null;
+			const message = {
+				archive: 'thread archived',
+				unarchive: 'thread unarchived',
+				remove: 'thread removed from desktop',
+				rename: 'thread renamed',
+			}[event.kind];
+			overlays.current?.notifyUndo({
+				message: name ? `${message} · ${name}` : message,
+				expiresAt: event.expiresAt,
+				threadId: event.threadId,
+				undo: () => undoThreadAction(event),
+			});
+		});
+	}, [projectId, undoThreadAction]);
 
 	useEffect(() => {
 		return window.desktop.onProjectEvent(event => {
@@ -996,7 +1010,9 @@ export function App() {
 	const deleteGate = gates[projectId ?? '']?.features.delete;
 	const renameDisabledReason = renameGate?.enabled
 		? undefined
-		: (renameGate?.reason ?? 'Nanocoder is not ready');
+		: renameGate
+			? 'Nanocoder cannot rename this saved thread'
+			: 'connect Nanocoder to rename this saved thread';
 	const deleteHistoryDisabledReason = deleteGate?.enabled
 		? undefined
 		: (deleteGate?.reason ?? 'Nanocoder is not ready');
@@ -1084,7 +1100,17 @@ export function App() {
 			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
-			remove: controls.remove,
+			remove: async id => {
+				const target = workspace.threads.find(row => row.id === id);
+				const removal = target
+					? {id, projectId: target.projectId, title: target.title}
+					: null;
+				removalTarget.current = removal;
+				const done = await controls.remove(id);
+				if (!done && removalTarget.current === removal)
+					removalTarget.current = null;
+				return done;
+			},
 			deleteHistory: controls.deleteHistory,
 		},
 	};
@@ -1337,11 +1363,7 @@ export function App() {
 						? () => openOverlay({kind: 'thread-menu', threadId: thread.id})
 						: undefined
 				}
-				projectName={
-					importOpen && currentProject
-						? `${currentProject.displayName} / saved sessions`
-						: currentProject?.displayName
-				}
+				projectName={currentProject?.displayName}
 				sidebarFooter={
 					<SidebarFooter
 						runtimeError={
@@ -1713,7 +1735,6 @@ export function App() {
 						threads={workspace.threads.filter(
 							row => row.archiveState === 'archived',
 						)}
-						projectName={currentProject?.displayName}
 						now={new Date()}
 						pending={pending}
 						onUnarchive={id => void controls.archive(id, false)}
@@ -1729,7 +1750,6 @@ export function App() {
 						{...sessionImports}
 						active
 						focusRequest={importFocus}
-						projectName={currentProject?.displayName}
 						disabledReason={
 							rootBusy
 								? 'stop the project turn before importing'
