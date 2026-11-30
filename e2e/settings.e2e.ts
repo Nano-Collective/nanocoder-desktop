@@ -192,17 +192,13 @@ test('appearance supports dark, light and live system theme in sync with the pal
 	const systemRadio = dialog.getByRole('radio', {name: 'system', exact: true});
 	await systemRadio.click();
 	await expect(systemRadio).toHaveAttribute('aria-checked', 'true');
-	await expect(dialog).toContainText(
-		'stored choice: system · effective theme: dark',
-	);
+	await expect(dialog).toContainText('System theme is currently dark.');
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 
 	// Live OS theme change while system is chosen updates immediately without reload.
 	await page.emulateMedia({colorScheme: 'light'});
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-	await expect(dialog).toContainText(
-		'stored choice: system · effective theme: light',
-	);
+	await expect(dialog).toContainText('System theme is currently light.');
 	await page.keyboard.press('Escape');
 
 	// Live OS theme change while command palette is already open updates its theme action.
@@ -239,8 +235,18 @@ test('browser settings enforce origin policy, show RISK-12 wording and sync with
 	await dialog.getByRole('tab', {name: 'browser', exact: true}).click();
 
 	// Required RISK-12 wording is visible beside the browser controls.
-	await expect(dialog).toContainText(
-		"public browsing controls the desktop's in-app browser only. when Nanocoder's own browser is enabled, Nanocoder can still reach public sites under its own approval policy.",
+	await expect(
+		dialog.getByRole('checkbox', {name: 'allow public sites', exact: true}),
+	).toHaveAccessibleDescription(
+		"public browsing controls the desktop's in-app browser only.",
+	);
+	await expect(
+		dialog.getByRole('checkbox', {
+			name: "nanocoder's own browser",
+			exact: true,
+		}),
+	).toHaveAccessibleDescription(
+		/Nanocoder can still reach public sites under its own approval policy.*sessions started or reopened/,
 	);
 
 	// Disallowed schemes are refused cleanly.
@@ -410,9 +416,8 @@ test('sessions is strictly read-only and shortcuts renders the shared bindings',
 	const {dialog} = await openSettingsFromFooter();
 	await dialog.getByRole('tab', {name: 'sessions', exact: true}).click();
 	const sessionsPanel = dialog.getByRole('tabpanel');
-	await expect(sessionsPanel).toContainText("Nanocoder's own session settings");
 	await expect(sessionsPanel).toContainText(
-		'Nanocoder Desktop does not edit Nanocoder configuration',
+		"Change these limits in Nanocoder's session settings.",
 	);
 	await expect(sessionsPanel.locator('input, select, textarea')).toHaveCount(0);
 
@@ -424,9 +429,10 @@ test('sessions is strictly read-only and shortcuts renders the shared bindings',
 	await expect(shortcutsPanel.locator('.shortcut-list')).toContainText(
 		'find in conversation or open diff',
 	);
-	await expect(shortcutsPanel).toContainText(
-		'custom shortcut editing is planned in a follow-up',
-	);
+	const approval = shortcutsPanel.locator('.shortcut-row').filter({
+		hasText: 'choose an option in the focused approval request',
+	});
+	await expect(approval.locator('kbd')).toHaveText('1–9');
 	await page.keyboard.press('Escape');
 });
 

@@ -109,9 +109,9 @@ test('no results remain keyboard safe', async () => {
 	});
 	const input = palette.getByRole('combobox');
 	await input.fill('no-matching-action');
-	await expect(
-		palette.getByText('no threads or actions found. try a different search.'),
-	).toBeVisible();
+	await expect(palette.getByText('No matches', {exact: true})).toBeVisible();
+	await expect(palette.locator('.overlay-hint')).toHaveCount(0);
+	await expect(input).toBeFocused();
 	await expect(input).toHaveAttribute('aria-expanded', 'false');
 	await expect(palette.getByRole('listbox')).toHaveCount(0);
 	await page.keyboard.press('ArrowDown');
@@ -336,10 +336,7 @@ test('settled toast contrast passes in both themes and active hosts without focu
 			await expect(toast).toHaveAttribute('data-exiting', 'false');
 			await expect(toast).toHaveCSS('opacity', '1');
 			await expect(toast).toHaveCSS('transition-duration', '0s');
-			await expect(toast).toHaveCSS(
-				'border-left-width',
-				host === 'palette' ? '1px' : '0px',
-			);
+			await expect(toast).toHaveCSS('border-left-width', '1px');
 			expect(
 				await toast.evaluate(element =>
 					element.closest('dialog:modal')?.getAttribute('aria-label'),

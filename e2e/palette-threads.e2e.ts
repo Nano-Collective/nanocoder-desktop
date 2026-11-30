@@ -589,9 +589,7 @@ test('empty queries hide threads and command names work without selected-title k
 		palette.getByRole('option', {name: /archive thread/}),
 	).toBeVisible();
 	await input.fill('no fake result matches this');
-	await expect(
-		palette.getByText('no threads or actions found. try a different search.'),
-	).toBeVisible();
+	await expect(palette.getByText('No matches', {exact: true})).toBeVisible();
 	await expect(input).toHaveAttribute('aria-expanded', 'false');
 	await page.keyboard.press('Escape');
 });

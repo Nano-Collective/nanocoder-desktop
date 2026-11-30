@@ -278,34 +278,32 @@
 	margin: clamp(12px, 9.76vh, 80px) auto auto;
 }
 
-.dialog-shell--palette .dialog-head {
-	height: 46px;
-	padding: 8px 16px 0;
-}
-
-.dialog-shell--palette .dialog-head h2 {
-	font-size: 15px;
-	font-weight: 600;
-}
-
-.dialog-shell--palette .dialog-body {
-	padding: 8px 16px 14px;
+.dialog-shell--palette {
+	padding: 10px 12px 12px;
+	border-radius: 12px;
+	max-height: min(517px, calc(100dvh - clamp(12px, 9.76vh, 80px) - 16px));
 }
 
 .dialog-shell--palette .palette-option {
 	padding: 6px 10px;
 }
 
-.dialog-shell--palette {
-	border-radius: 12px;
-	max-height: min(517px, calc(100dvh - clamp(12px, 9.76vh, 80px) - 16px));
+.dialog-shell--palette .palette-search {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-sm);
 }
 
-.dialog-shell--palette .dialog-body {
-	display: flex;
-	flex: 1 1 auto;
-	flex-direction: column;
-	min-height: 0;
+.dialog-shell--palette .palette-search > svg {
+	position: absolute;
+	left: 12px;
+	color: var(--colors-on-surface-muted);
+	pointer-events: none;
+}
+
+.dialog-shell--palette .palette-search input {
+	padding-inline-start: 36px;
 }
 
 .dialog-shell--palette .palette-results {

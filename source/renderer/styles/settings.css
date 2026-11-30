@@ -61,20 +61,27 @@
 	background: var(--colors-surface-panel);
 }
 
-.font-choices label {
-	display: flex;
+.font-choice {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, min(48%, 220px));
 	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
-	padding: 8px 0;
+	gap: 2px 12px;
+	padding: 10px 0;
 }
 
-.font-choices label + label {
+.font-choice + .font-choice {
 	border-top: 1px solid var(--colors-stroke-soft);
 }
 
-.font-choices select {
-	width: min(48%, 220px);
+.font-sample {
+	grid-column: 1;
+	color: var(--colors-on-surface-muted);
+}
+
+.font-choice select {
+	grid-column: 2;
+	grid-row: 1 / 3;
+	width: 100%;
 	padding: 5px;
 	border: 1px solid var(--colors-stroke);
 	border-radius: 5px;
@@ -164,6 +171,59 @@
 	font-size: var(--typography-label-inline-font-size);
 	letter-spacing: var(--typography-label-inline-letter-spacing);
 	line-height: var(--typography-label-inline-line-height);
+}
+
+.settings-preference {
+	display: grid;
+	gap: var(--spacing-md);
+}
+
+.settings-preference h4,
+.settings-section-heading h4 {
+	margin: 0;
+	font-size: var(--typography-body-md-font-size);
+	font-weight: 600;
+}
+
+.settings-section-heading {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--spacing-sm) var(--spacing-lg);
+}
+
+.settings-section-heading + .settings-facts {
+	margin-top: var(--spacing-xs);
+}
+
+.settings-permission {
+	display: grid;
+	gap: var(--spacing-xs);
+}
+
+.settings-permission > p,
+.settings-check + .settings-note {
+	margin: 0;
+	padding-inline-start: calc(13px + var(--spacing-md));
+}
+
+.settings-permission > .settings-callout {
+	padding: var(--spacing-md) var(--spacing-lg);
+}
+
+.settings-body > [role="status"] + .runtime-rows {
+	margin-top: var(--spacing-xl);
+}
+
+.settings-body .shortcut-list kbd {
+	display: inline-block;
+	padding: 1px 6px;
+	border: 1px solid var(--colors-stroke);
+	border-radius: var(--rounded-md);
+	background: var(--colors-surface-panel);
+	color: var(--colors-on-surface);
+	font-family: var(--typography-code-sm-font-family);
+	font-size: var(--typography-meta-font-size);
 }
 
 .settings-note,

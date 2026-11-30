@@ -156,9 +156,7 @@ export const states: CaptureState[] = [
 			const palette = await openPalette(page);
 			await palette.getByRole('combobox').fill('zzz');
 			await expect(
-				palette.getByText(
-					'no threads or actions found. try a different search.',
-				),
+				palette.getByText('No matches', {exact: true}),
 			).toBeVisible();
 		},
 	},

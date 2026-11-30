@@ -601,13 +601,9 @@ export function OverlayProvider({
 				}}
 			>
 				{current === 'palette' && (
-					<DialogShell
-						title="Find a thread or action"
-						closeLabel="close command palette"
-						onClose={close}
-						className="dialog-shell--palette"
-					>
+					<div className="dialog-shell dialog-shell--palette">
 						<div className="palette-search">
+							<Icon name="search" />
 							<input
 								data-autofocus
 								role="combobox"
@@ -648,6 +644,14 @@ export function OverlayProvider({
 									}
 								}}
 							/>
+							<button
+								type="button"
+								className="dialog-close"
+								aria-label="close command palette"
+								onClick={close}
+							>
+								<Icon name="close" />
+							</button>
 						</div>
 						{filtered.length ? (
 							<div
@@ -721,13 +725,15 @@ export function OverlayProvider({
 							</div>
 						) : (
 							<p className="palette-empty" role="status">
-								no threads or actions found. try a different search.
+								No matches
 							</p>
 						)}
-						<p className="overlay-hint">
-							{keyHint('↑↓ move · ↵ choose · esc close')}
-						</p>
-					</DialogShell>
+						{filtered.length > 0 && (
+							<p className="overlay-hint">
+								{keyHint('↑↓ move · ↵ choose · esc close')}
+							</p>
+						)}
+					</div>
 				)}
 				{current === 'shortcuts' && (
 					<DialogShell

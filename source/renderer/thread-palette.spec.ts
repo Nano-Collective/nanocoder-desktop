@@ -84,12 +84,14 @@ test('unavailable thread palette actions give reasons and never invoke their cal
 		[{thread: {...thread, runState: 'running'}}, [true, false, false]],
 		[{thread: {...thread, runState: 'waiting-approval'}}, [true, false, false]],
 		[
-			{renameDisabledReason: 'Nanocoder did not confirm rename'},
+			{renameDisabledReason: 'Nanocoder cannot rename this saved thread'},
 			[true, false, true],
 		],
 	] as const) {
 		const {actions, calls} = fixture(overrides);
 		t.is(actions.length, 3);
+		if ('renameDisabledReason' in overrides)
+			t.is(actions[1]?.disabledReason, overrides.renameDisabledReason);
 		for (const [index, action] of actions.entries()) {
 			const previous = [...calls];
 			t.is(runAction(action), enabled[index]);
