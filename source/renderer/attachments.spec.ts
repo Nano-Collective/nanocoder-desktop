@@ -124,6 +124,7 @@ test('UI-12 the page tile sends its reviewed title and URL for revalidation', t 
 	t.deepEqual(chips([page])[0].page, {
 		title: 'Harbor preview',
 		origin: 'http://localhost:5173',
+		url: page.url,
 	});
 	t.deepEqual(promptAttachments([page]), [
 		{kind: 'browser-page', url: page.url, expectedTitle: page.displayTitle},

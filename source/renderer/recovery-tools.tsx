@@ -72,7 +72,9 @@ function ProcessRecovery({
 						? 'Nanocoder is ready'
 						: preparing
 							? `${state.status} Nanocoder`
-							: 'Nanocoder is not ready'}
+							: state.status === 'failed' && state.exit
+								? 'Nanocoder exited unexpectedly'
+								: 'Nanocoder is not ready'}
 				</p>
 			)}
 			{state.reason && state.reason !== turnFailure && (

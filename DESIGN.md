@@ -422,7 +422,7 @@ A question offers only provided choices, no invented free-text reply. The deskto
 
 The composer uses the elevated surface, 18px corners, a 15px input and a blue focus border. Attached files and pages sit beside the draft. Their chips provide visible confirmation whenever the draft is in view. That border is the only focus mark while typing: the input draws no inner ring. Send is a round button with an arrow icon, filled primary when ready. Compact model/mode controls below the input, with send aligned right. Model, mode and browser profile choices use one custom dropdown: a combobox button with a listbox that opens above the composer, keyboard-driven (arrows, Home, End, Enter, Space, Escape, and typing the start of an option's name to move to it, which opens a closed list on the match without changing the value), with the active option on a primary-soft fill and the selected one in primary ink. Model applies to the whole project; mode changes only between turns; yolo needs native consent and is never restored or a default. State refusals appear beside the locked control. Drafts remain editable and unqueued where allowed.
 
-Only reported context use can produce the context pill/gauge. No token estimate or context figure is fabricated. Helper text uses readable muted ink. Disabled input is not faded to unreadable opacity.
+When Nanocoder reports context use, one read-only indicator beside Send shows the percentage. Its tooltip and accessible value give the exact token counts. Helper text uses readable muted ink. Disabled input is not faded to unreadable opacity.
 
 ### First launch and recovery
 

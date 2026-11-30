@@ -245,6 +245,46 @@ test('UI-12 attaching a page from the compact browser returns to the draft and r
 	await expect(page.locator('.composer-attachments')).toHaveCount(0);
 });
 
+test('BRW-10 replacing an attached page with the same title and origin reveals it in the overflowing composer', async () => {
+	const names = Array.from(
+		{length: 8},
+		(_, i) =>
+			`attachment-${i}-with-a-long-name-that-fills-a-row-in-the-draft.txt`,
+	);
+	for (const name of names) writeFileSync(path.join(work, 'project', name), '');
+	await page.getByRole('button', {name: 'open project files'}).click();
+	const tree = page.getByRole('tree', {name: 'project files'});
+	for (const name of names) {
+		await tree.getByRole('treeitem', {name}).press('Shift+Enter');
+	}
+
+	await page.getByRole('tab', {name: 'browser'}).click();
+	const navigate = async (route: string) => {
+		await page.getByRole('textbox', {name: 'address'}).fill(origin + route);
+		await page.getByRole('button', {name: 'go', exact: true}).click();
+		await expect.poll(browserUrl).toBe(origin + route);
+	};
+	const attach = page.getByRole('button', {name: 'send page to chat'});
+	const list = page.getByRole('list', {name: 'attached to your next message'});
+	await navigate('/first');
+	await attach.click();
+	await expect(list.getByRole('listitem').last()).toContainText('A page');
+	await expect(list.getByRole('listitem')).toHaveCount(names.length + 1);
+	await navigate('/second');
+	await list.evaluate(node => {
+		node.scrollTop = 0;
+	});
+	const distanceToBottom = () =>
+		list.evaluate(
+			node => node.scrollHeight - node.clientHeight - node.scrollTop,
+		);
+	expect(await distanceToBottom()).toBeGreaterThan(1);
+	await attach.click();
+	await expect.poll(distanceToBottom).toBeLessThanOrEqual(1);
+	await expect(list.getByRole('listitem')).toHaveCount(names.length + 1);
+	await expect(list.getByRole('listitem').last()).toContainText('A page');
+});
+
 test('BRW-10 a page that changed after it was attached is refused with a reason', async () => {
 	await page.getByRole('button', {name: 'open browser', exact: true}).click();
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);

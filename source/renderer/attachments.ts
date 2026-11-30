@@ -5,7 +5,7 @@ export const MAX_ATTACHMENTS = 20;
 export interface AttachmentChip {
 	id: string;
 	label: string;
-	page?: {title: string; origin: string};
+	page?: {title: string; origin: string; url: string};
 }
 
 // Attachments belong to one thread and live only in memory until the next
@@ -62,6 +62,7 @@ export function chips(list: readonly PendingAttachment[]): AttachmentChip[] {
 					title:
 						('displayTitle' in item && item.displayTitle) || 'browser page',
 					origin,
+					url: item.url,
 				};
 			} catch {}
 		}

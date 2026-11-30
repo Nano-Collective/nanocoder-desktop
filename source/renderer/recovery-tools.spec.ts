@@ -48,6 +48,22 @@ test('a failed turn announces its reason once and keeps distinct recovery stages
 	}
 });
 
+test('an idle process exit explains what stopped, and a failed turn keeps its own warning', t => {
+	const state = {
+		...supervisor('failed'),
+		exit: {code: 3, signal: null},
+		reason: 'Start the project again when you are ready.',
+	};
+	const idle = render(state, null);
+	t.true(idle.includes('Nanocoder exited unexpectedly'));
+	t.true(idle.includes('exit code 3'));
+	t.true(idle.includes(state.reason));
+	const stoppedTurn = render(state, failure);
+	t.false(stoppedTurn.includes('Nanocoder exited unexpectedly'));
+	t.is(count(stoppedTurn, failure), 1);
+	t.true(stoppedTurn.includes('exit code 3'));
+});
+
 test('a turn failure with a ready or absent process shows one standalone alert', t => {
 	for (const state of [supervisor('ready'), null]) {
 		const html = render(state, failure);

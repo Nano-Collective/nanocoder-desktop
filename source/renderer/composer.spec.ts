@@ -173,15 +173,17 @@ test('composer names this thread, not the project, when Nanocoder keeps model st
 	t.false(shared.includes('this thread only'));
 });
 
-test('composer context pill and gauge require actual reported context, not draft length (CHAT-19 U.5)', t => {
+test('composer shows reported context as one labelled percentage with exact token counts (CHAT-19 U.5)', t => {
 	const absent = render();
 	t.false(absent.includes('role="progressbar"'));
-	t.false(absent.includes('ctx '));
+	t.false(absent.includes('composer-context'));
 	t.false(absent.includes('estimated'));
 	const actual = render({context: {used: 32, size: 100}});
-	t.true(actual.includes('ctx 32%'));
-	t.true(actual.includes('role="progressbar"'));
+	t.is(actual.match(/role="progressbar"/g)?.length, 1);
+	t.regex(actual, /<span[^>]*role="progressbar"[^>]*>Context 32%<\/span>/);
 	t.true(actual.includes('aria-valuenow="32"'));
+	t.true(actual.includes('aria-valuetext="32 of 100 reported context tokens"'));
+	t.true(actual.includes('title="32 of 100 reported context tokens"'));
 });
 
 test('composer shows one draft hint, help row and control note without a prompt glyph (C-01 C-02 C-05 C-09)', t => {

@@ -64,17 +64,21 @@ export function Composer(props: ComposerProps) {
 	}, [input, props.draft]);
 	const attachmentList = React.useRef<HTMLUListElement>(null);
 	const attachmentCount = props.attachments?.length ?? 0;
-	const lastAttachment = props.attachments?.at(-1)?.id;
-	const previous = React.useRef({count: 0, last: lastAttachment});
+	const lastAttachment = props.attachments?.at(-1);
+	const lastId = lastAttachment?.id;
+	const pageUrl = lastAttachment?.page?.url;
+	const previous = React.useRef({count: 0, lastId, pageUrl});
 	React.useLayoutEffect(() => {
 		const before = previous.current;
-		previous.current = {count: attachmentCount, last: lastAttachment};
+		previous.current = {count: attachmentCount, lastId, pageUrl};
 		const list = attachmentList.current;
 		// Removals can change the index-based IDs of the remaining chips.
 		if (
 			!list ||
 			attachmentCount < before.count ||
-			(attachmentCount === before.count && lastAttachment === before.last)
+			(attachmentCount === before.count &&
+				lastId === before.lastId &&
+				pageUrl === before.pageUrl)
 		)
 			return;
 		if (list.clientHeight) {
@@ -89,7 +93,7 @@ export function Composer(props: ComposerProps) {
 		});
 		observer.observe(list);
 		return () => observer.disconnect();
-	}, [attachmentCount, lastAttachment]);
+	}, [attachmentCount, lastId, pageUrl]);
 	const id = React.useId();
 	const descriptionId = `${id}-description`;
 	const helpId = `${id}-help`;
@@ -154,6 +158,9 @@ export function Composer(props: ComposerProps) {
 		props.context.size > 0
 			? props.context
 			: undefined;
+	const contextDescription = context
+		? `${context.used} of ${context.size} reported context tokens`
+		: undefined;
 	const percentage = context
 		? Math.min(100, Math.round((context.used / context.size) * 100))
 		: 0;
@@ -330,8 +337,17 @@ export function Composer(props: ComposerProps) {
 							</Button>
 						)}
 						{context && (
-							<span className="composer-pill composer-context">
-								ctx {percentage}%
+							<span
+								className="composer-pill composer-context"
+								role="progressbar"
+								aria-label="reported context use"
+								aria-valuemin={0}
+								aria-valuemax={100}
+								aria-valuenow={percentage}
+								aria-valuetext={contextDescription}
+								title={contextDescription}
+							>
+								Context {percentage}%
 							</span>
 						)}
 						<Button
@@ -358,19 +374,6 @@ export function Composer(props: ComposerProps) {
 					{props.commands.length > 0 && <span>/ advertised commands</span>}
 				</p>
 				{props.error && <p role="alert">{props.error}</p>}
-				{context && (
-					<div
-						className="composer-context-gauge"
-						role="progressbar"
-						aria-label="reported context use"
-						aria-valuemin={0}
-						aria-valuemax={100}
-						aria-valuenow={percentage}
-						aria-valuetext={`${context.used} of ${context.size} reported context tokens`}
-					>
-						<span style={{width: `${percentage}%`}} />
-					</div>
-				)}
 			</form>
 			<div className="composer-options">
 				<p className="sr-only">

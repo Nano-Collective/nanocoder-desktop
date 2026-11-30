@@ -190,16 +190,6 @@
 	color: var(--colors-on-surface);
 }
 
-.composer-context-gauge {
-	height: 2px;
-	overflow: hidden;
-}
-.composer-context-gauge > span {
-	display: block;
-	height: 100%;
-	background: var(--colors-primary);
-}
-
 .composer-options {
 	position: relative;
 	padding-inline: 14px;
