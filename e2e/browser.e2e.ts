@@ -468,6 +468,50 @@ test('UI-12 browser stays beside the running terminal during dock and rail resiz
 		const web = await guest.boundingBox();
 		expect(term && web && term.x + term.width <= web.x).toBe(true);
 	}
+	const message = page.getByRole('textbox', {name: 'message', exact: true});
+	await message.fill('Keep this draft while resizing.');
+	// Sample during native resize, before React commits the new viewport size.
+	const resize = await dock.evaluateHandle(panel => ({
+		firstLayout: new Promise(resolve => {
+			window.addEventListener(
+				'resize',
+				() => {
+					const controls = Array.from(
+						document.querySelectorAll<HTMLElement>(
+							'.shell-composer textarea, .shell-composer button:not(:disabled)',
+						),
+					).filter(control => control.getClientRects().length > 0);
+					resolve({
+						height: panel.getBoundingClientRect().height,
+						misses: controls
+							.filter(control => {
+								const box = control.getBoundingClientRect();
+								return !control.contains(
+									document.elementFromPoint(
+										box.x + box.width / 2,
+										box.y + box.height / 2,
+									),
+								);
+							})
+							.map(
+								control =>
+									control.getAttribute('aria-label') ?? control.tagName,
+							),
+					});
+				},
+				{once: true, capture: true},
+			);
+		}),
+	}));
+	await app.evaluate(({BrowserWindow}) =>
+		BrowserWindow.getAllWindows()[0].setContentSize(1280, 480),
+	);
+	expect(await resize.evaluate(result => result.firstLayout)).toEqual({
+		height: 180,
+		misses: [],
+	});
+	await expectPagePlaced(`${origin}/a`);
+	await expect(message).toHaveValue('Keep this draft while resizing.');
 });
 
 test('BRW-01 the native view steps aside for an open dialog and returns after it closes', async () => {
