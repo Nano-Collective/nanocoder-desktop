@@ -34,12 +34,13 @@ test.beforeAll(async () => {
 			bin: {nanocoder: 'dist/cli.js'},
 		}),
 	);
-	app = await launchApp('profile');
+	app = await launchApp();
 });
 
-function launchApp(profile: string) {
+function launchApp() {
+	const profile = mkdtempSync(path.join(work, 'profile-'));
 	return electron.launch({
-		args: ['.', `--user-data-dir=${path.join(work, profile)}`],
+		args: ['.', `--user-data-dir=${profile}`],
 		env: qaEnvironment(process.env, {cliPath: cli, nodePath: process.execPath}),
 	});
 }
@@ -387,7 +388,7 @@ test('settled toast contrast passes in both themes and active hosts without focu
 });
 
 test('Tab passes a departing notification on the way to the conversation', async () => {
-	const focusApp = await launchApp('focus-profile');
+	const focusApp = await launchApp();
 	try {
 		const page = await focusApp.firstWindow();
 		await page.setViewportSize({width: 840, height: 900});

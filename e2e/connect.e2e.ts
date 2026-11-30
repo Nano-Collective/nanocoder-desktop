@@ -423,6 +423,11 @@ test('only an option Nanocoder offered can answer a waiting request', async () =
 
 test('shows every waiting request, so none is left unanswerable', async () => {
 	await startTurn('two-requests', 'two-tools');
+	// The fixture starts its reply before it asks for the two permissions.
+	await page
+		.getByRole('list', {name: 'Conversation'})
+		.getByText('Working on it.', {exact: true})
+		.waitFor();
 	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
 	await expect(cards().first()).toContainText('execute_bash: echo call_1');
 	await page.getByText('1 more request', {exact: true}).click();
