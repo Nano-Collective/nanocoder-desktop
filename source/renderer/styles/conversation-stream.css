@@ -127,11 +127,6 @@
 	line-height: var(--components-tool-row-line-height);
 }
 
-.stream-tool-name {
-	color: var(--colors-on-surface);
-	font-size: inherit;
-}
-
 .stream-tool-verb {
 	color: var(--colors-on-surface);
 }
@@ -371,18 +366,53 @@ details[open] > summary .stream-disclosure::before {
 }
 .gate-message-tool summary,
 .stream-tool-summary {
-	min-height: 34px;
+	min-height: 30px;
+	width: fit-content;
+	max-width: 100%;
+	padding: 2px 5px;
+	border-radius: var(--rounded-md);
 	display: flex;
 	align-items: center;
 	flex-wrap: wrap;
-	gap: 4px;
+	gap: 6px;
 	color: var(--colors-on-surface);
 }
 .gate-message-tool .stream-tool-details {
 	padding-top: 0;
 }
+.gate-message-tool summary:hover,
+.gate-message-tool summary:focus-visible {
+	background: var(--colors-surface-elevated);
+}
+
+.stream-tool-name {
+	color: var(--colors-on-surface);
+	font-size: inherit;
+	max-width: 100%;
+	padding-inline: 5px;
+	border-radius: 4px;
+	background: var(--colors-surface-panel);
+	overflow-wrap: anywhere;
+}
+
+.stream-tool-state {
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-meta-font-size);
+}
+
 .gate-message-tool .stream-disclosure::before {
-	font-size: 13px;
+	content: "";
+	display: block;
+	width: 6px;
+	height: 6px;
+	margin-inline: 2px;
+	border-block-start: 1.5px solid currentColor;
+	border-inline-end: 1.5px solid currentColor;
+	transform: rotate(45deg);
+}
+
+.gate-message-tool details[open] > summary .stream-disclosure::before {
+	transform: rotate(135deg);
 }
 .gate-message-failure {
 	padding: 12px 16px;

@@ -281,6 +281,11 @@
 	margin: clamp(12px, 9.76vh, 80px) auto auto;
 }
 
+.dialog-shell--palette,
+.dialog-shell--thread-menu {
+	box-shadow: 0 2px 10px rgb(0 0 0 / 14%);
+}
+
 .dialog-shell--palette {
 	padding: 10px 12px 12px;
 	border-radius: 12px;
@@ -310,6 +315,9 @@
 }
 
 .dialog-shell--palette .palette-results {
+	margin-top: 6px;
+	border-top: 1px solid var(--colors-stroke-soft);
+	padding-top: 4px;
 	flex: 1 1 auto;
 	min-height: 0;
 	max-height: none;

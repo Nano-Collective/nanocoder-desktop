@@ -410,10 +410,6 @@ const StreamRow = React.memo(function StreamRow({
 					>
 						{glyph(item.status)}
 					</span>
-					{item.status === 'completed' && (
-						<span className="sr-only">completed </span>
-					)}
-					{word && <span className="stream-tool-state">{word} </span>}
 					{item.toolKind && !kindInTitle && (
 						<span className="stream-tool-verb">{item.toolKind} </span>
 					)}
@@ -424,6 +420,11 @@ const StreamRow = React.memo(function StreamRow({
 						>
 							{item.title}
 						</code>
+					)}
+					{word ? (
+						<span className="stream-tool-state">{word}</span>
+					) : (
+						<span className="sr-only">completed</span>
 					)}
 				</>
 			);
