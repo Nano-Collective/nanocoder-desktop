@@ -492,6 +492,29 @@ test('toast queue shows messages in order and gives each a full display interval
 	t.is(f.updates.at(-1), null);
 });
 
+test('changing drafts retires active and queued attachments while preserving other notices', t => {
+	const f = fixture();
+	const first = 'project-a/thread-1';
+	f.queue.setAttachmentScope(first);
+	f.queue.push('active attachment', first);
+	f.queue.push('copied');
+	f.queue.push('queued attachment', first);
+	f.queue.push('imported');
+	f.advance(2400);
+	t.true(f.updates.at(-1)?.exiting);
+	f.queue.setAttachmentScope('project-b/thread-1');
+	t.is(f.updates.at(-1)?.message, 'copied');
+	f.queue.push('late attachment', first);
+	f.queue.setAttachmentScope(first);
+	f.advance(2580);
+	t.is(f.updates.at(-1)?.message, 'imported');
+	f.queue.push('another attachment', first);
+	f.queue.setAttachmentScope('project-a/thread-2');
+	f.advance(2580);
+	t.is(f.updates.at(-1), null);
+	t.is(f.timers.size, 0);
+});
+
 test('disposing the toast queue cancels callbacks and rejects later messages', t => {
 	const f = fixture();
 	f.queue.push('first');

@@ -763,7 +763,7 @@ export function App() {
 		setAttachments(current => addAttachment(current, attachKey, item));
 		overlays.current?.notify(
 			`attached ${labelFor(item)} to your next message`,
-			'attachment',
+			attachKey,
 		);
 	};
 	const copy = useCallback((text: string) => {
@@ -1208,6 +1208,7 @@ export function App() {
 		<OverlayProvider
 			ref={overlays}
 			undoProjectId={projectId}
+			attachmentScope={attachKey}
 			composerVisible={
 				renderComposer && !chatCovered && (!approvalThread || showSavedDraft)
 			}

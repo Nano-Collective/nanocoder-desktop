@@ -182,7 +182,7 @@ export function focusReturn(target: FocusTarget | null, fallback: FocusTarget) {
 }
 
 export interface Toast {
-	kind?: 'attachment';
+	attachmentScope?: string;
 	id: number;
 	message: string;
 	exiting: boolean;
@@ -343,14 +343,15 @@ export function toastQueue(
 	clock: Clock,
 	changed: (toast: Toast | null) => void,
 ) {
-	const pending: Toast[] = [];
+	let pending: Toast[] = [];
+	let attachmentScope: string | null = null;
 	let sequence = 0;
-	let active = false;
+	let active: Toast | undefined;
 	let disposed = false;
 	let cancel: (() => void) | undefined;
 	const next = () => {
 		const toast = pending.shift();
-		active = !!toast;
+		active = toast;
 		if (!toast) {
 			changed(null);
 			return;
@@ -362,10 +363,26 @@ export function toastQueue(
 		}, 2400);
 	};
 	return {
-		push(message: string, kind?: Toast['kind']) {
-			if (disposed) return;
+		setAttachmentScope(scope: string | null) {
+			attachmentScope = scope;
+			pending = pending.filter(
+				toast =>
+					toast.attachmentScope === undefined ||
+					toast.attachmentScope === scope,
+			);
+			if (
+				active?.attachmentScope !== undefined &&
+				active.attachmentScope !== scope
+			) {
+				cancel?.();
+				next();
+			}
+		},
+		push(message: string, scope?: string) {
+			if (disposed || (scope !== undefined && scope !== attachmentScope))
+				return;
 			const toast: Toast = {id: ++sequence, message, exiting: false};
-			if (kind) toast.kind = kind;
+			if (scope !== undefined) toast.attachmentScope = scope;
 			pending.push(toast);
 			if (!active) next();
 		},

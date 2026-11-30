@@ -47,7 +47,7 @@ export interface OverlayHandle {
 	open(request: OverlayRequest, opener?: HTMLElement | null): void;
 	close(): void;
 	closeIf(request: OverlayRequest): void;
-	notify(message: string, kind?: Toast['kind']): void;
+	notify(message: string, attachmentScope?: string): void;
 	notifyUndo(action: UndoAction): void;
 	selectTheme(theme: ThemeChoice): Promise<boolean>;
 }
@@ -174,6 +174,7 @@ export function OverlayProvider({
 	actions,
 	threads = [],
 	undoProjectId = null,
+	attachmentScope = null,
 	composerVisible = false,
 	pendingApprovalCount = 0,
 	themeChoice = 'dark',
@@ -191,6 +192,7 @@ export function OverlayProvider({
 	actions: PaletteAction[];
 	threads?: PaletteThread[];
 	undoProjectId?: string | null;
+	attachmentScope?: string | null;
 	composerVisible?: boolean;
 	pendingApprovalCount?: number;
 	themeChoice?: ThemeChoice;
@@ -252,11 +254,15 @@ export function OverlayProvider({
 	const mac = navigator.platform.startsWith('Mac');
 	const opened = current !== null;
 
-	useEffect(() => {
+	useLayoutEffect(() => {
 		const queue = toastQueue(notificationClock, setToast);
 		notifications.current = queue;
 		return () => queue.dispose();
 	}, []);
+
+	useLayoutEffect(() => {
+		notifications.current?.setAttachmentScope(attachmentScope);
+	}, [attachmentScope]);
 
 	useLayoutEffect(() => {
 		setUndoToasts(current => (current.length ? [] : current));
@@ -297,8 +303,8 @@ export function OverlayProvider({
 		}
 	}, [current]);
 
-	const notify = useCallback((message: string, kind?: Toast['kind']) => {
-		notifications.current?.push(message, kind);
+	const notify = useCallback((message: string, attachmentScope?: string) => {
+		notifications.current?.push(message, attachmentScope);
 	}, []);
 	const notifyUndo = useCallback((action: UndoAction) => {
 		undoNotifications.current?.push(action);
@@ -553,14 +559,22 @@ export function OverlayProvider({
 		if (!action.opensDialog) closeIf('palette');
 	};
 
+	const visibleToast =
+		toast?.attachmentScope === undefined ||
+		toast.attachmentScope === attachmentScope
+			? toast
+			: null;
+
 	return (
 		<OverlayContext value={context}>
 			<WorkspaceNotificationContext
 				value={
 					<Notifications
 						active={!opened}
-						quiet={composerVisible && toast?.kind === 'attachment'}
-						toast={toast}
+						quiet={
+							composerVisible && visibleToast?.attachmentScope !== undefined
+						}
+						toast={visibleToast}
 						undoToasts={undoToasts}
 						onUndo={runUndo}
 						error={themeError}
@@ -757,7 +771,7 @@ export function OverlayProvider({
 				<div data-stream-announcement-host="modal" />
 				<Notifications
 					active={opened}
-					toast={toast}
+					toast={visibleToast}
 					undoToasts={undoToasts}
 					onUndo={runUndo}
 					error={themeError}
