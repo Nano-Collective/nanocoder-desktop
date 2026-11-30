@@ -240,8 +240,6 @@
 	--components-composer-pill-line-height: var(--typography-caption-line-height);
 	--components-composer-pill-rounded: var(--rounded-full);
 	--components-composer-pill-mode-text-color: var(--colors-primary);
-	--components-context-gauge-background-color: var(--colors-primary);
-	--components-context-gauge-height: 2px;
 	--components-button-background-color: var(--colors-surface-panel);
 	--components-button-text-color: var(--colors-on-surface);
 	--components-button-font-family: var(--typography-meta-font-family);

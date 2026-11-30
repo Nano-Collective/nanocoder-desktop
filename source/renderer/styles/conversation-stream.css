@@ -295,17 +295,6 @@
 	font-size: var(--typography-caption-font-size);
 }
 
-.stream-context [role="progressbar"] {
-	height: var(--components-context-gauge-height);
-	background: var(--colors-stroke);
-}
-
-.stream-context [role="progressbar"] span {
-	display: block;
-	height: 100%;
-	background: var(--components-context-gauge-background-color);
-}
-
 .stream-commands {
 	display: grid;
 	gap: var(--spacing-xs);

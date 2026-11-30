@@ -187,9 +187,6 @@ components:
     rounded: "{rounded.full}"
   composer-pill-mode:
     textColor: "{colors.primary}"
-  context-gauge:
-    backgroundColor: "{colors.primary}"
-    height: 2px
   button:
     backgroundColor: "{colors.surface-panel}"
     textColor: "{colors.on-surface}"

@@ -91,7 +91,7 @@ test('user and agent author labels show only reported token and cost metadata (C
 	t.true(html.includes('approval slot fixture'));
 	const absent = render([{kind: 'agent', text: 'no usage reported'}]);
 	t.false(absent.includes('stream-token-chip'));
-	t.false(absent.includes('role="progressbar"'));
+	t.false(absent.includes('reported context:'));
 });
 
 test('assistant-less turns show reported usage in their own turn row (CHAT-19)', t => {
@@ -213,8 +213,8 @@ test('context is shown only from an actual usage_update, never turn token totals
 	const html = renderToStaticMarkup(
 		createElement(ConversationStream, {transcript, running: false}),
 	);
-	t.true(html.includes('role="progressbar"'));
-	t.true(html.includes('aria-valuenow="12"'));
+	t.false(html.includes('role="progressbar"'));
+	t.true(html.includes('reported context: 12 / 100 tokens'));
 	t.true(html.includes('session cost: 0.5 USD'));
 });
 

@@ -316,11 +316,10 @@ test('100 updates per second keep ordered content and input and scroll response 
 		Array.from({length: 300}, (_, index) => `item ${index + 1}`),
 	);
 	await expect(page.locator('.stream-token-chip')).toHaveText('+400 tok');
-	await expect(
-		page
-			.locator('.conversation-stream')
-			.getByRole('progressbar', {name: 'reported context use'}),
-	).toHaveAttribute('aria-valuenow', '13');
+	await expect(page.getByRole('progressbar')).toHaveCount(1);
+	await expect(page.locator('.stream-context')).toHaveText(
+		'reported context: 1250 / 10000 tokens · session cost: 0.5 USD',
+	);
 	await expect(
 		page
 			.locator('.composer')
