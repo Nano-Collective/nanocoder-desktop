@@ -348,10 +348,6 @@
 	font-size: 15px;
 	line-height: 1.8;
 }
-.stream-reasoning {
-	font-style: normal;
-}
-
 .gate-message-tool.stream-tool-middle:not(:has(.subagent-run-card)),
 .gate-message-tool.stream-tool-last:not(:has(.subagent-run-card)) {
 	margin-top: -18px;
