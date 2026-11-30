@@ -137,8 +137,8 @@ test.afterEach(async () => {
 	}
 });
 
-const filesButton = () =>
-	page.getByRole('button', {name: 'open project files', exact: true});
+const workbenchButton = () =>
+	page.getByRole('button', {name: 'Toggle workbench', exact: true});
 const tree = () => page.getByRole('tree', {name: 'project files'});
 const item = (name: string | RegExp) => tree().getByRole('treeitem', {name});
 const composer = () =>
@@ -147,7 +147,7 @@ const chips = () =>
 	page.getByRole('list', {name: 'attached to your next message'});
 
 async function openFiles() {
-	await filesButton().click();
+	await workbenchButton().click();
 	await expect(tree()).toBeVisible();
 }
 
@@ -525,7 +525,7 @@ test('SP-08 GIT-02 GIT-03 the review lists the real work tree, including changes
 	put('notes.txt', 'untracked\n');
 	put('src/lib/b.ts', 'export const b = 22;\n');
 	git('add', 'src/lib/b.ts');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const list = page.getByRole('list', {name: 'changed files'});
 	await expect(list.getByRole('button', {name: /README\.md/})).toContainText(
@@ -572,7 +572,7 @@ test('diff source Find reveals the header without moving the virtual body or los
 		'README.md',
 		Array.from({length: 400}, (_, i) => `body line ${i + 1}\n`).join(''),
 	);
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const diff = page.getByRole('region', {name: 'diff', exact: true});
 	const summary = diff.getByText('unstaged source', {exact: true});
@@ -619,7 +619,7 @@ test('diff source Find keeps a header-only mode change searchable in the body', 
 	await start();
 	git('config', 'core.filemode', 'false');
 	git('update-index', '--chmod=+x', 'README.md');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const diff = page.getByRole('region', {name: 'diff', exact: true});
 	await expect(
@@ -636,7 +636,7 @@ test('diff source Find keeps a header-only mode change searchable in the body', 
 test('SP-08 GIT-05 GIT-04 after a turn the files its tools edited are labelled, with the real diff', async () => {
 	await start();
 	writeFileSync(path.join(project, 'README.md'), '# demo\nuser edit\n');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await send('please edit src/a.ts now');
 	const list = page.getByRole('list', {name: 'changed files'});
@@ -668,7 +668,7 @@ test('GIT-09 GIT-10 a touched file shows only the agent lines when Nanocoder off
 		path.join(project, 'src/a.ts'),
 		'export const a = 1;\nuser edit\n',
 	);
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await send('please edit src/a.ts now');
 	const list = page.getByRole('list', {name: 'changed files'});
@@ -699,7 +699,7 @@ test('GIT-10 without the snapshot method the review shows every change and still
 		path.join(project, 'src/a.ts'),
 		'export const a = 1;\nuser edit\n',
 	);
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await send('please edit src/a.ts now');
 	const list = page.getByRole('list', {name: 'changed files'});
@@ -719,7 +719,7 @@ test('GIT-10 without the snapshot method the review shows every change and still
 test('SP-09 GIT-07 CHAT-16 a comment on selected diff lines reaches only the next prompt and is never stored', async () => {
 	await start();
 	await send('please edit src/a.ts now');
-	await filesButton().click();
+	await workbenchButton().click();
 	await item('README.md').focus();
 	await page.keyboard.press('Shift+Enter');
 	await page.getByRole('tab', {name: 'review'}).click();
@@ -763,7 +763,7 @@ test('SP-09 GIT-07 CHAT-16 a comment on selected diff lines reaches only the nex
 test('SP-09 GIT-07 a diff line range can be chosen from the keyboard', async () => {
 	await start();
 	await send('please edit src/a.ts now');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await page
 		.getByRole('list', {name: 'changed files'})
@@ -782,7 +782,7 @@ test('SP-09 GIT-07 a diff line range can be chosen from the keyboard', async () 
 test('SP-08 GIT-04 one text change opens inline with signed counts in its row', async () => {
 	await start();
 	writeFileSync(path.join(project, 'README.md'), '# demo\nvisible now\n');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const lines = page.getByRole('listbox', {
 		name: /unstaged changes in README\.md/,
@@ -801,7 +801,7 @@ test('SP-09 GIT-07 file arrows swap the diff without leaving the list and restor
 	await start();
 	writeFileSync(path.join(project, 'README.md'), '# demo\nreadme edit\n');
 	writeFileSync(path.join(project, 'src/a.ts'), 'export const a = 2;\n');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const list = page.getByRole('list', {name: 'changed files'});
 	const readme = list.getByRole('button', {name: /README\.md/});
@@ -848,7 +848,7 @@ test('SP-08 GIT-04 long lines scroll horizontally and binary changes keep their 
 		`# demo\n${'x'.repeat(500)}${marker}\n`,
 	);
 	put('data/blob.bin', Buffer.from([9, 0, 8, 1]));
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const list = page.getByRole('list', {name: 'changed files'});
 	await list.getByRole('button', {name: /README\.md/}).click();
@@ -884,7 +884,7 @@ test('SP-09 GIT-04 GIT-07 a 5,000-row diff stays virtual and comments use full-m
 	git('add', 'src/large.ts');
 	git('commit', '-q', '-m', 'add large fake fixture');
 	put('src/large.ts', `${newText}\n`);
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const lines = page.getByRole('listbox', {
 		name: /unstaged changes in src\/large\.ts/,
@@ -1040,7 +1040,7 @@ test('terminal dock keeps the transcript and composer usable in short windows', 
 test('GIT-04 review remains keyboard reachable above a maximised terminal', async () => {
 	await start();
 	put('README.md', '# demo\ncompact fake edit\n');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
 	await page.setViewportSize({width: 1240, height: 600});
@@ -1060,7 +1060,7 @@ test('GIT-04 review remains keyboard reachable above a maximised terminal', asyn
 test('GIT-07 a one-line excerpt over the IPC character cap cannot attach', async () => {
 	await start();
 	put('README.md', `# demo\n${'x'.repeat(20_001)}\n`);
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await page
 		.getByRole('listbox')
@@ -1079,7 +1079,7 @@ test('GIT-07 drafts survive tabs while offscreen edits invalidate saved ranges',
 	await start();
 	put('README.md', '# demo\nreadme edit\n');
 	put('src/a.ts', 'export const a = 2;\n');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const list = page.getByRole('list', {name: 'changed files'});
 	const readme = list.getByRole('button', {name: /README\.md/});
@@ -1113,7 +1113,7 @@ test('GIT-03 mixed staged and unstaged files honour the active filter for click 
 		git('add', name);
 		put(name, 'unstaged fake line\n');
 	}
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const filters = page.getByRole('group', {name: 'filter changes'});
 	await filters
@@ -1152,7 +1152,7 @@ test('GIT-04 clean Files hydration does not consume the Review-open sole-change 
 test('GIT-07 same relative paths in different projects never share ranges or drafts', async () => {
 	await start();
 	put('README.md', '# demo\nfirst project edit\n');
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await page
 		.getByRole('option', {name: /added line 2: first project edit/})
@@ -1222,7 +1222,7 @@ test('GIT-04 virtual scrolling preserves tab entry, DOM order and horizontal ext
 		'src/large.ts',
 		`fake long line ${'x'.repeat(800)}\n${Array.from({length: 1_000}, (_, index) => `fake line ${index}`).join('\n')}\n`,
 	);
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	const lines = page.getByRole('listbox');
 	await expect(lines).toBeVisible();
@@ -1257,7 +1257,7 @@ test('GIT-04 virtual scrolling preserves tab entry, DOM order and horizontal ext
 
 test('GIT-13 a project that is not a Git repository shows review as unavailable while files still work', async () => {
 	await start({repository: false});
-	await filesButton().click();
+	await workbenchButton().click();
 	await expect(item('README.md')).toBeVisible();
 	await page.getByRole('tab', {name: 'review'}).click();
 	await expect(
@@ -1270,7 +1270,7 @@ test('GIT-13 a project that is not a Git repository shows review as unavailable 
 
 test('GIT-14 the page can only read from Git, so no destructive action is reachable', async () => {
 	await start();
-	await filesButton().click();
+	await workbenchButton().click();
 	await page.getByRole('tab', {name: 'review'}).click();
 	// The proof: the review namespace is the page's only route to Git, and it
 	// has three read methods. Main refuses every other Git subcommand as well

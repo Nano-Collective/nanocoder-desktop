@@ -84,6 +84,7 @@ import {
 } from '@/renderer/supervisor-state';
 import {TerminalPanel} from '@/renderer/terminal-panel';
 import {threadComposerState} from '@/renderer/thread-composer-state';
+import {ThreadDetails} from '@/renderer/thread-details';
 import {type ThreadDialogData, ThreadDialogs} from '@/renderer/thread-dialogs';
 import {
 	importPalette,
@@ -275,8 +276,8 @@ export function App() {
 		modelControls.controls?.modelGate.reason === CONFIG_UNCERTAINTY_REASON;
 	const [inspector, setInspector] = useState<WorkbenchTab | null>(null);
 	const inspectorLoaded = useRef(false);
-	const filesTrigger = useRef<HTMLButtonElement>(null);
-	const browserTrigger = useRef<HTMLButtonElement>(null);
+	const workbenchTrigger = useRef<HTMLButtonElement>(null);
+	const lastWorkbenchTab = useRef<WorkbenchTab>('files');
 	const browserTabOpen = inspector === 'browser' && projectId !== null;
 	const filesTabOpen =
 		inspector !== null &&
@@ -458,7 +459,7 @@ export function App() {
 		}
 		setInspector(origin.panel);
 		requestAnimationFrame(() =>
-			focusReturn(origin.opener, filesTrigger.current ?? document.body)(),
+			focusReturn(origin.opener, workbenchTrigger.current ?? document.body)(),
 		);
 	};
 	const onQuickOpen = (event: KeyboardEvent, dialogOpen: boolean) => {
@@ -917,9 +918,8 @@ export function App() {
 	};
 	const hidePanel = () => {
 		setSearchReturn(null);
-		const was = inspector;
 		setInspector(null);
-		(was === 'browser' ? browserTrigger : filesTrigger).current?.focus();
+		workbenchTrigger.current?.focus();
 	};
 	useEffect(() => {
 		void window.desktop.getUiState({}).then(result => {
@@ -929,6 +929,7 @@ export function App() {
 		});
 	}, []);
 	useEffect(() => {
+		if (inspector) lastWorkbenchTab.current = inspector;
 		if (inspectorLoaded.current)
 			void window.desktop.updateUiState({patch: {inspector}});
 	}, [inspector]);
@@ -1392,40 +1393,23 @@ export function App() {
 				}
 				palette={
 					<>
-						{projectId && currentProject?.trusted && (
-							<Button
-								ref={filesTrigger}
-								className="workspace-tool-button"
-								title="open project files"
-								aria-label="open project files"
-								aria-expanded={filesTabOpen}
-								onClick={() =>
-									filesTabOpen
-										? hidePanel()
-										: showPanel(
-												inspector && inspector !== 'browser'
-													? inspector
-													: 'files',
-											)
-								}
-							>
-								<Icon name="files" />
-							</Button>
-						)}
-						{projectId && (
-							<Button
-								ref={browserTrigger}
-								className="workspace-tool-button"
-								title="open browser"
-								aria-label="open browser"
-								aria-expanded={browserTabOpen}
-								onClick={() =>
-									browserTabOpen ? hidePanel() : showPanel('browser')
-								}
-							>
-								<Icon name="browser" />
-							</Button>
-						)}
+						{readingChat &&
+							thread &&
+							currentProject &&
+							thread.projectId === currentProject.id && (
+								<ThreadDetails
+									key={thread.id}
+									project={currentProject}
+									thread={thread}
+									transcript={transcript}
+									onOpenReview={() => {
+										showPanel('review');
+										requestAnimationFrame(() =>
+											document.getElementById('workbench-tab-review')?.focus(),
+										);
+									}}
+								/>
+							)}
 						{projectId && (
 							<Button
 								ref={terminalTrigger}
@@ -1440,6 +1424,29 @@ export function App() {
 								}
 							>
 								<Icon name="terminal" />
+							</Button>
+						)}
+						{projectId && (
+							<Button
+								ref={workbenchTrigger}
+								className="workspace-tool-button"
+								title="Toggle workbench"
+								aria-label="Toggle workbench"
+								aria-expanded={inspectorOpen}
+								aria-controls={
+									inspectorOpen ? 'workspace-workbench' : undefined
+								}
+								onClick={() => {
+									if (inspectorOpen) hidePanel();
+									else
+										showPanel(
+											currentProject?.trusted
+												? lastWorkbenchTab.current
+												: 'browser',
+										);
+								}}
+							>
+								<Icon name="workbench" />
 							</Button>
 						)}
 						<PaletteButton ref={paletteTrigger} />

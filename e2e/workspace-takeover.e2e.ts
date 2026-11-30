@@ -13,12 +13,13 @@ test('workspace commands reveal their destination during workbench takeover', as
 		await expect(message).toBeEnabled();
 		for (const width of [840, 900]) {
 			await page.setViewportSize({width, height: 768});
-			await tool('open browser').click();
+			await tool('Toggle workbench').click();
+			await page.getByRole('tab', {name: 'browser', exact: true}).click();
 			await expect(message).toBeHidden();
 			await tool('open terminal').click();
 			await expect(terminal).toBeVisible();
 			await expect(message).toBeVisible();
-			await tool('open browser').click();
+			await tool('Toggle workbench').click();
 			await expect(terminal).toBeHidden();
 			await expect(tool('open terminal')).toHaveAttribute(
 				'aria-expanded',
@@ -32,10 +33,11 @@ test('workspace commands reveal their destination during workbench takeover', as
 			await search.press('Enter');
 			await expect(terminal).toBeVisible();
 			await tool('open terminal').click();
-			await tool('open project files').click();
+			await tool('Toggle workbench').click();
+			await page.getByRole('tab', {name: 'files', exact: true}).click();
 			await tool('new thread').click();
 			await expect(message).toBeFocused();
-			await tool('open project files').click();
+			await tool('Toggle workbench').click();
 			await page.getByRole('button', {name: /^archived/i}).click();
 			const archive = page.getByRole('region', {name: 'archived threads'});
 			await expect(archive).toBeVisible();

@@ -408,7 +408,7 @@ test('a narrow workbench yields to the thread selected from the palette', async 
 	await seedThreads();
 	await page.setViewportSize({width: 840, height: 900});
 	await page
-		.getByRole('button', {name: 'open project files', exact: true})
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
 		.click();
 	await expect(
 		page.getByRole('textbox', {name: 'message', exact: true}),

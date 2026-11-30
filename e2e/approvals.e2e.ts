@@ -795,7 +795,7 @@ test('a file attachment stays announced while approval draft disclosure controls
 	);
 	await prompt();
 	await expect(cards()).toBeVisible();
-	const files = page.getByRole('button', {name: 'open project files'});
+	const files = page.getByRole('button', {name: 'Toggle workbench'});
 	if ((await files.getAttribute('aria-expanded')) !== 'true')
 		await files.click();
 	await page.getByRole('tab', {name: 'files', exact: true}).click();

@@ -367,9 +367,48 @@ test('FILE-01 TERM-01 Cmd/Ctrl+P file picker opens previews, restores focus on E
 	await expect(terminalArea).toBeFocused();
 });
 
+test('the workbench reopens the last tab, returns focus on close and opens Files directly by shortcut', async () => {
+	await start();
+	const toggle = page.getByRole('button', {
+		name: 'Toggle workbench',
+		exact: true,
+	});
+	const files = page.getByRole('tab', {name: 'files', exact: true});
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+	await toggle.click();
+	await expect(files).toHaveAttribute('aria-selected', 'true');
+
+	for (const name of ['review', 'browser']) {
+		const tab = page.getByRole('tab', {name, exact: true});
+		await tab.click();
+		await page.getByRole('button', {name: 'close panel'}).click();
+		await expect(tab).toBeHidden();
+		await expect(toggle).toBeFocused();
+		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+		await toggle.press('Enter');
+		await expect(tab).toHaveAttribute('aria-selected', 'true');
+		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+	}
+
+	await toggle.click();
+	await expect(toggle).toBeFocused();
+	await page.keyboard.press(shortcut);
+	await expect(files).toHaveAttribute('aria-selected', 'true');
+	const search = page.getByRole('combobox', {
+		name: 'find a file in this project',
+	});
+	await expect(search).toBeFocused();
+	await search.press('Escape');
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(toggle).toBeFocused();
+});
+
 test('quick open returns to Browser and Review controls and forgets an abandoned search', async () => {
 	await start();
-	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
+		.click();
+	await page.getByRole('tab', {name: 'browser', exact: true}).click();
 	const address = page.locator('.browser-toolbar .browser-address');
 	const search = page.getByRole('combobox', {
 		name: 'find a file in this project',
@@ -401,7 +440,7 @@ test('quick open returns to Browser and Review controls and forgets an abandoned
 
 test('quick-open restores the focused file-tree row after displaying results', async () => {
 	await start();
-	await page.getByRole('button', {name: 'open project files'}).click();
+	await page.getByRole('button', {name: 'Toggle workbench'}).click();
 	const row = page.getByRole('treeitem', {name: /src/}).first();
 	await row.focus();
 	await page.keyboard.press(shortcut);
@@ -518,7 +557,7 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 
 test('FILE-05 collapsed folders refresh when re-expanded after on-disk changes', async () => {
 	await start();
-	await page.getByRole('button', {name: 'open project files'}).click();
+	await page.getByRole('button', {name: 'Toggle workbench'}).click();
 	const srcRow = page.getByRole('treeitem', {name: /src/});
 	await expect(srcRow).toBeVisible();
 

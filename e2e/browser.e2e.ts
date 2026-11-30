@@ -359,7 +359,10 @@ const viewBounds = () =>
 	});
 
 async function openBrowserTab() {
-	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
+		.click();
+	await page.getByRole('tab', {name: 'browser', exact: true}).click();
 	await expect(page.getByRole('textbox', {name: 'address'})).toBeVisible();
 }
 
@@ -521,17 +524,17 @@ test('BRW-01 the native view steps aside for an open dialog and returns after it
 		.fill(`127.0.0.1:${port}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expectPagePlaced(`${origin}/a`);
-	await page.evaluate(() => {
-		const dialog = document.createElement('dialog');
-		dialog.id = 'test-modal';
-		dialog.textContent = 'modal';
-		document.body.appendChild(dialog);
-		dialog.showModal();
+	const details = page.getByRole('button', {
+		name: 'Thread details',
+		exact: true,
 	});
+	await details.click();
+	await expect(
+		page.getByRole('dialog', {name: 'Thread details'}),
+	).toBeVisible();
 	await expect.poll(async () => (await viewBounds())?.visible).toBe(false);
-	await page.evaluate(() => {
-		(document.getElementById('test-modal') as HTMLDialogElement).close();
-	});
+	await page.keyboard.press('Escape');
+	await expect(details).toBeFocused();
 	await expectPagePlaced(`${origin}/a`);
 });
 

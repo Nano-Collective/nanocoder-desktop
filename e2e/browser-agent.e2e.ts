@@ -14,8 +14,8 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {
 	type ElectronApplication,
-	type Locator,
 	expect,
+	type Locator,
 	type Page,
 	test,
 } from '@playwright/test';
@@ -169,7 +169,10 @@ test.beforeEach(async () => {
 	await composer.fill('hello');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect.poll(() => existsSync(record())).toBe(true);
-	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
+		.click();
+	await page.getByRole('tab', {name: 'browser', exact: true}).click();
 	await expect(page.getByRole('textbox', {name: 'address'})).toBeVisible();
 });
 

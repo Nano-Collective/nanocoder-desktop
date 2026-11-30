@@ -418,6 +418,7 @@ export function AppShell({
 					</div>
 					{workbench && (
 						<aside
+							id="workspace-workbench"
 							className="shell-workbench"
 							aria-label={workbench.title}
 							data-shell-slot="workbench"

@@ -485,9 +485,9 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 				page.getByRole('button', {name: 'usage and stats', exact: true}),
 				page.getByRole('button', {name: 'settings', exact: true}),
 				page.getByRole('button', {name: 'thread actions', exact: true}),
-				page.getByRole('button', {name: 'open project files', exact: true}),
-				page.getByRole('button', {name: 'open browser', exact: true}),
+				page.getByRole('button', {name: 'Thread details', exact: true}),
 				page.getByRole('button', {name: 'open terminal', exact: true}),
+				page.getByRole('button', {name: 'Toggle workbench', exact: true}),
 				palette,
 				stream,
 				...(await stream

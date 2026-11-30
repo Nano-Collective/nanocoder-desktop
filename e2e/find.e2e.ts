@@ -455,7 +455,7 @@ test('#72 diff find covers the 5,000-row cap, routes by focus and leaves termina
 	try {
 		await ask(page, 'diff fixture check');
 		await expect(turnEnded(page)).toBeVisible();
-		await page.getByRole('button', {name: 'open project files'}).click();
+		await page.getByRole('button', {name: 'Toggle workbench'}).click();
 		await page.getByRole('tab', {name: 'review'}).click();
 		await page
 			.getByRole('list', {name: 'changed files'})

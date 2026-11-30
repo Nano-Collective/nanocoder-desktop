@@ -64,18 +64,23 @@ export function Workbench({
 	const [message, setMessage] = React.useState<string | null>(null);
 	const filesLayout = React.useRef<HTMLDivElement>(null);
 	const tabs = React.useRef(new Map<WorkbenchTab, HTMLElement>());
+	const availableTabs = searchProjectId
+		? TABS
+		: TABS.filter(item => item.id === 'browser');
 	const moveTab = (event: React.KeyboardEvent, current: WorkbenchTab) => {
-		const at = TABS.findIndex(item => item.id === current);
+		const at = availableTabs.findIndex(item => item.id === current);
 		const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
 		const next =
 			event.key === (rtl ? 'ArrowLeft' : 'ArrowRight')
-				? TABS[(at + 1) % TABS.length]
+				? availableTabs[(at + 1) % availableTabs.length]
 				: event.key === (rtl ? 'ArrowRight' : 'ArrowLeft')
-					? TABS[(at + TABS.length - 1) % TABS.length]
+					? availableTabs[
+							(at + availableTabs.length - 1) % availableTabs.length
+						]
 					: event.key === 'Home'
-						? TABS[0]
+						? availableTabs[0]
 						: event.key === 'End'
-							? TABS[TABS.length - 1]
+							? availableTabs[availableTabs.length - 1]
 							: undefined;
 		if (!next) return;
 		event.preventDefault();
@@ -93,7 +98,7 @@ export function Workbench({
 					role="tablist"
 					aria-label="project panels"
 				>
-					{TABS.map(item => (
+					{availableTabs.map(item => (
 						<button
 							key={item.id}
 							ref={node => {

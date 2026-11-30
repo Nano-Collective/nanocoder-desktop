@@ -195,7 +195,10 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 	await expect(
 		page.getByRole('region', {name: 'archived threads'}),
 	).toBeVisible();
-	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
+		.click();
+	await page.getByRole('tab', {name: 'browser', exact: true}).click();
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
@@ -230,7 +233,10 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 test('UI-12 attaching a page from the compact browser returns to the draft and removal keeps its text', async () => {
 	await page.setViewportSize({width: 841, height: 680});
 	await composer().fill('keep this text');
-	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
+		.click();
+	await page.getByRole('tab', {name: 'browser', exact: true}).click();
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
@@ -238,7 +244,9 @@ test('UI-12 attaching a page from the compact browser returns to the draft and r
 	await expect(page.locator('.shell-workbench')).toHaveCount(0);
 	await expect(composer()).toBeFocused();
 	await expect(composer()).toHaveValue('keep this text');
-	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
+		.click();
 	await expectAttachmentAboveBrowser();
 	await page.getByRole('button', {name: 'back to chat'}).click();
 	await page.getByRole('button', {name: `remove A page · ${origin}`}).click();
@@ -254,7 +262,7 @@ test('BRW-10 replacing an attached page with the same title and origin reveals i
 			`attachment-${i}-with-a-long-name-that-fills-a-row-in-the-draft.txt`,
 	);
 	for (const name of names) writeFileSync(path.join(work, 'project', name), '');
-	await page.getByRole('button', {name: 'open project files'}).click();
+	await page.getByRole('button', {name: 'Toggle workbench'}).click();
 	const tree = page.getByRole('tree', {name: 'project files'});
 	for (const name of names) {
 		await tree.getByRole('treeitem', {name}).press('Shift+Enter');
@@ -288,7 +296,10 @@ test('BRW-10 replacing an attached page with the same title and origin reveals i
 });
 
 test('BRW-10 a page that changed after it was attached is refused with a reason', async () => {
-	await page.getByRole('button', {name: 'open browser', exact: true}).click();
+	await page
+		.getByRole('button', {name: 'Toggle workbench', exact: true})
+		.click();
+	await page.getByRole('tab', {name: 'browser', exact: true}).click();
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
