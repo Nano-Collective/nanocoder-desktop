@@ -454,7 +454,8 @@ test('adding an overflowing chip reveals it inside the list and preserves file-t
 	await start();
 	const names = Array.from(
 		{length: 8},
-		(_, i) => `attachment-${i}-with-a-long-name-that-fills-a-row-in-the-draft.txt`,
+		(_, i) =>
+			`attachment-${i}-with-a-long-name-that-fills-a-row-in-the-draft.txt`,
 	);
 	for (const name of names) put(name, name);
 	await openFiles();
