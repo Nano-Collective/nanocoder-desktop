@@ -106,9 +106,9 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 		await message.fill('first draft');
 		const beforeSecond = await rowIds();
 		await page.keyboard.press(newThreadKey);
-		await expect(message).toBeFocused();
 		const second = await addedRow(beforeSecond);
 		await expect(selectedRow(second)).toHaveAttribute('data-selected', 'true');
+		await expect(message).toBeFocused();
 		await message.fill(draft);
 		await page
 			.locator(`.thread-row[data-thread-id="${first}"] .thread-open`)

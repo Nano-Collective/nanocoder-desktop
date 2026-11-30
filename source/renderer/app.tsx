@@ -342,12 +342,13 @@ export function App() {
 	const retryScope = useRef<string | null>(null);
 	const retrying = useRef(false);
 	const [overlayOpen, setOverlayOpen] = useState(false);
-	const paletteFocus = useRef<{
+	const paletteFocus = useRef<object | null>(null);
+	// Keep the settled target in the render that observes the new selection.
+	const [settledPaletteFocus, setSettledPaletteFocus] = useState<{
+		request: object;
 		projectId: string | null;
 		threadId: string;
-		settled: boolean;
 	} | null>(null);
-	const [, setPaletteFocusRevision] = useState(0);
 	const overlays = useRef<OverlayHandle>(null);
 	// A find belongs to the thread it started in, and its query is kept for the next one.
 	const threadScope = `${projectId ?? ''}\n${thread?.id ?? ''}`;
@@ -541,20 +542,15 @@ export function App() {
 
 	const scopeKey = `${projectId ?? ''}\n${workspace.activeThreadId ?? ''}`;
 	useEffect(() => {
-		const request = paletteFocus.current;
-		if (!request) return;
-		if (request.projectId !== projectId) {
+		const focus = settledPaletteFocus;
+		if (!focus || paletteFocus.current !== focus.request) return;
+		if (focus.projectId !== projectId) {
 			paletteFocus.current = null;
 			return;
 		}
+		if (overlayOpen || document.querySelector('dialog:modal')) return;
 		if (
-			!request.settled ||
-			overlayOpen ||
-			document.querySelector('dialog:modal')
-		)
-			return;
-		if (
-			request.threadId !== workspace.activeThreadId ||
+			focus.threadId !== workspace.activeThreadId ||
 			transcript.permissions.length
 		) {
 			paletteFocus.current = null;
@@ -961,19 +957,12 @@ export function App() {
 	const openPaletteThread = (id: string) => {
 		const target = workspace.threads.find(row => row.id === id);
 		if (!target) return;
-		const request = {
-			projectId,
-			threadId: id,
-			settled: false,
-		};
+		const request = {};
 		paletteFocus.current = request;
 		void openThread(id).then(opened => {
 			if (paletteFocus.current !== request) return;
 			if (!opened) paletteFocus.current = null;
-			else {
-				request.settled = true;
-				setPaletteFocusRevision(revision => revision + 1);
-			}
+			else setSettledPaletteFocus({request, projectId, threadId: id});
 		});
 	};
 	const onNew = () => {
@@ -987,17 +976,12 @@ export function App() {
 			!draft &&
 			!attached.length &&
 			!transcript.items.length;
-		const request = {projectId, threadId: thread?.id ?? '', settled: false};
+		const request = {};
 		paletteFocus.current = request;
 		void controls.create(reuse ? thread.id : undefined).then(id => {
 			if (paletteFocus.current !== request) return;
-			if (!id) {
-				paletteFocus.current = null;
-				return;
-			}
-			request.threadId = id;
-			request.settled = true;
-			setPaletteFocusRevision(value => value + 1);
+			if (!id) paletteFocus.current = null;
+			else setSettledPaletteFocus({request, projectId, threadId: id});
 		});
 	};
 	const onRename = (threadId: string) =>

@@ -458,6 +458,8 @@ test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and sto
 		).toBe(true);
 		await start.click();
 		await expect(input).toBeFocused();
+		// Focus can arrive before the login shell is ready to accept input.
+		await expect(page.locator('.terminal-view')).toContainText('$');
 	});
 	await step('type UTF-8', async () => {
 		await page.keyboard.insertText(
