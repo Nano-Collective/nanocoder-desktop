@@ -62,6 +62,34 @@ export function Composer(props: ComposerProps) {
 		element.style.height = 'auto';
 		element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
 	}, [input, props.draft]);
+	const attachmentList = React.useRef<HTMLUListElement>(null);
+	const attachmentCount = props.attachments?.length ?? 0;
+	const lastAttachment = props.attachments?.at(-1)?.id;
+	const previous = React.useRef({count: 0, last: lastAttachment});
+	React.useLayoutEffect(() => {
+		const before = previous.current;
+		previous.current = {count: attachmentCount, last: lastAttachment};
+		const list = attachmentList.current;
+		// Removals can change the index-based IDs of the remaining chips.
+		if (
+			!list ||
+			attachmentCount < before.count ||
+			(attachmentCount === before.count && lastAttachment === before.last)
+		)
+			return;
+		if (list.clientHeight) {
+			list.scrollTop = list.scrollHeight;
+			return;
+		}
+		// An approval can hide the mounted draft until the user expands it.
+		const observer = new ResizeObserver(() => {
+			if (!list.clientHeight) return;
+			list.scrollTop = list.scrollHeight;
+			observer.disconnect();
+		});
+		observer.observe(list);
+		return () => observer.disconnect();
+	}, [attachmentCount, lastAttachment]);
 	const id = React.useId();
 	const descriptionId = `${id}-description`;
 	const helpId = `${id}-help`;
@@ -166,6 +194,7 @@ export function Composer(props: ComposerProps) {
 				</span>
 				{props.attachments && props.attachments.length > 0 && (
 					<ul
+						ref={attachmentList}
 						className="composer-attachments"
 						aria-label="attached to your next message"
 					>

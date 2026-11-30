@@ -450,6 +450,56 @@ test('SP-09 FILE-08 CHAT-16 an attached file reaches Nanocoder through the check
 	expect(stored).not.toContain('export const a = 1;');
 });
 
+test('adding an overflowing chip reveals it inside the list and preserves file-tree focus', async () => {
+	await start();
+	const names = Array.from(
+		{length: 8},
+		(_, i) => `attachment-${i}-with-a-long-name-that-fills-a-row-in-the-draft.txt`,
+	);
+	for (const name of names) put(name, name);
+	await openFiles();
+	for (const name of names.slice(0, -1)) {
+		await item(name).press('Shift+Enter');
+	}
+	const list = chips();
+	await expect(list.getByRole('listitem')).toHaveCount(names.length - 1);
+	expect(
+		await list.evaluate(node => node.scrollHeight > node.clientHeight),
+	).toBe(true);
+	await list.evaluate(node => {
+		node.scrollTop = 0;
+	});
+	const newest = item(names[names.length - 1]);
+	await newest.focus();
+	const surroundingScroll = () =>
+		page
+			.locator(
+				'html, .shell-conversation-footer, .shell-composer, .shell-stream-scroll',
+			)
+			.evaluateAll(nodes => nodes.map(node => node.scrollTop));
+	const before = await surroundingScroll();
+	await newest.press('Shift+Enter');
+	await expect(newest).toBeFocused();
+	await expect(list.getByRole('listitem')).toHaveCount(names.length);
+	expect(await surroundingScroll()).toEqual(before);
+	expect(
+		await list.evaluate(node => {
+			const chip = node.lastElementChild?.getBoundingClientRect();
+			const bounds = node.getBoundingClientRect();
+			return chip && chip.top >= bounds.top && chip.bottom <= bounds.bottom + 1;
+		}),
+	).toBe(true);
+
+	await list.evaluate(node => {
+		node.scrollTop = 0;
+	});
+	await composer().fill('keep my place');
+	expect(await list.evaluate(node => node.scrollTop)).toBe(0);
+	await list.getByRole('button', {name: `remove ${names[0]}`}).click();
+	await expect(list.getByRole('listitem')).toHaveCount(names.length - 1);
+	expect(await list.evaluate(node => node.scrollTop)).toBe(0);
+});
+
 test('SP-09 an attachment can be removed before sending', async () => {
 	await start();
 	await openFiles();
