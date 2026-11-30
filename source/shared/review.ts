@@ -98,7 +98,7 @@ export type AgentDiff =
 	| {path: string; kind: 'none' | 'fallback'; reason: string};
 
 export interface ReviewRequests {
-	status: {projectId: string; includeLineCounts?: boolean};
+	status: {projectId: string; includeLineCounts?: boolean; refresh?: boolean};
 	diff: {projectId: string; path: string; staged: boolean};
 	agentDiff: {projectId: string; path: string};
 }

@@ -423,6 +423,11 @@ export function OverlayProvider({
 				undoNotifications.current?.releaseShortcut();
 			if (event.defaultPrevented || event.isComposing || event.keyCode === 229)
 				return;
+			const activeModal =
+				event.target instanceof Element
+					? event.target.closest('dialog:modal')
+					: null;
+			if (activeModal && activeModal !== dialog.current) return;
 			if (event.key === 'Escape' && dialog.current?.open) {
 				event.preventDefault();
 				close();

@@ -37,6 +37,7 @@ const reviewSchemas: {
 	status: z.strictObject({
 		...project,
 		includeLineCounts: z.boolean().optional(),
+		refresh: z.boolean().optional(),
 	}),
 	diff: z.strictObject({...project, path: path.min(1), staged: z.boolean()}),
 	agentDiff: z.strictObject({...project, path: path.min(1)}),

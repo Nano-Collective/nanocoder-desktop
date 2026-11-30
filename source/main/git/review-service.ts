@@ -17,6 +17,7 @@ export class ReviewService {
 	) {}
 
 	async status(request: ReviewRequests['status']): Promise<ReviewStatus> {
+		if (request.refresh) this.git.invalidate(request.projectId);
 		const status = request.includeLineCounts
 			? await this.git.reviewStatus(request.projectId)
 			: await this.git.status(request.projectId);
