@@ -452,6 +452,22 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	await search.press('Enter');
 	const preview = page.getByRole('region', {name: `preview of ${name}`});
 	await expect(preview).toBeFocused();
+	await page.setViewportSize({width: 1240, height: 800});
+	await expect
+		.poll(() =>
+			preview.evaluate(node => {
+				const editor = node.querySelector('.code-view');
+				return (
+					editor &&
+					Math.abs(
+						node.getBoundingClientRect().bottom -
+							editor.getBoundingClientRect().bottom,
+					)
+				);
+			}),
+		)
+		.toBeLessThanOrEqual(1);
+	await page.setViewportSize({width: 1240, height: 400});
 	await page.getByRole('separator', {name: 'resize side panel'}).press('Home');
 	await expect(page.locator('.shell-workbench')).toHaveCSS('width', '280px');
 	const details = page.getByLabel(`file details for ${name}`, {exact: true});
