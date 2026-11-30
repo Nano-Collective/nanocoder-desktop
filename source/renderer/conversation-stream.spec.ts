@@ -171,6 +171,20 @@ test('tool status always has a word and a result glyph (CHAT-05)', t => {
 	}
 });
 
+test('approval without a reported result has one spoken tool outcome', t => {
+	const html = render([
+		{
+			kind: 'tool',
+			id: 'approved',
+			title: 'inspect file',
+			status: 'completed',
+			approvalOnly: true,
+		},
+	]);
+	t.true(html.includes('approved · execution result not reported'));
+	t.false(html.includes('>completed<'));
+});
+
 test('subagent and file-plan rows are inert truthful display, not child capabilities (ACP-12)', t => {
 	const html = render([
 		{kind: 'subagent', id: 'child', title: 'fixture child', state: null},
