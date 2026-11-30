@@ -543,6 +543,9 @@ test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and sto
 		},
 	);
 	await step('keyboard escape and focus return', async () => {
+		await expect(
+			page.locator('.terminal-view .scrollbar.vertical > .slider'),
+		).toHaveCSS('background-clip', 'padding-box');
 		await page.emulateMedia({forcedColors: 'active'});
 		await expect(page.locator('.terminal-view')).toHaveCSS(
 			'outline-style',

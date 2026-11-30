@@ -102,7 +102,7 @@
 }
 @media (forced-colors: none) {
 	/* Preserve xterm's draggable hit area while narrowing the painted thumb. */
-	.terminal-view .scrollbar.vertical > .slider {
+	.terminal-view .xterm-scrollable-element > .scrollbar.vertical > .slider {
 		border-inline: 4px solid transparent;
 		background-clip: padding-box;
 		border-radius: 8px;
