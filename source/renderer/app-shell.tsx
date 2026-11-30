@@ -6,6 +6,7 @@ import {initialFollowState, reduceFollow} from '@/renderer/transcript-follow';
 import {Button} from '@/renderer/ui';
 
 const defaults = {bottom: 360};
+const paneGutter = 5;
 
 const readViewport = () => ({
 	width: globalThis.innerWidth ?? 1280,
@@ -160,15 +161,14 @@ export function AppShell({
 	const [sizes, setSize] = usePanelSizes();
 	const viewport = useViewport();
 	// A saved size is kept between the limits the handles use, so a stored 1 cannot hide a panel.
-	const railMax = Math.min(420, viewport.width - 420);
+	const canvasWidth = viewport.width - 2 * paneGutter;
+	const railMax = Math.min(420, canvasWidth - 420);
 	const defaultRail =
 		viewport.width <= 840 ? 212 : viewport.width <= 1050 ? 232 : 260;
 	const rail = clampSize(sizes.rail ?? defaultRail, 180, railMax);
-	const workbenchDefault = Math.min(
-		720,
-		Math.round((viewport.width - rail) * 0.42),
-	);
-	const workbenchMax = viewport.width - rail - 420;
+	const splitWidth = canvasWidth - rail - paneGutter;
+	const workbenchDefault = Math.min(720, Math.round(splitWidth * 0.45));
+	const workbenchMax = splitWidth - 420;
 	const takeover = viewport.width <= 840 || workbenchMax < 280;
 	React.useLayoutEffect(() => {
 		onTakeoverChange?.(takeover);
@@ -195,11 +195,13 @@ export function AppShell({
 		}
 	}, [takeover, workbench]);
 	// Reserve room for the wrapped header, composer and visible transcript rows.
-	const bottomMax = Math.min(viewport.height * 0.75, viewport.height - 300);
+	const paneHeight = viewport.height - 2 * paneGutter;
+	const bottomMax = Math.min(paneHeight * 0.75, paneHeight - 300);
 	const bottomHeight = (saved?: number) =>
 		clampSize(saved ?? defaults.bottom, 160, bottomMax);
 	const bottom = bottomHeight(sizes.bottom);
 	const style = {
+		'--shell-pane-gutter': `${paneGutter}px`,
 		'--shell-rail-width': `${rail}px`,
 		'--shell-workbench-width': `${workbenchSize}px`,
 		'--shell-bottom-height': `${bottom}px`,

@@ -319,14 +319,14 @@ test('shell geometry and pinned composer follow all three widths without an empt
 					};
 				});
 				expect(geometry.rail.width).toBe(railWidth);
-				expect(geometry.stream.x).toBe(railWidth);
-				expect(geometry.stream.width).toBe(width - railWidth);
+				expect(geometry.stream.x).toBe(railWidth + 5);
+				expect(geometry.stream.width).toBe(width - railWidth - 10);
 				expect(geometry.composer.bottom).toBe(
-					width <= 840 ? 883 : width <= 1050 ? 882 : 880,
+					width <= 840 ? 878 : width <= 1050 ? 877 : 875,
 				);
 				expect(geometry.header.height).toBe(52);
-				expect(geometry.breadcrumb.y).toBeCloseTo(15.5, 1);
-				expect(geometry.title.y).toBeCloseTo(13.5, 1);
+				expect(geometry.breadcrumb.y).toBeCloseTo(20.5, 1);
+				expect(geometry.title.y).toBeCloseTo(18.5, 1);
 				expect(geometry.palette.width).toBe(width <= 840 ? 30 : 36);
 				expect(geometry.paletteIcon.width).toBe(16);
 				expect(
@@ -603,7 +603,7 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 				await page.getByRole('button', {name: 'open fixture panel'}).count(),
 				fixtureErrors.join('\n'),
 			).toBe(1);
-			for (const width of [1240, 1020, 932, 931, 841, 840, 839]) {
+			for (const width of [1240, 1020, 947, 946, 841, 840, 839]) {
 				await page.setViewportSize({width, height: 900});
 				const rail = page.getByRole('complementary', {name: 'project rail'});
 				const handle = rail.getByRole('separator', {name: 'resize sidebar'});
@@ -631,10 +631,12 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 					includeHidden: true,
 				});
 				await expect(draft).toHaveValue(typedDraft);
-				if (width < 932) {
+				if (width < 947) {
 					await expect(chat).toBeHidden();
 					const railWidth = width <= 840 ? 212 : 232;
-					expect((await panel.boundingBox())?.width).toBe(width - railWidth);
+					expect((await panel.boundingBox())?.width).toBe(
+						width - railWidth - 10,
+					);
 				} else {
 					await expect(chat).toBeVisible();
 					expect((await chat.boundingBox())?.width).toBeGreaterThanOrEqual(420);
@@ -644,10 +646,13 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 						.boundingBox();
 					if (!panelBox || !headerBox) throw new Error('Missing split header');
 					expect(panelBox.y).toBe(headerBox.y);
-					expect(headerBox.x + headerBox.width).toBe(panelBox.x);
+					expect(panelBox.width).toBeGreaterThanOrEqual(280);
+					expect(panelBox.y).toBe(5);
+					expect(panelBox.height).toBe(890);
+					expect(headerBox.x + headerBox.width + 5).toBe(panelBox.x);
 				}
 				const close = panel.getByRole('button', {
-					name: width < 932 ? 'back to chat' : 'close panel',
+					name: width < 947 ? 'back to chat' : 'close panel',
 					exact: true,
 				});
 				await close.focus();
