@@ -507,7 +507,29 @@ test('SP-08 GIT-02 GIT-03 the review lists the real work tree, including changes
 	await shortcuts.press('Space');
 	await expect(guide).toBeHidden();
 	await expect(page.getByText(/^review is unavailable/)).toHaveCount(0);
+	const source = page.getByText('review source', {exact: true});
+	await expect(page.getByText(/git 2\./)).toBeHidden();
+	await source.press('Enter');
 	await expect(page.getByText(/git 2\./)).toBeVisible();
+	await source.press('Space');
+	await expect(page.getByText(/git 2\./)).toBeHidden();
+	const diffSource = page.locator(
+		'summary[aria-label="diff source: unstaged changes"]',
+	);
+	await expect(page.locator('.diff-lines .diff-row--file')).toHaveCount(0);
+	await diffSource.press('Enter');
+	await expect(page.locator('.diff-source pre')).toContainText('diff --git');
+	await diffSource.press('Space');
+	await expect(page.locator('.diff-source pre')).toBeHidden();
+	const diff = page.getByRole('region', {name: 'diff', exact: true});
+	await diff.getByRole('button', {name: 'find', exact: true}).click();
+	const query = diff.getByRole('searchbox');
+	await query.fill('diff --git');
+	await expect(
+		diff.locator('.diff-row--file mark.find-hit--active'),
+	).toBeInViewport();
+	await query.press('Escape');
+	await expect(diff.locator('.diff-row--file')).toHaveCount(0);
 });
 
 test('SP-08 GIT-05 GIT-04 after a turn the files its tools edited are labelled, with the real diff', async () => {
@@ -535,6 +557,7 @@ test('SP-08 GIT-05 GIT-04 after a turn the files its tools edited are labelled, 
 	await expect(
 		lines.getByRole('option', {name: /added line 2: agent edit/}),
 	).toBeVisible();
+	await page.getByText('review source', {exact: true}).click();
 	await expect(page.getByText(/the last turn edited 1 file/)).toBeVisible();
 });
 
@@ -613,13 +636,8 @@ test('SP-09 GIT-07 CHAT-16 a comment on selected diff lines reaches only the nex
 	const secret = 'unique-review-comment-7f3a';
 	await form.getByRole('textbox').fill(`${secret}: why this change?`);
 	const add = form.getByRole('button', {name: 'add to next message'});
-	const toast = page.locator('.overlay-toast');
-	await expect(toast).toContainText('attached README.md');
-	const notification = await toast.boundingBox();
-	const button = await add.boundingBox();
-	if (!notification || !button)
-		throw new Error('Expected visible notification and review action');
-	expect(notification.y + notification.height).toBeLessThanOrEqual(button.y);
+	await expect(chips().getByText('README.md')).toBeVisible();
+	await expect(page.locator('.overlay-toast')).toHaveCount(0);
 	await add.click();
 	await expect(chips().getByText('src/a.ts:1-2 (comment)')).toBeVisible();
 	await composer().fill('please address the comment');

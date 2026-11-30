@@ -179,10 +179,31 @@ function DiffView({
 	const activeMatch =
 		find.activeIndex >= 0 ? find.matches[find.activeIndex] : undefined;
 	const activeRow = activeMatch?.target.rowIndex;
+	// Keep Git's row indices for selection, Find and the truncation boundary.
+	// Header-only changes (for example a mode change) are content in their own right.
+	const firstBody = React.useMemo(
+		() => shown.findIndex(row => row.kind !== 'file' && row.kind !== 'hunk'),
+		[shown],
+	);
+	const headerCount = Math.max(0, firstBody);
+	const sourceHeaders = React.useMemo(
+		() =>
+			shown
+				.slice(0, headerCount)
+				.map(row => row.text)
+				.join('\n'),
+		[shown, headerCount],
+	);
+	const offset =
+		activeRow !== undefined && activeRow < headerCount ? 0 : headerCount;
 	const scopeLabel = diffScopeLabel(rows.length, MAX_DIFF_ROWS);
 	const updateWindow = React.useCallback(
 		(top: number, height: number) => {
-			const next = diffWindow(shown.length, top, height);
+			const next = diffWindow(
+				shown.length,
+				top + offset * DIFF_ROW_HEIGHT,
+				height,
+			);
 			setWindow(current =>
 				next.start === current.start &&
 				next.end === current.end &&
@@ -191,7 +212,7 @@ function DiffView({
 					: next,
 			);
 		},
-		[shown.length],
+		[shown.length, offset],
 	);
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
@@ -287,15 +308,15 @@ function DiffView({
 			const element = scroller.current;
 			if (!element) return;
 			const top = scrollTopForRow(
-				index,
+				index - offset,
 				element.scrollTop,
 				element.clientHeight,
-				shown.length,
+				shown.length - offset,
 			);
 			if (top !== element.scrollTop) element.scrollTop = top;
 			updateWindow(top, element.clientHeight);
 		},
-		[shown.length, updateWindow],
+		[shown.length, offset, updateWindow],
 	);
 	const focusRow = (index: number) => {
 		pending.current = index;
@@ -476,9 +497,16 @@ function DiffView({
 				onClose={hideFind}
 			/>
 			<header className="diff-header">
-				<p className="diff-title">
-					{displayName(diff.path)} <span className="diff-side">({label})</span>
-				</p>
+				{headerCount > 0 ? (
+					<details className="diff-source">
+						<summary aria-label={`diff source: ${described}`}>
+							{label} source
+						</summary>
+						<pre>{sourceHeaders}</pre>
+					</details>
+				) : (
+					<span className="diff-side">{label}</span>
+				)}
 				<Button
 					className="find-open review-tool"
 					aria-label="find"
@@ -562,13 +590,13 @@ function DiffView({
 				<div
 					className="diff-spacer"
 					style={{
-						height: shown.length * DIFF_ROW_HEIGHT,
+						height: (shown.length - offset) * DIFF_ROW_HEIGHT,
 						minWidth: contentWidth.width,
 					}}
 				>
 					{orderedMounted.map(index => {
 						const row = shown[index];
-						if (!row) return null;
+						if (!row || index < offset) return null;
 						const hits = hitsByRow.get(index);
 						return (
 							<div
@@ -593,7 +621,7 @@ function DiffView({
 										: ''
 								}`}
 								style={{
-									transform: `translateY(${index * DIFF_ROW_HEIGHT}px)`,
+									transform: `translateY(${(index - offset) * DIFF_ROW_HEIGHT}px)`,
 									height: DIFF_ROW_HEIGHT,
 									lineHeight: `${DIFF_ROW_HEIGHT}px`,
 								}}
@@ -906,11 +934,6 @@ export function ReviewPanel({
 	);
 	return (
 		<div className="review-panel">
-			<p className="review-meta">
-				{value.branch ?? 'detached HEAD'}
-				{value.head ? ` · ${value.head.slice(0, 7)}` : ' · no commits yet'} ·
-				git {value.git.version}
-			</p>
 			{state.status === 'error' && <p role="alert">{state.error}</p>}
 			<div className="review-filters" role="group" aria-label="filter changes">
 				<select
@@ -934,32 +957,44 @@ export function ReviewPanel({
 				>
 					<RotateCw size={15} aria-hidden="true" />
 				</Button>
+				<details className="review-source">
+					<summary>review source</summary>
+					<div className="review-source-body">
+						<p className="review-meta">
+							{value.branch ?? 'detached HEAD'}
+							{value.head
+								? ` · ${value.head.slice(0, 7)}`
+								: ' · no commits yet'}{' '}
+							· git {value.git.version}
+						</p>
+						{turn && (
+							<p className="files-hint review-turn">
+								{turn.running
+									? 'a turn is running. files it edits are labelled when it finishes editing them.'
+									: turn.touched.length
+										? `the last turn edited ${turn.touched.length} file${turn.touched.length === 1 ? '' : 's'}. changes made by shell commands are shown by Git but not labelled.`
+										: 'the last turn did not edit files through a tool call. changes made by shell commands are shown by Git but not labelled.'}
+							</p>
+						)}
+						{turn && turn.commits.length > 0 && (
+							<section
+								className="review-commits"
+								aria-label="commits made during the last turn"
+							>
+								<h3>commits made during the last turn</h3>
+								<ul>
+									{turn.commits.map(commit => (
+										<li key={commit.hash}>
+											<code>{commit.hash.slice(0, 7)}</code>{' '}
+											{displayName(commit.subject)}
+										</li>
+									))}
+								</ul>
+							</section>
+						)}
+					</div>
+				</details>
 			</div>
-			{turn && (
-				<p className="files-hint review-turn">
-					{turn.running
-						? 'a turn is running. files it edits are labelled when it finishes editing them.'
-						: turn.touched.length
-							? `the last turn edited ${turn.touched.length} file${turn.touched.length === 1 ? '' : 's'}. changes made by shell commands are shown by Git but not labelled.`
-							: 'the last turn did not edit files through a tool call. changes made by shell commands are shown by Git but not labelled.'}
-				</p>
-			)}
-			{turn && turn.commits.length > 0 && (
-				<section
-					className="review-commits"
-					aria-label="commits made during the last turn"
-				>
-					<h3>commits made during the last turn</h3>
-					<ul>
-						{turn.commits.map(commit => (
-							<li key={commit.hash}>
-								<code>{commit.hash.slice(0, 7)}</code>{' '}
-								{displayName(commit.subject)}
-							</li>
-						))}
-					</ul>
-				</section>
-			)}
 			{entries.length === 0 ? (
 				<p role="status" className="files-hint">
 					{value.entries.length === 0
@@ -1025,7 +1060,7 @@ export function ReviewPanel({
 								>
 									<FileText size={14} aria-hidden="true" />
 									<span className="review-path" title={displayName(entry.path)}>
-										{displayName(entry.path)}
+										<bdi>{displayName(entry.path)}</bdi>
 									</span>
 									<span className="review-state">{describeEntry(entry)}</span>
 									{counts && (

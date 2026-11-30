@@ -45,7 +45,8 @@
 }
 
 .workbench-tab[aria-selected="true"] {
-	background: var(--colors-primary-soft);
+	background: var(--colors-surface-elevated);
+	font-weight: 600;
 	color: var(--colors-on-surface);
 }
 
@@ -80,6 +81,7 @@
 		.workbench-tab,
 		.file-row,
 		.review-entry,
+		summary,
 		.diff-row,
 		button,
 		textarea,
@@ -350,10 +352,13 @@
 
 .review-entry:hover,
 .review-entry[aria-expanded="true"] {
-	background: var(--colors-primary-soft);
+	background: var(--colors-surface-elevated);
 }
 
 .review-path {
+	direction: rtl;
+	text-align: left;
+	font-weight: 600;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -396,17 +401,15 @@
 
 .diff-header {
 	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 8px;
+	gap: 2px;
+	align-items: flex-start;
 }
 
-.diff-title {
-	margin: 0;
-	overflow-wrap: anywhere;
+.diff-header > :first-child {
+	min-width: 0;
+	margin-inline-end: auto;
 }
 
-.diff-side,
 .diff-counts {
 	margin-inline-start: 6px;
 	color: var(--colors-on-surface-muted);
@@ -543,7 +546,10 @@
 .composer-attachments {
 	display: flex;
 	flex-wrap: wrap;
+	align-content: flex-start;
 	gap: 4px;
+	max-height: 92px;
+	overflow-y: auto;
 	margin: 0 0 6px;
 	padding: 0;
 	list-style: none;
@@ -556,9 +562,9 @@
 	max-width: 100%;
 	padding: 2px 4px 2px 8px;
 	border: 1px solid var(--colors-stroke);
-	border-radius: 999px;
-	background: var(--colors-surface-elevated);
-	color: var(--colors-on-surface);
+	border-radius: 8px;
+	background: var(--colors-primary-soft);
+	color: var(--colors-primary);
 	font-size: 13px;
 }
 
@@ -569,6 +575,12 @@
 }
 
 .composer-chip-remove {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	padding: 0;
 	border: 0;
 	border-radius: 50%;
 	background: transparent;
@@ -577,6 +589,9 @@
 	cursor: pointer;
 }
 
+.composer-chip-remove:hover {
+	background: var(--colors-stroke);
+}
 .composer-chip-remove:focus-visible {
 	outline: 2px solid var(--colors-primary);
 }
@@ -751,7 +766,7 @@
 	padding: 2px 8px;
 	border: 1px solid var(--colors-stroke);
 	border-radius: var(--rounded-md);
-	background: var(--colors-surface-elevated);
+	background: var(--colors-surface);
 	color: var(--colors-on-surface);
 	font: inherit;
 }
@@ -765,8 +780,54 @@
 	border-color: transparent;
 }
 
-.review-filters > .review-tool {
+.review-filters {
+	align-items: flex-start;
+	gap: 2px;
+}
+
+.review-source {
+	min-width: 0;
 	margin-inline-start: auto;
+}
+
+.review-source[open] {
+	flex-basis: 100%;
+}
+
+.review-source summary,
+.diff-source summary,
+.diff-side {
+	box-sizing: border-box;
+	min-height: 28px;
+	padding: 4px 6px;
+	color: var(--colors-on-surface-muted);
+}
+
+.review-source summary,
+.diff-source summary {
+	width: fit-content;
+	cursor: pointer;
+}
+
+.review-source-body,
+.diff-source pre {
+	max-height: min(9rem, 20vh);
+	overflow: auto;
+	padding: 6px 8px;
+	border-inline-start: 1px solid var(--colors-stroke);
+	overflow-wrap: anywhere;
+}
+
+.review-source-body {
+	display: grid;
+	gap: 4px;
+}
+
+.diff-source pre {
+	margin: 0;
+	color: var(--colors-on-surface-muted);
+	font-family: var(--typography-code-sm-font-family, inherit);
+	white-space: pre-wrap;
 }
 
 .review-entry .diff-counts {
