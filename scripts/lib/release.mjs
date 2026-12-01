@@ -84,8 +84,20 @@ function jobBlock(workflow, name) {
 	return lines.slice(start + 1, end === -1 ? undefined : end).join('\n');
 }
 
-const runs = (text, script) =>
-	new RegExp(`pnpm (run )?${script}(?![\\w:-])`).test(text);
+function runs(text, script) {
+	for (const prefix of ['pnpm ', 'pnpm run ']) {
+		const needle = prefix + script;
+		for (
+			let at = text.indexOf(needle);
+			at !== -1;
+			at = text.indexOf(needle, at + 1)
+		) {
+			const next = text[at + needle.length];
+			if (next === undefined || !/[\w:-]/.test(next)) return true;
+		}
+	}
+	return false;
+}
 
 // An advisory published after the Version PR merges must not stop that release, so the audit
 // runs in its own workflow instead of the gate.
