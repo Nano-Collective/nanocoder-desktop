@@ -7,6 +7,7 @@ import {
 	readFileSync,
 	watch,
 	writeFileSync,
+	writeSync,
 } from 'node:fs';
 import {isAbsolute, join, relative} from 'node:path';
 import {createInterface} from 'node:readline';
@@ -15,6 +16,10 @@ import {fileURLToPath, pathToFileURL} from 'node:url';
 const mode = existsSync('.fake-nanocoder')
 	? readFileSync('.fake-nanocoder', 'utf8').trim()
 	: 'ok';
+const closeStdoutOn = new Map([
+	['close-stdout-on-list', 'session/list'],
+	['close-stdout-on-prompt', 'session/prompt'],
+]).get(mode);
 // What `files-timeline` kept before the agent's first edit of a file, as Nanocoder's snapshots do.
 const before = new Map();
 const MODES = ['normal', 'auto-accept', 'yolo', 'plan', 'architect'];
@@ -63,8 +68,12 @@ const log = event => {
 	watcher = watch('.', {persistent: false}, flush);
 	flush();
 };
-const send = message =>
-	process.stdout.write(`${JSON.stringify({jsonrpc: '2.0', ...message})}\n`);
+const send = message => {
+	const frame = `${JSON.stringify({jsonrpc: '2.0', ...message})}\n`;
+	// Opening process.stdout duplicates the pipe handle on Windows.
+	if (closeStdoutOn) writeSync(1, frame);
+	else process.stdout.write(frame);
+};
 
 function refuse(reason) {
 	process.stderr.write(
@@ -852,10 +861,7 @@ function serve() {
 				return;
 			}
 			log({method, params});
-			if (
-				(method === 'session/list' && mode === 'close-stdout-on-list') ||
-				(method === 'session/prompt' && mode === 'close-stdout-on-prompt')
-			) {
+			if (method === closeStdoutOn) {
 				closeSync(1);
 				return;
 			}
