@@ -56,7 +56,7 @@ A queued correction starts a new turn. For example, if the user queues “Only c
 
 Only a natural `end_turn` observed by the same live workflow releases the follow-up. Cancellation, limits, refusal, failure, detach and renderer restart leave it held for explicit send. Waiting for or answering an approval leaves the follow-up pending.
 
-In an empty composer, Arrow Up recalls the newest user prompt in this thread and then older prompts. Arrow Down walks forward and clears the composer past the newest prompt. Editing recalled text or switching threads ends navigation. An existing draft or attachments keep their usual caret controls. Recall uses user-authored text from the transcript and skips attachment summaries and contents.
+In an empty composer, Arrow Up recalls the newest user prompt in this thread and then older prompts. Arrow Down walks forward and clears the composer past the newest prompt. Editing recalled text or switching threads ends navigation. An existing draft or attachments keep their usual caret controls. During a live turn with attachments, recall uses the separately available typed text. On replay, Nanocoder can combine that text with attachment or hook content in one message. Recall skips messages whose typed text cannot be verified, including older turns without a verification tag. The full transcript stays available to read.
 
 ### Permission requests
 
