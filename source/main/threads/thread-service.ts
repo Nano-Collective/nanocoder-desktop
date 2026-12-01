@@ -294,7 +294,7 @@ export function createThreadService(
 		{lease: ProjectOperationLease; threadId?: string}
 	>();
 	const pending = new Map<string, string>();
-	const promptTurnIds = new Map<string, {projectId: string; turnId: string}>();
+	const composerTurns = new Map<string, {projectId: string; token: string}>();
 	const preparationAborts = new Map<string, Preparation>();
 	const mutations = new Set<string>();
 	const permissionIds = new Map<string, Set<string>>();
@@ -830,7 +830,7 @@ export function createThreadService(
 		history?.observer.dispose();
 		historyObservers.delete(request.threadId);
 		liveTurns.delete(request.threadId);
-		promptTurnIds.delete(request.threadId);
+		composerTurns.delete(request.threadId);
 		prepared.delete(request.threadId);
 		preparedSessions.delete(request.threadId);
 		prompted.delete(request.threadId);
@@ -1188,12 +1188,8 @@ export function createThreadService(
 			lastActivityAt: lastActivity.get(projectId) ?? 0,
 		}),
 		activeTurnId: (projectId: string, threadId: string) => {
-			const live = liveTurns.get(threadId);
-			if (live && live.scope.projectId === projectId) return live.turnId;
-			const preparing = promptTurnIds.get(threadId);
-			if (preparing && preparing.projectId === projectId)
-				return preparing.turnId;
-			return null;
+			const turn = composerTurns.get(threadId);
+			return turn?.projectId === projectId ? turn.token : null;
 		},
 		isProjectBusy: (projectId: string, excludeThreadId: string) => {
 			const owner = activeLeases.get(projectId);
@@ -1382,7 +1378,7 @@ export function createThreadService(
 			for (const {observer} of historyObservers.values()) observer.dispose();
 			historyObservers.clear();
 			liveTurns.clear();
-			promptTurnIds.clear();
+			composerTurns.clear();
 			replays.clear();
 		},
 		settlePins: async () => {
@@ -1402,7 +1398,7 @@ export function createThreadService(
 			for (const {observer} of historyObservers.values()) observer.dispose();
 			historyObservers.clear();
 			liveTurns.clear();
-			promptTurnIds.clear();
+			composerTurns.clear();
 			replays.clear();
 		},
 		getRetentionWarnings: async () =>
@@ -1836,12 +1832,13 @@ export function createThreadService(
 						signal.throwIfAborted();
 					}
 					const turnId = randomUUID();
+					const composerTurnToken = randomUUID();
 					let turnOutcomeNotified = false;
 					let followUpReservation: FollowUpReservation | null = null;
 					pending.set(thread.projectId, thread.id);
-					promptTurnIds.set(thread.id, {
+					composerTurns.set(thread.id, {
 						projectId: thread.projectId,
-						turnId,
+						token: composerTurnToken,
 					});
 					const preparation = newPreparation(thread.id, abort);
 					preparationAborts.set(thread.projectId, preparation);
@@ -1974,7 +1971,7 @@ export function createThreadService(
 								request.threadId,
 								request.followUpClaim,
 								request.text,
-								turnId,
+								composerTurnToken,
 							);
 							if (!reserved)
 								throw new IpcFailure(
@@ -1986,7 +1983,7 @@ export function createThreadService(
 							options.composer?.onTurnStarted(
 								request.projectId,
 								request.threadId,
-								turnId,
+								composerTurnToken,
 							);
 						}
 						// A closed or unconfigured session must refuse before recording a user row.
@@ -2048,7 +2045,7 @@ export function createThreadService(
 								{
 									type: 'user',
 									text: request.text,
-									turnId,
+									...(options.composer ? {composerTurnToken} : {}),
 									...(attached?.summary.length
 										? {attachmentSummary: attached.summary}
 										: {}),
@@ -2101,13 +2098,13 @@ export function createThreadService(
 							options.composer?.onTurnEndedNatural(
 								request.projectId,
 								request.threadId,
-								turnId,
+								composerTurnToken,
 							);
 						else
 							options.composer?.onTurnInterrupted(
 								request.projectId,
 								request.threadId,
-								turnId,
+								composerTurnToken,
 							);
 						turnOutcomeNotified = true;
 						if (!signal.aborted) {
@@ -2149,7 +2146,9 @@ export function createThreadService(
 						options.composer?.onTurnInterrupted(
 							request.projectId,
 							request.threadId,
-							request.followUpClaim && !dispatched ? undefined : turnId,
+							request.followUpClaim && !dispatched
+								? undefined
+								: composerTurnToken,
 						);
 						turnOutcomeNotified = true;
 						if (!started && !scope.aborted && preparation.cancelled) {
@@ -2274,13 +2273,13 @@ export function createThreadService(
 								live.observer.dispose();
 							liveTurns.delete(thread.id);
 						}
-						if (promptTurnIds.get(thread.id)?.turnId === turnId)
-							promptTurnIds.delete(thread.id);
+						if (composerTurns.get(thread.id)?.token === composerTurnToken)
+							composerTurns.delete(thread.id);
 						if (!turnOutcomeNotified)
 							options.composer?.onTurnInterrupted(
 								request.projectId,
 								request.threadId,
-								turnId,
+								composerTurnToken,
 							);
 						finishPreparation(thread, abort, scope);
 						preparation.settle();

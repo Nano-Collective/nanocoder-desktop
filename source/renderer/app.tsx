@@ -1114,7 +1114,7 @@ export function App() {
 	}, [followUp.followUp, followUp.refresh, threadScope, userMessageCount]);
 	const latestUser = userMessages.at(-1);
 	const observedTurnId =
-		latestUser?.kind === 'user' ? latestUser.turnId : undefined;
+		latestUser?.kind === 'user' ? latestUser.composerTurnToken : undefined;
 	const queueFollowUp = () => {
 		if (!sending || !editable || sendReason !== null || !observedTurnId) return;
 		const queuedScope = followUpScopeRef.current;

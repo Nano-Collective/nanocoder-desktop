@@ -213,7 +213,7 @@ export type TurnEvent = (
 			text: string;
 			messageId?: string;
 			attachmentSummary?: string[];
-			turnId?: string;
+			composerTurnToken?: string;
 			// Set on replayed user messages whose attachment provenance cannot be confirmed.
 			excludeFromHistory?: true;
 	  }

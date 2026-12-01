@@ -156,7 +156,8 @@ async function setup(
 }
 
 test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)', async t => {
-	const {scope, service, composer, nextPermission, root} = await setup(t);
+	const {scope, service, composer, nextPermission, root, store} =
+		await setup(t);
 	const original = 'Update both desktop and mobile layouts.';
 	const correction = 'QUEUED_FIXTURE_8d39 Only update the mobile layout.';
 	const turn = service.promptThread({...scope, text: original});
@@ -169,6 +170,15 @@ test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)'
 		}),
 	]);
 
+	const snapshot = await service.getThreadSnapshot(scope);
+	const history = store.threadHistory.read({
+		...scope,
+		sessionId:
+			snapshot.thread.nanocoderSessionId ?? t.fail('expected a session'),
+	});
+	const storedTurnId =
+		history?.turns[0]?.id ?? t.fail('expected a stored turn');
+	t.false(JSON.stringify(snapshot).includes(storedTurnId));
 	t.truthy(service.activeTurnId(scope.projectId, scope.threadId));
 	const queued = composer.queueFollowUp({
 		...scope,

@@ -21,7 +21,7 @@ export type TranscriptItem = (
 			messageId?: string;
 			rowId?: string;
 			attachmentSummary?: string[];
-			turnId?: string;
+			composerTurnToken?: string;
 			excludeFromHistory?: true;
 			// Epoch ms seen live by this renderer; never persisted or estimated.
 			at?: number;
@@ -409,8 +409,8 @@ function applyContent(
 				: {
 						kind,
 						text: event.text,
-						...(event.type === 'user' && event.turnId
-							? {turnId: event.turnId}
+						...(event.type === 'user' && event.composerTurnToken
+							? {composerTurnToken: event.composerTurnToken}
 							: {}),
 						...(event.type === 'user' && event.attachmentSummary
 							? {attachmentSummary: event.attachmentSummary}
