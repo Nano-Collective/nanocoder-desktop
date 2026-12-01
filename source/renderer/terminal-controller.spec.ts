@@ -232,8 +232,13 @@ test('TERM-07 trimmed terminal output reports where the kept text starts', async
 	});
 	const line = `${'x'.repeat(99)}\n`;
 	let sequence = 3;
-	for (let i = 0; i < 10_050; ++i)
-		emit({type: 'data', projectId: 'one', sequence: ++sequence, data: line});
+	for (let i = 0; i < 201; ++i)
+		emit({
+			type: 'data',
+			projectId: 'one',
+			sequence: ++sequence,
+			data: line.repeat(50),
+		});
 	const state = model.getState();
 	t.is(state.outputStart, 51 * line.length);
 	t.is(state.snapshot?.output.length, (10_050 - 51) * line.length);
