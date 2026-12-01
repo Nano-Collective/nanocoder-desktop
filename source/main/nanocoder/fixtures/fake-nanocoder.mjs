@@ -2,6 +2,7 @@
 import {createHash, randomUUID} from 'node:crypto';
 import {
 	appendFileSync,
+	closeSync,
 	existsSync,
 	readFileSync,
 	watch,
@@ -851,6 +852,13 @@ function serve() {
 				return;
 			}
 			log({method, params});
+			if (
+				(method === 'session/list' && mode === 'close-stdout-on-list') ||
+				(method === 'session/prompt' && mode === 'close-stdout-on-prompt')
+			) {
+				closeSync(1);
+				return;
+			}
 			if (
 				method === '_nanocoder/timeline/read' &&
 				(mode === 'extensions' ||

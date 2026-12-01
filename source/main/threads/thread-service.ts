@@ -2131,7 +2131,8 @@ export function createThreadService(
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
 					} catch (error) {
-						const preDispatch = !dispatched || isPreDispatchFailure(error);
+						const refusedBeforeWrite = isPreDispatchFailure(error);
+						const preDispatch = !dispatched || refusedBeforeWrite;
 						if (followUpReservation) {
 							if (preDispatch)
 								options.composer?.releaseFollowUpReservation(
@@ -2256,7 +2257,7 @@ export function createThreadService(
 								}));
 							}
 						}
-						if (preDispatch && started) {
+						if (preDispatch && (started || refusedBeforeWrite)) {
 							const safe = requestFailure(error);
 							throw new IpcFailure(
 								safe.code,
@@ -2275,6 +2276,7 @@ export function createThreadService(
 						}
 						if (composerTurns.get(thread.id)?.token === composerTurnToken)
 							composerTurns.delete(thread.id);
+						options.composer?.onTurnSettled(composerTurnToken);
 						if (!turnOutcomeNotified)
 							options.composer?.onTurnInterrupted(
 								request.projectId,
@@ -2300,7 +2302,11 @@ export function createThreadService(
 			const owner = activeLeases.get(thread.projectId);
 			if (owner?.threadId !== thread.id || owner.lease.kind !== 'prompt')
 				return null;
-			options.composer?.onTurnInterrupted(thread.projectId, thread.id);
+			options.composer?.onTurnCancellationRequested(
+				thread.projectId,
+				thread.id,
+				composerTurns.get(thread.id)?.token ?? null,
+			);
 			const sessionId = thread.nanocoderSessionId;
 			const active = options.supervisor.getState(
 				thread.projectId,

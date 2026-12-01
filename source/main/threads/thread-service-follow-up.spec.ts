@@ -6,6 +6,7 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
+	writeFileSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -39,12 +40,15 @@ function deferred<T>() {
 async function setup(
 	t: ExecutionContext,
 	observe?: (event: ProjectEvent) => void,
+	fixture?: string,
 ) {
 	const root = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-followup-')),
 	);
 	const projectRoot = path.join(root, 'repo');
 	mkdirSync(projectRoot);
+	if (fixture)
+		writeFileSync(path.join(projectRoot, '.fake-nanocoder'), fixture);
 	const store = await desktopStoreFactory.open({
 		databasePath: path.join(root, 'desktop.sqlite'),
 		driver: createNodeSqliteDriver(),
@@ -407,6 +411,36 @@ test('cancelling a running turn holds the follow-up so only manual claim release
 	t.deepEqual(composer.get(scope), {followUp: null});
 });
 
+test('follow-ups queued after Cancel stay held when ACP races to end_turn (#70)', async t => {
+	const {project, scope, service, composer, supervisor} = await setup(t);
+	const prompted = deferred<void>();
+	const cancelled = deferred<void>();
+	const reply = deferred<{stopReason: 'end_turn'}>();
+	const connection = supervisor.getConnection(project.id);
+	connection.prompt = () => {
+		prompted.resolve();
+		return reply.promise;
+	};
+	connection.cancel = async () => cancelled.resolve();
+
+	const turn = service.promptThread({...scope, text: 'turn to cancel'});
+	await prompted.promise;
+	const cancelling = service.cancelThread(scope);
+	await cancelled.promise;
+
+	const first = composer.queueFollowUp({...scope, text: 'first correction'});
+	composer.clearFollowUp(scope);
+	const text = 'replacement after Cancel';
+	const replacement = composer.queueFollowUp({...scope, text});
+	reply.resolve({stopReason: 'end_turn'});
+	await Promise.all([turn, cancelling]);
+
+	t.is(first.followUp?.status, 'held');
+	t.deepEqual(replacement.followUp, {text, status: 'held'});
+	t.false(composer.claimFollowUp({...scope, mode: 'auto'}).claimed);
+	t.true(composer.claimFollowUp({...scope, mode: 'manual'}).claimed);
+});
+
 test('starting a regular turn holds an unclaimed armed follow-up from an earlier turn (#70)', async t => {
 	const {project, scope, service, composer, supervisor} = await setup(t);
 	const ready = deferred<void>();
@@ -523,6 +557,79 @@ test('a queued follow-up rejected before dispatch remains held and leaves no use
 	});
 	t.is(dispatchedText, text);
 	t.is(composer.get(scope).followUp, null);
+});
+
+test('stdout EOF before a follow-up write preserves the queue and transcript (#70)', async t => {
+	const {project, scope, service, store, supervisor, composer, nextPermission} =
+		await setup(t, undefined, 'close-stdout-on-list');
+	const initial = service.promptThread({...scope, text: 'initial prompt'});
+	const permission = await nextPermission();
+	await service.answerThreadPermission({
+		...scope,
+		requestId: permission.id,
+		optionId: 'allow',
+	});
+	await initial;
+	const before = await service.getThreadSnapshot(scope);
+	const sessionId = before.thread.nanocoderSessionId;
+	if (!sessionId) return t.fail('Expected a saved session');
+	const historyScope = {...scope, sessionId};
+	const previous = store.threadHistory.read(historyScope)?.turns;
+
+	const connection = supervisor.getConnection(project.id);
+	if (!connection.listSessions) return t.fail('Expected session listing');
+	await t.throwsAsync(connection.listSessions(), {code: 'AGENT_UNAVAILABLE'});
+	// The failed listing observes EOF while the supervisor still owns this child.
+	t.is(supervisor.getConnection(project.id), connection);
+	const text = 'follow-up while stdout is closed';
+	composer.queueFollowUp({...scope, text});
+	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!claim.claimed) return t.fail('Expected a manual claim');
+	const error = await t.throwsAsync(
+		service.promptThread({
+			...scope,
+			text,
+			followUpClaim: {token: claim.claimToken, mode: 'manual'},
+		}),
+		{code: 'AGENT_UNAVAILABLE'},
+	);
+	t.deepEqual(composer.get(scope).followUp, {text, status: 'held'});
+	t.true(error instanceof IpcFailure && error.preDispatch);
+	t.deepEqual((await service.getThreadSnapshot(scope)).events, before.events);
+	t.deepEqual(store.threadHistory.read(historyScope)?.turns, previous);
+});
+
+test('stdout EOF after a follow-up write consumes the claim once (#70)', async t => {
+	const {scope, service, store, composer} = await setup(
+		t,
+		undefined,
+		'close-stdout-on-prompt',
+	);
+	const text = 'follow-up received before stdout closes';
+	composer.queueFollowUp({...scope, text});
+	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
+	if (!claim.claimed) return t.fail('Expected a manual claim');
+	const request = {
+		...scope,
+		text,
+		followUpClaim: {token: claim.claimToken, mode: 'manual' as const},
+	};
+	const error = await t.throwsAsync(service.promptThread(request), {
+		code: 'AGENT_UNAVAILABLE',
+	});
+	t.true(error instanceof IpcFailure && !error.preDispatch);
+	t.is(composer.get(scope).followUp, null);
+	const snapshot = await service.getThreadSnapshot(scope);
+	t.deepEqual(
+		snapshot.events.flatMap(event =>
+			event.type === 'user' ? [event.text] : [],
+		),
+		[text],
+	);
+	const sessionId = snapshot.thread.nanocoderSessionId;
+	if (!sessionId) return t.fail('Expected a saved session');
+	t.is(store.threadHistory.read({...scope, sessionId})?.turns.length, 1);
+	await t.throwsAsync(service.promptThread(request), {code: 'NOT_FOUND'});
 });
 
 test('a failed user-event notification rolls back the queued prompt echo and identity', async t => {

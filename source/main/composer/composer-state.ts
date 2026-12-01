@@ -55,6 +55,12 @@ export interface ComposerStateService {
 	onTurnEndedNatural(projectId: string, threadId: string, turnId: string): void;
 	// Without a turn id, every armed follow-up of the thread is held.
 	onTurnInterrupted(projectId: string, threadId: string, turnId?: string): void;
+	onTurnCancellationRequested(
+		projectId: string,
+		threadId: string,
+		turnId: string | null,
+	): void;
+	onTurnSettled(turnId: string): void;
 	holdOtherThreads(projectId: string, threadId: string): void;
 	holdProject(projectId: string): void;
 	holdAll(): void;
@@ -96,6 +102,7 @@ export function createComposerStateService(
 	options: ComposerStateOptions,
 ): ComposerStateService {
 	const entries = new Map<string, ThreadEntry>();
+	const cancellingTurns = new Set<string>();
 	let storedBytes = 0;
 
 	const pruneIfEmpty = (key: string) => {
@@ -141,6 +148,18 @@ export function createComposerStateService(
 		followUp.claimMode = null;
 		followUp.turnId = null;
 		followUp.completedTurnId = null;
+	};
+	const holdArmedFollowUp = (
+		projectId: string,
+		threadId: string,
+		turnId?: string,
+	) => {
+		const followUp = entries.get(keyOf(projectId, threadId))?.followUp;
+		if (
+			followUp?.status === 'armed' &&
+			(turnId === undefined || followUp.turnId === turnId)
+		)
+			hold(followUp);
 	};
 	const requireThread = (projectId: string, threadId: string) => {
 		if (!options.hasThread(projectId, threadId))
@@ -230,13 +249,15 @@ export function createComposerStateService(
 					'BUSY',
 					'The running turn changed. Review your draft.',
 				);
+			const armedTurnId =
+				turnId !== null && !cancellingTurns.has(turnId) ? turnId : null;
 			const entry = getOrCreate(key, projectId);
 			entry.followUp = {
 				token: randomUUID(),
 				text,
 				bytes: textBytes,
-				status: turnId === null ? 'held' : 'armed',
-				turnId,
+				status: armedTurnId === null ? 'held' : 'armed',
+				turnId: armedTurnId,
 				completedTurnId: null,
 				claimMode: null,
 			};
@@ -340,14 +361,13 @@ export function createComposerStateService(
 			if (followUp && followUp.turnId === turnId)
 				followUp.completedTurnId = turnId;
 		},
-		onTurnInterrupted(projectId, threadId, turnId) {
-			const followUp = entries.get(keyOf(projectId, threadId))?.followUp;
-			if (
-				followUp &&
-				followUp.status === 'armed' &&
-				(turnId === undefined || followUp.turnId === turnId)
-			)
-				hold(followUp);
+		onTurnInterrupted: holdArmedFollowUp,
+		onTurnCancellationRequested(projectId, threadId, turnId) {
+			if (turnId !== null) cancellingTurns.add(turnId);
+			holdArmedFollowUp(projectId, threadId);
+		},
+		onTurnSettled(turnId) {
+			cancellingTurns.delete(turnId);
 		},
 		holdOtherThreads(projectId, threadId) {
 			const selected = keyOf(projectId, threadId);
@@ -377,6 +397,7 @@ export function createComposerStateService(
 		},
 		dispose() {
 			entries.clear();
+			cancellingTurns.clear();
 			storedBytes = 0;
 		},
 	};
