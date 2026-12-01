@@ -6,10 +6,10 @@ import {
 	readFileSync,
 	realpathSync,
 	rmSync,
-	writeFileSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {PassThrough} from 'node:stream';
 import test, {type ExecutionContext} from 'ava';
 import {createComposerStateService} from '@/main/composer/composer-state';
 import {TurnTracker} from '@/main/git/turn-tracker';
@@ -19,6 +19,8 @@ import {
 	NanocoderFailure,
 } from '@/main/nanocoder/acp-client';
 import {fakeRuntime} from '@/main/nanocoder/fixtures/fake-project';
+import {launchNanocoder} from '@/main/nanocoder/launch';
+import {connectProject} from '@/main/nanocoder/open-project';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
@@ -37,18 +39,31 @@ function deferred<T>() {
 	return {promise, resolve};
 }
 
+function controlledStdout() {
+	const stdout = new PassThrough();
+	const launch: typeof launchNanocoder = (...args) => {
+		const child = launchNanocoder(...args);
+		const source = child.stdout;
+		source.on('error', error => stdout.destroy(error));
+		source.pipe(stdout);
+		// Keep draining the OS pipe so the child can exit normally.
+		stdout.once('close', () => source.resume());
+		child.stdout = stdout;
+		return child;
+	};
+	return {launch, end: () => stdout.end()};
+}
+
 async function setup(
 	t: ExecutionContext,
 	observe?: (event: ProjectEvent) => void,
-	fixture?: string,
+	launch?: typeof launchNanocoder,
 ) {
 	const root = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-followup-')),
 	);
 	const projectRoot = path.join(root, 'repo');
 	mkdirSync(projectRoot);
-	if (fixture)
-		writeFileSync(path.join(projectRoot, '.fake-nanocoder'), fixture);
 	const store = await desktopStoreFactory.open({
 		databasePath: path.join(root, 'desktop.sqlite'),
 		driver: createNodeSqliteDriver(),
@@ -66,6 +81,7 @@ async function setup(
 	};
 	store.projects.save(project);
 	const supervisor = new ProjectSupervisor({
+		connect: launch && (options => connectProject({...options, launch})),
 		resolveRuntime: async () => ({
 			ok: true,
 			runtime: {
@@ -560,8 +576,9 @@ test('a queued follow-up rejected before dispatch remains held and leaves no use
 });
 
 test('stdout EOF before a follow-up write preserves the queue and transcript (#70)', async t => {
+	const stdout = controlledStdout();
 	const {project, scope, service, store, supervisor, composer, nextPermission} =
-		await setup(t, undefined, 'close-stdout-on-list');
+		await setup(t, undefined, stdout.launch);
 	const initial = service.promptThread({...scope, text: 'initial prompt'});
 	const permission = await nextPermission();
 	await service.answerThreadPermission({
@@ -578,7 +595,11 @@ test('stdout EOF before a follow-up write preserves the queue and transcript (#7
 
 	const connection = supervisor.getConnection(project.id);
 	if (!connection.listSessions) return t.fail('Expected session listing');
-	await t.throwsAsync(connection.listSessions(), {code: 'AGENT_UNAVAILABLE'});
+	const listing = t.throwsAsync(connection.listSessions(), {
+		code: 'AGENT_UNAVAILABLE',
+	});
+	stdout.end();
+	await listing;
 	// The failed listing observes EOF while the supervisor still owns this child.
 	t.is(supervisor.getConnection(project.id), connection);
 	const text = 'follow-up while stdout is closed';
@@ -600,11 +621,10 @@ test('stdout EOF before a follow-up write preserves the queue and transcript (#7
 });
 
 test('stdout EOF after a follow-up write consumes the claim once (#70)', async t => {
-	const {scope, service, store, composer} = await setup(
-		t,
-		undefined,
-		'close-stdout-on-prompt',
-	);
+	const stdout = controlledStdout();
+	const {project, scope, service, store, supervisor, composer, nextPermission} =
+		await setup(t, undefined, stdout.launch);
+	const connection = supervisor.getConnection(project.id);
 	const text = 'follow-up received before stdout closes';
 	composer.queueFollowUp({...scope, text});
 	const claim = composer.claimFollowUp({...scope, mode: 'manual'});
@@ -614,9 +634,18 @@ test('stdout EOF after a follow-up write consumes the claim once (#70)', async t
 		text,
 		followUpClaim: {token: claim.claimToken, mode: 'manual' as const},
 	};
-	const error = await t.throwsAsync(service.promptThread(request), {
+	const sending = t.throwsAsync(service.promptThread(request), {
 		code: 'AGENT_UNAVAILABLE',
 	});
+	await Promise.race([
+		nextPermission(),
+		sending.then(() => {
+			throw new Error('The follow-up ended before Nanocoder asked permission');
+		}),
+	]);
+	stdout.end();
+	const error = await sending;
+	t.is(supervisor.getConnection(project.id), connection);
 	t.true(error instanceof IpcFailure && !error.preDispatch);
 	t.is(composer.get(scope).followUp, null);
 	const snapshot = await service.getThreadSnapshot(scope);

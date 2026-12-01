@@ -181,6 +181,7 @@ export interface ConnectOptions {
 	env?: NodeJS.ProcessEnv;
 	homeDir?: string;
 	stderr?: StderrRing;
+	launch?: typeof launchNanocoder;
 	initializeTimeoutMs?: number;
 	shutdownGraceMs?: number;
 	probeTimeoutMs?: number;
@@ -239,7 +240,7 @@ export async function connectNanocoder(
 	options: ConnectOptions,
 ): Promise<NanocoderConnection> {
 	options.signal?.throwIfAborted();
-	const child = launchNanocoder(
+	const child = (options.launch ?? launchNanocoder)(
 		options.runtime,
 		['--acp'],
 		options.root,
