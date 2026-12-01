@@ -287,6 +287,7 @@ jobs:
           NANOCODER_E2E_VISIBLE: ''
           SHARD: ${{ matrix.shard }}
         run: |
+          pnpm exec install-electron
           mkdir -p .qa/e2e-ci
           cat > .qa/e2e-ci/playwright.config.ts <<'CONFIG'
           import path from 'node:path';
