@@ -329,12 +329,27 @@ test("shows the permission request with Nanocoder's options and waits for the us
 	await expect(card.getByRole('radio').last()).toHaveAccessibleName('Deny');
 	await expect(card.getByRole('button', {name: 'Confirm'})).toBeDisabled();
 	await card.getByRole('radio', {name: 'Deny'}).check();
-	// Selecting an offered option leaves the turn waiting for confirmation.
-	await expect(page.locator('[data-stop-reason]')).toHaveCount(0);
 	await page.getByRole('button', {name: 'Show saved draft'}).click();
-	await expect(page.getByRole('button', {name: 'Send'})).toBeDisabled();
+	const queue = page.getByRole('button', {
+		name: 'queue follow-up',
+		exact: true,
+	});
+	await expect(queue).toBeDisabled();
+	await page
+		.getByRole('textbox', {name: 'message', exact: true})
+		.fill('Unsent follow-up');
+	await expect(queue).toBeEnabled();
+	await expect(
+		page.getByRole('button', {name: 'send', exact: true}),
+	).toHaveCount(0);
+	// Selecting an offered option leaves the turn waiting for confirmation.
+	await expect(card.getByRole('radio', {name: 'Deny'})).toBeChecked();
+	await expect(page.locator('[data-stop-reason]')).toHaveCount(0);
 	await card.getByRole('button', {name: 'Confirm'}).click();
 	await expect(turnEnded(page)).toBeVisible();
+	await expect(page.getByRole('list', {name: 'Conversation'})).toContainText(
+		'Tool denied.',
+	);
 });
 
 test('allow once: the tool runs and the turn ends', async () => {
