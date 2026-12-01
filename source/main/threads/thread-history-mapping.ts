@@ -25,52 +25,78 @@ interface ReplayShape {
 	tools: Array<{index: number; tool: Extract<TurnEvent, {type: 'tool'}>}>;
 }
 
-function exactTurnLayout(history: ThreadHistory, shapes: ReplayShape[]) {
-	if (history.turns.length !== shapes.length) return false;
+function groupExecutions(history: ThreadHistory) {
 	const byTurn = new Map<string, ThreadHistory['executions']>();
 	for (const execution of history.executions) {
 		const rows = byTurn.get(execution.turnId) ?? [];
 		rows.push(execution);
 		byTurn.set(execution.turnId, rows);
 	}
+	return byTurn;
+}
+
+function matchesTools(rows: ThreadHistory['executions'], shape: ReplayShape) {
+	return (
+		rows.length === shape.tools.length &&
+		rows.every(
+			(row, ordinal) =>
+				row.ordinal === ordinal &&
+				row.toolCallId === shape.tools[ordinal].tool.id,
+		)
+	);
+}
+
+function exactTurnLayout(
+	history: ThreadHistory,
+	shapes: ReplayShape[],
+	byTurn: ReturnType<typeof groupExecutions>,
+) {
+	if (history.turns.length !== shapes.length) return false;
 	if (
 		history.executions.length !==
 		shapes.reduce((total, shape) => total + shape.tools.length, 0)
 	)
 		return false;
-	return history.turns.every((turn, index) => {
-		const rows = byTurn.get(turn.id) ?? [];
-		const tools = shapes[index].tools;
-		return (
+	return history.turns.every(
+		(turn, index) =>
 			turn.ordinal === index &&
-			rows.length === tools.length &&
-			rows.every(
-				(row, ordinal) =>
-					row.ordinal === ordinal && row.toolCallId === tools[ordinal].tool.id,
-			)
-		);
-	});
+			matchesTools(byTurn.get(turn.id) ?? [], shapes[index]),
+	);
 }
 
-function replayToolOffsets(history: ThreadHistory, shapes: ReplayShape[]) {
-	const ordinals = new Map(history.turns.map(turn => [turn.id, turn.ordinal]));
-	const byTool = new Map<string, number | undefined>();
+function matchShortenedTurns(
+	history: ThreadHistory,
+	shapes: ReplayShape[],
+	byTurn: ReturnType<typeof groupExecutions>,
+) {
+	const turns = new Map(history.turns.map(turn => [turn.id, turn]));
+	const byTool = new Map<string, string | undefined>();
 	for (const execution of history.executions) {
 		byTool.set(
 			execution.toolCallId,
-			byTool.has(execution.toolCallId)
-				? undefined
-				: ordinals.get(execution.turnId),
+			byTool.has(execution.toolCallId) ? undefined : execution.turnId,
 		);
 	}
-	const offsets = new Set<number>();
-	for (const [index, shape] of shapes.entries()) {
-		for (const {tool} of shape.tools) {
-			const ordinal = byTool.get(tool.id);
-			if (ordinal !== undefined) offsets.add(ordinal - index);
-		}
+	// A turn needs its own ordered tool IDs, each unique in the saved ledger.
+	let lastOrdinal = -1;
+	const matches = new Map<ReplayShape, TurnIdentity>();
+	for (const shape of shapes) {
+		const firstTool = shape.tools[0];
+		if (!firstTool) continue;
+		const turnId = byTool.get(firstTool.tool.id);
+		const turn = turnId && turns.get(turnId);
+		if (
+			!turn ||
+			!matchesTools(byTurn.get(turn.id) ?? [], shape) ||
+			shape.tools.some(({tool}) => byTool.get(tool.id) !== turn.id)
+		)
+			continue;
+		if (turn.ordinal <= lastOrdinal)
+			return new Map<ReplayShape, TurnIdentity>();
+		lastOrdinal = turn.ordinal;
+		matches.set(shape, turn);
 	}
-	return offsets;
+	return matches;
 }
 
 function markRecallablePrompts(
@@ -79,46 +105,35 @@ function markRecallablePrompts(
 	history: ThreadHistory,
 	shapes: ReplayShape[],
 	sameLayout: boolean,
+	byTurn: ReturnType<typeof groupExecutions>,
 ) {
 	const {turns} = history;
-	const offset = turns.length - shapes.length;
 	if (
 		!shapes.length ||
-		offset < 0 ||
-		(!history.complete && turns.length >= THREAD_HISTORY_LIMIT) ||
-		(offset === 0 && !sameLayout) ||
+		shapes.length > turns.length ||
+		(!history.complete &&
+			(turns.length >= THREAD_HISTORY_LIMIT ||
+				history.executions.length >= THREAD_HISTORY_LIMIT)) ||
+		(shapes.length === turns.length && !sameLayout) ||
 		turns.some((turn, index) => turn.ordinal !== index)
 	)
 		return;
-	const authenticates = (turn: TurnIdentity, text: string) =>
-		turn.promptTag !== undefined &&
-		promptTagMatches(key, {...scope, turnId: turn.id}, text, turn.promptTag);
-	const verified = [...shapes.keys()].filter(index =>
-		authenticates(turns[offset + index], shapes[index].user.text),
-	);
-	if (offset > 0 && verified.length) {
-		// A clear removes a prefix. A surviving tool ID can establish the shift.
-		const toolOffsets = replayToolOffsets(history, shapes);
+	const shortened = sameLayout
+		? null
+		: matchShortenedTurns(history, shapes, byTurn);
+	for (const [index, shape] of shapes.entries()) {
+		const turn = shortened ? shortened.get(shape) : turns[index];
 		if (
-			toolOffsets.size > 0 &&
-			(toolOffsets.size !== 1 || !toolOffsets.has(offset))
+			turn?.promptTag &&
+			promptTagMatches(
+				key,
+				{...scope, turnId: turn.id},
+				shape.user.text,
+				turn.promptTag,
+			)
 		)
-			return;
-		if (!toolOffsets.size) {
-			// Bound alternate alignments by comparison and JSON encoding cost.
-			let budget = 64 * 1024 * 1024;
-			for (let start = 0; start < offset; start++) {
-				const possible = verified.every(index => {
-					const turn = turns[start + index];
-					const text = shapes[index].user.text;
-					budget -= 1024 + 6 * text.length;
-					return budget >= 0 && (!turn.promptTag || authenticates(turn, text));
-				});
-				if (possible || budget < 0) return;
-			}
-		}
+			delete shape.user.excludeFromHistory;
 	}
-	for (const index of verified) delete shapes[index].user.excludeFromHistory;
 }
 
 export function mapThreadReplay(input: {
@@ -195,16 +210,20 @@ export function mapThreadReplay(input: {
 			complete = false;
 		}
 	}
-	const sameLayout =
-		input.history !== undefined && exactTurnLayout(input.history, shapes);
-	if (complete && input.promptKey && input.history)
-		markRecallablePrompts(
-			input.promptKey,
-			scope,
-			input.history,
-			shapes,
-			sameLayout,
-		);
+	let sameLayout = false;
+	if (input.history) {
+		const byTurn = groupExecutions(input.history);
+		sameLayout = exactTurnLayout(input.history, shapes, byTurn);
+		if (complete && input.promptKey)
+			markRecallablePrompts(
+				input.promptKey,
+				scope,
+				input.history,
+				shapes,
+				sameLayout,
+				byTurn,
+			);
+	}
 	const keys = shapes.map(shape =>
 		JSON.stringify(shape.tools.map(({tool}) => tool.id)),
 	);

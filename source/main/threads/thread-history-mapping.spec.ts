@@ -444,7 +444,7 @@ function replayPrompts(typed: Array<string | undefined>, rendered: string[]) {
 		...input,
 		history,
 		promptKey: key,
-		events: rendered.map(text => ({type: 'user', text}) satisfies TurnEvent),
+		events: rendered.map<TurnEvent>(text => ({type: 'user', text})),
 	};
 }
 
@@ -468,9 +468,17 @@ test('CHAT-08 CHAT-16 a later mixed row rendering A cannot take recall from the 
 test('CHAT-08 CHAT-16 a shortened replay cannot substitute a mixed A for the cleared typed A', t => {
 	const input = replayPrompts(['A', 'B', undefined], ['B', 'A']);
 	const mapped = mapThreadReplay(input);
-	t.deepEqual(recallFlags(mapped), [undefined, true]);
+	t.deepEqual(recallFlags(mapped), [true, true]);
 	t.false(mapped.patch.complete);
 });
+
+for (const outcome of ['unknown', 'completed'] as const) {
+	test(`CHAT-08 CHAT-16 shortened replay cannot authenticate a mixed prompt against an unsaved ${outcome} turn`, t => {
+		const input = replayPrompts(['A', '/clear', 'B', 'C', 'A'], ['B', 'A']);
+		input.history.turns[4].outcome = outcome;
+		t.deepEqual(recallFlags(mapThreadReplay(input)), [true, true]);
+	});
+}
 
 for (const typed of [
 	['A', 'B', 'A'],
@@ -483,31 +491,28 @@ for (const typed of [
 	});
 }
 
-test('CHAT-08 CHAT-16 recalls a uniquely aligned /clear suffix with a repeated prompt and changed tools', t => {
-	const input = replayPrompts(
-		['A', '/clear', 'A', 'B', undefined],
-		['A', 'B', 'Contents of attached file'],
-	);
-	const mapped = mapThreadReplay({
-		...input,
-		events: [
-			input.events[0],
-			{type: 'tool', id: 'replayed-tool', status: 'completed'},
-			...input.events.slice(1),
-		],
+test('CHAT-08 CHAT-16 recalls only the independently anchored prompt after /clear and an unsaved turn', t => {
+	const input = replayPrompts(['A', '/clear', 'B', 'C', 'A'], ['B', 'A']);
+	input.history.executions.push({
+		id: randomUUID(),
+		turnId: input.history.turns[2].id,
+		toolCallId: 'saved-b-tool',
+		ordinal: 0,
+		outcome: 'completed',
 	});
-	t.deepEqual(recallFlags(mapped), [undefined, undefined, true]);
+	input.events.splice(1, 0, {
+		type: 'tool',
+		id: 'saved-b-tool',
+		status: 'completed',
+	});
+	const mapped = mapThreadReplay(input);
+	t.deepEqual(recallFlags(mapped), [undefined, true]);
 	t.false(mapped.patch.complete);
 	t.deepEqual(mapped.observations, []);
-	const reordered = mapThreadReplay({
-		...input,
-		events: [input.events[1], input.events[0], input.events[2]],
-	});
-	t.deepEqual(recallFlags(reordered), [true, true, true]);
 });
 
-test('CHAT-08 CHAT-16 replay tool evidence can tie a duplicate prompt to its original turn', t => {
-	const input = replayPrompts(['A', 'B', 'A'], ['A']);
+test('CHAT-08 CHAT-16 replay tool evidence ties a duplicate prompt to its original turn after /clear', t => {
+	const input = replayPrompts(['A', '/clear', 'A'], ['A']);
 	input.history.executions.push({
 		id: randomUUID(),
 		turnId: input.history.turns[2].id,
@@ -523,10 +528,31 @@ test('CHAT-08 CHAT-16 replay tool evidence can tie a duplicate prompt to its ori
 		],
 	});
 	t.deepEqual(recallFlags(mapped), [undefined]);
-	input.history.executions[0].turnId = input.history.turns[0].id;
-	const conflicting = mapThreadReplay({
-		...input,
-		events: mapped.events,
+	input.history.executions.push({
+		...input.history.executions[0],
+		id: randomUUID(),
+		turnId: input.history.turns[0].id,
 	});
+	const conflicting = mapThreadReplay({...input, events: mapped.events});
 	t.deepEqual(recallFlags(conflicting), [true]);
+});
+
+test('CHAT-08 CHAT-16 a reused tool ID cannot borrow another prompt’s anchor', t => {
+	const input = replayPrompts(['A', '/clear', 'B', 'A'], ['B', 'A']);
+	for (const [ordinal, toolCallId] of [
+		[0, 'reused-tool'],
+		[2, 'tool-for-b'],
+		[3, 'reused-tool'],
+	] as const) {
+		input.history.executions.push({
+			id: randomUUID(),
+			turnId: input.history.turns[ordinal].id,
+			toolCallId,
+			ordinal: 0,
+			outcome: 'completed',
+		});
+	}
+	input.events.splice(1, 0, {type: 'tool', id: 'tool-for-b'});
+	input.events.push({type: 'tool', id: 'reused-tool'});
+	t.deepEqual(recallFlags(mapThreadReplay(input)), [undefined, true]);
 });

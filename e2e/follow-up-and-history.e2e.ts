@@ -319,13 +319,20 @@ const savePrompts: FixtureEdit = {
 	to: `if (mode === 'composer-replay') {
 		const file = '.fake-prompts-' + sessionId + '.jsonl';
 		const [typed, ...attachments] = params.prompt;
+		const toolCallId = typed.text === 'Please read notes.txt' ? 'saved-read-tool' : undefined;
 		const extra = attachments.map(block => block.type === 'resource_link'
 			? 'attached: ' + block.name + '\\n' + readFileSync(fileURLToPath(block.uri), 'utf8')
 			: block.text);
-		appendFileSync(file, JSON.stringify([typed.text, ...extra].join('\\n')) + '\\n');
-		return filesFixture(id, params);
+		const text = [typed.text, ...extra].join('\\n');
+		appendFileSync(file, JSON.stringify({text, toolCallId}) + '\\n');
+		return filesFixture(id, {...params, fixtureToolCallId: toolCallId});
 	}
 	if (mode === 'files' || mode === 'files-timeline')`,
+};
+
+const stableToolCall: FixtureEdit = {
+	from: 'toolCallId: `read-${Date.now()}`,',
+	to: 'toolCallId: params.fixtureToolCallId ?? `read-${Date.now()}`,',
 };
 
 const replayPrompts: FixtureEdit = {
@@ -336,9 +343,16 @@ const replayPrompts: FixtureEdit = {
 			const lines = readFileSync(file, 'utf8').trim().split('\\n');
 			const first = existsSync('.fake-clear-prefix') ? 1 : 0;
 			for (const line of lines.slice(first)) {
+				const {text, toolCallId} = JSON.parse(line);
 				update({
 					sessionUpdate: 'user_message_chunk',
-					content: {type: 'text', text: JSON.parse(line)},
+					content: {type: 'text', text},
+				});
+				if (toolCallId) update({
+					sessionUpdate: 'tool_call',
+					toolCallId,
+					title: 'read_file',
+					status: 'completed',
 				});
 				say(sessionId, 'Fixture response.');
 			}
@@ -349,7 +363,7 @@ const replayPrompts: FixtureEdit = {
 	if (mode === 'replay-foreign')`,
 };
 
-test('CHAT-08 CHAT-16 recall skips attachments and survives a shortened replay with changed tools', async () => {
+test('CHAT-08 CHAT-16 recall after prefix removal requires a surviving tool anchor for each prompt', async () => {
 	await withProject(
 		'composer-replay',
 		async (capture, folder) => {
@@ -447,11 +461,12 @@ test('CHAT-08 CHAT-16 recall skips attachments and survives a shortened replay w
 			await message(capture.page).press('ArrowUp');
 			await expect(message(capture.page)).toHaveValue(second);
 			await message(capture.page).press('ArrowUp');
-			await expect(message(capture.page)).toHaveValue(first);
-			await message(capture.page).press('ArrowUp');
-			await expect(message(capture.page)).toHaveValue(first);
+			await expect(message(capture.page)).toHaveValue(second);
 		},
-		{edits: [savePrompts, replayPrompts], linuxPasswordStore: 'system'},
+		{
+			edits: [savePrompts, stableToolCall, replayPrompts],
+			linuxPasswordStore: 'system',
+		},
 	);
 });
 
