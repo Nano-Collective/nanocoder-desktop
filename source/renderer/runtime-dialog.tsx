@@ -2,6 +2,7 @@ import * as React from 'react';
 import type {AcpBadge} from '@/renderer/supervisor-state';
 import {Button} from '@/renderer/ui';
 import type {
+	AppInfo,
 	CapabilityGates,
 	IpcResult,
 	NanocoderRuntime,
@@ -9,7 +10,7 @@ import type {
 } from '@/shared/ipc';
 
 export interface RuntimeDialogProps {
-	desktopVersion?: string;
+	desktopBuild?: Pick<AppInfo, 'isPackaged' | 'version'>;
 	acp?: AcpBadge | null;
 	runtime: IpcResult<NanocoderRuntime> | null;
 	processState: SupervisorState | null;
@@ -43,7 +44,7 @@ function sourceLabel(runtime: NanocoderRuntime): string {
 }
 
 export function RuntimeDialogBody({
-	desktopVersion,
+	desktopBuild,
 	acp,
 	runtime,
 	processState,
@@ -57,10 +58,14 @@ export function RuntimeDialogBody({
 		<>
 			{reason && <p role="status">{reason}</p>}
 			<dl className="runtime-rows">
-				{desktopVersion && (
+				{desktopBuild && (
 					<div>
-						<dt>Desktop</dt>
-						<dd>{desktopVersion}</dd>
+						<dt>desktop</dt>
+						<dd>
+							{desktopBuild.isPackaged
+								? desktopBuild.version
+								: 'development build'}
+						</dd>
 					</div>
 				)}
 				<div>

@@ -686,7 +686,7 @@ test('records runtime resolution failures without exposing unexpected error deta
 		async (): Promise<Resolution> => ({
 			ok: false,
 			code: 'DENIED',
-			message: 'Refusing a Nanocoder inside the project folder',
+			message: 'cannot use the Nanocoder CLI inside the project folder',
 		}),
 		async (): Promise<Resolution> => {
 			throw new Error('secret');
