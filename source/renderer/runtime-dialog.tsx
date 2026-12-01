@@ -43,6 +43,13 @@ function sourceLabel(runtime: NanocoderRuntime): string {
 	return SOURCE_LABELS[runtime.source];
 }
 
+function desktopBuildLabel(
+	build: Pick<AppInfo, 'isPackaged' | 'version'>,
+): string {
+	if (!build.isPackaged) return 'development build';
+	return build.version === '0.0.0' ? 'packaged build' : build.version;
+}
+
 export function RuntimeDialogBody({
 	desktopBuild,
 	acp,
@@ -61,11 +68,7 @@ export function RuntimeDialogBody({
 				{desktopBuild && (
 					<div>
 						<dt>desktop</dt>
-						<dd>
-							{desktopBuild.isPackaged
-								? desktopBuild.version
-								: 'development build'}
-						</dd>
+						<dd>{desktopBuildLabel(desktopBuild)}</dd>
 					</div>
 				)}
 				<div>

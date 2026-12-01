@@ -2,4 +2,4 @@
 "@nanocollective/nanocoder-desktop": patch
 ---
 
-Settings shows `development build` for a local build and the desktop version for a packaged build. Runtime refusals identify the Nanocoder CLI or Node.js executable that cannot be used from inside the project folder.
+Runtime settings show `development build` during development, `packaged build` for an unversioned package, and the exact version for releases. Runtime refusals identify the Nanocoder CLI or Node.js executable that cannot be used from inside the project folder.

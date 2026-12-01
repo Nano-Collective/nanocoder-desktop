@@ -265,18 +265,21 @@ test('REL-02 the runtime source is described truthfully for an override, the shi
 	t.true(label('path').includes('found on this machine'));
 });
 
-test('runtime details show the shipped desktop version or development build', t => {
-	for (const version of ['0.0.0', '1.2.3']) {
-		for (const isPackaged of [true, false]) {
-			const html = renderToStaticMarkup(
-				createElement(RuntimeDialogBody, {
-					...runtimeProps,
-					desktopBuild: {isPackaged, version},
-				}),
-			);
-			const label = isPackaged ? version : 'development build';
-			t.true(html.includes(`<dt>desktop</dt><dd>${label}</dd>`));
-		}
+test('runtime details describe development, unversioned packages and releases', t => {
+	for (const [isPackaged, version, label] of [
+		[false, '0.0.0', 'development build'],
+		[false, '1.2.3', 'development build'],
+		[true, '0.0.0', 'packaged build'],
+		[true, '0.1.0-beta.2', '0.1.0-beta.2'],
+		[true, '1.2.3', '1.2.3'],
+	] as const) {
+		const html = renderToStaticMarkup(
+			createElement(RuntimeDialogBody, {
+				...runtimeProps,
+				desktopBuild: {isPackaged, version},
+			}),
+		);
+		t.true(html.includes(`<dt>desktop</dt><dd>${label}</dd>`));
 	}
 });
 

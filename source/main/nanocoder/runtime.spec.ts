@@ -182,7 +182,8 @@ test('refuses a nanocoder inside the project folder', async t => {
 	t.deepEqual(result, {
 		ok: false,
 		code: 'DENIED',
-		message: 'cannot use the Nanocoder CLI inside the project folder',
+		message:
+			'the desktop cannot use the Nanocoder CLI inside the project folder',
 	});
 });
 
@@ -209,7 +210,8 @@ test('refuses a Node.js inside the project folder', async t => {
 	t.deepEqual(result, {
 		ok: false,
 		code: 'DENIED',
-		message: 'cannot use the Node.js executable inside the project folder',
+		message:
+			'the desktop cannot use the Node.js executable inside the project folder',
 	});
 });
 

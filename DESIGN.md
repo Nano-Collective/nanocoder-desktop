@@ -368,7 +368,7 @@ Body defaults to SF Pro on Apple platforms and bundled Inter elsewhere. Code def
 | `label-section` | 11px / 1.6 | Compact sidebar group labels. |
 | `label-inline` | 12px / 1.6 | Authors and small section labels. |
 
-Chat headings may step up to 18px. The centred first action uses a 29px heading. Product copy is lowercase. Preserve the official casing of product names such as Nanocoder Desktop, Nanocoder and Node.js, along with paths, commands and model names. Use a middle dot to separate facts. British spelling applies.
+Chat headings may step up to 18px. The centred first action uses a 29px heading. Product copy is lowercase except Nanocoder, paths, commands and model names, which retain their real spelling. Use a middle dot to separate facts. British spelling applies.
 
 ## Layout
 
