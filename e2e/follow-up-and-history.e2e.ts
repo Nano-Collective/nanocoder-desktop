@@ -1,0 +1,433 @@
+import {readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {expect, type Page, test} from '@playwright/test';
+import type {DesktopApi} from '@/shared/desktop-api';
+import {openSeededProject} from './qa/seeded-project';
+import {turnCancelled, turnEnded} from './qa/turn-state';
+import {
+	type Capture,
+	type FixtureEdit,
+	launchCapture,
+	setTheme,
+} from './qa/ui-capture/harness';
+import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab} from './qa/workbench';
+
+const message = (page: Page) =>
+	page.getByRole('textbox', {name: 'message', exact: true});
+const cancel = (page: Page) =>
+	page.getByRole('button', {name: 'cancel turn', exact: true});
+const allow = (page: Page) =>
+	page.getByRole('radio', {name: 'Allow', exact: true});
+const chip = (page: Page) =>
+	page.getByRole('region', {name: 'queued follow-up', exact: true});
+const sendQueued = (page: Page) =>
+	chip(page).getByRole('button', {name: 'send queued follow-up', exact: true});
+const userMessages = (page: Page, text: string) =>
+	page
+		.getByRole('list', {name: 'conversation', exact: true})
+		.locator('.gate-message-user')
+		.getByText(text, {exact: true});
+
+async function showDraft(page: Page) {
+	await page
+		.getByRole('button', {name: 'Show saved draft', exact: true})
+		.click();
+	await expect(message(page)).toBeVisible();
+}
+
+async function approve(page: Page) {
+	await allow(page).check();
+	await page.getByRole('button', {name: 'Confirm', exact: true}).click();
+}
+
+async function enter(page: Page, text: string) {
+	await message(page).fill(text);
+	await message(page).press('Enter');
+}
+
+async function armed(page: Page, text: string) {
+	await expect(chip(page)).toHaveAttribute('data-status', 'armed');
+	await expect(chip(page)).toContainText(text);
+	await expect(sendQueued(page)).toBeDisabled();
+	await expect(message(page)).toHaveValue('');
+}
+
+async function held(page: Page, text: string) {
+	await expect(chip(page)).toHaveAttribute('data-status', 'held');
+	await expect(chip(page)).toContainText(text);
+	await expect(sendQueued(page)).toBeEnabled();
+	await expect(userMessages(page, text)).toHaveCount(0);
+}
+
+function assertPrivateBytes(file: string, sentinel: string) {
+	expect(readFileSync(file).includes(sentinel), file).toBe(false);
+}
+
+function scanProfile(directory: string, sentinel: string) {
+	for (const entry of readdirSync(directory, {withFileTypes: true})) {
+		const file = path.join(directory, entry.name);
+		if (entry.isDirectory()) scanProfile(file, sentinel);
+		else if (entry.isFile()) assertPrivateBytes(file, sentinel);
+	}
+}
+
+async function withProject(
+	mode: string,
+	run: (capture: Capture, folder: string) => Promise<void>,
+	options: {edits?: readonly FixtureEdit[]; privateText?: string} = {},
+) {
+	const capture = await launchCapture({edits: options.edits});
+	const folder = capture.project('composer-fixture', mode);
+	try {
+		await capture.openProject(folder);
+		await expect(message(capture.page)).toBeEnabled();
+		await run(capture, folder);
+	} finally {
+		await capture.app.close();
+		try {
+			if (options.privateText)
+				scanProfile(path.join(capture.work, 'profile'), options.privateText);
+		} finally {
+			rmSync(capture.work, {recursive: true, force: true});
+		}
+	}
+}
+
+async function checkDiagnostics(capture: Capture, sentinel: string) {
+	const snapshot = await capture.page.evaluate(async () => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		const ui = await desktop.getUiState({});
+		if (!ui.ok || !ui.value.activeProjectId) throw new Error('Missing project');
+		const result = await desktop.getDiagnostics({
+			projectId: ui.value.activeProjectId,
+		});
+		if (!result.ok) throw new Error(result.error.code);
+		return result.value;
+	});
+	expect(snapshot.lines.length).toBeGreaterThan(0);
+	expect(JSON.stringify(snapshot)).not.toContain(sentinel);
+
+	const destination = path.join(capture.work, 'fixture-diagnostics.txt');
+	await capture.app.evaluate(({dialog}, filePath) => {
+		dialog.showSaveDialog = (async () => ({
+			canceled: false,
+			filePath,
+		})) as typeof dialog.showSaveDialog;
+	}, destination);
+	const exported = await capture.page.evaluate(
+		request =>
+			(window as unknown as {desktop: DesktopApi}).desktop.exportDiagnostics(
+				request,
+			),
+		{projectId: snapshot.projectId, snapshotId: snapshot.id},
+	);
+	expect(exported).toEqual({ok: true, value: {status: 'exported'}});
+	expect(readFileSync(destination, 'utf8')).toBe(snapshot.lines.join('\n'));
+	assertPrivateBytes(destination, sentinel);
+}
+
+test('CHAT-17 a replaceable follow-up waits for approval and sends once after natural completion', async () => {
+	await withProject('ok', async ({page}) => {
+		await enter(page, 'First fixture turn');
+		await showDraft(page);
+		await message(page).press('Enter');
+		await expect(chip(page)).toHaveCount(0);
+
+		const removed = 'Remove this fixture follow-up';
+		await enter(page, removed);
+		await armed(page, removed);
+		await chip(page)
+			.getByRole('button', {name: 'remove queued follow-up', exact: true})
+			.click();
+		await expect(chip(page)).toHaveCount(0);
+
+		const replaced = 'Replace this fixture follow-up';
+		const followUp = 'Send this fixture follow-up once';
+		await enter(page, replaced);
+		await armed(page, replaced);
+		await enter(page, followUp);
+		await armed(page, followUp);
+		await expect(chip(page)).not.toContainText(replaced);
+		await expect(userMessages(page, followUp)).toHaveCount(0);
+		await expect(allow(page)).toBeVisible();
+		await expect(cancel(page)).toBeVisible();
+
+		for (const theme of ['dark', 'light'] as const) {
+			await setTheme(page, theme);
+			expect(await visibleTextContrast(page, theme)).toEqual([]);
+		}
+		const draft = 'Keep this separate fixture draft';
+		await message(page).fill(draft);
+		await approve(page);
+		await expect(userMessages(page, followUp)).toHaveCount(1);
+		await showDraft(page);
+		await expect(chip(page)).toHaveCount(0);
+		await expect(message(page)).toHaveValue(draft);
+
+		// The second turn reaches its own approval before it can complete.
+		await approve(page);
+		await expect(turnEnded(page)).toBeVisible();
+		await expect(cancel(page)).toHaveCount(0);
+		await expect(userMessages(page, followUp)).toHaveCount(1);
+		await expect(userMessages(page, replaced)).toHaveCount(0);
+		await expect(userMessages(page, removed)).toHaveCount(0);
+		await expect(message(page)).toHaveValue(draft);
+	});
+});
+
+test('CHAT-17 cancellation holds a follow-up until explicitly sent', async () => {
+	await withProject('ok', async ({page}) => {
+		const followUp = 'Hold this fixture follow-up after cancellation';
+		await enter(page, 'Cancel this fixture turn');
+		await showDraft(page);
+		await enter(page, followUp);
+		await armed(page, followUp);
+		await cancel(page).click();
+		await expect(turnCancelled(page)).toBeVisible();
+		await held(page, followUp);
+
+		await sendQueued(page).click();
+		await expect(userMessages(page, followUp)).toHaveCount(1);
+		await expect(chip(page)).toHaveCount(0);
+		await approve(page);
+		await expect(turnEnded(page)).toBeVisible();
+		await expect(userMessages(page, followUp)).toHaveCount(1);
+	});
+});
+
+test('CHAT-17 SEC-07 renderer reload holds the follow-up and full quit discards it', async () => {
+	const sentinel = 'FOLLOW_UP_70_RELOAD_FIXTURE_NEVER_PERSIST';
+	await withProject(
+		'ok',
+		async (capture, folder) => {
+			const {page} = capture;
+			await enter(page, 'Fixture turn before renderer reload');
+			await showDraft(page);
+			await enter(page, sentinel);
+			await armed(page, sentinel);
+
+			await openSeededProject(page, folder);
+			await held(page, sentinel);
+			const profile = path.join(capture.work, 'profile');
+			assertPrivateBytes(path.join(profile, 'desktop.sqlite'), sentinel);
+			for (const file of readdirSync(profile).filter(name =>
+				name.startsWith('desktop.sqlite-'),
+			)) {
+				assertPrivateBytes(path.join(profile, file), sentinel);
+			}
+			await checkDiagnostics(capture, sentinel);
+
+			await sendQueued(page).click();
+			await expect(userMessages(page, sentinel)).toHaveCount(1);
+			await expect(chip(page)).toHaveCount(0);
+
+			const discarded = 'FOLLOW_UP_70_QUIT_FIXTURE_NEVER_PERSIST';
+			await showDraft(page);
+			await enter(page, discarded);
+			await armed(page, discarded);
+			await capture.restart();
+			await openSeededProject(capture.page, folder, async () => {});
+			await expect(message(capture.page)).toBeEnabled();
+			await expect(chip(capture.page)).toHaveCount(0);
+			await expect(userMessages(capture.page, discarded)).toHaveCount(0);
+		},
+		{privateText: sentinel},
+	);
+});
+
+const finishOnMarker: FixtureEdit = {
+	from: 'async function runTurn(id, params) {\n\tconst {sessionId} = params;',
+	to: `async function runTurn(id, params) {
+	const {sessionId} = params;
+	if (mode === 'composer-turn-gate') {
+		say(sessionId, 'Waiting for the fixture to complete.');
+		await new Promise(resolve => {
+			const release = () => {
+				if (!existsSync('.fake-composer-release')) return;
+				watcher.close();
+				cancellations.delete(sessionId);
+				resolve();
+			};
+			const watcher = watch('.', {persistent: false}, release);
+			cancellations.set(sessionId, () => {
+				watcher.close();
+				cancellations.delete(sessionId);
+				resolve();
+			});
+			release();
+		});
+		send({id, result: {stopReason: existsSync('.fake-composer-release') ? 'end_turn' : 'cancelled'}});
+		return;
+	}`,
+};
+
+test('CHAT-17 switching threads hides the queue and preserves project busy handling', async () => {
+	await withProject(
+		'composer-turn-gate',
+		async ({page}, folder) => {
+			const otherThread = page.locator(
+				'.thread-row[data-selected="false"] .thread-open',
+			);
+			const firstDraft = 'Draft belonging to the other fixture thread';
+			await message(page).fill(firstDraft);
+			await page.getByRole('button', {name: 'new thread', exact: true}).click();
+			await expect(message(page)).toHaveValue('');
+			const followUp = 'Keep this follow-up on its fixture thread';
+			await enter(page, 'Run this fixture turn while switching threads');
+			await expect(
+				page.getByText('Waiting for the fixture to complete.'),
+			).toBeVisible();
+			await enter(page, followUp);
+			await armed(page, followUp);
+
+			await otherThread.click();
+			await expect(chip(page)).toHaveCount(0);
+			await expect(message(page)).toHaveValue(firstDraft);
+			await expect(
+				page.getByRole('button', {name: 'send', exact: true}),
+			).toBeDisabled();
+			await expect(page.locator('.composer')).toContainText(
+				'another thread is running',
+			);
+
+			writeFileSync(path.join(folder, '.fake-composer-release'), '');
+			await expect(otherThread).toHaveAttribute('aria-label', /ready/i);
+			await otherThread.click();
+			await held(page, followUp);
+			await sendQueued(page).click();
+			await expect(turnEnded(page)).toBeVisible();
+			await expect(userMessages(page, followUp)).toHaveCount(1);
+			await expect(chip(page)).toHaveCount(0);
+		},
+		{edits: [finishOnMarker]},
+	);
+});
+
+const savePrompts: FixtureEdit = {
+	from: "if (mode === 'files' || mode === 'files-timeline')",
+	to: `if (mode === 'composer-replay') {
+		const file = '.fake-prompts-' + sessionId + '.jsonl';
+		const [typed, ...attachments] = params.prompt;
+		const extra = attachments.map(block => block.type === 'resource_link'
+			? 'attached: ' + block.name + '\\n' + readFileSync(fileURLToPath(block.uri), 'utf8')
+			: block.text);
+		appendFileSync(file, JSON.stringify([typed.text, ...extra].join('\\n')) + '\\n');
+		return filesFixture(id, params);
+	}
+	if (mode === 'files' || mode === 'files-timeline')`,
+};
+
+const replayPrompts: FixtureEdit = {
+	from: "if (mode === 'replay-foreign')",
+	to: `if (mode === 'composer-replay') {
+		const file = '.fake-prompts-' + sessionId + '.jsonl';
+		if (existsSync(file)) {
+			for (const line of readFileSync(file, 'utf8').trim().split('\\n')) {
+				update({
+					sessionUpdate: 'user_message_chunk',
+					content: {type: 'text', text: JSON.parse(line)},
+				});
+				say(sessionId, 'Fixture response.');
+			}
+		}
+		send({id, result: {modes: modeState(), ...disabledEcho(params)}});
+		return;
+	}
+	if (mode === 'replay-foreign')`,
+};
+
+test('CHAT-08 CHAT-16 recall walks typed prompts, excludes attachments and works after app restart', async () => {
+	await withProject(
+		'composer-replay',
+		async (capture, folder) => {
+			const first = 'Review the fixture export';
+			const second = 'Keep the fixture headers';
+			const attached = 'Check the attached fixture notes';
+			const fileName = 'notes.txt';
+			const fileContent = 'Synthetic attachment contents';
+			writeFileSync(path.join(folder, fileName), fileContent);
+			const {page} = capture;
+			for (const prompt of [first, second]) {
+				await enter(page, prompt);
+				await expect(userMessages(page, prompt)).toHaveCount(1);
+				await expect(turnEnded(page)).toBeVisible();
+			}
+
+			await openWorkbenchTab(page, 'files');
+			await page.getByRole('treeitem', {name: fileName}).click();
+			await page
+				.getByRole('button', {name: 'attach to chat', exact: true})
+				.click();
+			await expect(
+				page.getByRole('button', {name: 'remove notes.txt', exact: true}),
+			).toBeVisible();
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue('');
+			await enter(page, attached);
+			await expect(userMessages(page, attached)).toHaveCount(1);
+			await expect(
+				page.getByText('attached: notes.txt', {exact: true}),
+			).toBeVisible();
+			await expect(
+				page
+					.getByRole('list', {name: 'conversation', exact: true})
+					.getByText('read notes.txt: ' + fileContent),
+			).toBeVisible();
+			await expect(turnEnded(page)).toBeVisible();
+
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue(attached);
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue(second);
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue(first);
+			await message(page).press('ArrowDown');
+			await expect(message(page)).toHaveValue(second);
+			await message(page).press('ArrowDown');
+			await expect(message(page)).toHaveValue(attached);
+			await message(page).press('ArrowDown');
+			await expect(message(page)).toHaveValue('');
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue(attached);
+			await message(page).press('End');
+			await message(page).press('Space');
+			await message(page).press('Backspace');
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue(attached);
+
+			await message(page).fill('');
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue(attached);
+			await page.getByRole('button', {name: 'new thread', exact: true}).click();
+			await expect(message(page)).toHaveValue('');
+			await message(page).press('ArrowUp');
+			await expect(message(page)).toHaveValue('');
+			await page
+				.locator('.thread-row[data-selected="false"] .thread-open')
+				.click();
+			await expect(message(page)).toHaveValue(attached);
+			await message(page).press('ArrowDown');
+			await expect(message(page)).toHaveValue(attached);
+
+			await capture.restart();
+			await openSeededProject(capture.page, folder, async () => {});
+			await capture.page
+				.getByRole('region', {name: 'project threads'})
+				.getByRole('button', {name: /^Review the fixture export/})
+				.click();
+			await expect(userMessages(capture.page, first)).toHaveCount(1);
+			await expect(
+				capture.page
+					.getByRole('list', {name: 'conversation', exact: true})
+					.getByText(fileContent),
+			).toBeVisible();
+			await expect(message(capture.page)).toBeEnabled();
+			await message(capture.page).press('ArrowUp');
+			await expect(message(capture.page)).toHaveValue(second);
+			await message(capture.page).press('ArrowUp');
+			await expect(message(capture.page)).toHaveValue(first);
+		},
+		{edits: [savePrompts, replayPrompts]},
+	);
+});
