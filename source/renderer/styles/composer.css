@@ -79,6 +79,12 @@
 	overflow-wrap: anywhere;
 }
 
+@media (max-height: 620px) {
+	.app-shell:has(.shell-bottom-panel) .composer-followup-text {
+		max-height: 1.5em;
+	}
+}
+
 .composer-followup-text:focus-visible {
 	outline-offset: -2px;
 }

@@ -457,7 +457,7 @@
 	.shell-conversation-footer {
 		display: flex;
 		flex-direction: column;
-		overflow: hidden;
+		overflow-y: auto;
 	}
 	.shell-approval-shelf {
 		flex: 1 1 auto;
