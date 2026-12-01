@@ -9,8 +9,8 @@ import {browserAgentSettingsSql} from '@/main/store/migrations/006-browser-agent
 import {sessionRetentionSql} from '@/main/store/migrations/007-session-retention';
 import {workspaceSettingsSql} from '@/main/store/migrations/008-workspace-settings';
 import {threadRemovalSql} from '@/main/store/migrations/009-thread-removal';
-
 import {typographySql} from '@/main/store/migrations/010-typography';
+import {turnPromptProvenanceSql} from '@/main/store/migrations/011-turn-prompt-provenance';
 
 export const migrations = [
 	{version: 1, sql: metadataSql},
@@ -23,6 +23,7 @@ export const migrations = [
 	{version: 8, sql: workspaceSettingsSql},
 	{version: 9, sql: threadRemovalSql},
 	{version: 10, sql: typographySql},
+	{version: 11, sql: turnPromptProvenanceSql},
 ] as const;
 
 export function transaction<T>(

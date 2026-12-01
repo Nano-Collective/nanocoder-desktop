@@ -1,9 +1,14 @@
 import {randomUUID} from 'node:crypto';
+import type {
+	ComposerStateService,
+	FollowUpReservation,
+} from '@/main/composer/composer-state';
 import type {ResolvedAttachments} from '@/main/files/attachments';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {ThreadService} from '@/main/ipc/workspace-services';
 import {untilAborted} from '@/main/nanocoder/abort';
 import {
+	isPreDispatchFailure,
 	type NanocoderConnection,
 	NanocoderFailure,
 } from '@/main/nanocoder/acp-client';
@@ -15,6 +20,7 @@ import type {
 } from '@/main/nanocoder/supervisor';
 import {canonicalPath} from '@/main/paths';
 import type {DesktopStore} from '@/main/store/contracts';
+import {promptTag} from '@/main/store/prompt-authenticator';
 import type {
 	ThreadHistory,
 	ThreadHistoryScope,
@@ -99,6 +105,7 @@ export type ThreadPrepareReason = 'open' | 'restore' | 'prompt';
 
 interface ThreadOptions {
 	store: DesktopStore;
+	promptRecallKey?: Uint8Array;
 	supervisor: Pick<
 		ProjectSupervisor,
 		| 'ensureProcess'
@@ -120,6 +127,7 @@ interface ThreadOptions {
 	undoClock?: SupervisorClock;
 	onEvent?(event: ProjectEvent): void;
 	onUndoOffered?(offer: ThreadUndoOffer): void;
+	composer?: ComposerStateService;
 	onSessionPrepared?(context: OwnedSessionContext): void | Promise<void>;
 	onThreadSelected?(projectId: string, threadId: string): void;
 	beforeFirstPrompt?(context: OwnedSessionContext): void | Promise<void>;
@@ -160,6 +168,8 @@ type ThreadRuntimeService = AsyncThreadService & {
 	dispose(): void;
 	attachProject(projectId: string): void;
 	activity(projectId: string): ProjectActivity;
+	activeTurnId(projectId: string, threadId: string): string | null;
+	isProjectBusy(projectId: string, excludeThreadId: string): boolean;
 	restore(
 		project: ProjectInfo,
 		connection: NanocoderConnection,
@@ -267,6 +277,7 @@ export function createThreadService(
 			complete: boolean;
 			accepted: boolean;
 			observer: ReturnType<typeof createThreadHistoryObserver>;
+			promptTag?: string;
 			failure?: IpcFailure;
 			outcome?: 'failed' | 'cancelled';
 		}
@@ -283,6 +294,7 @@ export function createThreadService(
 		{lease: ProjectOperationLease; threadId?: string}
 	>();
 	const pending = new Map<string, string>();
+	const promptTurnIds = new Map<string, {projectId: string; turnId: string}>();
 	const preparationAborts = new Map<string, Preparation>();
 	const mutations = new Set<string>();
 	const permissionIds = new Map<string, Set<string>>();
@@ -595,6 +607,7 @@ export function createThreadService(
 					firstSequence: batch.firstSlot,
 					highWaterMark: batch.highWaterMark,
 					events: chunk,
+					promptTag: live.promptTag,
 					outcome: terminal
 						? terminal.ok
 							? (live.outcome ??
@@ -817,6 +830,7 @@ export function createThreadService(
 		history?.observer.dispose();
 		historyObservers.delete(request.threadId);
 		liveTurns.delete(request.threadId);
+		promptTurnIds.delete(request.threadId);
 		prepared.delete(request.threadId);
 		preparedSessions.delete(request.threadId);
 		prompted.delete(request.threadId);
@@ -1037,6 +1051,7 @@ export function createThreadService(
 				firstSequence: batches[0].firstSlot,
 				epoch,
 				events,
+				promptKey: options.promptRecallKey,
 			});
 			projectOperations.assertCurrent(lease);
 			observer.commitReplay(mapped.patch, mapped.observations);
@@ -1172,6 +1187,23 @@ export function createThreadService(
 				projectOperations.isBusy(projectId),
 			lastActivityAt: lastActivity.get(projectId) ?? 0,
 		}),
+		activeTurnId: (projectId: string, threadId: string) => {
+			const live = liveTurns.get(threadId);
+			if (live && live.scope.projectId === projectId) return live.turnId;
+			const preparing = promptTurnIds.get(threadId);
+			if (preparing && preparing.projectId === projectId)
+				return preparing.turnId;
+			return null;
+		},
+		isProjectBusy: (projectId: string, excludeThreadId: string) => {
+			const owner = activeLeases.get(projectId);
+			if (owner && owner.threadId !== excludeThreadId) return true;
+			const activeSession =
+				options.supervisor.getState(projectId).activeThreadId;
+			if (!activeSession) return false;
+			const thread = options.store.threads.get(projectId, excludeThreadId);
+			return thread?.nanocoderSessionId !== activeSession;
+		},
 		restore: async (project, connection, signal) => {
 			signal.throwIfAborted();
 			const cached = currentSessions.get(project.id);
@@ -1350,6 +1382,7 @@ export function createThreadService(
 			for (const {observer} of historyObservers.values()) observer.dispose();
 			historyObservers.clear();
 			liveTurns.clear();
+			promptTurnIds.clear();
 			replays.clear();
 		},
 		settlePins: async () => {
@@ -1369,6 +1402,7 @@ export function createThreadService(
 			for (const {observer} of historyObservers.values()) observer.dispose();
 			historyObservers.clear();
 			liveTurns.clear();
+			promptTurnIds.clear();
 			replays.clear();
 		},
 		getRetentionWarnings: async () =>
@@ -1770,6 +1804,24 @@ export function createThreadService(
 							'Nanocoder is already working on a turn',
 							true,
 						);
+					if (request.followUpClaim && request.attachments?.length)
+						throw new IpcFailure(
+							'VALIDATION',
+							'A queued follow-up cannot include attachments',
+						);
+					if (
+						request.followUpClaim &&
+						!options.composer?.canConsumeClaim(
+							request.projectId,
+							request.threadId,
+							request.followUpClaim,
+							request.text,
+						)
+					)
+						throw new IpcFailure(
+							'NOT_FOUND',
+							'No queued follow-up is ready to send',
+						);
 					let attached: ResolvedAttachments | undefined;
 					if (request.attachments?.length) {
 						if (!options.resolveAttachments)
@@ -1783,7 +1835,14 @@ export function createThreadService(
 						);
 						signal.throwIfAborted();
 					}
+					const turnId = randomUUID();
+					let turnOutcomeNotified = false;
+					let followUpReservation: FollowUpReservation | null = null;
 					pending.set(thread.projectId, thread.id);
+					promptTurnIds.set(thread.id, {
+						projectId: thread.projectId,
+						turnId,
+					});
 					const preparation = newPreparation(thread.id, abort);
 					preparationAborts.set(thread.projectId, preparation);
 					let started = false;
@@ -1794,6 +1853,9 @@ export function createThreadService(
 						signal.throwIfAborted();
 						if (preparation.cancelled) throw new PreparationCancelled();
 					};
+					let userAppended = false;
+					let wasPrompted = false;
+					let dispatched = false;
 					const owns = (
 						current: ThreadInfo | undefined,
 					): current is ThreadInfo => {
@@ -1906,6 +1968,29 @@ export function createThreadService(
 								'The session must be prepared again',
 							);
 						projectOperations.assertCurrent(lease);
+						if (request.followUpClaim) {
+							const reserved = options.composer?.reserveFollowUpClaim(
+								request.projectId,
+								request.threadId,
+								request.followUpClaim,
+								request.text,
+								turnId,
+							);
+							if (!reserved)
+								throw new IpcFailure(
+									'NOT_FOUND',
+									'No queued follow-up is ready to send',
+								);
+							followUpReservation = reserved.reservation;
+						} else {
+							options.composer?.onTurnStarted(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
+						}
+						// A closed or unconfigured session must refuse before recording a user row.
+						connection.assertCanPrompt?.(sessionId);
 						const historyScope = {
 							projectId: thread.projectId,
 							threadId: thread.id,
@@ -1916,12 +2001,20 @@ export function createThreadService(
 						liveTurns.set(thread.id, {
 							lease,
 							scope: historyScope,
-							turnId: randomUUID(),
+							turnId,
 							history: previous,
 							complete:
 								previous?.complete ??
 								preparedSessions.get(thread.id)?.source === 'new',
 							accepted: false,
+							promptTag:
+								!request.attachments?.length && options.promptRecallKey
+									? promptTag(
+											options.promptRecallKey,
+											{...historyScope, turnId},
+											request.text,
+										)
+									: undefined,
 							observer:
 								observer?.sessionId === sessionId
 									? observer.observer
@@ -1934,6 +2027,7 @@ export function createThreadService(
 						thread = updateThread(thread, current => ({
 							title:
 								current.title === 'new thread' &&
+								!request.followUpClaim &&
 								options.store.threads.getTitleManuallySet(
 									current.projectId,
 									current.id,
@@ -1947,22 +2041,36 @@ export function createThreadService(
 						signal.throwIfAborted();
 						preparation.turnStarted = true;
 						started = true;
+						wasPrompted = prompted.get(thread.id) === connection;
+						const sequenceBeforeUser = snapshots.get(thread.id)?.sequence;
+						try {
+							append(thread, [
+								{
+									type: 'user',
+									text: request.text,
+									turnId,
+									...(attached?.summary.length
+										? {attachmentSummary: attached.summary}
+										: {}),
+								},
+							]);
+						} finally {
+							// The snapshot is updated before notifying observers, which can throw.
+							userAppended =
+								snapshots.get(thread.id)?.sequence !== sequenceBeforeUser;
+						}
 						prompted.set(thread.id, connection);
-						append(thread, [
-							{
-								type: 'user',
-								text: request.text,
-								...(attached?.summary.length
-									? {attachmentSummary: attached.summary}
-									: {}),
-							},
-						]);
+						dispatched = true;
 						const result = await options.supervisor.prompt(
 							project.id,
 							sessionId,
 							request.text,
 							attached?.blocks,
 						);
+						if (followUpReservation) {
+							options.composer?.commitFollowUpReservation(followUpReservation);
+							followUpReservation = null;
+						}
 						const liveFailure = liveTurns.get(thread.id)?.failure;
 						if (liveFailure) throw liveFailure;
 						const current = getThread(request);
@@ -1977,6 +2085,31 @@ export function createThreadService(
 							result.stopReason !== 'cancelled'
 						)
 							append(current, [{type: 'metadata', metadata: result.metadata}]);
+						const liveOutcome = liveTurns.get(thread.id)?.outcome;
+						const finalRunState =
+							liveOutcome === 'failed'
+								? 'failed'
+								: result.stopReason === 'cancelled' ||
+										liveOutcome === 'cancelled'
+									? 'interrupted'
+									: 'ready';
+						const endedNaturally =
+							finalRunState === 'ready' &&
+							result.stopReason === 'end_turn' &&
+							!signal.aborted;
+						if (endedNaturally)
+							options.composer?.onTurnEndedNatural(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
+						else
+							options.composer?.onTurnInterrupted(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
+						turnOutcomeNotified = true;
 						if (!signal.aborted) {
 							const terminal: IpcResult<TurnResult> = {
 								ok: true,
@@ -1989,16 +2122,10 @@ export function createThreadService(
 							else append(current, [], terminal);
 						}
 						updateThread(current, () => ({
-							runState:
-								liveTurns.get(thread.id)?.outcome === 'failed'
-									? 'failed'
-									: result.stopReason === 'cancelled' ||
-											liveTurns.get(thread.id)?.outcome === 'cancelled'
-										? 'interrupted'
-										: 'ready',
+							runState: finalRunState,
 							lastActivityAt: now(),
 						}));
-						if (liveTurns.get(thread.id)?.outcome !== 'failed')
+						if (liveOutcome !== 'failed')
 							void keepSession(
 								current,
 								() => options.supervisor.getConnection(project.id),
@@ -2007,6 +2134,24 @@ export function createThreadService(
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
 					} catch (error) {
+						const preDispatch = !dispatched || isPreDispatchFailure(error);
+						if (followUpReservation) {
+							if (preDispatch)
+								options.composer?.releaseFollowUpReservation(
+									followUpReservation,
+								);
+							else
+								options.composer?.commitFollowUpReservation(
+									followUpReservation,
+								);
+							followUpReservation = null;
+						}
+						options.composer?.onTurnInterrupted(
+							request.projectId,
+							request.threadId,
+							request.followUpClaim && !dispatched ? undefined : turnId,
+						);
+						turnOutcomeNotified = true;
 						if (!started && !scope.aborted && preparation.cancelled) {
 							// An unused session may never be saved by Nanocoder, so the thread must not
 							// keep its id. One that cannot be deleted stays with the thread (ACP-18).
@@ -2048,6 +2193,40 @@ export function createThreadService(
 							);
 							if (owns(current)) {
 								if (!signal.aborted) {
+									if (preDispatch && userAppended) {
+										if (!wasPrompted) prompted.delete(thread.id);
+										const snapshot = snapshots.get(thread.id);
+										const trailing = snapshot?.events.at(-1);
+										if (
+											trailing?.type === 'user' &&
+											trailing.text === request.text
+										) {
+											snapshot?.events.pop();
+										}
+										const live = liveTurns.get(thread.id);
+										if (live?.accepted && live.history) {
+											try {
+												const nextRevision =
+													options.store.threadHistory.rollbackUnstartedTurn?.(
+														live.scope,
+														live.turnId,
+														live.history.revision,
+													);
+												if (nextRevision !== undefined) {
+													live.history = {
+														...live.history,
+														revision: nextRevision,
+														turns: live.history.turns.filter(
+															item => item.id !== live.turnId,
+														),
+													};
+													live.accepted = false;
+												}
+											} catch {
+												// Keep the primary pre-dispatch failure visible.
+											}
+										}
+									}
 									const safe = requestFailure(error);
 									const terminal: IpcResult<TurnResult> = {
 										ok: false,
@@ -2055,12 +2234,17 @@ export function createThreadService(
 											code: safe.code,
 											message: safe.message,
 											retryable: safe.retryable,
+											...(preDispatch && {preDispatch: true as const}),
 										},
 									};
-									try {
-										append(current, [], terminal);
-									} catch {
+									if (preDispatch) {
 										append(current, [], terminal, false);
+									} else {
+										try {
+											append(current, [], terminal);
+										} catch {
+											append(current, [], terminal, false);
+										}
 									}
 								}
 								// Detach stops the child, which can reject a still-pending prompt.
@@ -2073,6 +2257,15 @@ export function createThreadService(
 								}));
 							}
 						}
+						if (preDispatch && started) {
+							const safe = requestFailure(error);
+							throw new IpcFailure(
+								safe.code,
+								safe.message,
+								safe.retryable,
+								true,
+							);
+						}
 						return failure(error);
 					} finally {
 						const live = liveTurns.get(thread.id);
@@ -2081,6 +2274,14 @@ export function createThreadService(
 								live.observer.dispose();
 							liveTurns.delete(thread.id);
 						}
+						if (promptTurnIds.get(thread.id)?.turnId === turnId)
+							promptTurnIds.delete(thread.id);
+						if (!turnOutcomeNotified)
+							options.composer?.onTurnInterrupted(
+								request.projectId,
+								request.threadId,
+								turnId,
+							);
 						finishPreparation(thread, abort, scope);
 						preparation.settle();
 					}
@@ -2100,6 +2301,7 @@ export function createThreadService(
 			const owner = activeLeases.get(thread.projectId);
 			if (owner?.threadId !== thread.id || owner.lease.kind !== 'prompt')
 				return null;
+			options.composer?.onTurnInterrupted(thread.projectId, thread.id);
 			const sessionId = thread.nanocoderSessionId;
 			const active = options.supervisor.getState(
 				thread.projectId,

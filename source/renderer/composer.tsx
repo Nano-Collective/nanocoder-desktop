@@ -1,12 +1,20 @@
 import * as React from 'react';
 import type {AttachmentChip} from '@/renderer/attachments';
 import {composerEnter} from '@/renderer/composer-key';
+import {composerStatusCopy} from '@/renderer/composer-queue';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
 import {keyHint} from '@/renderer/overlay-model';
+import {
+	idlePromptHistoryWalk,
+	type PromptHistoryWalk,
+	stepPromptHistory,
+	syncPromptHistoryOnDraft,
+} from '@/renderer/prompt-history';
 import {SlashSuggestions} from '@/renderer/stream-commands';
 import type {Transcript} from '@/renderer/transcript';
 import {Button} from '@/renderer/ui';
+import type {QueuedFollowUp} from '@/shared/composer';
 import {
 	type DefaultMode,
 	MAX_PROMPT_LENGTH,
@@ -30,15 +38,23 @@ export interface ComposerProps {
 	defaultMode: DefaultMode;
 	modePending: boolean;
 	running: boolean;
+	waitingForDecision?: boolean;
 	stopping: boolean;
 	error?: string | null;
 	commands: readonly StreamCommand[];
 	context?: Transcript['context'];
 	attachments?: readonly AttachmentChip[];
 	onRemoveAttachment?(id: string): void;
+	followUp?: QueuedFollowUp | null;
+	followUpPending?: boolean;
+	promptHistory?: readonly string[];
+	historyScope?: string;
 	inputRef?: React.RefObject<HTMLTextAreaElement | null>;
 	onDraft(value: string): void;
 	onSend(): void;
+	onQueueFollowUp?(): void;
+	onSendFollowUp?(): void;
+	onRemoveFollowUp?(): void;
 	onCancel(): void;
 	onMode(mode: NanocoderMode): void;
 	onDefault(mode: DefaultMode): void;
@@ -100,6 +116,37 @@ export function Composer(props: ComposerProps) {
 	const noteId = `${id}-note`;
 	const optionsId = `${id}-options`;
 	const [optionsOpen, setOptionsOpen] = React.useState(false);
+	const [historyState, setHistoryState] = React.useState<{
+		scope: string | undefined;
+		walk: PromptHistoryWalk;
+	}>({scope: props.historyScope, walk: idlePromptHistoryWalk});
+	const hasAttachments = (props.attachments?.length ?? 0) > 0;
+	React.useEffect(() => {
+		setHistoryState({
+			scope: props.historyScope,
+			walk: idlePromptHistoryWalk,
+		});
+	}, [props.historyScope]);
+	React.useEffect(() => {
+		if (
+			historyState.walk.index !== null &&
+			(hasAttachments || props.draft !== historyState.walk.recalledText)
+		)
+			setHistoryState({
+				scope: props.historyScope,
+				walk: idlePromptHistoryWalk,
+			});
+	}, [
+		hasAttachments,
+		historyState.walk.index,
+		historyState.walk.recalledText,
+		props.draft,
+		props.historyScope,
+	]);
+	const activeWalk =
+		historyState.scope === props.historyScope
+			? syncPromptHistoryOnDraft(historyState.walk, props.draft)
+			: idlePromptHistoryWalk;
 	const defaultHintId = `${id}-default`;
 	const missingOffers =
 		'available after the first message: Nanocoder supplies model options after a session exists';
@@ -125,23 +172,44 @@ export function Composer(props: ComposerProps) {
 			: props.mode === props.defaultMode
 				? 'already the project default'
 				: null);
-	const sendReason =
+	const draftOverLimit = props.draft.trim().length > MAX_PROMPT_LENGTH;
+	const blockedReason =
 		props.sendReason ??
 		(!props.editable
 			? 'this thread cannot accept input'
-			: props.draft.trim().length > MAX_PROMPT_LENGTH
+			: draftOverLimit
 				? `message is over ${MAX_PROMPT_LENGTH.toLocaleString('en-US')} characters · shorten it to send`
 				: null);
 	const emptyDraft = !props.draft.trim();
-	const send = () => {
-		if (!sendReason && !emptyDraft) props.onSend();
+	const canQueue =
+		props.running &&
+		!blockedReason &&
+		!emptyDraft &&
+		!props.followUpPending &&
+		props.onQueueFollowUp !== undefined;
+	const canSend = !props.running && !blockedReason && !emptyDraft;
+	const canManualSend =
+		!props.running &&
+		props.editable &&
+		props.sendReason === null &&
+		!props.followUpPending &&
+		props.onSendFollowUp !== undefined;
+	const submit = () => {
+		if (canSend) props.onSend();
+		else if (canQueue) props.onQueueFollowUp?.();
 	};
-	const hint =
-		sendReason ??
-		(props.running
-			? 'turn in progress · draft is not queued'
-			: 'ready for your next message');
-	const idleEmpty = !props.running && !sendReason && emptyDraft;
+	const statusCopy = composerStatusCopy({
+		running: props.running,
+		waitingForDecision: props.waitingForDecision === true,
+		hasQueued: props.followUp != null,
+		queuedStatus: props.followUp?.status ?? null,
+		sendReason: props.sendReason,
+		editable: props.editable,
+		draftOverLimit,
+	});
+	const hint = statusCopy.hint;
+	const idleEmpty =
+		!props.running && !blockedReason && emptyDraft && !props.followUp;
 	const description = idleEmpty ? `${hint}; enter a message to send` : hint;
 	const lead = modelReason ?? modeReason;
 	const note = [
@@ -166,7 +234,7 @@ export function Composer(props: ComposerProps) {
 		: 0;
 	return (
 		<>
-			{(sendReason || props.running) && (
+			{(blockedReason || props.running || props.followUp) && (
 				<div className="composer-hint-row">
 					<p className="gate-hint">{hint}</p>
 					{props.running && (
@@ -187,13 +255,44 @@ export function Composer(props: ComposerProps) {
 					{props.projectName}
 				</p>
 			)}
+			{props.followUp && (
+				<div
+					className="composer-followup"
+					role="region"
+					aria-label="queued follow-up"
+					data-status={props.followUp.status}
+				>
+					<span className="composer-followup-badge">
+						{props.followUp.status === 'armed' ? 'queued' : 'held'}
+					</span>
+					<span className="composer-followup-text">{props.followUp.text}</span>
+					<div className="composer-followup-actions">
+						<Button
+							className="composer-followup-send"
+							aria-label="send queued follow-up"
+							disabled={!canManualSend}
+							onClick={() => props.onSendFollowUp?.()}
+						>
+							send
+						</Button>
+						<Button
+							className="composer-followup-remove"
+							aria-label="remove queued follow-up"
+							disabled={props.followUpPending}
+							onClick={() => props.onRemoveFollowUp?.()}
+						>
+							remove
+						</Button>
+					</div>
+				</div>
+			)}
 			<form
 				className="gate-composer composer"
 				aria-label="composer"
 				data-unavailable={!props.editable || undefined}
 				onSubmit={event => {
 					event.preventDefault();
-					send();
+					submit();
 				}}
 			>
 				<span id={descriptionId} className="sr-only" aria-hidden="true">
@@ -238,27 +337,57 @@ export function Composer(props: ComposerProps) {
 						className="composer-inactive-control"
 						ref={input}
 						value={props.draft}
-						onChange={event => props.onDraft(event.currentTarget.value)}
+						onChange={event => {
+							if (historyState.walk.index !== null)
+								setHistoryState({
+									scope: props.historyScope,
+									walk: idlePromptHistoryWalk,
+								});
+							props.onDraft(event.currentTarget.value);
+						}}
 						onKeyDown={event => {
-							if (
-								composerEnter({
-									key: event.key,
-									shiftKey: event.shiftKey,
-									altKey: event.altKey,
-									ctrlKey: event.ctrlKey,
-									metaKey: event.metaKey,
-									isComposing: event.nativeEvent.isComposing,
-									keyCode: event.nativeEvent.keyCode,
-								})
-							) {
+							const keyEvent = {
+								key: event.key,
+								shiftKey: event.shiftKey,
+								altKey: event.altKey,
+								ctrlKey: event.ctrlKey,
+								metaKey: event.metaKey,
+								isComposing: event.nativeEvent.isComposing,
+								keyCode: event.nativeEvent.keyCode,
+							};
+							if (composerEnter(keyEvent)) {
 								event.preventDefault();
-								send();
+								setHistoryState({
+									scope: props.historyScope,
+									walk: idlePromptHistoryWalk,
+								});
+								submit();
+								return;
+							}
+							if (props.promptHistory) {
+								const step = stepPromptHistory(activeWalk, {
+									event: keyEvent,
+									draft: props.draft,
+									hasAttachments: (props.attachments?.length ?? 0) > 0,
+									history: props.promptHistory,
+								});
+								if (step.handled) {
+									event.preventDefault();
+									setHistoryState({
+										scope: props.historyScope,
+										walk: step.walk,
+									});
+									props.onDraft(step.draft);
+								} else if (step.walk !== activeWalk) {
+									setHistoryState({
+										scope: props.historyScope,
+										walk: step.walk,
+									});
+								}
 							}
 						}}
 						disabled={!props.editable}
-						placeholder={
-							props.running ? 'write a draft for later…' : 'ask anything…'
-						}
+						placeholder={statusCopy.placeholder}
 						aria-describedby={`${descriptionId} ${helpId}`}
 						rows={2}
 					/>
@@ -268,6 +397,11 @@ export function Composer(props: ComposerProps) {
 					draft={props.draft}
 					disabled={!props.editable}
 					onInsert={value => {
+						if (historyState.walk.index !== null)
+							setHistoryState({
+								scope: props.historyScope,
+								walk: idlePromptHistoryWalk,
+							});
 						props.onDraft(value);
 						input.current?.focus();
 					}}
@@ -353,16 +487,16 @@ export function Composer(props: ComposerProps) {
 						<Button
 							className="composer-send"
 							type="submit"
-							aria-label="send"
-							title="Send message"
+							aria-label={props.running ? 'queue follow-up' : 'send'}
+							title={props.running ? 'Queue for the next turn' : 'Send message'}
 							data-state={
 								props.running
-									? 'running'
+									? 'queue'
 									: props.editable
 										? 'ready'
 										: 'unavailable'
 							}
-							disabled={!!sendReason || emptyDraft}
+							disabled={!(canSend || canQueue)}
 							aria-describedby={descriptionId}
 						>
 							<Icon name="send" size={18} />
@@ -370,7 +504,11 @@ export function Composer(props: ComposerProps) {
 					</div>
 				</div>
 				<p id={helpId} className="sr-only composer-help">
-					<span>{keyHint('↵ send · ⇧↵ newline')}</span>
+					<span>
+						{keyHint(
+							props.running ? '↵ queue · ⇧↵ newline' : '↵ send · ⇧↵ newline',
+						)}
+					</span>
 					{props.commands.length > 0 && <span>/ advertised commands</span>}
 				</p>
 				{props.error && <p role="alert">{props.error}</p>}

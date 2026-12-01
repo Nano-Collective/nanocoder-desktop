@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {IpcFailure} from '@/main/ipc/handle-request';
+import {promptTagMatches} from '@/main/store/prompt-authenticator';
 import {
 	THREAD_HISTORY_LIMIT,
 	type ThreadHistory,
@@ -19,11 +20,12 @@ import {
 import type {TurnEvent} from '@/shared/ipc';
 
 interface ReplayShape {
+	user: Extract<TurnEvent, {type: 'user'}>;
 	tools: Array<{index: number; tool: Extract<TurnEvent, {type: 'tool'}>}>;
 }
 
-function exactHistory(history: ThreadHistory, shapes: ReplayShape[]) {
-	if (!history.complete || history.turns.length !== shapes.length) return false;
+function exactTurnLayout(history: ThreadHistory, shapes: ReplayShape[]) {
+	if (history.turns.length !== shapes.length) return false;
 	const byTurn = new Map<string, ThreadHistory['executions']>();
 	for (const execution of history.executions) {
 		const rows = byTurn.get(execution.turnId) ?? [];
@@ -49,6 +51,10 @@ function exactHistory(history: ThreadHistory, shapes: ReplayShape[]) {
 	});
 }
 
+function exactHistory(history: ThreadHistory, shapes: ReplayShape[]) {
+	return history.complete && exactTurnLayout(history, shapes);
+}
+
 export function mapThreadReplay(input: {
 	scope: ThreadHistoryScope;
 	history?: ThreadHistory;
@@ -56,6 +62,7 @@ export function mapThreadReplay(input: {
 	firstSequence: number;
 	epoch: string;
 	events: TurnEvent[];
+	promptKey?: Uint8Array;
 }) {
 	const scope = validate(threadHistoryScopeSchema, input.scope);
 	const epoch = validate(z.uuid(), input.epoch);
@@ -87,10 +94,16 @@ export function mapThreadReplay(input: {
 	const shapes: ReplayShape[] = [];
 	const toolIds = new Set<string>();
 	let complete = true;
+	let layoutValid = true;
 	for (const [index, event] of events.entries()) {
 		if (event.type === 'user') {
-			if (!event.text.trim()) complete = false;
-			shapes.push({tools: []});
+			// Fail closed: replayed prompts are excluded until proven typed-only.
+			event.excludeFromHistory = true;
+			if (!event.text.trim()) {
+				complete = false;
+				layoutValid = false;
+			}
+			shapes.push({user: event, tools: []});
 		} else if (event.type === 'tool') {
 			validate(boundedIdentity(512), event.id);
 			delete event.approvalOnly;
@@ -98,7 +111,10 @@ export function mapThreadReplay(input: {
 			event.status = 'unknown';
 			if (event.delegation) event.delegation.history = true;
 			const shape = shapes.at(-1);
-			if (!shape || toolIds.has(event.id)) complete = false;
+			if (!shape || toolIds.has(event.id)) {
+				complete = false;
+				layoutValid = false;
+			}
 			toolIds.add(event.id);
 			shape?.tools.push({index, tool: event});
 		} else if (
@@ -118,6 +134,28 @@ export function mapThreadReplay(input: {
 			].includes(event.type)
 		) {
 			complete = false;
+			if (
+				(event.type === 'text' || event.type === 'thought') &&
+				event.text.length > 0 &&
+				!shapes.length
+			)
+				layoutValid = false;
+		}
+	}
+	if (layoutValid && input.history && exactTurnLayout(input.history, shapes)) {
+		for (const [ordinal, shape] of shapes.entries()) {
+			const turn = input.history.turns[ordinal];
+			if (
+				input.promptKey &&
+				turn?.promptTag &&
+				promptTagMatches(
+					input.promptKey,
+					{...scope, turnId: turn.id},
+					shape.user.text,
+					turn.promptTag,
+				)
+			)
+				delete shape.user.excludeFromHistory;
 		}
 	}
 	const keys = shapes.map(shape =>

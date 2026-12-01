@@ -615,18 +615,18 @@ test('title metadata refuses cross-project targets and non-allowlisted fields (C
 	t.false(store.threads.getTitleManuallySet(owner.id, saved.id));
 });
 
-test('CHAT-08 current schema independently pins version nine, migration ids and the exact metadata tables', async t => {
+test('CHAT-08 current schema independently pins version eleven, migration ids and the exact metadata tables', async t => {
 	const f = fixture(t);
 	(await f.open()).close();
 	const db = f.driver.open(f.filename);
 	t.teardown(() => db.close());
-	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 10);
+	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 11);
 	t.deepEqual(
 		db
 			.prepare('SELECT version FROM schema_migration ORDER BY version')
 			.all()
 			.map(row => row.version),
-		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
 	);
 	t.deepEqual(
 		db
@@ -677,6 +677,57 @@ test('CHAT-08 current schema independently pins version nine, migration ids and 
 	);
 });
 
+test('a version ten profile upgrades to prompt provenance and preserves settings and pending removal', async t => {
+	const f = fixture(t);
+	const owner = project(f.root);
+	const saved = thread(owner, {nanocoderSessionId: 'workspace-v10'});
+	const pending = thread(owner);
+	const removalDeadline = Number.MAX_SAFE_INTEGER;
+	const previous = f.driver.open(f.filename);
+	try {
+		for (const migration of migrations.slice(0, 10)) {
+			transaction(previous, () => {
+				previous.exec(migration.sql);
+				previous
+					.prepare('INSERT INTO schema_migration VALUES (?, ?)')
+					.run(migration.version, '2026-11-29T00:00:00.000Z');
+				previous.exec(`PRAGMA user_version = ${migration.version}`);
+			});
+		}
+		previous
+			.prepare('INSERT INTO setting VALUES (?, ?)')
+			.run('terminalAutoStart', 'true');
+		const repo = repositories(previous);
+		repo.projects.save(owner);
+		repo.threads.save(saved);
+		repo.threads.save(pending);
+		repo.threads.softRemove(owner.id, pending.id, removalDeadline);
+		previous
+			.prepare('INSERT INTO thread_history VALUES (?, ?, 1, 0, 0, 1)')
+			.run(saved.id, 'workspace-v10');
+		previous
+			.prepare(
+				'INSERT INTO thread_turn_identity (id, thread_id, session_id, ordinal, outcome) VALUES (?, ?, ?, ?, ?)',
+			)
+			.run(randomUUID(), saved.id, 'workspace-v10', 0, 'completed');
+	} finally {
+		previous.close();
+	}
+	const store = await f.open();
+	t.true(store.getSettings().terminalAutoStart);
+	t.is(store.threads.get(owner.id, pending.id), undefined);
+	t.is(store.threads.nextRemovalExpiry(), removalDeadline);
+	const upgraded = f.driver.open(f.filename);
+	t.teardown(() => upgraded.close());
+	t.is(schemaVersion(upgraded), migrations.length);
+	t.like(
+		upgraded.prepare('SELECT prompt_tag FROM thread_turn_identity').get(),
+		{
+			prompt_tag: null,
+		},
+	);
+});
+
 test('all migrated tables are introspected and have no content-bearing column', async t => {
 	const f = fixture(t);
 	(await f.open()).close();
@@ -694,6 +745,9 @@ test('all migrated tables are introspected and have no content-bearing column', 
 		t.true(fields.length > 0);
 		for (const field of fields) {
 			columns++;
+			// The scoped HMAC is fixed-width proof, not prompt text.
+			if (table.name === 'thread_turn_identity' && field.name === 'prompt_tag')
+				continue;
 			t.notRegex(
 				String(field.name),
 				/message|transcript|content|payload|output|stderr|scrollback|secret|credential|password|token|prompt|screenshot/i,
@@ -1795,11 +1849,11 @@ test('issue 71 a version seven database keeps its settings when the setting tabl
 	);
 	store.close();
 	t.true(readdirSync(f.root).some(name => name.includes('.backup')));
-	const database9 = f.driver.open(f.filename);
-	t.teardown(() => database9.close());
-	t.is(schemaVersion(database9), 10);
+	const upgraded = f.driver.open(f.filename);
+	t.teardown(() => upgraded.close());
+	t.is(schemaVersion(upgraded), migrations.length);
 	t.throws(() =>
-		database9.prepare('INSERT INTO setting VALUES (?, ?)').run('apiKey', '""'),
+		upgraded.prepare('INSERT INTO setting VALUES (?, ?)').run('apiKey', '""'),
 	);
 });
 
