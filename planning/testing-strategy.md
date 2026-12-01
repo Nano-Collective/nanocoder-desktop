@@ -3,7 +3,7 @@
 How each part of the plan is tested, the measurable targets results are judged against, and the cross-platform CI that runs them.
 
 - Status: Draft
-- Last updated: 2026-11-24
+- Last updated: 2026-12-02
 - Drafted by: @akramcodez
 
 ## Conventions
@@ -98,6 +98,8 @@ Phase 1.3 validator regressions also cover startup stderr retention, detach canc
 `e2e/connect.e2e.ts` runs two simultaneous fake project turns through the real bridge, switches between them and checks their conversation and approvals stay separate. It also proves the picked root reaches runtime containment, the visible minimum-version refusal, and all nine disabled-feature reasons. `e2e/supervisor.e2e.ts` quits while the fake child is still initialising and checks its PID no longer exists after quit. Tests use deferred promises, events and condition waits, not fixed sleeps. These tests establish prototype behaviour, not compatibility with an unpublished real Nanocoder release.
 
 Composer fixtures cover replacement and removal during a turn, duplicate delivery attempts, approval waits, and explicit send after interruption or renderer reload. Use different sentinel text for each thread and scan the profile and diagnostic outputs for unsent text. After full quit, check that the queue has disappeared and that recall still works from replay. Exercise the arrow keys with an edited draft and with attachments.
+
+The persisted recall test requires an available operating system credential store. Headless Linux CI runs Electron under Xvfb and a dedicated D-Bus session with an unlocked GNOME Keyring and `XDG_CURRENT_DESKTOP=GNOME`. The Linux refusal test launches Electron with `--password-store=basic` and checks that live recall and replay still work.
 
 ## Packaged restart-and-resume test
 

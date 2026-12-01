@@ -1,29 +1,102 @@
-import {chmod, mkdtemp, rm, stat, writeFile} from 'node:fs/promises';
+import {chmod, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'ava';
 import {loadPromptKey} from '@/main/store/prompt-authenticator';
 
-test('a profile reuses its private prompt recall key after restart', async t => {
+function safeStorage() {
+	const encrypted = Buffer.from('v11-fixture opaque output from the keyring');
+	let saved: string | undefined;
+	return {
+		encrypted,
+		isEncryptionAvailable: () => true,
+		getSelectedStorageBackend: () => 'gnome_libsecret',
+		encryptString(clear: string) {
+			saved = clear;
+			return encrypted;
+		},
+		decryptString(input: Buffer) {
+			if (!saved || !input.equals(encrypted)) throw new Error('Invalid data');
+			return saved;
+		},
+	};
+}
+
+test('a profile stores only keyring ciphertext and reuses its key after restart', async t => {
 	const profile = await mkdtemp(path.join(tmpdir(), 'nd-prompt-key-'));
 	t.teardown(() => rm(profile, {recursive: true, force: true}));
-	const key = await loadPromptKey(profile);
+	const storage = safeStorage();
+	const file = path.join(profile, 'prompt-recall.key');
+	const key = await loadPromptKey(profile, storage, 'linux');
 	t.is(key?.byteLength, 32);
-	t.deepEqual(await loadPromptKey(profile), key);
-	if (process.platform !== 'win32')
-		t.is((await stat(path.join(profile, 'prompt-recall.key'))).mode & 0o077, 0);
+	t.deepEqual(await readFile(file), storage.encrypted);
+	t.deepEqual(await loadPromptKey(profile, storage, 'linux'), key);
+	if (process.platform !== 'win32') t.is((await stat(file)).mode & 0o077, 0);
 });
 
-test('refuses malformed proof keys without overwriting them', async t => {
+test('refuses malformed encrypted keys without overwriting them', async t => {
 	const profile = await mkdtemp(path.join(tmpdir(), 'nd-prompt-key-'));
 	t.teardown(() => rm(profile, {recursive: true, force: true}));
 	const file = path.join(profile, 'prompt-recall.key');
-	await writeFile(file, Buffer.alloc(64), {mode: 0o600});
-	t.is(await loadPromptKey(profile), undefined);
-	t.is((await stat(file)).size, 64);
+	const storage = safeStorage();
+	const malformed = Buffer.from('v11' + 'x'.repeat(64));
+	await writeFile(file, malformed, {mode: 0o600});
+	t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+	t.deepEqual(await readFile(file), malformed);
 	if (process.platform !== 'win32') {
-		await writeFile(file, Buffer.alloc(32));
+		await rm(file);
+		await loadPromptKey(profile, storage, 'linux');
 		await chmod(file, 0o644);
-		t.is(await loadPromptKey(profile), undefined);
+		t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
 	}
+});
+
+for (const [backend, available] of [
+	['basic_text', true],
+	['unknown', true],
+	['gnome_libsecret', false],
+] as const) {
+	test(`Linux refuses backend ${backend} when availability is ${available}`, async t => {
+		const profile = await mkdtemp(path.join(tmpdir(), 'nd-prompt-key-'));
+		t.teardown(() => rm(profile, {recursive: true, force: true}));
+		const file = path.join(profile, 'prompt-recall.key');
+		const storage = {
+			...safeStorage(),
+			getSelectedStorageBackend: () => backend,
+			isEncryptionAvailable: () => available,
+		};
+		t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+		await t.throwsAsync(stat(file), {code: 'ENOENT'});
+		await writeFile(file, storage.encrypted, {mode: 0o600});
+		t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+		t.deepEqual(await readFile(file), storage.encrypted);
+	});
+}
+
+test('a legacy plaintext key is discarded even when secure storage is unavailable', async t => {
+	const profile = await mkdtemp(path.join(tmpdir(), 'nd-prompt-key-'));
+	t.teardown(() => rm(profile, {recursive: true, force: true}));
+	const file = path.join(profile, 'prompt-recall.key');
+	await writeFile(file, Buffer.alloc(32, 7), {mode: 0o600});
+	const storage = {...safeStorage(), isEncryptionAvailable: () => false};
+	t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+	await t.throwsAsync(stat(file), {code: 'ENOENT'});
+});
+
+test('Linux rejects fallback ciphertext even when the keyring is available', async t => {
+	const profile = await mkdtemp(path.join(tmpdir(), 'nd-prompt-key-'));
+	t.teardown(() => rm(profile, {recursive: true, force: true}));
+	const file = path.join(profile, 'prompt-recall.key');
+	const fallback = Buffer.from('v10' + 'x'.repeat(64));
+	const storage = {
+		...safeStorage(),
+		encryptString: () => fallback,
+		decryptString: () => 'a'.repeat(64),
+	};
+	t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+	await t.throwsAsync(stat(file), {code: 'ENOENT'});
+
+	await writeFile(file, fallback, {mode: 0o600});
+	t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+	t.deepEqual(await readFile(file), fallback);
 });

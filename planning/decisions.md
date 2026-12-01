@@ -3,7 +3,7 @@
 Every decision the plan relies on, with its status, where it was made, and what is still missing.
 
 - Status: Draft
-- Last updated: 2026-11-29
+- Last updated: 2026-12-02
 - Drafted by: @akramcodez
 
 ## How to read this register
@@ -30,7 +30,7 @@ The date is when the decision or proposal was made, not when it was recorded her
 | DEC-05 | Integrate through `nanocoder --acp` as a supervised child over stdio. Stdout carries protocol only; stderr goes to a bounded, redacted, in-memory ring. | Decided | [Whitepaper, Architecture][wp-arch] | 2026-10-12 | |
 | DEC-06 | Rejected: a local web app, importing Nanocoder internals into Electron main, scraping the Ink TUI, the legacy `--vscode` WebSocket, and a new agent core. | Decided | [Whitepaper, Rejected first-release alternatives][wp-alt] | 2026-10-12 | |
 | DEC-07 | One supervised ACP process per project, one user-initiated root turn at a time, bounded Nanocoder subagents. | Decided | [Whitepaper, Process policy][wp-process] | 2026-10-12 | Nanocoder now queues prompts per session instead of rejecting them ([source][nc-queue]), so the desktop must enforce "one root turn" itself (`CHAT-17`). A queued follow-up starts a new turn through the guarded renderer send after the same workflow observes a natural `end_turn` ([#70](https://github.com/Nano-Collective/nanocoder-desktop/issues/70)). |
-| DEC-08 | The desktop never stores full ACP messages, file contents, tool results or stderr. Nanocoder replay is authoritative for history. | Decided | [Whitepaper, Sources of truth][wp-truth] | 2026-10-12 | Follow-ups live in main memory until sent, removed or the app quits. Prompt recall reads the current thread transcript. |
+| DEC-08 | The desktop never stores full ACP messages, file contents, tool results or stderr. Nanocoder replay is authoritative for history. | Decided | [Whitepaper, Sources of truth][wp-truth] | 2026-10-12 | Follow-ups live in main memory until sent, removed or the app quits. Prompt recall uses Nanocoder's replay and tags in SQLite verified with a profile key protected by the operating system ([#70](https://github.com/Nano-Collective/nanocoder-desktop/issues/70)). |
 | DEC-09 | Maintainer commitment for Stage 3. This plan names no individual maintainer: Nanocoder Desktop is a Nano Collective org project, owned through `@Nano-Collective/core-team`. | Proposed (awaiting @will-lamerton) | [#115][i115], [confirmation][i115-c] | 2026-10-12 | @will-lamerton asked for the answer to be recorded on the whitepaper page before the repository is created. Nothing is recorded yet. |
 | DEC-10 | Repository shape: a separate repository, not a Nanocoder workspace package. | Proposed (awaiting @will-lamerton) | [#117][i117], [proposal][i117-c] | 2026-10-16 | Answers whitepaper question 9. `Nano-Collective/nanocoder-desktop` already exists (created 2026-10-22, public). Unverified: who created it and on whose decision. The GitHub repository metadata and the org audit log would confirm. |
 | DEC-11 | Nanocoder bundling: the prototype uses the user's installed Nanocoder; the first public release bundles a pinned, tested Nanocoder with an override for contributors. | Proposed (awaiting @will-lamerton) | [#117][i117], [proposal][i117-c] | 2026-10-16 | Answers whitepaper question 1. Matches the whitepaper's [Distribution][wp-dist] section. |

@@ -1,4 +1,10 @@
-import {readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {
+	existsSync,
+	readdirSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import path from 'node:path';
 import {expect, type Page, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
@@ -75,9 +81,13 @@ function scanProfile(directory: string, sentinel: string) {
 async function withProject(
 	mode: string,
 	run: (capture: Capture, folder: string) => Promise<void>,
-	options: {edits?: readonly FixtureEdit[]; privateText?: string} = {},
+	options: {
+		edits?: readonly FixtureEdit[];
+		linuxPasswordStore?: 'system' | 'basic';
+		privateText?: string;
+	} = {},
 ) {
-	const capture = await launchCapture({edits: options.edits});
+	const capture = await launchCapture(options);
 	const folder = capture.project('composer-fixture', mode);
 	try {
 		await capture.openProject(folder);
@@ -323,7 +333,9 @@ const replayPrompts: FixtureEdit = {
 	to: `if (mode === 'composer-replay') {
 		const file = '.fake-prompts-' + sessionId + '.jsonl';
 		if (existsSync(file)) {
-			for (const line of readFileSync(file, 'utf8').trim().split('\\n')) {
+			const lines = readFileSync(file, 'utf8').trim().split('\\n');
+			const first = existsSync('.fake-clear-prefix') ? 1 : 0;
+			for (const line of lines.slice(first)) {
 				update({
 					sessionUpdate: 'user_message_chunk',
 					content: {type: 'text', text: JSON.parse(line)},
@@ -337,18 +349,19 @@ const replayPrompts: FixtureEdit = {
 	if (mode === 'replay-foreign')`,
 };
 
-test('CHAT-08 CHAT-16 recall walks typed prompts, excludes attachments and works after app restart', async () => {
+test('CHAT-08 CHAT-16 recall skips attachments and survives a shortened replay with changed tools', async () => {
 	await withProject(
 		'composer-replay',
 		async (capture, folder) => {
+			const cleared = 'Review the old fixture context';
 			const first = 'Review the fixture export';
-			const second = 'Keep the fixture headers';
+			const second = 'Please read notes.txt';
 			const attached = 'Check the attached fixture notes';
 			const fileName = 'notes.txt';
 			const fileContent = 'Synthetic attachment contents';
 			writeFileSync(path.join(folder, fileName), fileContent);
 			const {page} = capture;
-			for (const prompt of [first, second]) {
+			for (const prompt of [cleared, first, second]) {
 				await enter(page, prompt);
 				await expect(userMessages(page, prompt)).toHaveCount(1);
 				await expect(turnEnded(page)).toBeVisible();
@@ -410,13 +423,21 @@ test('CHAT-08 CHAT-16 recall walks typed prompts, excludes attachments and works
 			await message(page).press('ArrowDown');
 			await expect(message(page)).toHaveValue(attached);
 
+			const encryptedKey = path.join(
+				capture.work,
+				'profile',
+				'prompt-recall.key',
+			);
+			expect(readFileSync(encryptedKey).length).toBeGreaterThan(32);
+			writeFileSync(path.join(folder, '.fake-clear-prefix'), '');
 			await capture.restart();
 			await openSeededProject(capture.page, folder, async () => {});
 			await capture.page
 				.getByRole('region', {name: 'project threads'})
-				.getByRole('button', {name: /^Review the fixture export/})
+				.getByRole('button', {name: /^Review the old fixture context/})
 				.click();
 			await expect(userMessages(capture.page, first)).toHaveCount(1);
+			await expect(userMessages(capture.page, cleared)).toHaveCount(0);
 			await expect(
 				capture.page
 					.getByRole('list', {name: 'conversation', exact: true})
@@ -427,7 +448,46 @@ test('CHAT-08 CHAT-16 recall walks typed prompts, excludes attachments and works
 			await expect(message(capture.page)).toHaveValue(second);
 			await message(capture.page).press('ArrowUp');
 			await expect(message(capture.page)).toHaveValue(first);
+			await message(capture.page).press('ArrowUp');
+			await expect(message(capture.page)).toHaveValue(first);
 		},
-		{edits: [savePrompts, replayPrompts]},
+		{edits: [savePrompts, replayPrompts], linuxPasswordStore: 'system'},
+	);
+});
+
+test('CHAT-08 CHAT-16 Linux basic storage preserves replay and live recall without persisting a key', async () => {
+	test.skip(process.platform !== 'linux', 'basic_text is a Linux backend');
+	await withProject(
+		'composer-replay',
+		async (capture, folder) => {
+			const prompt = 'Review the fixture without a keyring';
+			const encryptedKey = path.join(
+				capture.work,
+				'profile',
+				'prompt-recall.key',
+			);
+			const backend = await capture.app.evaluate(({safeStorage}) =>
+				safeStorage.getSelectedStorageBackend(),
+			);
+			expect(backend).toBe('basic_text');
+			await enter(capture.page, prompt);
+			await expect(turnEnded(capture.page)).toBeVisible();
+			await message(capture.page).press('ArrowUp');
+			await expect(message(capture.page)).toHaveValue(prompt);
+			expect(existsSync(encryptedKey)).toBe(false);
+
+			await capture.restart();
+			await openSeededProject(capture.page, folder, async () => {});
+			await capture.page
+				.getByRole('region', {name: 'project threads'})
+				.getByRole('button', {name: /^Review the fixture without a keyring/})
+				.click();
+			await expect(userMessages(capture.page, prompt)).toHaveCount(1);
+			await expect(message(capture.page)).toBeEnabled();
+			await message(capture.page).press('ArrowUp');
+			await expect(message(capture.page)).toHaveValue('');
+			expect(existsSync(encryptedKey)).toBe(false);
+		},
+		{edits: [savePrompts, replayPrompts], linuxPasswordStore: 'basic'},
 	);
 });

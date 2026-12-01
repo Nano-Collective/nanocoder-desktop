@@ -1,7 +1,10 @@
 import {randomUUID} from 'node:crypto';
 import {z} from 'zod';
 import {IpcFailure} from '@/main/ipc/handle-request';
-import {promptTagMatches} from '@/main/store/prompt-authenticator';
+import {
+	authenticatedPromptFingerprint,
+	promptFingerprint,
+} from '@/main/store/prompt-authenticator';
 import {
 	THREAD_HISTORY_LIMIT,
 	type ThreadHistory,
@@ -55,6 +58,36 @@ function exactHistory(history: ThreadHistory, shapes: ReplayShape[]) {
 	return history.complete && exactTurnLayout(history, shapes);
 }
 
+function markRecallablePrompts(
+	key: Uint8Array,
+	scope: ThreadHistoryScope,
+	turns: ThreadHistory['turns'],
+	shapes: ReplayShape[],
+) {
+	const remaining = new Map<string, number>();
+	for (const turn of turns) {
+		if (!turn.promptTag) continue;
+		const fingerprint = authenticatedPromptFingerprint(
+			key,
+			{...scope, turnId: turn.id},
+			turn.promptTag,
+		);
+		if (fingerprint)
+			remaining.set(fingerprint, (remaining.get(fingerprint) ?? 0) + 1);
+	}
+	// When replay repeats text, prefer the newest occurrence of each verified prompt.
+	for (let i = shapes.length - 1; i >= 0 && remaining.size; i--) {
+		const user = shapes[i].user;
+		const fingerprint = promptFingerprint(key, scope, user.text);
+		if (!fingerprint) continue;
+		const count = remaining.get(fingerprint);
+		if (count === undefined) continue;
+		delete user.excludeFromHistory;
+		if (count === 1) remaining.delete(fingerprint);
+		else remaining.set(fingerprint, count - 1);
+	}
+}
+
 export function mapThreadReplay(input: {
 	scope: ThreadHistoryScope;
 	history?: ThreadHistory;
@@ -94,15 +127,11 @@ export function mapThreadReplay(input: {
 	const shapes: ReplayShape[] = [];
 	const toolIds = new Set<string>();
 	let complete = true;
-	let layoutValid = true;
 	for (const [index, event] of events.entries()) {
 		if (event.type === 'user') {
 			// Fail closed: replayed prompts are excluded until proven typed-only.
 			event.excludeFromHistory = true;
-			if (!event.text.trim()) {
-				complete = false;
-				layoutValid = false;
-			}
+			if (!event.text.trim()) complete = false;
 			shapes.push({user: event, tools: []});
 		} else if (event.type === 'tool') {
 			validate(boundedIdentity(512), event.id);
@@ -111,10 +140,7 @@ export function mapThreadReplay(input: {
 			event.status = 'unknown';
 			if (event.delegation) event.delegation.history = true;
 			const shape = shapes.at(-1);
-			if (!shape || toolIds.has(event.id)) {
-				complete = false;
-				layoutValid = false;
-			}
+			if (!shape || toolIds.has(event.id)) complete = false;
 			toolIds.add(event.id);
 			shape?.tools.push({index, tool: event});
 		} else if (
@@ -134,30 +160,10 @@ export function mapThreadReplay(input: {
 			].includes(event.type)
 		) {
 			complete = false;
-			if (
-				(event.type === 'text' || event.type === 'thought') &&
-				event.text.length > 0 &&
-				!shapes.length
-			)
-				layoutValid = false;
 		}
 	}
-	if (layoutValid && input.history && exactTurnLayout(input.history, shapes)) {
-		for (const [ordinal, shape] of shapes.entries()) {
-			const turn = input.history.turns[ordinal];
-			if (
-				input.promptKey &&
-				turn?.promptTag &&
-				promptTagMatches(
-					input.promptKey,
-					{...scope, turnId: turn.id},
-					shape.user.text,
-					turn.promptTag,
-				)
-			)
-				delete shape.user.excludeFromHistory;
-		}
-	}
+	if (input.promptKey && input.history)
+		markRecallablePrompts(input.promptKey, scope, input.history.turns, shapes);
 	const keys = shapes.map(shape =>
 		JSON.stringify(shape.tools.map(({tool}) => tool.id)),
 	);

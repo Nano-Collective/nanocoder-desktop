@@ -417,6 +417,47 @@ test('replayed user prompts require exact scoped HMAC authentication (#70 S3)', 
 		swapped.events
 			.filter(event => event.type === 'user')
 			.map(event => event.excludeFromHistory),
-		[true, true],
+		[true, undefined],
 	);
+});
+
+test('CHAT-08 CHAT-16 recalls surviving typed text after a cleared prefix and a changed tool layout', t => {
+	const input = replay();
+	const key = Buffer.alloc(32, 7);
+	const texts = ['cleared prompt', 'typed after /clear', 'typed with context'];
+	const history: ThreadHistory = {
+		revision: 1,
+		generation: 1,
+		sequence: 10,
+		complete: true,
+		turns: texts.map((text, ordinal) => {
+			const id = randomUUID();
+			return {
+				id,
+				ordinal,
+				outcome: 'completed',
+				promptTag: promptTag(key, {...input.scope, turnId: id}, text),
+			};
+		}),
+		executions: [],
+	};
+	const mapped = mapThreadReplay({
+		...input,
+		history,
+		promptKey: key,
+		events: [
+			{type: 'user', text: texts[1]},
+			{type: 'tool', id: 'replayed-tool', status: 'completed'},
+			{type: 'user', text: texts[1]},
+			{type: 'user', text: texts[2] + '\nContents of attached file'},
+		],
+	});
+	t.deepEqual(
+		mapped.events
+			.filter(event => event.type === 'user')
+			.map(event => event.excludeFromHistory),
+		[true, undefined, true],
+	);
+	t.false(mapped.patch.complete);
+	t.deepEqual(mapped.observations, []);
 });
