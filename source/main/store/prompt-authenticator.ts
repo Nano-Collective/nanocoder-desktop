@@ -4,7 +4,6 @@ import {lstat, open, realpath, unlink, writeFile} from 'node:fs/promises';
 import path from 'node:path';
 
 const KEY_BYTES = 32;
-const MAC_HEX_LENGTH = 32;
 const MAX_CIPHERTEXT_BYTES = 4096;
 const SECURE_LINUX_BACKENDS = new Set([
 	'gnome_libsecret',
@@ -30,59 +29,35 @@ interface PromptScope extends PromptHistoryScope {
 	turnId: string;
 }
 
-function promptMac(
-	key: Uint8Array,
-	scope: PromptHistoryScope,
-	fields: string[],
-) {
+export function promptTag(key: Uint8Array, scope: PromptScope, text: string) {
+	if (key.byteLength !== KEY_BYTES || !text.trim()) return undefined;
 	return createHmac('sha256', key)
 		.update(
 			JSON.stringify([
+				'nanocoder-desktop/prompt-recall/v2',
 				scope.projectId,
 				scope.threadId,
 				scope.sessionId,
-				...fields,
+				scope.turnId,
+				text,
 			]),
 			'utf8',
 		)
-		.digest('hex')
-		.slice(0, MAC_HEX_LENGTH);
+		.digest('hex');
 }
 
-export function promptFingerprint(
-	key: Uint8Array,
-	scope: PromptHistoryScope,
-	text: string,
-) {
-	if (key.byteLength !== KEY_BYTES || !text.trim()) return undefined;
-	return promptMac(key, scope, ['text', text]);
-}
-
-export function promptTag(key: Uint8Array, scope: PromptScope, text: string) {
-	const fingerprint = promptFingerprint(key, scope, text);
-	if (!fingerprint) return undefined;
-	return (
-		fingerprint + promptMac(key, scope, ['turn', scope.turnId, fingerprint])
-	);
-}
-
-export function authenticatedPromptFingerprint(
+export function promptTagMatches(
 	key: Uint8Array,
 	scope: PromptScope,
+	text: string,
 	tag: string,
 ) {
-	if (key.byteLength !== KEY_BYTES || !/^[a-f0-9]{64}$/.test(tag))
-		return undefined;
-	const fingerprint = tag.slice(0, MAC_HEX_LENGTH);
-	const expected = promptMac(key, scope, ['turn', scope.turnId, fingerprint]);
-	if (
-		timingSafeEqual(
-			Buffer.from(expected, 'hex'),
-			Buffer.from(tag.slice(MAC_HEX_LENGTH), 'hex'),
-		)
-	)
-		return fingerprint;
-	return undefined;
+	if (!/^[a-f0-9]{64}$/.test(tag)) return false;
+	const expected = promptTag(key, scope, text);
+	return (
+		expected !== undefined &&
+		timingSafeEqual(Buffer.from(expected, 'hex'), Buffer.from(tag, 'hex'))
+	);
 }
 
 function secureCiphertext(ciphertext: Buffer, platform: NodeJS.Platform) {

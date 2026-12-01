@@ -417,47 +417,116 @@ test('replayed user prompts require exact scoped HMAC authentication (#70 S3)', 
 		swapped.events
 			.filter(event => event.type === 'user')
 			.map(event => event.excludeFromHistory),
-		[true, undefined],
+		[true, true],
 	);
 });
 
-test('CHAT-08 CHAT-16 recalls surviving typed text after a cleared prefix and a changed tool layout', t => {
+function replayPrompts(typed: Array<string | undefined>, rendered: string[]) {
 	const input = replay();
 	const key = Buffer.alloc(32, 7);
-	const texts = ['cleared prompt', 'typed after /clear', 'typed with context'];
 	const history: ThreadHistory = {
 		revision: 1,
 		generation: 1,
 		sequence: 10,
 		complete: true,
-		turns: texts.map((text, ordinal) => {
+		turns: typed.map((text, ordinal) => {
 			const id = randomUUID();
 			return {
 				id,
 				ordinal,
 				outcome: 'completed',
-				promptTag: promptTag(key, {...input.scope, turnId: id}, text),
+				promptTag: text && promptTag(key, {...input.scope, turnId: id}, text),
 			};
 		}),
 		executions: [],
 	};
-	const mapped = mapThreadReplay({
+	return {
 		...input,
 		history,
 		promptKey: key,
+		events: rendered.map(text => ({type: 'user', text}) satisfies TurnEvent),
+	};
+}
+
+function recallFlags(mapped: ReturnType<typeof mapThreadReplay>) {
+	return mapped.events
+		.filter(event => event.type === 'user')
+		.map(event => event.excludeFromHistory);
+}
+
+test('CHAT-08 CHAT-16 a later mixed row rendering A cannot take recall from the original typed A', t => {
+	const input = replayPrompts(['A', 'B', undefined], ['A', 'B', 'A']);
+	const mapped = mapThreadReplay(input);
+	t.deepEqual(recallFlags(mapped), [undefined, undefined, true]);
+	const reopened = mapThreadReplay({
+		...input,
+		history: {...input.history, complete: mapped.patch.complete},
+	});
+	t.deepEqual(recallFlags(reopened), [undefined, undefined, true]);
+});
+
+test('CHAT-08 CHAT-16 a shortened replay cannot substitute a mixed A for the cleared typed A', t => {
+	const input = replayPrompts(['A', 'B', undefined], ['B', 'A']);
+	const mapped = mapThreadReplay(input);
+	t.deepEqual(recallFlags(mapped), [undefined, true]);
+	t.false(mapped.patch.complete);
+});
+
+for (const typed of [
+	['A', 'B', 'A'],
+	[undefined, 'B', 'A'],
+]) {
+	test(`CHAT-08 CHAT-16 a shortened A is excluded when ${typed[0] ? 'another typed' : 'an unverified'} turn could occupy its slot`, t => {
+		const mapped = mapThreadReplay(replayPrompts(typed, ['A']));
+		t.deepEqual(recallFlags(mapped), [true]);
+		t.false(mapped.patch.complete);
+	});
+}
+
+test('CHAT-08 CHAT-16 recalls a uniquely aligned /clear suffix with a repeated prompt and changed tools', t => {
+	const input = replayPrompts(
+		['A', '/clear', 'A', 'B', undefined],
+		['A', 'B', 'Contents of attached file'],
+	);
+	const mapped = mapThreadReplay({
+		...input,
 		events: [
-			{type: 'user', text: texts[1]},
+			input.events[0],
 			{type: 'tool', id: 'replayed-tool', status: 'completed'},
-			{type: 'user', text: texts[1]},
-			{type: 'user', text: texts[2] + '\nContents of attached file'},
+			...input.events.slice(1),
 		],
 	});
-	t.deepEqual(
-		mapped.events
-			.filter(event => event.type === 'user')
-			.map(event => event.excludeFromHistory),
-		[true, undefined, true],
-	);
+	t.deepEqual(recallFlags(mapped), [undefined, undefined, true]);
 	t.false(mapped.patch.complete);
 	t.deepEqual(mapped.observations, []);
+	const reordered = mapThreadReplay({
+		...input,
+		events: [input.events[1], input.events[0], input.events[2]],
+	});
+	t.deepEqual(recallFlags(reordered), [true, true, true]);
+});
+
+test('CHAT-08 CHAT-16 replay tool evidence can tie a duplicate prompt to its original turn', t => {
+	const input = replayPrompts(['A', 'B', 'A'], ['A']);
+	input.history.executions.push({
+		id: randomUUID(),
+		turnId: input.history.turns[2].id,
+		toolCallId: 'last-turn-tool',
+		ordinal: 0,
+		outcome: 'completed',
+	});
+	const mapped = mapThreadReplay({
+		...input,
+		events: [
+			...input.events,
+			{type: 'tool', id: 'last-turn-tool', status: 'completed'},
+		],
+	});
+	t.deepEqual(recallFlags(mapped), [undefined]);
+	input.history.executions[0].turnId = input.history.turns[0].id;
+	const conflicting = mapThreadReplay({
+		...input,
+		events: mapped.events,
+	});
+	t.deepEqual(recallFlags(conflicting), [true]);
 });

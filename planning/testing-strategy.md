@@ -99,6 +99,8 @@ Phase 1.3 validator regressions also cover startup stderr retention, detach canc
 
 Composer fixtures cover replacement and removal during a turn, duplicate delivery attempts, approval waits, and explicit send after interruption or renderer reload. Use different sentinel text for each thread and scan the profile and diagnostic outputs for unsent text. After full quit, check that the queue has disappeared and that recall still works from replay. Exercise the arrow keys with an edited draft and with attachments.
 
+Replay mapping tests distinguish identical user rows by turn order. They cover a typed prompt followed by a different prompt and then a mixed row that repeats the first prompt, shortened replays with ambiguous duplicates, and a uniquely aligned suffix after `/clear`. The migration test verifies that older tags are cleared while turn identities survive.
+
 The persisted recall test requires an available operating system credential store. CI installs the Electron binary before starting Playwright so a cold download cannot consume a test's timeout. Headless Linux CI runs Electron under Xvfb and a dedicated D-Bus session with an unlocked GNOME Keyring and `XDG_CURRENT_DESKTOP=GNOME`. The Linux refusal test launches Electron with `--password-store=basic` and checks that live recall and replay still work.
 
 ## Packaged restart-and-resume test

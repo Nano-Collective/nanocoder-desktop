@@ -2,7 +2,21 @@ import {chmod, mkdtemp, readFile, rm, stat, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'ava';
-import {loadPromptKey} from '@/main/store/prompt-authenticator';
+import {loadPromptKey, promptTag} from '@/main/store/prompt-authenticator';
+
+test('identical text on different turns has no shared fingerprint in its stored tags', t => {
+	const key = Buffer.alloc(32, 7);
+	const scope = {
+		projectId: 'project',
+		threadId: 'thread',
+		sessionId: 'session',
+	};
+	const first = promptTag(key, {...scope, turnId: 'first'}, 'same prompt');
+	const second = promptTag(key, {...scope, turnId: 'second'}, 'same prompt');
+	t.regex(first ?? '', /^[a-f0-9]{64}$/);
+	t.regex(second ?? '', /^[a-f0-9]{64}$/);
+	t.not(first?.slice(0, 32), second?.slice(0, 32));
+});
 
 function safeStorage() {
 	const encrypted = Buffer.from('v11-fixture opaque output from the keyring');

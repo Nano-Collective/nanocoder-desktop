@@ -11,6 +11,7 @@ import {workspaceSettingsSql} from '@/main/store/migrations/008-workspace-settin
 import {threadRemovalSql} from '@/main/store/migrations/009-thread-removal';
 import {typographySql} from '@/main/store/migrations/010-typography';
 import {turnPromptProvenanceSql} from '@/main/store/migrations/011-turn-prompt-provenance';
+import {clearLegacyPromptTagsSql} from '@/main/store/migrations/012-clear-legacy-prompt-tags';
 
 export const migrations = [
 	{version: 1, sql: metadataSql},
@@ -24,6 +25,7 @@ export const migrations = [
 	{version: 9, sql: threadRemovalSql},
 	{version: 10, sql: typographySql},
 	{version: 11, sql: turnPromptProvenanceSql},
+	{version: 12, sql: clearLegacyPromptTagsSql},
 ] as const;
 
 export function transaction<T>(

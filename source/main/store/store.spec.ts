@@ -615,18 +615,18 @@ test('title metadata refuses cross-project targets and non-allowlisted fields (C
 	t.false(store.threads.getTitleManuallySet(owner.id, saved.id));
 });
 
-test('CHAT-08 current schema independently pins version eleven, migration ids and the exact metadata tables', async t => {
+test('CHAT-08 current schema independently pins version twelve, migration ids and the exact metadata tables', async t => {
 	const f = fixture(t);
 	(await f.open()).close();
 	const db = f.driver.open(f.filename);
 	t.teardown(() => db.close());
-	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 11);
+	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 12);
 	t.deepEqual(
 		db
 			.prepare('SELECT version FROM schema_migration ORDER BY version')
 			.all()
 			.map(row => row.version),
-		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
 	);
 	t.deepEqual(
 		db
@@ -677,15 +677,17 @@ test('CHAT-08 current schema independently pins version eleven, migration ids an
 	);
 });
 
-test('a version ten profile upgrades to prompt provenance and preserves settings and pending removal', async t => {
+test('a version eleven profile clears legacy equality tags and preserves turn identities and settings', async t => {
 	const f = fixture(t);
 	const owner = project(f.root);
-	const saved = thread(owner, {nanocoderSessionId: 'workspace-v10'});
+	const sessionId = 'workspace-v11';
+	const saved = thread(owner, {nanocoderSessionId: sessionId});
 	const pending = thread(owner);
+	const turnId = randomUUID();
 	const removalDeadline = Number.MAX_SAFE_INTEGER;
 	const previous = f.driver.open(f.filename);
 	try {
-		for (const migration of migrations.slice(0, 10)) {
+		for (const migration of migrations.slice(0, 11)) {
 			transaction(previous, () => {
 				previous.exec(migration.sql);
 				previous
@@ -704,12 +706,12 @@ test('a version ten profile upgrades to prompt provenance and preserves settings
 		repo.threads.softRemove(owner.id, pending.id, removalDeadline);
 		previous
 			.prepare('INSERT INTO thread_history VALUES (?, ?, 1, 0, 0, 1)')
-			.run(saved.id, 'workspace-v10');
+			.run(saved.id, sessionId);
 		previous
 			.prepare(
-				'INSERT INTO thread_turn_identity (id, thread_id, session_id, ordinal, outcome) VALUES (?, ?, ?, ?, ?)',
+				'INSERT INTO thread_turn_identity (id, thread_id, session_id, ordinal, outcome, prompt_tag) VALUES (?, ?, ?, ?, ?, ?)',
 			)
-			.run(randomUUID(), saved.id, 'workspace-v10', 0, 'completed');
+			.run(turnId, saved.id, sessionId, 0, 'completed', 'a'.repeat(64));
 	} finally {
 		previous.close();
 	}
@@ -721,8 +723,12 @@ test('a version ten profile upgrades to prompt provenance and preserves settings
 	t.teardown(() => upgraded.close());
 	t.is(schemaVersion(upgraded), migrations.length);
 	t.like(
-		upgraded.prepare('SELECT prompt_tag FROM thread_turn_identity').get(),
+		upgraded
+			.prepare('SELECT id, outcome, prompt_tag FROM thread_turn_identity')
+			.get(),
 		{
+			id: turnId,
+			outcome: 'completed',
 			prompt_tag: null,
 		},
 	);
