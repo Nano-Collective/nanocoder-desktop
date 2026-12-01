@@ -15,6 +15,7 @@ import {
 	type FixtureEdit,
 	launchCapture,
 	setTheme,
+	setWidth,
 } from './qa/ui-capture/harness';
 import {visibleTextContrast} from './qa/ui-contrast';
 import {openWorkbenchTab} from './qa/workbench';
@@ -26,9 +27,11 @@ const cancel = (page: Page) =>
 const allow = (page: Page) =>
 	page.getByRole('radio', {name: 'Allow', exact: true});
 const chip = (page: Page) =>
-	page.getByRole('region', {name: 'queued follow-up', exact: true});
+	page
+		.getByRole('form', {name: 'composer', exact: true})
+		.getByRole('region', {name: 'queued follow-up', exact: true});
 const sendQueued = (page: Page) =>
-	chip(page).getByRole('button', {name: 'send queued follow-up', exact: true});
+	chip(page).getByRole('button', {name: 'send follow-up', exact: true});
 const userMessages = (page: Page, text: string) =>
 	page
 		.getByRole('list', {name: 'conversation', exact: true})
@@ -55,7 +58,7 @@ async function enter(page: Page, text: string) {
 async function armed(page: Page, text: string) {
 	await expect(chip(page)).toHaveAttribute('data-status', 'armed');
 	await expect(chip(page)).toContainText(text);
-	await expect(sendQueued(page)).toBeDisabled();
+	await expect(sendQueued(page)).toHaveCount(0);
 	await expect(message(page)).toHaveValue('');
 }
 
@@ -156,7 +159,10 @@ test('CHAT-17 a replaceable follow-up waits for approval and sends once after na
 		const followUp = 'Send this fixture follow-up once';
 		await enter(page, replaced);
 		await armed(page, replaced);
-		await enter(page, followUp);
+		await message(page).fill(followUp);
+		await page
+			.getByRole('button', {name: 'replace follow-up', exact: true})
+			.click();
 		await armed(page, followUp);
 		await expect(chip(page)).not.toContainText(replaced);
 		await expect(userMessages(page, followUp)).toHaveCount(0);
@@ -189,20 +195,40 @@ test('CHAT-17 a replaceable follow-up waits for approval and sends once after na
 test('CHAT-17 cancellation holds a follow-up until explicitly sent', async () => {
 	await withProject('ok', async ({page}) => {
 		const followUp = 'Hold this fixture follow-up after cancellation';
+		const draft = 'Keep this unsent fixture draft';
 		await enter(page, 'Cancel this fixture turn');
 		await showDraft(page);
 		await enter(page, followUp);
 		await armed(page, followUp);
+		await message(page).fill(draft);
 		await cancel(page).click();
 		await expect(turnCancelled(page)).toBeVisible();
 		await held(page, followUp);
+		await expect(message(page)).toHaveValue(draft);
+		await expect(message(page)).toHaveAccessibleDescription(
+			/^follow-up held above for explicit send /,
+		);
 
-		await sendQueued(page).click();
+		await setWidth(page, 640);
+		for (const theme of ['dark', 'light'] as const) {
+			await setTheme(page, theme);
+			await expect(sendQueued(page)).toBeInViewport({ratio: 1});
+			await expect(message(page)).toBeInViewport({ratio: 1});
+			expect(await visibleTextContrast(page, theme)).toEqual([]);
+		}
+		await chip(page)
+			.getByRole('button', {name: 'remove queued follow-up'})
+			.focus();
+		await page.keyboard.press('Tab');
+		await expect(sendQueued(page)).toBeFocused();
+		await expect(sendQueued(page)).toHaveCSS('outline-width', '2px');
+		await page.keyboard.press('Enter');
 		await expect(userMessages(page, followUp)).toHaveCount(1);
 		await expect(chip(page)).toHaveCount(0);
 		await approve(page);
 		await expect(turnEnded(page)).toBeVisible();
 		await expect(userMessages(page, followUp)).toHaveCount(1);
+		await expect(message(page)).toHaveValue(draft);
 	});
 });
 

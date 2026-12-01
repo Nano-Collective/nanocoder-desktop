@@ -354,7 +354,7 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	await expect(
 		page.getByRole('textbox', {name: 'message'}),
 	).toHaveAccessibleDescription(
-		'waiting for your decision · enter queues a new turn after this one finishes ' +
+		'waiting for your decision · enter queues a follow-up for the next turn ' +
 			queueKeys,
 	);
 	await expect(

@@ -181,6 +181,7 @@ export function Composer(props: ComposerProps) {
 				? `message is over ${MAX_PROMPT_LENGTH.toLocaleString('en-US')} characters · shorten it to send`
 				: null);
 	const emptyDraft = !props.draft.trim();
+	const queueLabel = props.followUp ? 'replace follow-up' : 'queue follow-up';
 	const canQueue =
 		props.running &&
 		!blockedReason &&
@@ -201,7 +202,6 @@ export function Composer(props: ComposerProps) {
 	const statusCopy = composerStatusCopy({
 		running: props.running,
 		waitingForDecision: props.waitingForDecision === true,
-		hasQueued: props.followUp != null,
 		queuedStatus: props.followUp?.status ?? null,
 		sendReason: props.sendReason,
 		editable: props.editable,
@@ -234,19 +234,9 @@ export function Composer(props: ComposerProps) {
 		: 0;
 	return (
 		<>
-			{(blockedReason || props.running || props.followUp) && (
+			{blockedReason && (
 				<div className="composer-hint-row">
 					<p className="gate-hint">{hint}</p>
-					{props.running && (
-						<Button
-							variant="reject"
-							className="composer-cancel"
-							disabled={props.stopping}
-							onClick={props.onCancel}
-						>
-							{props.stopping ? 'cancelling turn' : 'cancel turn'}
-						</Button>
-					)}
 				</div>
 			)}
 			{props.emptyThread && (
@@ -254,37 +244,6 @@ export function Composer(props: ComposerProps) {
 					<Icon name="folder" />
 					{props.projectName}
 				</p>
-			)}
-			{props.followUp && (
-				<div
-					className="composer-followup"
-					role="region"
-					aria-label="queued follow-up"
-					data-status={props.followUp.status}
-				>
-					<span className="composer-followup-badge">
-						{props.followUp.status === 'armed' ? 'queued' : 'held'}
-					</span>
-					<span className="composer-followup-text">{props.followUp.text}</span>
-					<div className="composer-followup-actions">
-						<Button
-							className="composer-followup-send"
-							aria-label="send queued follow-up"
-							disabled={!canManualSend}
-							onClick={() => props.onSendFollowUp?.()}
-						>
-							send
-						</Button>
-						<Button
-							className="composer-followup-remove"
-							aria-label="remove queued follow-up"
-							disabled={props.followUpPending}
-							onClick={() => props.onRemoveFollowUp?.()}
-						>
-							remove
-						</Button>
-					</div>
-				</div>
 			)}
 			<form
 				className="gate-composer composer"
@@ -295,6 +254,42 @@ export function Composer(props: ComposerProps) {
 					submit();
 				}}
 			>
+				{props.followUp && (
+					<section
+						className="composer-followup"
+						aria-label="queued follow-up"
+						data-status={props.followUp.status}
+					>
+						<div className="composer-followup-body">
+							<div className="composer-followup-status">
+								<strong>
+									{props.followUp.status === 'armed' ? 'Queued' : 'Held'}
+								</strong>{' '}
+								<span>{statusCopy.followUpHint}</span>
+							</div>
+							<p className="composer-followup-text">{props.followUp.text}</p>
+						</div>
+						<div className="composer-followup-actions">
+							<Button
+								className="composer-followup-remove"
+								aria-label="remove queued follow-up"
+								disabled={props.followUpPending}
+								onClick={() => props.onRemoveFollowUp?.()}
+							>
+								remove
+							</Button>
+							{!props.running && (
+								<Button
+									className="composer-followup-send"
+									disabled={!canManualSend}
+									onClick={() => props.onSendFollowUp?.()}
+								>
+									send follow-up
+								</Button>
+							)}
+						</div>
+					</section>
+				)}
 				<span id={descriptionId} className="sr-only" aria-hidden="true">
 					{description}
 				</span>
@@ -484,23 +479,40 @@ export function Composer(props: ComposerProps) {
 								Context {percentage}%
 							</span>
 						)}
-						<Button
-							className="composer-send"
-							type="submit"
-							aria-label={props.running ? 'queue follow-up' : 'send'}
-							title={props.running ? 'Queue for the next turn' : 'Send message'}
-							data-state={
-								props.running
-									? 'queue'
-									: props.editable
-										? 'ready'
-										: 'unavailable'
-							}
-							disabled={!(canSend || canQueue)}
-							aria-describedby={descriptionId}
-						>
-							<Icon name="send" size={18} />
-						</Button>
+						<div className="composer-turn-actions">
+							{props.running && (
+								<Button
+									className="composer-cancel"
+									disabled={props.stopping}
+									onClick={props.onCancel}
+								>
+									{props.stopping ? 'cancelling turn' : 'cancel turn'}
+								</Button>
+							)}
+							<Button
+								className="composer-send"
+								type="submit"
+								aria-label={props.running ? queueLabel : 'send'}
+								title={
+									!props.running
+										? 'Send message'
+										: props.followUp
+											? 'Replace the follow-up for the next turn'
+											: 'Queue for the next turn'
+								}
+								data-state={
+									props.running
+										? 'queue'
+										: props.editable
+											? 'ready'
+											: 'unavailable'
+								}
+								disabled={!(canSend || canQueue)}
+								aria-describedby={descriptionId}
+							>
+								{props.running ? queueLabel : <Icon name="send" size={18} />}
+							</Button>
+						</div>
 					</div>
 				</div>
 				<p id={helpId} className="sr-only composer-help">

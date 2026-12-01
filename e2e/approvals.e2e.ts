@@ -532,14 +532,14 @@ test.describe('approval and overlay focus', () => {
 			page.getByRole('button', {name: 'queue follow-up', exact: true}),
 		).toBeDisabled();
 		await expect(input()).toHaveAccessibleDescription(
-			'waiting for your decision · enter queues a new turn after this one finishes ' +
+			'waiting for your decision · enter queues a follow-up for the next turn ' +
 				queueKeys,
 		);
 		await origin.press('3');
 		await expect(cards()).toHaveCount(0);
 		await expect(input()).toBeFocused();
 		await expect(input()).not.toHaveAccessibleDescription(
-			'waiting for your decision · enter queues a new turn after this one finishes ' +
+			'waiting for your decision · enter queues a follow-up for the next turn ' +
 				queueKeys,
 		);
 	});

@@ -211,11 +211,8 @@ test('composer shows one draft hint, help row and control note without a prompt 
 		sendReason: null,
 		onQueueFollowUp() {},
 	});
-	t.true(
-		running.includes(
-			'turn in progress · enter queues a new turn after this one finishes',
-		),
-	);
+	t.true(running.includes('enter queues a follow-up for the next turn'));
+	t.false(running.includes('composer-hint-row'));
 	t.true(running.includes('write a follow-up for the next turn…'));
 	t.true(running.includes('composer-cancel">cancel turn</button>'));
 	t.true(
@@ -227,7 +224,7 @@ test('composer shows one draft hint, help row and control note without a prompt 
 	t.false(running.includes('draft is not queued'));
 });
 
-test('queued and held follow-up chips show status, text and guarded send/remove controls (#70)', t => {
+test('the composer shows follow-up status, text and guarded send/remove controls (#70)', t => {
 	const armed = render({
 		running: true,
 		draft: '',
@@ -237,12 +234,12 @@ test('queued and held follow-up chips show status, text and guarded send/remove 
 	});
 	t.true(armed.includes('aria-label="queued follow-up"'));
 	t.true(armed.includes('data-status="armed"'));
-	t.true(armed.includes('>queued<'));
-	t.true(armed.includes('check the build next'));
-	t.regex(
-		armed,
-		/<button(?=[^>]*aria-label="send queued follow-up")(?=[^>]*disabled="")[^>]*>/,
+	t.true(armed.includes('>Queued<'));
+	t.true(
+		armed.includes('Sends as a new turn after this one finishes normally.'),
 	);
+	t.true(armed.includes('check the build next'));
+	t.false(armed.includes('composer-followup-send'));
 	t.notRegex(
 		armed,
 		/<button(?=[^>]*aria-label="remove queued follow-up")(?=[^>]*disabled="")[^>]*>/,
@@ -256,12 +253,12 @@ test('queued and held follow-up chips show status, text and guarded send/remove 
 		onRemoveFollowUp() {},
 	});
 	t.true(held.includes('data-status="held"'));
-	t.true(held.includes('>held<'));
+	t.true(held.includes('>Held<'));
 	t.true(held.includes('resume after cancel'));
-	t.true(held.includes('follow-up held · review and send when ready'));
-	t.notRegex(
+	t.true(held.includes('Review and send when ready.'));
+	t.regex(
 		held,
-		/<button(?=[^>]*aria-label="send queued follow-up")(?=[^>]*disabled="")[^>]*>/,
+		/<button type="button"[^>]*composer-followup-send[^>]*>send follow-up<\/button>/,
 	);
 
 	const blocked = render({
@@ -274,7 +271,7 @@ test('queued and held follow-up chips show status, text and guarded send/remove 
 	});
 	t.regex(
 		blocked,
-		/<button(?=[^>]*aria-label="send queued follow-up")(?=[^>]*disabled="")[^>]*>/,
+		/<button(?=[^>]*composer-followup-send)(?=[^>]*disabled="")[^>]*>/,
 	);
 });
 

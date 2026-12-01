@@ -19,7 +19,6 @@ import {type IpcResult} from '@/shared/ipc';
 const idle: ComposerStatusInput = {
 	running: false,
 	waitingForDecision: false,
-	hasQueued: false,
 	queuedStatus: null,
 	sendReason: null,
 	editable: true,
@@ -32,43 +31,42 @@ const copy = (patch: Partial<ComposerStatusInput> = {}) =>
 test('a running thread queues a follow-up on enter', t => {
 	t.deepEqual(copy({running: true}), {
 		placeholder: 'write a follow-up for the next turn…',
-		hint: 'turn in progress · enter queues a new turn after this one finishes',
+		hint: 'enter queues a follow-up for the next turn',
+		followUpHint: null,
 	});
 });
 
-test('waiting for a decision while running says a follow-up can be queued or stays held', t => {
+test('waiting for a decision describes how to queue or replace a follow-up', t => {
 	t.is(
 		copy({running: true, waitingForDecision: true}).hint,
-		'waiting for your decision · enter queues a new turn after this one finishes',
+		'waiting for your decision · enter queues a follow-up for the next turn',
 	);
 	t.is(
 		copy({
 			running: true,
 			waitingForDecision: true,
-			hasQueued: true,
 			queuedStatus: 'armed',
 		}).hint,
-		'waiting for your decision · follow-up runs as a new turn after normal completion',
+		'waiting for your decision · enter replaces the queued follow-up',
 	);
 	t.is(
 		copy({
 			running: true,
 			waitingForDecision: true,
-			hasQueued: true,
-			queuedStatus: 'held',
-		}).hint,
-		'waiting for your decision · follow-up held for manual send',
+			queuedStatus: 'armed',
+		}).followUpHint,
+		'Sends as a new turn after this one finishes normally.',
 	);
 });
 
 test('a held follow-up waits for a manual send', t => {
 	t.is(
-		copy({running: true, hasQueued: true, queuedStatus: 'held'}).hint,
-		'turn in progress · follow-up held for manual send',
+		copy({running: true, queuedStatus: 'held'}).followUpHint,
+		'Review and send when ready.',
 	);
 	t.is(
-		copy({hasQueued: true, queuedStatus: 'held'}).hint,
-		'follow-up held · review and send when ready',
+		copy({queuedStatus: 'held'}).hint,
+		'follow-up held above for explicit send',
 	);
 });
 

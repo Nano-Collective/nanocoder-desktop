@@ -23,7 +23,6 @@ export type FollowUpBridge = Pick<
 export interface ComposerStatusInput {
 	running: boolean;
 	waitingForDecision: boolean;
-	hasQueued: boolean;
 	queuedStatus: QueuedFollowUpStatus | null;
 	// Blocks sending for a reason other than the running turn; null when only the turn is in the way.
 	sendReason: string | null;
@@ -34,6 +33,7 @@ export interface ComposerStatusInput {
 export interface ComposerStatusCopy {
 	placeholder: string;
 	hint: string;
+	followUpHint: string | null;
 }
 
 const CANNOT_ACCEPT = 'this thread cannot accept input';
@@ -50,7 +50,13 @@ export function composerStatusCopy(
 			input.running && input.editable && input.sendReason === null
 				? 'write a follow-up for the next turn…'
 				: 'ask anything…',
-		hint: blockedReason(input) ?? queueHint(input),
+		hint: blockedReason(input) ?? draftHint(input),
+		followUpHint:
+			input.queuedStatus === 'armed'
+				? 'Sends as a new turn after this one finishes normally.'
+				: input.queuedStatus === 'held'
+					? 'Review and send when ready.'
+					: null,
 	};
 }
 
@@ -266,21 +272,15 @@ function blockedReason(input: ComposerStatusInput): string | null {
 	return input.draftOverLimit ? OVER_LIMIT : null;
 }
 
-function queueHint(input: ComposerStatusInput): string {
+function draftHint(input: ComposerStatusInput): string {
 	if (!input.running)
-		return input.queuedStatus === 'armed'
-			? 'follow-up queued for automatic send'
-			: input.hasQueued
-				? 'follow-up held · review and send when ready'
-				: 'ready for your next message';
-	const status = input.waitingForDecision
-		? 'waiting for your decision'
-		: 'turn in progress';
-	const action =
-		input.queuedStatus === 'armed'
-			? 'follow-up runs as a new turn after normal completion'
-			: input.queuedStatus === 'held'
-				? 'follow-up held for manual send'
-				: 'enter queues a new turn after this one finishes';
-	return `${status} · ${action}`;
+		return input.queuedStatus === 'held'
+			? 'follow-up held above for explicit send'
+			: 'ready for your next message';
+	const action = input.queuedStatus
+		? 'enter replaces the queued follow-up'
+		: 'enter queues a follow-up for the next turn';
+	return input.waitingForDecision
+		? `waiting for your decision · ${action}`
+		: action;
 }
