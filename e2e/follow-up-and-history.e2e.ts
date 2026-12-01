@@ -17,6 +17,7 @@ import {
 	setTheme,
 	setWidth,
 } from './qa/ui-capture/harness';
+import {MODEL_EDITS} from './qa/ui-capture/state-conversation';
 import {visibleTextContrast} from './qa/ui-contrast';
 import {openWorkbenchTab} from './qa/workbench';
 
@@ -193,24 +194,33 @@ test('CHAT-17 a replaceable follow-up waits for approval and sends once after na
 });
 
 test('CHAT-17 a short docked window shows the queued turn controls before focus', async () => {
-	await withProject('wait-for-cancel', async ({page}) => {
-		await enter(page, 'Check the fixture layout');
-		await expect(page.getByText('Working on it.', {exact: true})).toBeVisible();
-		await enter(page, 'First line\nSecond line\nThird line');
-		await expect(chip(page)).toHaveAttribute('data-status', 'armed');
-		await message(page).fill('Separate draft');
-		await page.setViewportSize({width: 640, height: 480});
-		await page
-			.getByRole('button', {name: 'open terminal', exact: true})
-			.click();
-		await expect(
-			page.getByRole('region', {name: 'your project terminal'}),
-		).toBeVisible();
-		await expect(cancel(page)).toBeInViewport({ratio: 1});
-		await expect(
-			page.getByRole('button', {name: 'replace follow-up', exact: true}),
-		).toBeInViewport({ratio: 1});
-	});
+	await withProject(
+		'wait-for-cancel',
+		async ({page}) => {
+			await enter(page, 'Check the fixture layout');
+			await expect(
+				page.getByText('Working on it.', {exact: true}),
+			).toBeVisible();
+			await expect(
+				page.getByRole('combobox', {name: /model for/}),
+			).toContainText('qwen3-coder:30b');
+			await enter(page, 'First line\nSecond line\nThird line');
+			await expect(chip(page)).toHaveAttribute('data-status', 'armed');
+			await message(page).fill('Separate draft');
+			await page.setViewportSize({width: 640, height: 480});
+			await page
+				.getByRole('button', {name: 'open terminal', exact: true})
+				.click();
+			await expect(
+				page.getByRole('region', {name: 'your project terminal'}),
+			).toBeVisible();
+			await expect(cancel(page)).toBeInViewport({ratio: 1});
+			await expect(
+				page.getByRole('button', {name: 'replace follow-up', exact: true}),
+			).toBeInViewport({ratio: 1});
+		},
+		{edits: MODEL_EDITS},
+	);
 });
 
 test('CHAT-17 cancellation holds a follow-up until explicitly sent', async () => {
