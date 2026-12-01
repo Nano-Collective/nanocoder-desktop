@@ -73,3 +73,52 @@ export function releaseNotes({version, prerelease, changelog}) {
 	parts.push(`## Changes in ${version}\n\n${changelog}`);
 	return `${parts.join('\n\n')}\n`;
 }
+
+function jobBlock(workflow, name) {
+	const lines = workflow.split(/\r?\n/);
+	const start = lines.findIndex(line => line === `  ${name}:`);
+	if (start === -1) return undefined;
+	const end = lines.findIndex(
+		(line, index) => index > start && /^ {2}\S/.test(line),
+	);
+	return lines.slice(start + 1, end === -1 ? undefined : end).join('\n');
+}
+
+const runs = (text, script) =>
+	new RegExp(`pnpm (run )?${script}(?![\\w:-])`).test(text);
+
+// An advisory published after the Version PR merges must not stop that release, so the audit
+// runs in its own workflow instead of the gate.
+export function releaseGateProblems(workflow, scripts) {
+	const problems = [];
+	const gate = jobBlock(workflow, 'gate');
+	if (gate === undefined) return ['the release workflow has no gate job'];
+	if (runs(gate, 'test:all'))
+		problems.push(
+			'the release gate runs pnpm test:all, which includes the audit',
+		);
+	if (runs(gate, 'test:audit'))
+		problems.push('the release gate runs pnpm test:audit');
+	if (!runs(gate, 'test:release'))
+		problems.push('the release gate must run pnpm test:release');
+	const release = scripts['test:release'] ?? '';
+	if (runs(release, 'test:audit') || runs(release, 'test:all'))
+		problems.push('test:release must not run the audit');
+	const all = scripts['test:all'] ?? '';
+	if (!runs(all, 'test:release') || !runs(all, 'test:audit'))
+		problems.push('test:all must run test:release and test:audit');
+	return problems;
+}
+
+export function auditWorkflowProblems(workflow) {
+	const problems = [];
+	if (!/^ {2}schedule:\s*\n\s+- cron:/m.test(workflow))
+		problems.push('the audit workflow must run on a schedule');
+	if (!runs(workflow, 'test:audit'))
+		problems.push('the audit workflow must run pnpm test:audit');
+	if (!/if: failure\(\)[\s\S]*gh issue (create|comment)/.test(workflow))
+		problems.push('the audit workflow must open an issue when the audit fails');
+	if (!/^ {2}issues: write$/m.test(workflow))
+		problems.push('the audit workflow needs issues: write');
+	return problems;
+}
