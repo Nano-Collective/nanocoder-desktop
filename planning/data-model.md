@@ -10,6 +10,8 @@ What the desktop stores in SQLite, how it migrates, and what it never stores.
 
 The desktop keeps a relational index for navigation and UI state. Nanocoder's session files remain the source of truth for conversation history ([whitepaper, Durable chats][wp-durable], Decided). Losing the desktop database loses navigation, never history.
 
+A queued follow-up lives in bounded main-process memory scoped to its project and thread. Renderer reload or detach preserves the text for explicit send. A full quit discards it. After restart, recall reads the user messages that Nanocoder replays.
+
 ## Requirements
 
 | ID | Requirement | Status and source |

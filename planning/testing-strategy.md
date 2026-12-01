@@ -97,6 +97,8 @@ Phase 1.3 validator regressions also cover startup stderr retention, detach canc
 
 `e2e/connect.e2e.ts` runs two simultaneous fake project turns through the real bridge, switches between them and checks their conversation and approvals stay separate. It also proves the picked root reaches runtime containment, the visible minimum-version refusal, and all nine disabled-feature reasons. `e2e/supervisor.e2e.ts` quits while the fake child is still initialising and checks its PID no longer exists after quit. Tests use deferred promises, events and condition waits, not fixed sleeps. These tests establish prototype behaviour, not compatibility with an unpublished real Nanocoder release.
 
+Composer fixtures cover replacement and removal during a turn, duplicate delivery attempts, approval waits, and explicit send after interruption or renderer reload. Use different sentinel text for each thread and scan the profile and diagnostic outputs for unsent text. After full quit, check that the queue has disappeared and that recall still works from replay. Exercise the arrow keys with an edited draft and with attachments.
+
 ## Packaged restart-and-resume test
 
 Required before release ([whitepaper, Resume sequence][wp-resume]). Protocol, per platform, on a packaged build and a machine that has never run the app:
