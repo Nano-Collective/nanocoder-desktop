@@ -83,6 +83,12 @@
 	.app-shell:has(.shell-bottom-panel) .composer-followup-text {
 		max-height: 1.5em;
 	}
+	.app-shell:has(.shell-bottom-panel)
+		.composer:has(.composer-followup)
+		textarea {
+		min-height: 32px;
+		max-height: 32px;
+	}
 }
 
 .composer-followup-text:focus-visible {
