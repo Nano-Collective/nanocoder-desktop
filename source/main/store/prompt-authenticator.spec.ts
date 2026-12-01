@@ -41,10 +41,10 @@ test('a profile stores only keyring ciphertext and reuses its key after restart'
 	t.teardown(() => rm(profile, {recursive: true, force: true}));
 	const storage = safeStorage();
 	const file = path.join(profile, 'prompt-recall.key');
-	const key = await loadPromptKey(profile, storage, 'linux');
+	const key = await loadPromptKey(profile, storage);
 	t.is(key?.byteLength, 32);
 	t.deepEqual(await readFile(file), storage.encrypted);
-	t.deepEqual(await loadPromptKey(profile, storage, 'linux'), key);
+	t.deepEqual(await loadPromptKey(profile, storage), key);
 	if (process.platform !== 'win32') t.is((await stat(file)).mode & 0o077, 0);
 });
 
@@ -55,13 +55,13 @@ test('refuses malformed encrypted keys without overwriting them', async t => {
 	const storage = safeStorage();
 	const malformed = Buffer.from('v11' + 'x'.repeat(64));
 	await writeFile(file, malformed, {mode: 0o600});
-	t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+	t.is(await loadPromptKey(profile, storage), undefined);
 	t.deepEqual(await readFile(file), malformed);
 	if (process.platform !== 'win32') {
 		await rm(file);
-		await loadPromptKey(profile, storage, 'linux');
+		await loadPromptKey(profile, storage);
 		await chmod(file, 0o644);
-		t.is(await loadPromptKey(profile, storage, 'linux'), undefined);
+		t.is(await loadPromptKey(profile, storage), undefined);
 	}
 });
 
