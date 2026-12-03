@@ -390,6 +390,33 @@ test('#75 BRW-02 a committed main frame is searchable while resources are loadin
 	t.is((await opening).findTarget, target);
 });
 
+test('#75 BRW-02 opening a fragment accepts its canonical in-page commit', async t => {
+	const {service, views, hold} = fixture(t, {commitLoads: true});
+	const projectId = first;
+	const url = 'http://localhost:3000/find';
+	service.activate(projectId);
+	service.setBounds({projectId, bounds: {x: 0, y: 0, width: 500, height: 300}});
+	const initial = await service.open({projectId, url});
+	hold();
+	const opening = service.open({
+		projectId,
+		url: 'http://LOCALHOST:3000/find#section',
+	});
+	const {hooks} = views[0];
+	const page = {title: 'Find', canGoBack: true, canGoForward: false};
+	hooks.navigated({...page, url: `${url}#other`}, 'in-page');
+	t.is(service.get({projectId}).findTarget, null);
+	t.false(service.get({projectId}).canGoBack);
+
+	hooks.navigated({...page, url: `${url}#section`}, 'in-page');
+	views[0].abort();
+	const committed = await opening;
+	t.like(committed, {url: `${url}#section`, status: 'ready', canGoBack: true});
+	t.is(typeof committed.findTarget, 'number');
+	t.not(committed.findTarget, initial.findTarget);
+	t.true(hooks.openFind());
+});
+
 test('#75 BRW-02 a provisional navigation revokes Find and an abort restores a fresh target', async t => {
 	const {service, views, hold, events} = fixture(t, {commitLoads: true});
 	const projectId = first;
@@ -426,17 +453,31 @@ test('#75 BRW-02 a provisional navigation revokes Find and an abort restores a f
 	t.not(restored, findTarget);
 
 	hold();
-	const opening = service.open({projectId, url: `${url}slow`});
+	const pendingUrl = `${url}slow`;
+	const opening = service.open({projectId, url: pendingUrl});
 	hooks.navigated({
 		url,
 		title: 'Outgoing title',
-		canGoBack: false,
-		canGoForward: false,
+		canGoBack: true,
+		canGoForward: true,
 	});
+	t.like(service.get({projectId}), {url: pendingUrl, findTarget: null});
+	t.false(hooks.openFind());
+	t.is(
+		code(t.throws(() => service.find({...request, target: restored}))),
+		'DENIED',
+	);
 	hooks.loading(false);
 	t.is(service.get({projectId}).findTarget, null);
 	views[0].abort();
-	t.like(await opening, {url, status: 'ready'});
+	t.like(await opening, {
+		url,
+		status: 'ready',
+		title: 'Outgoing title',
+		canGoBack: true,
+		canGoForward: true,
+	});
+	t.deepEqual(service.currentPage({projectId}), {url, title: 'Outgoing title'});
 	t.not(service.get({projectId}).findTarget, restored);
 	t.true(hooks.openFind());
 
@@ -1000,11 +1041,19 @@ test('BRW-02 stopping after the page committed keeps that page', async t => {
 		},
 		'document',
 	);
+	f.views[0].hooks.navigationStarted();
+	f.views[0].hooks.navigated({
+		url: 'http://localhost:3000/slow',
+		title: 'Updated while leaving',
+		canGoBack: true,
+		canGoForward: false,
+	});
 	f.views[0].abort();
 	const snapshot = await pending;
 	t.is(snapshot.status, 'ready');
 	t.is(snapshot.url, 'http://localhost:3000/slow');
-	t.is(snapshot.title, 'Slow');
+	t.is(snapshot.title, 'Updated while leaving');
+	t.true(snapshot.canGoBack);
 });
 
 test('BRW-03 a load that was cancelled because a redirect was blocked still reports the block', async t => {

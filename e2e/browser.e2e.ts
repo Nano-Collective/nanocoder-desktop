@@ -511,7 +511,8 @@ test('#75 BRW-02 browser chrome owns Find and retiring the page closes its searc
 test('#75 BRW-02 a visible page supports Find with an outstanding subresource', async () => {
 	await openBrowserTab();
 	const address = page.getByRole('textbox', {name: 'address'});
-	await address.fill(`${origin}/find-slow`);
+	const findUrl = `http://localhost:${port}/find-slow`;
+	await address.fill(findUrl);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect
 		.poll(() => served.some(url => url.endsWith(' /slow')))
@@ -531,7 +532,7 @@ test('#75 BRW-02 a visible page supports Find with an outstanding subresource', 
 	await expect.poll(loadingStatus).toBe('ready');
 	await expect.poll(readFindTarget).toBe(target);
 	await expect(input).toBeFocused();
-	await runInView(`${origin}/find-slow`, "void location.assign('/slow')");
+	await runInView(findUrl, "void location.assign('/slow')");
 	await expect.poll(readFindTarget).toBeNull();
 	await expect(input).toHaveCount(0);
 	expect(
@@ -539,14 +540,18 @@ test('#75 BRW-02 a visible page supports Find with an outstanding subresource', 
 	).toMatchObject({ok: false, error: {code: 'DENIED'}});
 	await call('navigate', {projectId, action: 'stop'});
 	const restored = await waitForFindTarget(target);
-	await runInView(`${origin}/find-slow`, "void (location.hash = 'section')");
+	await runInView(findUrl, "void (location.hash = 'section')");
 	const section = await waitForFindTarget(restored);
 	await call('navigate', {projectId, action: 'back'});
 	const back = await waitForFindTarget(section);
-	await address.fill(`${origin}/find-slow#section`);
+	await address.fill(`http://LOCALHOST:${port}/find-slow#section`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await waitForFindTarget(back);
 	await expect.poll(loadingStatus).toBe('ready');
+	expect(await call('get', {projectId})).toMatchObject({
+		ok: true,
+		value: {url: `${findUrl}#section`, canGoBack: true},
+	});
 });
 
 test('BRW-02/BRW-04 the address bar opens a page and shows its origin and security', async () => {

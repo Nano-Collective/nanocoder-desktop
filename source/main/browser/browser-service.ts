@@ -185,7 +185,7 @@ export class BrowserService {
 	private view: BrowserViewHandle | undefined;
 	private viewPartition: string | null = null;
 	private viewProfile: BrowserProfileRef | null = null;
-	private committed: {url: string; title: string} | null = null;
+	private committed: BrowserPage | null = null;
 	private bounds: BrowserBounds | null | undefined;
 	private findTarget = 1;
 	private findDocument: string | null = null;
@@ -574,21 +574,24 @@ export class BrowserService {
 	private cancelOpen(openId: number, previous: State): BrowserSnapshot {
 		if (this.committedOpen === openId)
 			this.state = {...this.state, status: 'ready', reason: null};
-		else
+		else {
+			const page =
+				previous.status === 'failed' ? previous : (this.committed ?? previous);
 			this.state = {
 				...this.state,
-				url: previous.url,
-				title: previous.title,
-				canGoBack: previous.canGoBack,
-				canGoForward: previous.canGoForward,
+				url: page.url,
+				title: page.title,
+				canGoBack: page.canGoBack,
+				canGoForward: page.canGoForward,
 				status:
-					previous.url === null
+					page.url === null
 						? 'closed'
 						: previous.status === 'loading'
 							? 'ready'
 							: previous.status,
 				reason: null,
 			};
+		}
 		this.publish();
 		return this.snapshot();
 	}
@@ -711,7 +714,9 @@ export class BrowserService {
 		projectId: string;
 	}): {url: string; title: string} | null {
 		this.check(projectId);
-		return this.committed ? {...this.committed} : null;
+		if (!this.committed) return null;
+		const {url, title} = this.committed;
+		return {url, title};
 	}
 
 	profiles({projectId}: BrowserRequests['profiles']): BrowserProfileList {
@@ -840,9 +845,15 @@ export class BrowserService {
 			navigated: (page, kind) => {
 				if (!live()) return;
 				const url = bounded(page.url, URL_LIMIT);
+				const awaitingCommit =
+					this.opening && this.committedOpen !== this.openSeq;
 				const openedInPage =
-					kind === 'in-page' && this.opening && url === this.state.url;
-				if (this.navigating && kind !== 'document' && !openedInPage) return;
+					kind === 'in-page' &&
+					awaitingCommit &&
+					page.url === URL.parse(this.state.url ?? '')?.href;
+				const outgoing = this.navigating && kind === undefined;
+				if (outgoing && url !== this.committed?.url) return;
+				if (this.navigating && kind === 'in-page' && !openedInPage) return;
 				if (kind) this.retireFind();
 				const verdict = checkPage(page.url, {
 					publicSites: this.options.publicSites(),
@@ -853,24 +864,23 @@ export class BrowserService {
 				} else if (kind === 'in-page' && this.findDocument !== null)
 					this.findDocument = verdict.allowed ? url : null;
 				if (!verdict.allowed) {
-					if (verdict.reason === 'public-off') {
+					if (!outgoing && verdict.reason === 'public-off') {
 						this.block(page.url, verdict.reason);
 						this.view?.stop();
 					}
 					return;
 				}
-				this.committedOpen = this.openSeq;
+				if (kind) this.committedOpen = this.openSeq;
 				this.committed = {
+					...page,
 					url,
 					title: bounded(page.title, TITLE_LIMIT),
 				};
+				if (outgoing && awaitingCommit) return;
 				this.state = {
 					...this.state,
-					url,
-					title: bounded(page.title, TITLE_LIMIT),
-					canGoBack: page.canGoBack,
-					canGoForward: page.canGoForward,
-					blocked: null,
+					...this.committed,
+					blocked: outgoing ? this.state.blocked : null,
 				};
 				this.publish();
 			},
