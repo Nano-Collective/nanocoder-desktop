@@ -198,14 +198,9 @@ export class TerminalService {
 	}
 
 	setAgentCommand(projectId: string, command: AgentCommandInfo): void {
-		if (
-			projectId !== this.activeId ||
-			this.pendingActivation !== undefined ||
-			this.closed
-		)
-			return;
+		if (projectId !== this.activeId || this.closed) return;
 		this.state.agentCommand = {...command};
-		this.publish();
+		if (this.pendingActivation === undefined) this.publish();
 	}
 
 	close(): Promise<void> {

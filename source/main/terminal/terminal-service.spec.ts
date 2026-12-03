@@ -294,7 +294,17 @@ const failedTeardown = test.macro(
 			switch: () => service.activate('other'),
 			detach: () => service.activate(null),
 		};
-		await t.throwsAsync(terminate[action](), {
+		const command = {
+			threadId: 't',
+			command: 'ls',
+			approval: 'allowed',
+		} as const;
+		const termination = terminate[action]();
+		if (action === 'switch') {
+			service.setAgentCommand(request.projectId, command);
+			t.is(f.events.length, before);
+		}
+		await t.throwsAsync(termination, {
 			code: 'UNAVAILABLE',
 			message: 'The terminal process tree could not be stopped',
 		});
@@ -305,6 +315,8 @@ const failedTeardown = test.macro(
 			await service.activate(request.projectId);
 		} else {
 			t.is(service.get(request).status, 'failed');
+			if (action === 'switch')
+				t.deepEqual(service.get(request).agentCommand, command);
 			await service.stop(request);
 		}
 		t.is(service.get(request).status, 'stopped');
