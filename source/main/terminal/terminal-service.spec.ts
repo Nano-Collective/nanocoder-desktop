@@ -260,20 +260,24 @@ const failedTeardown = test.macro(
 		const f = await fixture(t);
 		let refuse = true;
 		let stops = 0;
+		let output: ((data: string) => void) | undefined;
 		const service = new TerminalService({
 			project: () => f.project,
 			projects: () => [f.project],
-			emit: () => {},
+			emit: event => f.events.push(event),
 			shell: async () => ({file: '/bin/sh', args: []}),
-			createHost: async () => ({
-				write: () => {},
-				resize: () => {},
-				clear: () => {},
-				stop: async () => {
-					stops++;
-					if (refuse) throw new Error('still alive');
-				},
-			}),
+			createHost: async (_launch, handlers) => {
+				output = handlers.data;
+				return {
+					write: () => {},
+					resize: () => {},
+					clear: () => {},
+					stop: async () => {
+						stops++;
+						if (refuse) throw new Error('still alive');
+					},
+				};
+			},
 		});
 		t.teardown(async () => {
 			refuse = false;
@@ -282,6 +286,9 @@ const failedTeardown = test.macro(
 		const request = {projectId: f.project.id};
 		await service.activate(f.project.id);
 		await service.start(request);
+		output?.('previous project output');
+		t.is(service.get(request).output, 'previous project output');
+		const before = f.events.length;
 		const terminate = {
 			stop: () => service.stop(request),
 			switch: () => service.activate('other'),
@@ -294,6 +301,7 @@ const failedTeardown = test.macro(
 		refuse = false;
 		if (action === 'detach') {
 			t.throws(() => service.get(request), {code: 'DENIED'});
+			t.deepEqual(f.events.slice(before), []);
 			await service.activate(request.projectId);
 		} else {
 			t.is(service.get(request).status, 'failed');

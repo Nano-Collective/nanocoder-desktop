@@ -640,9 +640,9 @@ export function registerIpcHandlers(
 							signal.throwIfAborted();
 							if (activeProjectId && activeProjectId !== project.id)
 								composerState?.holdProject(activeProjectId);
-							agentCommands.reset(project.id);
 							await terminal?.activate(project.id);
 							signal.throwIfAborted();
+							agentCommands.reset(project.id);
 							browser?.activate(project.id);
 						},
 						projectsChanged: projectId =>

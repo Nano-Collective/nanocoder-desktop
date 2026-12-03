@@ -276,6 +276,7 @@ export class TerminalService {
 	}
 
 	private publish(): void {
+		if (this.closed || this.state.projectId !== (this.activeId ?? '')) return;
 		++this.state.sequence;
 		this.options.emit({
 			type: 'snapshot',
