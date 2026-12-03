@@ -264,11 +264,6 @@ async function connect(): Promise<ConnectResult> {
 		signal.throwIfAborted();
 		if (runtimeDiscovery.signal.aborted)
 			throw new IpcFailure('AGENT_UNAVAILABLE', 'The desktop is shutting down');
-		if (activeProjectId && activeProjectId !== selected.project.id)
-			composerState?.holdProject(activeProjectId);
-		activeProjectId = undefined;
-		agentCommands.reset(null);
-		activeProjectId = selected.project.id;
 		const opened = await untilAborted(
 			Promise.resolve(projects.openProject({projectId: selected.project.id})),
 			signal,
@@ -635,11 +630,19 @@ export function registerIpcHandlers(
 							stop: stopProject,
 						},
 						signal: () => rendererAttachment.signal,
-						beforeOpenProject: async project => {
+						readyActiveProject: projectId => {
+							if (activeProjectId !== projectId) return;
+							const state = ownedSupervisor.getState(projectId);
+							if (state.status === 'ready') return state;
+						},
+						beforeOpenProject: async (project, signal) => {
+							await untilAborted(rendererCleanup, signal);
+							signal.throwIfAborted();
 							if (activeProjectId && activeProjectId !== project.id)
 								composerState?.holdProject(activeProjectId);
 							agentCommands.reset(project.id);
 							await terminal?.activate(project.id);
+							signal.throwIfAborted();
 							browser?.activate(project.id);
 						},
 						projectsChanged: projectId =>

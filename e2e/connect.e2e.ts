@@ -724,18 +724,24 @@ test('a missing cached session stays view-only until the user explicitly starts 
 });
 
 // A reload frees the old session, then the saved project is reopened.
-async function expectRestored(projectId: string): Promise<void> {
+async function expectRestored(
+	projectId: string,
+	timeout = 5_000,
+): Promise<void> {
 	await expect
-		.poll(async () => {
-			const state = await page.evaluate(
-				projectId =>
-					(
-						window as unknown as {desktop: DesktopApi}
-					).desktop.getSupervisorState({projectId}),
-				projectId,
-			);
-			return state.ok && state.value.status;
-		})
+		.poll(
+			async () => {
+				const state = await page.evaluate(
+					projectId =>
+						(
+							window as unknown as {desktop: DesktopApi}
+						).desktop.getSupervisorState({projectId}),
+					projectId,
+				);
+				return state.ok && state.value.status;
+			},
+			{timeout},
+		)
 		.toBe('ready');
 	await expect(page.getByLabel('Message')).toBeEnabled();
 }
@@ -800,19 +806,7 @@ test('closing and reopening the macOS window cancels hidden approval state', asy
 		app.emit('activate');
 	});
 	page = await opened;
-	await expect
-		.poll(async () => {
-			const state = await page.evaluate(
-				projectId =>
-					(
-						window as unknown as {desktop: DesktopApi}
-					).desktop.getSupervisorState({projectId}),
-				projectId,
-			);
-			return state.ok && state.value.status;
-		})
-		.toBe('stopped');
-	await openFolder(root);
+	await expectRestored(projectId);
 	await sendMessage();
 	await expect(cards()).toBeVisible();
 	await cards().getByRole('radio', {name: 'Deny'}).press('2');
@@ -1061,21 +1055,7 @@ test('a second reload cancels an open still queued behind bounded process cleanu
 	}, projectId);
 	expect(state.ok && state.value.status).toBe('stopping');
 	await page.reload();
-	await expect
-		.poll(
-			async () => {
-				const state = await page.evaluate(
-					projectId =>
-						(
-							window as unknown as {desktop: DesktopApi}
-						).desktop.getSupervisorState({projectId}),
-					projectId,
-				);
-				return state.ok && state.value.status;
-			},
-			{timeout: 15_000},
-		)
-		.toBe('stopped');
+	await expectRestored(projectId, 15_000);
 	expect(
 		await app.evaluate(
 			() => (globalThis as {queuedPickerCalls?: number}).queuedPickerCalls,
