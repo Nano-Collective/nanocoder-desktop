@@ -35,6 +35,8 @@ const chip = (page: Page) =>
 		.getByRole('region', {name: 'queued follow-up', exact: true});
 const sendQueued = (page: Page) =>
 	chip(page).getByRole('button', {name: 'send follow-up', exact: true});
+const stashControl = (page: Page) =>
+	page.getByRole('combobox', {name: 'stashed drafts', exact: true});
 const userMessages = (page: Page, text: string) =>
 	page
 		.getByRole('list', {name: 'conversation', exact: true})
@@ -155,6 +157,7 @@ test('CHAT-17 a replaceable follow-up waits for approval and sends once after na
 		await expect(message(page)).toHaveValue(
 			'Unsent fixture draft during approval',
 		);
+		await expect(stashControl(page)).toHaveCount(0);
 		await message(page).fill('');
 		await message(page).press('Enter');
 		await expect(chip(page)).toHaveCount(0);
@@ -386,11 +389,14 @@ test('#73 choose a stashed draft by keyboard without sending or changing attachm
 		await page.keyboard.press('End');
 		await page.keyboard.press('Enter');
 		await expect(draft).toHaveValue(older);
+		await expect(stashControl(page)).toHaveText('1 stashed draft');
+		await expect(stashControl(page)).toBeEnabled();
 		await expect(draft).toBeFocused();
 		await expect(removeFile).toHaveCount(0);
 		await draft.fill('');
 		await draft.press(stashChord);
 		await expect(draft).toHaveValue(newer);
+		await expect(stashControl(page)).toHaveCount(0);
 		await expect(chip(page)).toHaveCount(0);
 		await expect(page.locator('.gate-message-user')).toHaveCount(0);
 
@@ -407,6 +413,8 @@ test('#73 choose a stashed draft by keyboard without sending or changing attachm
 		await page.keyboard.press('Home');
 		await page.keyboard.press('Enter');
 		await expect(draft).toHaveValue(whitespace);
+		await expect(stashControl(page)).toHaveText('1 stashed draft');
+		await expect(stashControl(page)).toBeEnabled();
 
 		const oversized = 'x'.repeat(MAX_PROMPT_LENGTH + 1);
 		await draft.fill(oversized);
@@ -451,8 +459,10 @@ test('#73 SEC-07 draft stashes survive reload and are discarded on quit', async 
 			expect(await stashPreviews(page, scope)).toEqual([sentinel]);
 			await openThread(page);
 			await expect(message(page)).toBeEnabled();
+			await expect(stashControl(page)).toBeEnabled();
 			await message(page).press(stashChord);
 			await expect(message(page)).toHaveValue(sentinel);
+			await expect(stashControl(page)).toHaveCount(0);
 			await message(page).press(stashChord);
 			await expect(message(page)).toHaveValue('');
 			expect(await stashPreviews(page, scope)).toEqual([sentinel]);
