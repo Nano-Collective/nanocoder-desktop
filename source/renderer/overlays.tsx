@@ -46,8 +46,10 @@ import {Button, LoadingMark} from '@/renderer/ui';
 import {
 	ariaKeyboardChord,
 	defaultKeyboardBindings,
+	FIND_SHORTCUT,
 	formatKeyboardChord,
 	type KeyboardBindings,
+	matchesKeyboardChord,
 	matchKeyboardAction,
 } from '@/shared/keyboard';
 
@@ -502,6 +504,7 @@ export function OverlayProvider({
 				workspaceBindingAvailable(binding, {dialogOpen, terminalInput})
 			) {
 				event.preventDefault();
+				if (event.repeat) return;
 				if (binding === 'palette') open('palette');
 				else
 					runShortcut(
@@ -528,7 +531,7 @@ export function OverlayProvider({
 			) {
 				event.preventDefault();
 				void undoNotifications.current.undoLatest();
-			} else if (modifier && !event.altKey && !event.shiftKey && key === 'f') {
+			} else if (matchesKeyboardChord(FIND_SHORTCUT, event, mac)) {
 				if (latestHooks.current.onFind?.(event, dialogOpen))
 					event.preventDefault();
 			} else if (modifier && !event.altKey && !event.shiftKey && key === 'p') {

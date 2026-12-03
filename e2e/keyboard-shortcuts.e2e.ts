@@ -494,6 +494,106 @@ test('#74 palette and settings retain focus during region navigation', async ({
 	await expect(settingsButton).toBeFocused();
 });
 
+test('#74 a rebound Mod+Shift+F works while the Find input has focus', async ({
+	workspace: {page},
+}) => {
+	const settings = await openShortcutSettings(page);
+	await changeShortcut(settings, commands.palette.label).press('Enter');
+	await pressMod(page, 'Shift+F');
+	await expect(paletteButton(page)).toHaveAttribute(
+		'aria-keyshortcuts',
+		`${mod}+Shift+F`,
+	);
+	await page.keyboard.press('Escape');
+	await message(page).focus();
+	await pressMod(page, 'f');
+	const find = page.getByRole('searchbox', {name: 'find in conversation'});
+	await expect(find).toBeFocused();
+	await find.fill('query');
+	await pressMod(page, 'f');
+	await expect
+		.poll(() =>
+			find.evaluate(input => (input as HTMLInputElement).selectionStart),
+		)
+		.toBe(0);
+	await pressMod(page, 'Shift+F');
+	await expect(palette(page).getByRole('combobox')).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(find).toBeFocused();
+	await expect(find).toHaveValue('query');
+});
+
+test('#74 repeated Ctrl+D toggles Files once and never reaches the PTY', async ({
+	workspace: {page},
+}) => {
+	test.skip(
+		process.platform === 'win32',
+		'The raw PTY fixture uses a POSIX shell',
+	);
+	const settings = await openShortcutSettings(page);
+	await changeShortcut(settings, commands.files.label).press('Enter');
+	await page.keyboard.press('Control+d');
+	await expect(
+		shortcutRow(settings, commands.files.label).locator('kbd'),
+	).toHaveText(mac ? '⌃D' : 'Ctrl+D');
+	await page.keyboard.press('Escape');
+	await terminalButton(page).click();
+	await terminal(page).getByRole('button', {name: 'start terminal'}).click();
+	const input = terminalInput(page);
+	await expect(
+		terminal(page).getByRole('button', {name: 'stop', exact: true}),
+	).toBeEnabled();
+	await input.focus();
+	await expect(input).toBeFocused();
+	const view = page.locator('.terminal-view');
+	await expect(view).toContainText(/[$%#]/);
+	await page.keyboard.insertText(
+		`${JSON.stringify(process.execPath)} -e 'process.stdin.setRawMode(true); console.log("repeat_" + "ready"); process.stdin.on("data", chunk => { for (const byte of chunk) { if (byte === 4) console.log("repeat_" + "eof"); if (byte === 113) console.log("repeat_" + "seen"); } });'`,
+	);
+	await page.keyboard.press('Enter');
+	await expect(view).toContainText('repeat_ready');
+
+	const files = page.getByRole('tabpanel', {name: 'files', exact: true});
+	await expect(files).toBeHidden();
+	await page.keyboard.down('Control');
+	await page.keyboard.down('d');
+	await expect(files).toBeVisible();
+	await expect(input).toBeFocused();
+	await page.keyboard.down('d');
+	await page.keyboard.down('d');
+	await page.keyboard.up('d');
+	await page.keyboard.up('Control');
+	await page.keyboard.press('q');
+	await expect(view).toContainText('repeat_seen');
+	await expect(files).toBeVisible();
+	await expect(view).not.toContainText('repeat_eof');
+});
+
+test('#74 the file picker preview is restored on return to the workbench', async ({
+	workspace: {page},
+}) => {
+	await pressMod(page, commands.files.initial);
+	const filesTab = page.getByRole('tab', {name: 'files', exact: true});
+	await message(page).focus();
+	await page.keyboard.press('F6');
+	await expect(filesTab).toBeFocused();
+
+	await pressMod(page, 'p');
+	const picker = page.getByRole('combobox', {
+		name: 'find a file in this project',
+	});
+	await expect(picker).toBeFocused();
+	await picker.fill('notes.txt');
+	await expect(page.getByRole('option', {name: /notes\.txt/})).toBeVisible();
+	await page.keyboard.press('Enter');
+	const preview = page.getByRole('region', {name: 'preview of notes.txt'});
+	await expect(preview).toBeFocused();
+	await page.keyboard.press('Shift+F6');
+	await expect(message(page)).toBeFocused();
+	await page.keyboard.press('F6');
+	await expect(preview).toBeFocused();
+});
+
 test('#74 fixed chords still belong to find, files, the composer, approvals, Undo and the terminal', async ({
 	workspace: {page},
 }) => {

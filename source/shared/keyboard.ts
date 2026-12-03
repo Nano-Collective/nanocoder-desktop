@@ -37,7 +37,7 @@ interface Chord {
 	modifiers: Modifier[];
 }
 
-interface ShortcutEvent {
+export interface ShortcutEvent {
 	key: string;
 	altKey?: boolean;
 	ctrlKey?: boolean;
@@ -112,7 +112,6 @@ function resolveModifiers(chord: Chord, mac: boolean): PhysicalModifier[] {
 
 function eventChord(event: ShortcutEvent): Chord | null {
 	if (
-		event.repeat ||
 		event.isComposing ||
 		event.keyCode === 229 ||
 		event.getModifierState?.('AltGraph')
@@ -141,6 +140,7 @@ export function captureKeyboardChord(
 	event: ShortcutEvent,
 	mac: boolean,
 ): string | null {
+	if (event.repeat) return null;
 	const chord = eventChord(event);
 	if (!chord) return null;
 	const primary = primaryModifier(mac);
@@ -218,13 +218,15 @@ export function formatKeyboardChord(value: string, mac: boolean): string {
 	].join('+');
 }
 
+export const FIND_SHORTCUT = 'Mod+F';
+
 const reservedChords = {
 	Enter: 'send message',
 	'Shift+Enter': 'insert a newline',
 	'Control+Shift+Tab': 'leave the terminal',
 	'Alt+F4': 'close the window',
 	'Shift+F10': 'open the context menu',
-	'Mod+F': 'find',
+	[FIND_SHORTCUT]: 'find',
 	'Mod+P': 'go to file',
 	'Mod+S': 'stash or restore draft',
 	'Mod+Z': 'undo',

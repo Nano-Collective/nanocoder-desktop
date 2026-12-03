@@ -9,6 +9,7 @@ import type {RegionFocusDirection} from '@/shared/browser';
 
 const REGION = 'data-focus-region';
 const TARGET = '[data-region-focus-target]';
+const RESTORE_TARGET = '[data-region-focus-restore]';
 const TERMINAL_INPUT = 'textarea.xterm-helper-textarea';
 const TABBABLE =
 	'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable="true"]';
@@ -46,10 +47,11 @@ function visible(element: HTMLElement): boolean {
 	return true;
 }
 
-function useful(element: HTMLElement): boolean {
+function useful(element: HTMLElement, restoring = false): boolean {
 	return (
 		!element.matches(':disabled, [aria-disabled="true"]') &&
 		(element.matches(`${TARGET}, ${TERMINAL_INPUT}`) ||
+			(restoring && element.matches(RESTORE_TARGET)) ||
 			(element.tabIndex >= 0 && element.matches(TABBABLE))) &&
 		visible(element)
 	);
@@ -74,7 +76,7 @@ function landingTarget(
 	const terminalInput =
 		region === 'terminal' && root.querySelector<HTMLElement>(TERMINAL_INPUT);
 	if (terminalInput && useful(terminalInput)) return terminalInput;
-	if (previous && regionFor(previous) === root && useful(previous))
+	if (previous && regionFor(previous) === root && useful(previous, true))
 		return previous;
 	if (root.matches(TARGET) && useful(root)) return root;
 	for (const target of root.querySelectorAll<HTMLElement>(TARGET))
@@ -142,7 +144,7 @@ export function useRegionFocus({
 		const {targets} = remembered.current;
 		const remember = (event: FocusEvent) => {
 			const target = event.composedPath()[0];
-			if (!(target instanceof HTMLElement) || !useful(target)) return;
+			if (!(target instanceof HTMLElement) || !useful(target, true)) return;
 			const root = regionFor(target);
 			if (root) targets.set(root, target);
 		};

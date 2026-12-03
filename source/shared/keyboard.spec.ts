@@ -54,10 +54,9 @@ test('A11Y-01 issue 74 every default matches its exact chord on each platform', 
 	);
 });
 
-test('A11Y-01 issue 74 ignores composing and repeated input and respects already handled events', t => {
+test('A11Y-01 issue 74 ignores composing input and respects already handled events', t => {
 	const event = {key: 'k', ctrlKey: true};
 	for (const ignored of [
-		{...event, repeat: true},
 		{...event, isComposing: true},
 		{...event, keyCode: 229},
 		{...event, altKey: true, getModifierState: () => true},
@@ -82,6 +81,13 @@ test('A11Y-01 issue 74 ignores composing and repeated input and respects already
 		true,
 	);
 	t.is(captured, 'Control+Shift+Q');
+});
+
+test('TERM-04 issue 74 a repeated panel shortcut still belongs to the workspace', t => {
+	const bindings = {...defaultKeyboardBindings, files: 'Mod+D'};
+	const repeat = {key: 'd', ctrlKey: true, repeat: true};
+	t.is(matchKeyboardAction(bindings, repeat, false), 'files');
+	t.is(captureKeyboardChord(repeat, false), null);
 });
 
 test('A11Y-03 issue 74 displays equivalent visual and ARIA shortcut labels', t => {
