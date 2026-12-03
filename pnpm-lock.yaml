@@ -6,11 +6,13 @@ settings:
 
 overrides:
   fast-uri: ^3.1.9
-  tar@>=7.5.22 <8.0.0: 8.0.4
+  app-builder-lib@26.18.0>tar: 8.0.4
+  '@mapbox/node-pre-gyp@2.0.3>tar': 8.0.4
+  node-gyp@12.4.0>tar: 8.0.4
 
 patchedDependencies:
-  '@mapbox/node-pre-gyp@2.0.3': 9c10e2fe039eea5a764fef2a2df037bf7a911ee37d9b8d8f327df0f242c7119f
-  node-gyp@12.4.0: cd014b981e30260c7e5ef8e4e4149a160e1553672768fffa50dc665866a2739b
+  '@mapbox/node-pre-gyp@2.0.3': ee90c3a11c8bfdfe82f2fa478b94217bdd3954ef72d59bf6e12dcde288e2a24f
+  node-gyp@12.4.0: 3c4e8df83f0d75ddc71c33f0cff279d6e7d2dff6846b773e3763bfc18105d13a
 
 importers:
 
@@ -3813,7 +3815,7 @@ snapshots:
       debug: 4.4.3
       node-abi: 4.38.0
       node-api-version: 0.2.1
-      node-gyp: 12.4.0(patch_hash=cd014b981e30260c7e5ef8e4e4149a160e1553672768fffa50dc665866a2739b)
+      node-gyp: 12.4.0(patch_hash=3c4e8df83f0d75ddc71c33f0cff279d6e7d2dff6846b773e3763bfc18105d13a)
       read-binary-file-arch: 1.0.6
     transitivePeerDependencies:
       - supports-color
@@ -4067,7 +4069,7 @@ snapshots:
       tinyglobby: 0.2.17
       yaml: 2.9.1
 
-  '@mapbox/node-pre-gyp@2.0.3(patch_hash=9c10e2fe039eea5a764fef2a2df037bf7a911ee37d9b8d8f327df0f242c7119f)':
+  '@mapbox/node-pre-gyp@2.0.3(patch_hash=ee90c3a11c8bfdfe82f2fa478b94217bdd3954ef72d59bf6e12dcde288e2a24f)':
     dependencies:
       consola: 3.4.2
       detect-libc: 2.1.2
@@ -4440,7 +4442,7 @@ snapshots:
 
   '@vercel/nft@1.11.0':
     dependencies:
-      '@mapbox/node-pre-gyp': 2.0.3(patch_hash=9c10e2fe039eea5a764fef2a2df037bf7a911ee37d9b8d8f327df0f242c7119f)
+      '@mapbox/node-pre-gyp': 2.0.3(patch_hash=ee90c3a11c8bfdfe82f2fa478b94217bdd3954ef72d59bf6e12dcde288e2a24f)
       '@rollup/pluginutils': 5.4.0
       acorn: 8.19.0
       acorn-import-attributes: 1.9.5(acorn@8.19.0)
@@ -6054,7 +6056,7 @@ snapshots:
 
   node-gyp-build@4.8.4: {}
 
-  node-gyp@12.4.0(patch_hash=cd014b981e30260c7e5ef8e4e4149a160e1553672768fffa50dc665866a2739b):
+  node-gyp@12.4.0(patch_hash=3c4e8df83f0d75ddc71c33f0cff279d6e7d2dff6846b773e3763bfc18105d13a):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3

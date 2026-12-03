@@ -1,8 +1,17 @@
 diff --git a/lib/install.js b/lib/install.js
-index 51839cc88eb07eaf57b484f52032f65abe0a50f9..d5bc73a0df6a32f4d7590e8b6ad3a588cd32b6e1 100644
 --- a/lib/install.js
 +++ b/lib/install.js
-@@ -64,14 +64,11 @@ function place_binary_authenticated(opts, targetDir, callback) {
+@@ -5,6 +5,9 @@
+ exports.usage = 'Attempts to install pre-built binary for module';
+
+ const fs = require('fs');
++const os = require('os');
++const { pipeline } = require('stream/promises');
++const { createGunzip } = require('zlib');
+ const path = require('path');
+ const log = require('./util/log.js');
+ const existsAsync = fs.exists || path.exists;
+@@ -64,14 +67,11 @@
          log.info('install', `unpacking ${entry.path}`);
        };
 
@@ -20,7 +29,7 @@ index 51839cc88eb07eaf57b484f52032f65abe0a50f9..d5bc73a0df6a32f4d7590e8b6ad3a588
      });
    } catch (e) {
      if (e.code === 'MODULE_NOT_FOUND' && e.message.includes('aws-sdk')) {
-@@ -134,26 +131,13 @@ function place_binary(uri, targetDir, opts, callback) {
+@@ -134,26 +134,13 @@
          }
          throw new Error(`response status ${res.status} ${res.statusText} on ${sanitized}`);
        }
@@ -54,22 +63,40 @@ index 51839cc88eb07eaf57b484f52032f65abe0a50f9..d5bc73a0df6a32f4d7590e8b6ad3a588
      })
      .then((text) => {
        if (text && text.authenticated) {
-@@ -168,11 +152,12 @@ function place_binary(uri, targetDir, opts, callback) {
+@@ -168,12 +155,26 @@
      });
  }
 
 -function extract(to, onentry) {
-+function extract(input, to, onEntry) {
-   return tar.extract({
-+    input,
-     cwd: to,
-     strip: 1,
+-  return tar.extract({
+-    cwd: to,
+-    strip: 1,
 -    onentry
-+    onEntry
-   });
+-  });
++async function extract(input, to, onEntry) {
++  const directory = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'node-pre-gyp-'));
++  const file = path.join(directory, 'package.tar');
++  try {
++    await pipeline(input, fs.createWriteStream(file));
++    const header = Buffer.alloc(2);
++    const archive = await fs.promises.open(file, 'r');
++    try {
++      await archive.read(header);
++    } finally {
++      await archive.close();
++    }
++    if (header[0] === 0x1f && header[1] === 0x8b) {
++      // Tar can finish before the gzip trailer. Verify the whole gzip stream.
++      await pipeline(fs.createReadStream(file), createGunzip(), new WritableStream());
++    }
++    await tar.extract({ file, cwd: to, strip: 1, onEntry });
++  } finally {
++    await fs.promises.rm(directory, { recursive: true, force: true });
++  }
  }
 
-@@ -188,8 +173,7 @@ function extract_from_local(from, targetDir, callback) {
+ function extract_from_local(from, targetDir, callback) {
+@@ -188,8 +189,7 @@
      extractCount += 1;
      log.info('install', 'unpacking ' + entry.path);
    }
@@ -79,7 +106,7 @@ index 51839cc88eb07eaf57b484f52032f65abe0a50f9..d5bc73a0df6a32f4d7590e8b6ad3a588
      if (extractCount === 0) {
        return callback(new Error('There was a fatal problem while extracting the tarball'));
      }
-@@ -197,9 +181,8 @@ function extract_from_local(from, targetDir, callback) {
+@@ -197,9 +197,8 @@
      callback();
    }
 
@@ -92,10 +119,9 @@ index 51839cc88eb07eaf57b484f52032f65abe0a50f9..d5bc73a0df6a32f4d7590e8b6ad3a588
 
  function do_build(gyp, argv, callback) {
 diff --git a/lib/package.js b/lib/package.js
-index 5a8a759affc327d8aa3db9bdbe2a19b004e14939..4268cef8bb04ef86e69968b85a2f29922e77740e 100644
 --- a/lib/package.js
 +++ b/lib/package.js
-@@ -54,18 +54,18 @@ function _package(gyp, argv, callback) {
+@@ -54,18 +54,18 @@
        files = files.map((file) => {
          return path.join(base, path.relative(from, file));
        });
