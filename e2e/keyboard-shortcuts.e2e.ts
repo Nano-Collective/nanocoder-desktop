@@ -61,6 +61,11 @@ const transcript = (page: Page) =>
 const pressMod = (page: Page, keys: string) =>
 	page.keyboard.press(`${mod}+${keys}`);
 
+async function expectWorkspaceReady(page: Page) {
+	await expect(message(page)).toBeEnabled();
+	await expect(newThreadButton(page)).toBeEnabled();
+}
+
 const test = base.extend<{workspace: Workspace}>({
 	workspace: async ({}, use) => {
 		const work = realpathSync.native(
@@ -106,7 +111,7 @@ const test = base.extend<{workspace: Workspace}>({
 					await workspace.app.close();
 					app = undefined;
 					Object.assign(workspace, await launch());
-					await expect(message(workspace.page)).toBeEnabled();
+					await expectWorkspaceReady(workspace.page);
 				},
 			};
 			await workspace.app.evaluate(({dialog}, folder) => {
@@ -122,7 +127,7 @@ const test = base.extend<{workspace: Workspace}>({
 			await workspace.page
 				.getByRole('button', {name: 'open a project folder', exact: true})
 				.click();
-			await expect(message(workspace.page)).toBeEnabled();
+			await expectWorkspaceReady(workspace.page);
 			await use(workspace);
 		} finally {
 			try {
