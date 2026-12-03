@@ -43,7 +43,7 @@ export function routeStashShortcut(
 	input: StashRouteInput,
 ): StashShortcutAction {
 	if (input.modalOpen || !input.editable || !input.inComposer) return 'ignore';
-	if (input.draft.trim() !== '')
+	if (input.draft !== '')
 		return input.draft.length > input.maxStashLength ? 'refuse-limit' : 'stash';
 	if (input.stashCount <= 0) return 'noop';
 	return input.stashCount === 1 ? 'restore-single' : 'open-menu';

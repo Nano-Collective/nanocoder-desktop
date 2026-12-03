@@ -124,13 +124,15 @@ export function Composer(props: ComposerProps) {
 	const stashes = props.stashes ?? [];
 	const stashSlot = React.useRef<HTMLDivElement>(null);
 	const stashMenuOpen = props.stashMenuOpen === true;
+	const stashOpenedFromInput = React.useRef(false);
 	React.useEffect(() => {
 		// A list opened by the shortcut moves focus to its trigger, where the arrow keys work.
-		if (stashMenuOpen)
-			stashSlot.current
-				?.querySelector<HTMLButtonElement>('[role="combobox"]')
-				?.focus();
-	}, [stashMenuOpen]);
+		if (!stashMenuOpen) return;
+		stashOpenedFromInput.current = document.activeElement === input.current;
+		stashSlot.current
+			?.querySelector<HTMLButtonElement>('[role="combobox"]')
+			?.focus();
+	}, [input, stashMenuOpen]);
 	const [historyState, setHistoryState] = React.useState<{
 		scope: string | undefined;
 		walk: PromptHistoryWalk;
@@ -467,6 +469,9 @@ export function Composer(props: ComposerProps) {
 									}))}
 									open={stashMenuOpen}
 									onOpenChange={props.onStashMenuOpenChange}
+									onEscape={() => {
+										if (stashOpenedFromInput.current) input.current?.focus();
+									}}
 									disabled={props.followUpPending === true}
 									onChange={id => props.onRestoreStash?.(id)}
 								/>

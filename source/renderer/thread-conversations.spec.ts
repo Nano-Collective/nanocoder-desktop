@@ -821,6 +821,38 @@ test('a snapshot carrying the late echo keeps the latest user-authored draft and
 	);
 });
 
+test('a late prompt echo keeps a draft restored from the stash (#73)', t => {
+	const {conversations} = fixture();
+	const result: IpcResult<TurnResult> = {
+		ok: false,
+		error: {
+			code: 'AGENT_UNAVAILABLE',
+			message: 'provider failed',
+			retryable: true,
+		},
+	};
+	conversations.setDraft('sent');
+	const ticket = conversations.beginTurn('a');
+	if (!ticket) return t.fail('expected a turn ticket');
+	conversations.finishTurn(ticket, result);
+	const {revision} = conversations.readDraft('project-a', 'a');
+	t.true(conversations.clearDraftIfMatch('project-a', 'a', revision));
+	const empty = conversations.readDraft('project-a', 'a');
+	t.true(
+		conversations.setDraftIfMatch(
+			'project-a',
+			'a',
+			empty.revision,
+			'restored draft',
+		),
+	);
+	conversations.snapshot({
+		...snapshot('a', [{type: 'user', text: 'sent'}]),
+		result,
+	});
+	t.is(conversations.getState().draft, 'restored draft');
+});
+
 test('pre-dispatch results roll back direct and queued echoes without clobbering drafts', t => {
 	const failure = {
 		ok: false,

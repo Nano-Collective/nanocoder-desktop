@@ -278,17 +278,17 @@ test('stash schemas refuse extra fields and malformed IDs before the service run
 	t.is(recorded.calls.length, 0);
 });
 
-test('stashed text reaches the service exactly, and blank or too long text is refused', async t => {
+test('stashed text reaches the service exactly, and empty or too long text is refused', async t => {
 	const recorded = recorder();
 	const f = fixture(recorded.service);
 	const tooLong = 'x'.repeat(MAX_STASH_LENGTH + 1);
-	for (const text of ['', ' ', '\n\t  ', tooLong]) {
+	for (const text of ['', tooLong]) {
 		const result = await f.call('stashDraft', {projectId, threadId, text});
 		t.false(result.ok);
 		if (!result.ok) t.is(result.error.code, 'VALIDATION');
 	}
 	t.is(recorded.calls.length, 0);
-	const exact = '  keep the padding\r\n\tand the tab  \n';
+	const exact = '  \r\n\t  \n';
 	t.true((await f.call('stashDraft', {projectId, threadId, text: exact})).ok);
 	t.deepEqual(recorded.calls[0]?.request, {projectId, threadId, text: exact});
 	const longest = 'x'.repeat(MAX_STASH_LENGTH);

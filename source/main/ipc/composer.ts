@@ -34,11 +34,7 @@ export function registerComposerHandlers(
 		// A stash keeps its exact characters, so the text is not trimmed here.
 		stashDraft: z.strictObject({
 			...thread,
-			text: z
-				.string()
-				.min(1)
-				.max(MAX_STASH_LENGTH)
-				.refine(value => value.trim().length > 0),
+			text: z.string().min(1).max(MAX_STASH_LENGTH),
 		}),
 		claimStash: z.strictObject({...thread, stashId: z.uuid().optional()}),
 		consumeStash: z.strictObject({

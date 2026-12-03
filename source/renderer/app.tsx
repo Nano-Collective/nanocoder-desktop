@@ -1178,7 +1178,7 @@ export function App() {
 		const target = {projectId, threadId: thread.id};
 		const snapshot = controls.readDraft(target.projectId, target.threadId);
 		runDraftAction(scope, async () => {
-			const stashed = await followUp.stashDraft(snapshot.text);
+			const stashed = await followUp.stashDraft(target, snapshot.text);
 			if (!stashed) return;
 			// Only the stashed text is cleared, so edits typed meanwhile stay in the composer.
 			const cleared = controls.clearDraftIfMatch(
@@ -1196,7 +1196,7 @@ export function App() {
 		const scope = threadScope;
 		const target = {projectId, threadId: thread.id};
 		const snapshot = controls.readDraft(target.projectId, target.threadId);
-		if (snapshot.text.trim() !== '') {
+		if (snapshot.text !== '') {
 			reportStash(
 				scope,
 				'stash or clear your current draft before restoring a stashed draft',
@@ -1205,7 +1205,7 @@ export function App() {
 		}
 		const focus = document.activeElement;
 		runDraftAction(scope, async () => {
-			const claim = await followUp.claimStash(stashId);
+			const claim = await followUp.claimStash(target, stashId);
 			if (claim.status !== 'claimed' || latestScope.current !== scope) return;
 			// The restore lands only while the composer still holds the empty draft that was read.
 			if (
@@ -1225,7 +1225,7 @@ export function App() {
 			setStashMenu({scope, open: false, error: null});
 			overlays.current?.notify('stashed draft restored');
 			if (focus === document.activeElement) composerInput.current?.focus();
-			await followUp.consumeStash(claim.stashId, claim.claimToken);
+			await followUp.consumeStash(target, claim.stashId, claim.claimToken);
 		});
 	};
 	// Closing the list keeps a refusal that the same choice just reported.

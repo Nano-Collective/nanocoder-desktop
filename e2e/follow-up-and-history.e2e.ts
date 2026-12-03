@@ -378,6 +378,11 @@ test('#73 choose a stashed draft by keyboard without sending or changing attachm
 			/Earlier fixture draft/,
 		]);
 		await expect(menu).toBeInViewport({ratio: 1});
+		await page.keyboard.press('Escape');
+		await expect(menu).toHaveCount(0);
+		await expect(draft).toBeFocused();
+		await draft.press(stashChord);
+		await expect(menu).toBeVisible();
 		await page.keyboard.press('End');
 		await page.keyboard.press('Enter');
 		await expect(draft).toHaveValue(older);
@@ -388,6 +393,20 @@ test('#73 choose a stashed draft by keyboard without sending or changing attachm
 		await expect(draft).toHaveValue(newer);
 		await expect(chip(page)).toHaveCount(0);
 		await expect(page.locator('.gate-message-user')).toHaveCount(0);
+
+		await draft.press(stashChord);
+		await expect(draft).toHaveValue('');
+		const whitespace = '  \n ';
+		await draft.fill(whitespace);
+		await draft.press(stashChord);
+		await expect(draft).toHaveValue('');
+		await draft.press(stashChord);
+		await expect(
+			page.getByRole('option', {name: 'whitespace-only draft'}),
+		).toBeVisible();
+		await page.keyboard.press('Home');
+		await page.keyboard.press('Enter');
+		await expect(draft).toHaveValue(whitespace);
 
 		const oversized = 'x'.repeat(MAX_PROMPT_LENGTH + 1);
 		await draft.fill(oversized);

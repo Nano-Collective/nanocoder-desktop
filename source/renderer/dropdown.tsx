@@ -13,6 +13,7 @@ export interface DropdownProps {
 	// Passing open hands the list to the parent, which hears each change through onOpenChange.
 	open?: boolean;
 	onOpenChange?(open: boolean): void;
+	onEscape?(): void;
 	disabled?: boolean;
 	className?: string;
 	placement?: 'up' | 'down';
@@ -255,6 +256,7 @@ export function Dropdown(props: DropdownProps) {
 						event.preventDefault();
 						event.stopPropagation();
 						setOpen(false);
+						props.onEscape?.();
 						return;
 					}
 					if (event.key === 'Enter' || event.key === ' ') {

@@ -87,23 +87,23 @@ test('a draft over the limit is refused, and one at the limit is stashed', t => 
 
 test('an empty stash does nothing for a blank draft', t => {
 	t.is(route({draft: '', stashCount: 0}), 'noop');
-	t.is(route({draft: ' \n\t ', stashCount: 0}), 'noop');
+	t.is(route({draft: ' \n\t ', stashCount: 0}), 'stash');
 });
 
 test('a blank draft restores the one stashed draft', t => {
 	t.is(route({draft: '', stashCount: 1}), 'restore-single');
-	t.is(route({draft: '   ', stashCount: 1}), 'restore-single');
+	t.is(route({draft: '   ', stashCount: 1}), 'stash');
 });
 
 test('a blank draft opens the menu when the stash holds two or more drafts', t => {
 	t.is(route({draft: '', stashCount: 2}), 'open-menu');
-	t.is(route({draft: '\n', stashCount: 7}), 'open-menu');
+	t.is(route({draft: '\n', stashCount: 7}), 'stash');
 });
 
-test('a blank draft is never refused for its length', t => {
+test('whitespace-only drafts still have a length limit', t => {
 	t.is(
 		route({draft: ' '.repeat(2000), stashCount: 1, maxStashLength: 1000}),
-		'restore-single',
+		'refuse-limit',
 	);
 });
 

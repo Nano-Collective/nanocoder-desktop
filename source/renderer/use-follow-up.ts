@@ -6,6 +6,7 @@ import {
 	type StashClaim,
 } from '@/renderer/composer-queue';
 import type {DraftStash} from '@/shared/composer';
+import type {ThreadRequest} from '@/shared/ipc';
 
 const emptyFollowUp: FollowUpViewState = {
 	projectId: null,
@@ -69,18 +70,19 @@ export function useFollowUp(projectId: string | null, threadId: string | null) {
 		[],
 	);
 	const stashDraft = useCallback(
-		(text: string) => model.current?.stashDraft(text) ?? Promise.resolve(false),
+		(target: ThreadRequest, text: string) =>
+			model.current?.stashDraft(target, text) ?? Promise.resolve(false),
 		[],
 	);
 	const claimStash = useCallback(
-		(stashId?: string): Promise<StashClaim> =>
-			model.current?.claimStash(stashId) ??
+		(target: ThreadRequest, stashId: string): Promise<StashClaim> =>
+			model.current?.claimStash(target, stashId) ??
 			Promise.resolve({status: 'unavailable'}),
 		[],
 	);
 	const consumeStash = useCallback(
-		(stashId: string, claimToken: string) =>
-			model.current?.consumeStash(stashId, claimToken) ??
+		(target: ThreadRequest, stashId: string, claimToken: string) =>
+			model.current?.consumeStash(target, stashId, claimToken) ??
 			Promise.resolve(false),
 		[],
 	);

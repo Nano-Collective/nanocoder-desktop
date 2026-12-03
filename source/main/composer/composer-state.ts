@@ -120,7 +120,7 @@ function firstLinePreview(text: string): string {
 		text
 			.split(/\r?\n/u)
 			.map(part => part.replace(/\s+/gu, ' ').trim())
-			.find(part => part.length > 0) ?? '';
+			.find(part => part.length > 0) ?? 'whitespace-only draft';
 	const chars = Array.from(line);
 	if (chars.length <= MAX_STASH_PREVIEW_LENGTH) return line;
 	return `${chars
@@ -344,7 +344,7 @@ export function createComposerStateService(
 		},
 		stashDraft({projectId, threadId, text}) {
 			requireMutableThread(projectId, threadId);
-			if (text.trim().length === 0)
+			if (text.length === 0)
 				throw new IpcFailure('VALIDATION', 'There is no draft text to stash');
 			// A longer draft is refused, never cut down.
 			if (text.length > MAX_STASH_LENGTH)

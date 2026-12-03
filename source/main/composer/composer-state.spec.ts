@@ -580,9 +580,19 @@ test('a preview is the first non-empty line, collapsed and cut to 80 characters'
 	);
 });
 
-test('a blank stash is refused with VALIDATION and an over-long one with LIMIT, never truncated', t => {
+test('whitespace-only drafts keep their exact text and have a readable preview', t => {
 	const {service} = fixture();
-	refused(t, 'VALIDATION', () => service.stashDraft({...ref, text: ' \n\t  '}));
+	const text = '  \n\t ';
+	const state = service.stashDraft({...ref, text});
+	t.is(state.stashes[0]?.preview, 'whitespace-only draft');
+	const claim = service.claimStash(ref);
+	if (!claim.claimed) return t.fail('Expected the whitespace-only draft');
+	t.is(claim.text, text);
+});
+
+test('an empty stash is refused with VALIDATION and an over-long one with LIMIT, never truncated', t => {
+	const {service} = fixture();
+	refused(t, 'VALIDATION', () => service.stashDraft({...ref, text: ''}));
 	refused(t, 'LIMIT', () =>
 		service.stashDraft({...ref, text: 'x'.repeat(MAX_STASH_LENGTH + 1)}),
 	);

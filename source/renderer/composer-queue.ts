@@ -246,9 +246,11 @@ export function createFollowUpController(options: {
 		);
 	};
 
-	const stashDraft = async (text: string): Promise<boolean> => {
-		const target = scope();
-		if (disposed || !target || text.trim() === '') return false;
+	const matchesScope = ({projectId, threadId}: ThreadRequest): boolean =>
+		!disposed && state.projectId === projectId && state.threadId === threadId;
+
+	const stashDraft = async (target: ThreadRequest, text: string) => {
+		if (!matchesScope(target) || text === '') return false;
 		return writeState(
 			() => options.bridge.stashDraft({...target, text}),
 			STASH_WRITE_FAILED,
@@ -256,20 +258,22 @@ export function createFollowUpController(options: {
 	};
 
 	const consumeStash = async (
+		target: ThreadRequest,
 		stashId: string,
 		claimToken: string,
 	): Promise<boolean> => {
-		const target = scope();
-		if (disposed || !target) return false;
+		if (!matchesScope(target)) return false;
 		return writeState(
 			() => options.bridge.consumeStash({...target, stashId, claimToken}),
 			STASH_REMOVE_FAILED,
 		);
 	};
 
-	const claimStash = async (stashId?: string): Promise<StashClaim> => {
-		const target = scope();
-		if (disposed || !target) return {status: 'unavailable'};
+	const claimStash = async (
+		target: ThreadRequest,
+		stashId?: string,
+	): Promise<StashClaim> => {
+		if (!matchesScope(target)) return {status: 'unavailable'};
 		if (claimGeneration === generation) return {status: 'busy'};
 		const token = generation;
 		claimGeneration = token;
