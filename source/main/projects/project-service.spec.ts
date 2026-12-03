@@ -323,6 +323,25 @@ test('opening the active ready project keeps its trusted process (CHAT-02)', asy
 	t.is(announcements.length, 1);
 });
 
+test('reopening refuses a ready project whose folder became unavailable after validation (SEC-17)', async t => {
+	const {root, choose, service, outcome, calls, store} = await fixture(t, true);
+	choose(root);
+	const added = await service.addProject({});
+	if (added.status !== 'selected') return t.fail();
+	outcome('ready');
+	const request = {projectId: added.project.id};
+	await service.openProject(request);
+	const get = store.projects.get.bind(store.projects);
+	let reads = 0;
+	store.projects.get = id => {
+		const project = get(id);
+		if (++reads === 2 && project) return {...project, availability: 'missing'};
+		return project;
+	};
+	await t.throwsAsync(service.openProject(request), {code: 'DENIED'});
+	t.deepEqual(calls, ['probe']);
+});
+
 const probeRuntime = {
 	...fakeRuntime,
 	source: 'override' as const,

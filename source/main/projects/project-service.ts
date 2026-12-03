@@ -125,6 +125,8 @@ export function createProjectService(
 					await untilAborted(validateRoot(project), signal);
 					signal.throwIfAborted();
 					const current = get(projectId);
+					if (current.availability !== 'available')
+						throw new IpcFailure('DENIED', 'The project changed while opening');
 					const supervisor = options.readyActiveProject(projectId);
 					if (
 						supervisor &&
@@ -187,6 +189,7 @@ export function createProjectService(
 					signal.throwIfAborted();
 					const current = get(projectId);
 					if (
+						current.availability !== 'available' ||
 						current.canonicalRoot !== project.canonicalRoot ||
 						current.sessionCwd !== project.sessionCwd ||
 						!owner.isReady()
