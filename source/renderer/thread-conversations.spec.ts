@@ -885,6 +885,75 @@ test('a queued draft acknowledgement clears only its original thread revision', 
 	t.is(conversations.getState().draft, 'same text after an edit');
 });
 
+test('a restored stash writes only into the draft revision it read (#73)', t => {
+	const {conversations} = fixture();
+	const read = conversations.readDraft('project-a', 'a');
+	conversations.setDraft('typed while the stash was claimed');
+	t.false(
+		conversations.setDraftIfMatch(
+			'project-a',
+			'a',
+			read.revision,
+			'stashed text',
+		),
+	);
+	t.is(conversations.getState().draft, 'typed while the stash was claimed');
+
+	const current = conversations.readDraft('project-a', 'a');
+	t.true(
+		conversations.setDraftIfMatch(
+			'project-a',
+			'a',
+			current.revision,
+			'stashed text',
+		),
+	);
+	t.is(conversations.getState().draft, 'stashed text');
+});
+
+test('restoring the text a draft already holds keeps its revision (#73)', t => {
+	const {conversations} = fixture();
+	conversations.setDraft('same text');
+	const before = conversations.readDraft('project-a', 'a');
+	t.true(
+		conversations.setDraftIfMatch(
+			'project-a',
+			'a',
+			before.revision,
+			'same text',
+		),
+	);
+	t.is(conversations.readDraft('project-a', 'a').revision, before.revision);
+});
+
+test('a restore writes only to the thread it names (#73)', t => {
+	const {conversations} = fixture();
+	conversations.setDraft('draft for a');
+	conversations.selectThread('b');
+	conversations.setDraft('draft for b');
+	const {revision} = conversations.readDraft('project-a', 'a');
+	t.true(
+		conversations.setDraftIfMatch('project-a', 'a', revision, 'restored for a'),
+	);
+	t.is(conversations.getState().draft, 'draft for b');
+	conversations.selectThread('a');
+	t.is(conversations.getState().draft, 'restored for a');
+});
+
+test('a restore into a removed thread is refused (#73)', t => {
+	const {conversations} = fixture();
+	const read = conversations.readDraft('project-a', 'a');
+	conversations.remove('a');
+	t.false(
+		conversations.setDraftIfMatch(
+			'project-a',
+			'a',
+			read.revision,
+			'stashed text',
+		),
+	);
+});
+
 test('the view cache keeps the open thread, unsent drafts and live turns, and drops the least recently written idle thread (PERF-04)', t => {
 	const conversations = createThreadConversations({
 		onChange() {},

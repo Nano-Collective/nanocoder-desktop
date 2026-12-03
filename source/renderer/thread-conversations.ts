@@ -484,6 +484,20 @@ export function createThreadConversations(options: {
 			putKey(targetKey, {draft: ''});
 			return true;
 		},
+		setDraftIfMatch(
+			targetProjectId: string,
+			threadId: string,
+			revision: number,
+			text: string,
+		): boolean {
+			const targetKey = scopedKey(targetProjectId, threadId);
+			if (disposed || removed.has(targetKey)) return false;
+			const held = views.get(targetKey) ?? emptyView();
+			if (held.draftRevision !== revision) return false;
+			if (held.draft === text) return true;
+			putKey(targetKey, {draft: text});
+			return true;
+		},
 		finishTurn(ticket: TurnTicket, result: IpcResult<TurnResult> | null) {
 			const isCurrent = () =>
 				ticket.projectId === projectId &&
