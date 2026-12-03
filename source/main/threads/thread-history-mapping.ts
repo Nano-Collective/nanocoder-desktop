@@ -224,10 +224,6 @@ export function mapThreadReplay(input: {
 				byTurn,
 			);
 	}
-	const keys = shapes.map(shape =>
-		JSON.stringify(shape.tools.map(({tool}) => tool.id)),
-	);
-	if (new Set(keys).size !== keys.length) complete = false;
 	if (input.history && (!input.history.complete || !sameLayout))
 		complete = false;
 	if (
