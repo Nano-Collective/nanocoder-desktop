@@ -8,7 +8,7 @@ import * as React from 'react';
 import {profileLabel, profileOptions} from '@/renderer/browser-profile-options';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
-import {Button} from '@/renderer/ui';
+import {Button, LoadingMark} from '@/renderer/ui';
 import type {
 	BrowserBounds,
 	BrowserDownload,
@@ -296,7 +296,12 @@ export function BrowserPanel({
 					) : (
 						'no page open'
 					)}
-					{busy && ' · loading…'}
+					{busy && (
+						<>
+							{' · '}
+							<LoadingMark /> loading…
+						</>
+					)}
 				</span>
 				<Button
 					aria-label="send page to chat"

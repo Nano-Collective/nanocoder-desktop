@@ -10,7 +10,7 @@ import {
 import {validateBrowserDefaultInput} from '@/renderer/settings-controller';
 import {ShortcutsList} from '@/renderer/shortcuts-list';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
-import {Button} from '@/renderer/ui';
+import {Button, Loading} from '@/renderer/ui';
 import type {BrowserProfileList, BrowserSnapshot} from '@/shared/browser';
 import {bodyFonts, codeFonts} from '@/shared/fonts';
 import type {
@@ -360,9 +360,9 @@ function AgentControl({
 					</Button>
 				</div>
 			) : (
-				<p className="settings-note" role="status">
-					reading the browser state for this project.
-				</p>
+				<Loading className="settings-note">
+					reading the browser state for this project…
+				</Loading>
 			)}
 			{sites.length > 0 ? (
 				<ul className="settings-list" aria-label="always allowed sites">
@@ -447,9 +447,9 @@ function Profiles({
 		return (
 			<section className="settings-group" aria-label="browser profiles">
 				<h4>browser profiles</h4>
-				<p className="settings-note" role="status">
-					reading the profiles for this project.
-				</p>
+				<Loading className="settings-note">
+					reading the profiles for this project…
+				</Loading>
 			</section>
 		);
 	const current = profiles.current;
@@ -703,11 +703,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 				tabIndex={0}
 			>
 				<h3>{section}</h3>
-				{props.saving && (
-					<p className="settings-note" role="status">
-						saving…
-					</p>
-				)}
+				{props.saving && <Loading className="settings-note">saving…</Loading>}
 				{props.error && (
 					<p className="settings-alert" role="alert">
 						{props.error}
