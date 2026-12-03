@@ -19,7 +19,8 @@ const rebuild = createRequire(appBuilder.resolve('@electron/rebuild'));
 const nodeGyp = createRequire(rebuild.resolve('node-gyp/package.json'));
 const tar = nodeGyp('tar');
 
-const installHeaders = test.macro(async (t, matchingChecksum) => {
+const installHeaders = test.macro(async (t, options) => {
+	const {matchingChecksum = true, incompleteLocalArchive = false} = options;
 	const directory = await mkdtemp(path.join(tmpdir(), 'headers-install-'));
 	t.teardown(() => rm(directory, {recursive: true, force: true}));
 	const source = path.join(directory, 'headers');
@@ -30,6 +31,8 @@ const installHeaders = test.macro(async (t, matchingChecksum) => {
 		'headers',
 	]);
 	const archive = await readFile(archivePath);
+	if (incompleteLocalArchive)
+		await writeFile(archivePath, archive.subarray(0, -8));
 	const version = '24.1.0';
 	const archiveName = `node-v${version}-headers.tar.gz`;
 	const nodeLib = 'test library';
@@ -68,9 +71,14 @@ const installHeaders = test.macro(async (t, matchingChecksum) => {
 			`--dist-url=http://127.0.0.1:${server.address().port}`,
 			'--noproxy=127.0.0.1',
 			'--verbose',
+			...(incompleteLocalArchive ? [`--tarball=${archivePath}`] : []),
 		],
 		{cwd: directory, timeout: 10_000},
 	);
+	if (incompleteLocalArchive) {
+		await t.throwsAsync(installation, {message: /unexpected end of file/});
+		return;
+	}
 	if (!matchingChecksum) {
 		const error = await t.throwsAsync(installation, {
 			message: /local checksum .* not match remote/,
@@ -88,10 +96,11 @@ const installHeaders = test.macro(async (t, matchingChecksum) => {
 test(
 	'node-gyp installs headers from a complete chunked download',
 	installHeaders,
-	true,
+	{},
 );
-test(
-	'node-gyp checks the download before unpacking headers',
-	installHeaders,
-	false,
-);
+test('node-gyp checks the download before unpacking headers', installHeaders, {
+	matchingChecksum: false,
+});
+test('node-gyp refuses an incomplete local gzip archive', installHeaders, {
+	incompleteLocalArchive: true,
+});

@@ -12,7 +12,7 @@ overrides:
 
 patchedDependencies:
   '@mapbox/node-pre-gyp@2.0.3': ee90c3a11c8bfdfe82f2fa478b94217bdd3954ef72d59bf6e12dcde288e2a24f
-  node-gyp@12.4.0: 3c4e8df83f0d75ddc71c33f0cff279d6e7d2dff6846b773e3763bfc18105d13a
+  node-gyp@12.4.0: 6848cd7bdbbe1a0e98b2e9a1232dff610c52700e1c267d84d48cd553992e24bc
 
 importers:
 
@@ -3815,7 +3815,7 @@ snapshots:
       debug: 4.4.3
       node-abi: 4.38.0
       node-api-version: 0.2.1
-      node-gyp: 12.4.0(patch_hash=3c4e8df83f0d75ddc71c33f0cff279d6e7d2dff6846b773e3763bfc18105d13a)
+      node-gyp: 12.4.0(patch_hash=6848cd7bdbbe1a0e98b2e9a1232dff610c52700e1c267d84d48cd553992e24bc)
       read-binary-file-arch: 1.0.6
     transitivePeerDependencies:
       - supports-color
@@ -6056,7 +6056,7 @@ snapshots:
 
   node-gyp-build@4.8.4: {}
 
-  node-gyp@12.4.0(patch_hash=3c4e8df83f0d75ddc71c33f0cff279d6e7d2dff6846b773e3763bfc18105d13a):
+  node-gyp@12.4.0(patch_hash=6848cd7bdbbe1a0e98b2e9a1232dff610c52700e1c267d84d48cd553992e24bc):
     dependencies:
       env-paths: 2.2.1
       exponential-backoff: 3.1.3
