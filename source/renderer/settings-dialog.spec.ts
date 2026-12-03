@@ -42,6 +42,7 @@ const snapshot = (
 	projectId: 'p1',
 	sequence: 1,
 	status: 'closed',
+	findTarget: null,
 	url: null,
 	title: null,
 	origin: null,

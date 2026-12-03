@@ -18,11 +18,13 @@ import type {SiteAccess} from '@/main/browser/site-access';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	BROWSER_BOUNDS_LIMIT,
+	BROWSER_FIND_MATCH_LIMIT,
 	type BrowserAgentActivity,
 	type BrowserBlockReason,
 	type BrowserBounds,
 	type BrowserDownload,
 	type BrowserEvent,
+	type BrowserFindRequest,
 	type BrowserProfileList,
 	type BrowserRequests,
 	type BrowserSnapshot,
@@ -68,8 +70,15 @@ export interface BrowserViewHooks {
 	frame(url: string): boolean;
 	// Whether a request from the page may go ahead; only agent actions restrict it, and may ask.
 	request(method: string, url: string): boolean | Promise<boolean>;
-	navigated(page: BrowserPage): void;
+	navigated(page: BrowserPage, didNavigate?: boolean): void;
 	loading(loading: boolean): void;
+	openFind(): boolean;
+	foundInPage(result: {
+		requestId: number;
+		matches: number;
+		activeMatchOrdinal: number;
+		finalUpdate: boolean;
+	}): void;
 	failed(): void;
 	popup(url: string): void;
 	download(item: BrowserDownloadItem): void;
@@ -84,6 +93,9 @@ export interface BrowserViewHandle {
 	reload(): void;
 	stop(): void;
 	setBounds(bounds: BrowserBounds | null): void;
+	find(query: string, action: 'start' | 'next' | 'previous'): number;
+	stopFind(): void;
+	focusPage(): void;
 	destroy(): void;
 	driver?: PageDriver;
 }
@@ -141,7 +153,10 @@ const QUIET_MS = 5000;
 const ACTIVITY_LIMIT = 20;
 const ACTIVITY_TEXT = 200;
 
-type State = Omit<BrowserSnapshot, 'origin' | 'security' | 'agent'>;
+type State = Omit<
+	BrowserSnapshot,
+	'origin' | 'security' | 'agent' | 'findTarget'
+>;
 
 const closedState = (projectId: string, sequence: number): State => ({
 	projectId,
@@ -170,6 +185,9 @@ export class BrowserService {
 	private viewProfile: BrowserProfileRef | null = null;
 	private committed: {url: string; title: string} | null = null;
 	private bounds: BrowserBounds | null | undefined;
+	private findTarget = 1;
+	private search: {query: string; nativeId: number; requestId: number} | null =
+		null;
 	private state: State = closedState('', 0);
 	private agentQueue: Promise<unknown> = Promise.resolve();
 	private readonly cancelled = new Set<AgentCancellation>();
@@ -491,6 +509,7 @@ export class BrowserService {
 			this.publish();
 			throw new IpcFailure('UNAVAILABLE', 'The browser could not start');
 		}
+		this.retireFind();
 		this.state = {
 			...this.state,
 			status: 'loading',
@@ -589,6 +608,10 @@ export class BrowserService {
 						: 'Only http and https pages open here',
 				);
 			}
+			if (this.findView()) {
+				this.retireFind();
+				this.publish();
+			}
 		}
 		if (action === 'back') view.goBack();
 		else if (action === 'forward') view.goForward();
@@ -601,9 +624,56 @@ export class BrowserService {
 		this.check(projectId);
 		if (bounds && !validBounds(bounds))
 			throw new IpcFailure('VALIDATION', 'Invalid browser dimensions');
+		const wasSearchable = Boolean(this.findView());
 		this.bounds = bounds;
+		const searchable = Boolean(this.findView());
+		if (wasSearchable && !searchable) this.retireFind();
 		this.view?.setBounds(bounds);
+		if (wasSearchable !== searchable) this.publish();
 		return null;
+	}
+
+	find(request: BrowserFindRequest): null {
+		this.check(request.projectId);
+		const view = this.findView();
+		if (!view || request.target !== this.findTarget)
+			throw new IpcFailure('DENIED', 'The browser page is no longer visible');
+		if (request.action === 'stop') {
+			this.stopFind();
+			if (request.focusPage) view.focusPage();
+			return null;
+		}
+		const query =
+			request.action === 'start' ? request.query : this.search?.query;
+		if (query === undefined)
+			throw new IpcFailure('UNAVAILABLE', 'Start a page search first');
+		const nativeId = view.find(query, request.action);
+		this.search = {query, nativeId, requestId: request.requestId};
+		return null;
+	}
+
+	private findView(): BrowserViewHandle | undefined {
+		if (
+			this.closed ||
+			this.state.projectId !== this.activeId ||
+			!this.bounds?.width ||
+			!this.bounds.height ||
+			this.state.status !== 'ready' ||
+			this.state.url === null
+		)
+			return;
+		return this.view;
+	}
+
+	private stopFind(): void {
+		if (!this.search) return;
+		this.search = null;
+		this.view?.stopFind();
+	}
+
+	private retireFind(): void {
+		++this.findTarget;
+		this.stopFind();
 	}
 
 	closeView({projectId}: BrowserRequests['close']): BrowserSnapshot {
@@ -739,8 +809,9 @@ export class BrowserService {
 				return checkPage(url, {publicSites: this.options.publicSites()})
 					.allowed;
 			},
-			navigated: page => {
+			navigated: (page, didNavigate) => {
 				if (!live()) return;
+				if (didNavigate) this.retireFind();
 				const verdict = checkPage(page.url, {
 					publicSites: this.options.publicSites(),
 				});
@@ -768,12 +839,44 @@ export class BrowserService {
 			},
 			loading: loading => {
 				if (!live()) return;
-				if (loading)
+				if (loading) {
+					this.retireFind();
 					this.state = {...this.state, status: 'loading', reason: null};
-				else if (this.state.status === 'loading')
+				} else if (this.state.status === 'loading')
 					this.state = {...this.state, status: 'ready'};
 				else return;
 				this.publish();
+			},
+			openFind: () => {
+				const projectId = this.state.projectId;
+				if (!live() || !this.findView() || !this.options.project(projectId))
+					return false;
+				this.options.emit({
+					type: 'find-open',
+					projectId,
+					target: this.findTarget,
+				});
+				return true;
+			},
+			foundInPage: result => {
+				const search = this.search;
+				if (
+					!search ||
+					!live() ||
+					!this.findView() ||
+					!result.finalUpdate ||
+					search.nativeId !== result.requestId
+				)
+					return;
+				const matches = boundedCount(result.matches, BROWSER_FIND_MATCH_LIMIT);
+				this.options.emit({
+					type: 'find-result',
+					projectId: this.state.projectId,
+					target: this.findTarget,
+					requestId: search.requestId,
+					matches,
+					activeMatch: boundedCount(result.activeMatchOrdinal, matches),
+				});
 			},
 			request: (method, url) => {
 				const acting = this.holding();
@@ -863,6 +966,7 @@ export class BrowserService {
 			},
 			failed: () => {
 				if (!live()) return;
+				this.retireFind();
 				this.state = {
 					...this.state,
 					status: 'failed',
@@ -904,6 +1008,7 @@ export class BrowserService {
 	}
 
 	private destroyView(): void {
+		this.retireFind();
 		const view = this.view;
 		const partition = this.viewPartition;
 		const incognito = this.viewProfile?.kind === 'incognito';
@@ -926,6 +1031,7 @@ export class BrowserService {
 		const {url} = this.state;
 		return {
 			...this.state,
+			findTarget: this.findView() ? this.findTarget : null,
 			origin: url === null ? null : pageOrigin(url),
 			security: url === null ? null : pageSecurity(url),
 			agent: {
@@ -959,6 +1065,10 @@ export class BrowserService {
 
 function bounded(value: string, limit: number): string {
 	return value.length > limit ? value.slice(0, limit) : value;
+}
+
+function boundedCount(value: number, limit: number): number {
+	return Number.isInteger(value) ? Math.min(limit, Math.max(0, value)) : 0;
 }
 
 function validBounds(bounds: BrowserBounds): boolean {

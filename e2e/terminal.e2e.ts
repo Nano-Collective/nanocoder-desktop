@@ -404,6 +404,115 @@ test('TERM-12 agent command approval metadata never starts or writes the user PT
 	}
 });
 
+test('TERM-06/09/11 terminal find highlights scrollback and releases focus and search state', async () => {
+	test.skip(process.platform === 'win32', 'POSIX terminal fixture');
+	const errors: string[] = [];
+	page.on('pageerror', error => errors.push(error.message));
+	await openSeededProject(page, path.join(work, 'project'));
+	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
+	await page.getByRole('button', {name: 'start terminal', exact: true}).click();
+	const terminal = page.getByRole('textbox', {name: 'your terminal input'});
+	await expect(terminal).toBeFocused();
+	const view = page.locator('.terminal-view');
+	const fixture = path.join(work, 'find-output.cjs');
+	writeFileSync(
+		fixture,
+		`console.log('nc75.match first\\n' + 'fixture row\\n'.repeat(50) + 'nc75.match last\\n' + 'end of fixture');`,
+	);
+	const writeFixture = async () => {
+		await call('write', {
+			projectId,
+			data: `"${process.execPath}" "${fixture}"\r`,
+		});
+		await expect(view).toContainText('end of fixture');
+	};
+	await writeFixture();
+	await expect(view).not.toContainText('nc75.match first');
+	const findKey = process.platform === 'darwin' ? 'Meta+f' : 'Control+f';
+	const input = page.getByRole('searchbox', {name: 'find in terminal'});
+	const bar = page.getByRole('search').filter({has: input});
+	const status = bar.getByRole('status');
+	const decorations = view.locator('.xterm-find-result-decoration');
+	const search = async () => {
+		await terminal.press(findKey);
+		await expect(input).toBeFocused();
+		await expect(input).toHaveValue('');
+		await input.fill('NC75.MATCH');
+		await expect(status).toHaveText('1 of 2 · terminal scrollback');
+	};
+
+	await search();
+	await expect(view).toContainText('nc75.match first');
+	await expect(decorations.first()).toBeVisible();
+	await expect(decorations.first()).toHaveCSS('outline-style', 'solid');
+	await expect(
+		page.getByRole('searchbox', {name: 'find in conversation'}),
+	).toHaveCount(0);
+	await input.press('Enter');
+	await expect(status).toHaveText('2 of 2 · terminal scrollback');
+	await expect(view).toContainText('nc75.match last');
+	await input.press('Shift+Enter');
+	await expect(status).toHaveText('1 of 2 · terminal scrollback');
+	await input.fill('nc75[.]match');
+	await expect(status).toHaveText('no matches in terminal scrollback');
+	await expect(decorations).toHaveCount(0);
+	await expect(bar.getByRole('button', {name: 'next match'})).toBeDisabled();
+	await bar.getByRole('button', {name: 'close find'}).press('Escape');
+	await expect(input).toHaveCount(0);
+	await expect(terminal).toBeFocused();
+
+	await search();
+	await page.getByRole('button', {name: 'terminal options'}).click();
+	await page.getByRole('button', {name: 'Clear output', exact: true}).click();
+	await expect(input).toHaveCount(0);
+	await expect(decorations).toHaveCount(0);
+	await expect(view).not.toContainText('nc75.match');
+	await page.getByRole('button', {name: 'focus your terminal'}).click();
+	await writeFixture();
+	await search();
+	await page.getByRole('button', {name: 'terminal options'}).click();
+	await page.getByRole('button', {name: 'Restart terminal'}).click();
+	await expect(input).toHaveCount(0);
+	await expect(decorations).toHaveCount(0);
+	await expect(terminal).toBeFocused();
+	await expect(view).not.toContainText('nc75.match');
+
+	await writeFixture();
+	await search();
+	await page.getByRole('button', {name: 'stop', exact: true}).click();
+	await expect(input).toHaveCount(0);
+	await expect(decorations).toHaveCount(0);
+	await expect(view).not.toContainText('nc75.match');
+
+	await page.getByRole('button', {name: 'start terminal', exact: true}).click();
+	await expect(terminal).toBeFocused();
+	await writeFixture();
+	await search();
+	const nextProject = path.join(work, 'find-replacement');
+	mkdirSync(nextProject);
+	await app.evaluate(({dialog}, root) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [root],
+		})) as typeof dialog.showOpenDialog;
+	}, nextProject);
+	await page.getByRole('button', {name: 'switch project'}).click();
+	await page.getByRole('button', {name: /add project folder/}).click();
+	await expect(page.getByLabel('project trust feedback')).toContainText(
+		'project ready: find-replacement',
+	);
+	await expect(input).toHaveCount(0);
+	await expect(decorations).toHaveCount(0);
+	await page.getByRole('button', {name: 'focus your terminal'}).click();
+	await terminal.press(findKey);
+	await expect(input).toHaveValue('');
+	await input.fill('nc75.match');
+	await expect(status).toHaveText('no matches in terminal scrollback');
+	await input.press('Escape');
+	await expect(terminal).toBeFocused();
+	expect(errors).toEqual([]);
+});
+
 test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and stops without trapping focus', async () => {
 	test.skip(
 		process.platform === 'win32',
@@ -829,4 +938,27 @@ test('TERM-07 output past the cap keeps the reader scrolled back', async () => {
 	).toBeVisible();
 	expect(await rows.innerText()).not.toContain('MORE');
 	expect(await rows.innerText()).toBe(before);
+
+	await page.getByRole('button', {name: 'focus your terminal'}).click();
+	const terminal = page.getByRole('textbox', {name: 'your terminal input'});
+	await terminal.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
+	const input = page.getByRole('searchbox', {name: 'find in terminal'});
+	await expect(input).toBeFocused();
+	await input.fill('FIRST_DONE');
+	await expect(
+		page.getByRole('search').filter({has: input}).getByRole('status'),
+	).toHaveText('1 of 1 · terminal scrollback');
+	await expect(rows).toContainText('FIRST_DONE');
+	const findBar = page.getByRole('search').filter({has: input});
+	await input.fill('LINE');
+	await expect(findBar.locator('.find-bar-count')).toHaveText(
+		/^(?:\d+\/)?1,000\+$/,
+	);
+	await input.press('Shift+Enter');
+	await expect(findBar.locator('.find-bar-count')).toHaveText('1,000+');
+	await expect(findBar.getByRole('status')).toHaveText(
+		'at least 1,000 matches · terminal scrollback',
+	);
+	await input.press('Escape');
+	await expect(terminal).toBeFocused();
 });

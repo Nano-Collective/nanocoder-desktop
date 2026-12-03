@@ -41,7 +41,7 @@ export function ShortcutsList({
 				);
 			})}
 			<ShortcutRow
-				label="find in conversation or open diff"
+				label="find in focused panel or conversation"
 				keys={<kbd>{formatKeyboardChord('Mod+F', mac)}</kbd>}
 			/>
 			<ShortcutRow
