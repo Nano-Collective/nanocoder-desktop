@@ -175,7 +175,12 @@ for (const section of [
 	test(`the ${section} section shows alone, in a panel named by its selected tab`, t => {
 		const html = render(section);
 		t.is(count(html, 'role="tabpanel"'), 1);
-		t.is(count(html, 'aria-selected="true"'), 1);
+		t.is(
+			(html.match(/<[^>]*role="tab"[^>]*>/g) ?? []).filter(tag =>
+				tag.includes('aria-selected="true"'),
+			).length,
+			1,
+		);
 		const attrs = findTab(html, section);
 		const tabId = attrs?.match(/id="([^"]+)"/)?.[1];
 		t.truthy(tabId);

@@ -107,8 +107,6 @@ function Appearance({
 >) {
 	const {theme} = settings;
 	const themeLabel = React.useId();
-	const bodyFontId = React.useId();
-	const codeFontId = React.useId();
 	return (
 		<>
 			<section className="settings-preference">
@@ -149,40 +147,36 @@ function Appearance({
 				<h4>Typography</h4>
 				<div className="font-choices">
 					<div className="font-choice">
-						<label htmlFor={bodyFontId}>Body font</label>
+						<span>Body font</span>
 						<span className="font-sample">
 							Review the changes before sending.
 						</span>
-						<select
-							id={bodyFontId}
+						<Dropdown
+							aria-label="Body font"
 							value={settings.bodyFont}
-							onChange={event =>
+							options={bodyFonts.map(font => ({value: font, label: font}))}
+							placement="down"
+							onChange={value =>
 								void onUpdateSettings({
-									bodyFont: bodyFonts[event.currentTarget.selectedIndex],
+									bodyFont: value as (typeof bodyFonts)[number],
 								})
 							}
-						>
-							{bodyFonts.map(font => (
-								<option key={font}>{font}</option>
-							))}
-						</select>
+						/>
 					</div>
 					<div className="font-choice">
-						<label htmlFor={codeFontId}>Code font</label>
+						<span>Code font</span>
 						<code className="font-sample">const changedFiles = 3;</code>
-						<select
-							id={codeFontId}
+						<Dropdown
+							aria-label="Code font"
 							value={settings.codeFont}
-							onChange={event =>
+							options={codeFonts.map(font => ({value: font, label: font}))}
+							placement="down"
+							onChange={value =>
 								void onUpdateSettings({
-									codeFont: codeFonts[event.currentTarget.selectedIndex],
+									codeFont: value as (typeof codeFonts)[number],
 								})
 							}
-						>
-							{codeFonts.map(font => (
-								<option key={font}>{font}</option>
-							))}
-						</select>
+						/>
 					</div>
 				</div>
 			</section>
