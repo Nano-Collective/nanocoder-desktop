@@ -33,10 +33,13 @@ Let the user run, test and inspect the project in one PTY tied to the project ro
 ### Find in scrollback
 
 When the running terminal input has focus, `Cmd+F` on macOS or `Ctrl+F`
-elsewhere opens an inline search of the existing xterm scrollback. Enter and
+elsewhere opens an inline search of the normal xterm scrollback. The query
+matches literal text without regard to case. Enter and
 Shift+Enter move through matches. Escape closes Find and returns focus to
-terminal input. Clear, stop, restart, closing the dock and switching projects
-also clear the query and highlights. Find works entirely in renderer memory
+terminal input. Switching terminal buffers closes Find and clears the query
+and highlights. The alternate screen keeps the shortcut for the terminal.
+Clear, stop, restart, closing the dock and switching projects also clear the
+query and highlights. Find works entirely in renderer memory
 over the bounded terminal display (`TERM-09`, `TERM-11`).
 
 ### Shell discovery

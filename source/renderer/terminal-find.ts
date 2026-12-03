@@ -35,8 +35,16 @@ export class TerminalFind {
 			this.active = {addon, results};
 		}
 		const {addon} = this.active;
-		const term = query.slice(0, terminalFindQueryLimit);
-		const options = {...this.options, incremental: direction === 'query'};
+		// The addon's plain search lowercases the line and can shift match offsets.
+		const term = query
+			.slice(0, terminalFindQueryLimit)
+			.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+		const options = {
+			...this.options,
+			regex: true,
+			caseSensitive: false,
+			incremental: direction === 'query',
+		};
 		if (direction === 'previous') addon.findPrevious(term, options);
 		else addon.findNext(term, options);
 	}

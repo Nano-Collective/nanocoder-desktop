@@ -70,7 +70,8 @@ export interface BrowserViewHooks {
 	frame(url: string): boolean;
 	// Whether a request from the page may go ahead; only agent actions restrict it, and may ask.
 	request(method: string, url: string): boolean | Promise<boolean>;
-	navigated(page: BrowserPage, didNavigate?: boolean): void;
+	navigationStarted(): void;
+	navigated(page: BrowserPage, kind?: 'document' | 'in-page'): void;
 	loading(loading: boolean): void;
 	openFind(): boolean;
 	foundInPage(result: {
@@ -178,6 +179,7 @@ export class BrowserService {
 	private openSeq = 0;
 	private blockedOpen = 0;
 	private committedOpen = 0;
+	private opening = false;
 	private blockedCount = 0;
 	private downloadCount = 0;
 	private view: BrowserViewHandle | undefined;
@@ -186,6 +188,8 @@ export class BrowserService {
 	private committed: {url: string; title: string} | null = null;
 	private bounds: BrowserBounds | null | undefined;
 	private findTarget = 1;
+	private findDocument: string | null = null;
+	private navigating = false;
 	private search: {query: string; nativeId: number; requestId: number} | null =
 		null;
 	private state: State = closedState('', 0);
@@ -509,7 +513,8 @@ export class BrowserService {
 			this.publish();
 			throw new IpcFailure('UNAVAILABLE', 'The browser could not start');
 		}
-		this.retireFind();
+		this.beginNavigation();
+		this.opening = true;
 		this.state = {
 			...this.state,
 			status: 'loading',
@@ -526,6 +531,8 @@ export class BrowserService {
 			throw this.failOpen(openId);
 		}
 		if (this.stale(generation, openId)) throw this.changed();
+		this.opening = false;
+		this.navigating = false;
 		if (outcome === 'aborted') {
 			if (this.blockedOpen === openId) throw this.failOpen(openId);
 			return this.cancelOpen(openId, previous);
@@ -549,6 +556,8 @@ export class BrowserService {
 
 	private failOpen(openId: number): IpcFailure {
 		const blocked = this.blockedOpen === openId;
+		this.opening = false;
+		this.loseFindDocument();
 		this.state = {
 			...this.state,
 			status: 'failed',
@@ -608,8 +617,8 @@ export class BrowserService {
 						: 'Only http and https pages open here',
 				);
 			}
-			if (this.findView()) {
-				this.retireFind();
+			if (action === 'reload') {
+				this.beginNavigation();
 				this.publish();
 			}
 		}
@@ -658,8 +667,10 @@ export class BrowserService {
 			this.state.projectId !== this.activeId ||
 			!this.bounds?.width ||
 			!this.bounds.height ||
-			this.state.status !== 'ready' ||
-			this.state.url === null
+			(this.state.status !== 'ready' && this.state.status !== 'loading') ||
+			this.navigating ||
+			this.findDocument === null ||
+			this.state.url !== this.findDocument
 		)
 			return;
 		return this.view;
@@ -674,6 +685,18 @@ export class BrowserService {
 	private retireFind(): void {
 		++this.findTarget;
 		this.stopFind();
+	}
+
+	private beginNavigation(): void {
+		if (this.navigating) return;
+		this.navigating = true;
+		this.retireFind();
+	}
+
+	private loseFindDocument(): void {
+		this.navigating = false;
+		this.findDocument = null;
+		this.retireFind();
 	}
 
 	closeView({projectId}: BrowserRequests['close']): BrowserSnapshot {
@@ -809,12 +832,26 @@ export class BrowserService {
 				return checkPage(url, {publicSites: this.options.publicSites()})
 					.allowed;
 			},
-			navigated: (page, didNavigate) => {
+			navigationStarted: () => {
+				if (!live() || this.navigating) return;
+				this.beginNavigation();
+				this.publish();
+			},
+			navigated: (page, kind) => {
 				if (!live()) return;
-				if (didNavigate) this.retireFind();
+				const url = bounded(page.url, URL_LIMIT);
+				const openedInPage =
+					kind === 'in-page' && this.opening && url === this.state.url;
+				if (this.navigating && kind !== 'document' && !openedInPage) return;
+				if (kind) this.retireFind();
 				const verdict = checkPage(page.url, {
 					publicSites: this.options.publicSites(),
 				});
+				if (kind === 'document' || openedInPage) this.navigating = false;
+				if (kind === 'document') {
+					this.findDocument = verdict.allowed ? url : null;
+				} else if (kind === 'in-page' && this.findDocument !== null)
+					this.findDocument = verdict.allowed ? url : null;
 				if (!verdict.allowed) {
 					if (verdict.reason === 'public-off') {
 						this.block(page.url, verdict.reason);
@@ -824,12 +861,12 @@ export class BrowserService {
 				}
 				this.committedOpen = this.openSeq;
 				this.committed = {
-					url: bounded(page.url, URL_LIMIT),
+					url,
 					title: bounded(page.title, TITLE_LIMIT),
 				};
 				this.state = {
 					...this.state,
-					url: bounded(page.url, URL_LIMIT),
+					url,
 					title: bounded(page.title, TITLE_LIMIT),
 					canGoBack: page.canGoBack,
 					canGoForward: page.canGoForward,
@@ -839,12 +876,13 @@ export class BrowserService {
 			},
 			loading: loading => {
 				if (!live()) return;
-				if (loading) {
-					this.retireFind();
+				const endedNavigation = !loading && !this.opening && this.navigating;
+				if (endedNavigation) this.navigating = false;
+				if (loading)
 					this.state = {...this.state, status: 'loading', reason: null};
-				} else if (this.state.status === 'loading')
+				else if (this.state.status === 'loading')
 					this.state = {...this.state, status: 'ready'};
-				else return;
+				else if (!endedNavigation) return;
 				this.publish();
 			},
 			openFind: () => {
@@ -966,7 +1004,7 @@ export class BrowserService {
 			},
 			failed: () => {
 				if (!live()) return;
-				this.retireFind();
+				this.loseFindDocument();
 				this.state = {
 					...this.state,
 					status: 'failed',
@@ -1008,7 +1046,8 @@ export class BrowserService {
 	}
 
 	private destroyView(): void {
-		this.retireFind();
+		this.opening = false;
+		this.loseFindDocument();
 		const view = this.view;
 		const partition = this.viewPartition;
 		const incognito = this.viewProfile?.kind === 'incognito';

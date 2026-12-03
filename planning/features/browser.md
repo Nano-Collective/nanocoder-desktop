@@ -45,11 +45,15 @@ Shift+Enter move through matches. Escape stops the search, clears highlights
 and returns focus to the native page. This extends `BRW-02` in [#75](https://github.com/Nano-Collective/nanocoder-desktop/issues/75).
 
 Main resolves the visible page of the active project and checks the page's
-opaque target on each request. The query is limited to 256 UTF-16 code units.
+opaque target on each request. Find is available once the main document
+commits and while its resources are still loading. The query is limited to
+256 UTF-16 code units.
 Results carry a request ID, match count and active match ordinal, bounded at
-100,000. The bar shows `100,000+` at that limit. Navigation, hiding the
-viewport, project or profile switches, closure and disposal revoke the
-previous target and clear its search. The renderer drops results for any
+100,000. The bar shows `100,000+` at that limit. Starting main-frame
+navigation, hiding the viewport, project or profile switches, closure and
+disposal revoke the previous target and clear its search. If navigation is
+cancelled and the current document remains visible, it receives a fresh
+target. The renderer drops results for any
 other project, target or request.
 Queries and results are kept in memory for the current search.
 

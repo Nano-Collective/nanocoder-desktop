@@ -94,7 +94,7 @@ export function createElectronViewFactory(
 		};
 		contents.on('will-navigate', guard);
 		contents.on('will-redirect', guard);
-		const page = (didNavigate: boolean) =>
+		const page = (kind?: 'document' | 'in-page') =>
 			hooks.navigated(
 				{
 					url: contents.getURL(),
@@ -102,13 +102,16 @@ export function createElectronViewFactory(
 					canGoBack: contents.navigationHistory.canGoBack(),
 					canGoForward: contents.navigationHistory.canGoForward(),
 				},
-				didNavigate,
+				kind,
 			);
-		contents.on('did-navigate', () => page(true));
-		contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
-			if (isMainFrame) page(true);
+		contents.on('did-start-navigation', ({isMainFrame, isSameDocument}) => {
+			if (isMainFrame && !isSameDocument) hooks.navigationStarted();
 		});
-		contents.on('page-title-updated', () => page(false));
+		contents.on('did-navigate', () => page('document'));
+		contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
+			if (isMainFrame) page('in-page');
+		});
+		contents.on('page-title-updated', () => page());
 		contents.on('did-start-loading', () => hooks.loading(true));
 		contents.on('did-stop-loading', () => hooks.loading(false));
 		contents.on('found-in-page', (_event, result) => hooks.foundInPage(result));

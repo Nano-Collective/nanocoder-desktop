@@ -513,6 +513,109 @@ test('TERM-06/09/11 terminal find highlights scrollback and releases focus and s
 	expect(errors).toEqual([]);
 });
 
+test('#75 TERM-09/11 terminal find yields to the alternate screen and resets on buffer switches', async () => {
+	test.skip(process.platform === 'win32', 'POSIX terminal fixture');
+	await openSeededProject(page, path.join(work, 'project'));
+	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
+	await page.getByRole('button', {name: 'start terminal', exact: true}).click();
+	const terminal = page.getByRole('textbox', {name: 'your terminal input'});
+	await expect(terminal).toBeFocused();
+	const view = page.locator('.terminal-view');
+	const input = page.getByRole('searchbox', {name: 'find in terminal'});
+	const findKey = process.platform === 'darwin' ? 'Meta+f' : 'Control+f';
+	const fixture = path.join(work, 'alternate-screen.cjs');
+	const enterAlternateScreen = () =>
+		call('write', {projectId, data: `"${process.execPath}" "${fixture}"\r`});
+	writeFileSync(
+		fixture,
+		`process.stdin.setRawMode(true);
+		process.stdin.on('data', data => {
+			if (data.includes(113)) {
+				process.stdout.write('\\x1b[?1049l', () => process.exit());
+			}
+			if (data.includes(6)) process.stdout.write('alternate received Ctrl+F\\r\\n');
+		});
+		process.stdout.write('\\x1b[?1049h\\x1b[Halternate screen ready\\r\\n');`,
+	);
+	await call('write', {projectId, data: "printf 'normal screen marker\\n'\r"});
+	await expect(view).toContainText('normal screen marker');
+	await terminal.press(findKey);
+	await input.fill('normal screen marker');
+	await expect(
+		view.locator('.xterm-find-result-decoration').first(),
+	).toBeVisible();
+	await enterAlternateScreen();
+	await expect(view).toContainText('alternate screen ready');
+	await expect(input).toHaveCount(0);
+	await expect(view.locator('.xterm-find-result-decoration')).toHaveCount(0);
+	await expect(terminal).toBeFocused();
+	await terminal.press(findKey);
+	if (process.platform !== 'darwin')
+		await expect(view).toContainText('alternate received Ctrl+F');
+	await expect(input).toHaveCount(0);
+	await expect(
+		page.getByRole('searchbox', {name: 'find in conversation'}),
+	).toHaveCount(0);
+	await terminal.press('q');
+	await expect(view).not.toContainText('alternate screen ready');
+	await expect(terminal).toBeFocused();
+	await terminal.press(findKey);
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue('');
+	await input.fill('alternate screen ready');
+	await expect(
+		page.getByRole('status').filter({hasText: 'terminal scrollback'}),
+	).toHaveText('no matches in terminal scrollback');
+	const toolbar = page.getByRole('button', {name: 'focus your terminal'});
+	await toolbar.focus();
+	await enterAlternateScreen();
+	await expect(view).toContainText('alternate screen ready');
+	await expect(input).toHaveCount(0);
+	await expect(toolbar).toBeFocused();
+	await call('write', {projectId, data: 'q'});
+	await expect(view).not.toContainText('alternate screen ready');
+	await expect(toolbar).toBeFocused();
+});
+
+test('#75 TERM-09 terminal find highlights the right cells after İ and treats punctuation literally', async () => {
+	test.skip(process.platform === 'win32', 'POSIX terminal fixture');
+	await openSeededProject(page, path.join(work, 'project'));
+	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
+	await page.getByRole('button', {name: 'start terminal', exact: true}).click();
+	const terminal = page.getByRole('textbox', {name: 'your terminal input'});
+	await expect(terminal).toBeFocused();
+	const view = page.locator('.terminal-view');
+	const marker = '.[x](y){2}^$+*?|\\';
+	const fixture = path.join(work, 'unicode-search.cjs');
+	writeFileSync(fixture, `console.log(${JSON.stringify(`İERROR ${marker}`)});`);
+	await call('write', {
+		projectId,
+		data: `"${process.execPath}" "${fixture}"\r`,
+	});
+	await expect(view).toContainText(`İERROR ${marker}`);
+	await terminal.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
+	const input = page.getByRole('searchbox', {name: 'find in terminal'});
+	const status = page
+		.getByRole('status')
+		.filter({hasText: 'terminal scrollback'});
+	const decoration = view.locator('.xterm-find-result-decoration').first();
+	await input.fill('error');
+	await expect(status).toHaveText('1 of 1 · terminal scrollback');
+	await expect(decoration).toBeVisible();
+	const startColumn = () =>
+		decoration.evaluate(element =>
+			Math.round(
+				Number.parseFloat(element.style.left) /
+					(Number.parseFloat(element.style.width) / 5),
+			),
+		);
+	await expect.poll(startColumn).toBe(1);
+	await input.fill(marker);
+	await expect(status).toHaveText('1 of 1 · terminal scrollback');
+	await input.fill('err.r');
+	await expect(status).toHaveText('no matches in terminal scrollback');
+});
+
 test('TERM-02/04/06/11 mounted terminal types, escapes, restarts, clears and stops without trapping focus', async () => {
 	test.skip(
 		process.platform === 'win32',

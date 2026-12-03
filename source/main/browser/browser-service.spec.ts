@@ -32,6 +32,7 @@ function fixture(
 	t: ExecutionContext,
 	options: {
 		failCreate?: boolean;
+		commitLoads?: boolean;
 		publicSites?: boolean;
 		delay?: (ms: number) => Promise<void>;
 		policy?: AgentPolicy;
@@ -102,7 +103,14 @@ function fixture(
 			return {
 				load: url => {
 					view.loads.push(url);
-					if (!holdLoads) return Promise.resolve('loaded' as const);
+					if (!holdLoads) {
+						if (options.commitLoads)
+							hooks.navigated(
+								{url, title: '', canGoBack: false, canGoForward: false},
+								'document',
+							);
+						return Promise.resolve('loaded' as const);
+					}
 					return new Promise<'loaded' | 'aborted'>((resolve, reject) =>
 						settled.push({resolve, reject}),
 					);
@@ -186,7 +194,7 @@ test('#74 only the current visible view may route a native browser shortcut', as
 });
 
 test('#75 BRW-01 only the currently visible page can be searched or refocused', async t => {
-	const {service, views} = fixture(t);
+	const {service, views} = fixture(t, {commitLoads: true});
 	const projectId = first;
 	service.activate(projectId);
 	const open = () => service.open({projectId, url: 'http://localhost:3000/'});
@@ -241,7 +249,7 @@ test('#75 BRW-01 only the currently visible page can be searched or refocused', 
 });
 
 test('#75 SEC-12 only bounded final match metadata for the latest request is emitted', async t => {
-	const {service, views, events} = fixture(t);
+	const {service, views, events} = fixture(t, {commitLoads: true});
 	const projectId = first;
 	service.activate(projectId);
 	service.setBounds({projectId, bounds: {x: 0, y: 0, width: 500, height: 300}});
@@ -303,7 +311,7 @@ test('#75 SEC-12 only bounded final match metadata for the latest request is emi
 });
 
 test('#75 BRW-02 navigation ends find even at the same address and late results are dropped', async t => {
-	const {service, views, events} = fixture(t);
+	const {service, views, events} = fixture(t, {commitLoads: true});
 	const projectId = first;
 	const url = 'http://localhost:3000/';
 	service.activate(projectId);
@@ -329,7 +337,7 @@ test('#75 BRW-02 navigation ends find even at the same address and late results 
 	views[0].hooks.loading(false);
 	const reloadedTarget = service.get({projectId}).findTarget as number;
 	service.find({...start, target: reloadedTarget});
-	views[0].hooks.navigated(page, true);
+	views[0].hooks.navigated(page, 'in-page');
 	t.deepEqual(views[0].calls, ['stopFind', 'reload', 'stopFind']);
 	t.is(
 		code(t.throws(() => service.find({...start, target: reloadedTarget}))),
@@ -345,8 +353,103 @@ test('#75 BRW-02 navigation ends find even at the same address and late results 
 	t.is(events.length, count);
 });
 
+test('#75 BRW-02 a committed main frame is searchable while resources are loading', async t => {
+	const {service, views, hold, events} = fixture(t);
+	const projectId = first;
+	const url = 'http://localhost:3000/';
+	hold();
+	service.activate(projectId);
+	service.setBounds({projectId, bounds: {x: 0, y: 0, width: 500, height: 300}});
+	const opening = service.open({projectId, url});
+	const view = views[0];
+	t.is(service.get({projectId}).findTarget, null);
+	const page = {url, title: 'Page', canGoBack: false, canGoForward: false};
+	view.hooks.navigated(page, 'document');
+	const committed = service.get({projectId});
+	t.is(committed.status, 'loading');
+	t.is(typeof committed.findTarget, 'number');
+	const target = committed.findTarget as number;
+	t.true(view.hooks.openFind());
+	service.find({
+		projectId,
+		target,
+		action: 'start',
+		query: 'page',
+		requestId: 1,
+	});
+	view.hooks.loading(true);
+	view.hooks.foundInPage({
+		requestId: 1,
+		matches: 2,
+		activeMatchOrdinal: 1,
+		finalUpdate: true,
+	});
+	t.like(events.at(-1), {type: 'find-result', target, matches: 2});
+	view.hooks.loading(false);
+	view.finish();
+	t.is((await opening).findTarget, target);
+});
+
+test('#75 BRW-02 a provisional navigation revokes Find and an abort restores a fresh target', async t => {
+	const {service, views, hold, events} = fixture(t, {commitLoads: true});
+	const projectId = first;
+	const url = 'http://localhost:3000/';
+	service.activate(projectId);
+	service.setBounds({projectId, bounds: {x: 0, y: 0, width: 500, height: 300}});
+	const {findTarget} = await service.open({projectId, url});
+	const request = {
+		projectId,
+		target: findTarget as number,
+		action: 'start',
+		query: 'page',
+		requestId: 1,
+	} as const;
+	service.find(request);
+	const {hooks, calls} = views[0];
+	hooks.navigationStarted();
+	t.is(service.get({projectId}).findTarget, null);
+	t.deepEqual(calls, ['stopFind']);
+	t.false(hooks.openFind());
+	t.is(code(t.throws(() => service.find(request))), 'DENIED');
+	const eventCount = events.length;
+	hooks.foundInPage({
+		requestId: 1,
+		matches: 1,
+		activeMatchOrdinal: 1,
+		finalUpdate: true,
+	});
+	t.is(events.length, eventCount);
+	hooks.loading(true);
+	hooks.loading(false);
+	const restored = service.get({projectId}).findTarget as number;
+	t.is(typeof restored, 'number');
+	t.not(restored, findTarget);
+
+	hold();
+	const opening = service.open({projectId, url: `${url}slow`});
+	hooks.navigated({
+		url,
+		title: 'Outgoing title',
+		canGoBack: false,
+		canGoForward: false,
+	});
+	hooks.loading(false);
+	t.is(service.get({projectId}).findTarget, null);
+	views[0].abort();
+	t.like(await opening, {url, status: 'ready'});
+	t.not(service.get({projectId}).findTarget, restored);
+	t.true(hooks.openFind());
+
+	hooks.navigationStarted();
+	hooks.loading(true);
+	hooks.failed();
+	hooks.loading(false);
+	t.like(service.get({projectId}), {status: 'failed', findTarget: null});
+	t.false(hooks.openFind());
+});
+
 test('#75 BRW-01 replacements refuse stale search and focus while disposal clears native find', async t => {
-	const {service, views, events} = fixture(t);
+	const {service, views, events} = fixture(t, {commitLoads: true});
 	const url = 'http://localhost:3000/';
 	service.activate(first);
 	service.setBounds({
@@ -377,6 +480,12 @@ test('#75 BRW-01 replacements refuse stale search and focus while disposal clear
 	t.deepEqual(views[1].calls, []);
 	service.find({...start, target: replacement.findTarget as number});
 	const count = events.length;
+	views[0].hooks.navigationStarted();
+	views[0].hooks.navigated(
+		{url, title: 'Old', canGoBack: false, canGoForward: false},
+		'document',
+	);
+	views[0].hooks.failed();
 	views[0].hooks.foundInPage({
 		requestId: 1,
 		matches: 3,
@@ -418,7 +527,7 @@ test('#75 BRW-01 replacements refuse stale search and focus while disposal clear
 });
 
 test('#75 BRW-01 a native Find request opens the bar only for its current visible view', async t => {
-	const {service, views, events} = fixture(t);
+	const {service, views, events} = fixture(t, {commitLoads: true});
 	const projectId = first;
 	const url = 'http://localhost:3000/';
 	service.activate(projectId);
@@ -882,12 +991,15 @@ test('BRW-02 stopping after the page committed keeps that page', async t => {
 		url: 'http://localhost:3000/slow',
 	});
 	await Promise.resolve();
-	f.views[0].hooks.navigated({
-		url: 'http://localhost:3000/slow',
-		title: 'Slow',
-		canGoBack: false,
-		canGoForward: false,
-	});
+	f.views[0].hooks.navigated(
+		{
+			url: 'http://localhost:3000/slow',
+			title: 'Slow',
+			canGoBack: false,
+			canGoForward: false,
+		},
+		'document',
+	);
 	f.views[0].abort();
 	const snapshot = await pending;
 	t.is(snapshot.status, 'ready');
@@ -1363,12 +1475,15 @@ test('BRW-10 the page reported to the chat is the committed one with its own tit
 		url: 'http://localhost:3000/a',
 		title: 'Page A',
 	});
-	f.views[0].hooks.navigated({
-		url: 'http://localhost:3000/b',
-		title: 'Page B',
-		canGoBack: true,
-		canGoForward: false,
-	});
+	f.views[0].hooks.navigated(
+		{
+			url: 'http://localhost:3000/b',
+			title: 'Page B',
+			canGoBack: true,
+			canGoForward: false,
+		},
+		'document',
+	);
 	f.views[0].finish();
 	await pending;
 	t.deepEqual(f.service.currentPage({projectId: first}), {

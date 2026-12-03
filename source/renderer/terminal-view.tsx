@@ -64,6 +64,10 @@ export function TerminalView(props: {
 		if (findBar.current?.contains(document.activeElement))
 			instance.current?.focus();
 	}, []);
+	const search = (query: string, direction: 'query' | 'next' | 'previous') => {
+		if (instance.current?.buffer.active.type === 'normal')
+			find.current?.search(query, direction);
+	};
 	React.useLayoutEffect(() => {
 		if (findOpen) findInput.current?.focus();
 	}, [findOpen]);
@@ -100,6 +104,7 @@ export function TerminalView(props: {
 		let resize: ResizeObserver | undefined;
 		let theme: MutationObserver | undefined;
 		let subscription: {dispose(): void} | undefined;
+		let bufferChange: {dispose(): void} | undefined;
 		let links: {dispose(): void} | undefined;
 		let output: TerminalOutput | undefined;
 		let unmirror: (() => void) | undefined;
@@ -182,6 +187,7 @@ export function TerminalView(props: {
 				},
 				setResults,
 			);
+			bufferChange = terminal.buffer.onBufferChange(resetFind);
 			links = terminal.registerLinkProvider({
 				provideLinks(line, done) {
 					const buffer = terminal.buffer.active;
@@ -218,6 +224,7 @@ export function TerminalView(props: {
 					!(event.ctrlKey && event.metaKey) &&
 					!event.altKey &&
 					!event.shiftKey &&
+					terminal.buffer.active.type === 'normal' &&
 					element.ownerDocument.activeElement === terminal.textarea &&
 					!element.ownerDocument.querySelector('dialog:modal')
 				) {
@@ -308,6 +315,7 @@ export function TerminalView(props: {
 			theme?.disconnect();
 			links?.dispose();
 			subscription?.dispose();
+			bufferChange?.dispose();
 			output?.dispose();
 			find.current?.clear();
 			find.current = null;
@@ -338,10 +346,10 @@ export function TerminalView(props: {
 							const next = value.slice(0, terminalFindQueryLimit);
 							setQuery(next);
 							if (!next) setResults(noResults);
-							find.current?.search(next, 'query');
+							search(next, 'query');
 						}}
-						onNext={() => find.current?.search(query, 'next')}
-						onPrevious={() => find.current?.search(query, 'previous')}
+						onNext={() => search(query, 'next')}
+						onPrevious={() => search(query, 'previous')}
 						onClose={resetFind}
 					/>
 				</div>

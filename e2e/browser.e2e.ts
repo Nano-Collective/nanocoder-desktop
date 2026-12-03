@@ -68,11 +68,12 @@ test.beforeEach(async () => {
 	server = createServer((request, response) => {
 		served.push(`${request.headers.host?.split(':')[0]} ${request.url}`);
 		if (request.url === '/slow') return;
-		if (request.url === '/find') {
+		if (request.url === '/find' || request.url === '/find-slow') {
 			response.writeHead(200, {'Content-Type': 'text/html'});
 			response.end(`<!doctype html><title>Find fixture</title>
 				<p>Search marker amber, first occurrence</p>
-				<p style="margin-top: 125vh">Search marker amber, second occurrence</p>`);
+				<p style="margin-top: 125vh">Search marker amber, second occurrence</p>
+				${request.url === '/find-slow' ? '<img src="/slow">' : ''}`);
 			return;
 		}
 		if (request.url === '/frames') {
@@ -507,6 +508,47 @@ test('#75 BRW-02 browser chrome owns Find and retiring the page closes its searc
 	await expired(reopenedTarget);
 });
 
+test('#75 BRW-02 a visible page supports Find with an outstanding subresource', async () => {
+	await openBrowserTab();
+	const address = page.getByRole('textbox', {name: 'address'});
+	await address.fill(`${origin}/find-slow`);
+	await page.getByRole('button', {name: 'go', exact: true}).click();
+	await expect
+		.poll(() => served.some(url => url.endsWith(' /slow')))
+		.toBe(true);
+	await expect.poll(loadingStatus).toBe('loading');
+	const target = await waitForFindTarget();
+	await address.press(process.platform === 'darwin' ? 'Meta+f' : 'Control+f');
+	const input = page.getByRole('searchbox', {name: 'find in page'});
+	await expect(input).toBeFocused();
+	await input.fill('marker amber');
+	await expect(
+		page.getByRole('status').filter({hasText: 'of 2 · page'}),
+	).toHaveText('1 of 2 · page');
+	await expect.poll(loadingStatus).toBe('loading');
+
+	await call('navigate', {projectId, action: 'stop'});
+	await expect.poll(loadingStatus).toBe('ready');
+	await expect.poll(readFindTarget).toBe(target);
+	await expect(input).toBeFocused();
+	await runInView(`${origin}/find-slow`, "void location.assign('/slow')");
+	await expect.poll(readFindTarget).toBeNull();
+	await expect(input).toHaveCount(0);
+	expect(
+		await call('find', {projectId, target, action: 'next', requestId: 100}),
+	).toMatchObject({ok: false, error: {code: 'DENIED'}});
+	await call('navigate', {projectId, action: 'stop'});
+	const restored = await waitForFindTarget(target);
+	await runInView(`${origin}/find-slow`, "void (location.hash = 'section')");
+	const section = await waitForFindTarget(restored);
+	await call('navigate', {projectId, action: 'back'});
+	const back = await waitForFindTarget(section);
+	await address.fill(`${origin}/find-slow#section`);
+	await page.getByRole('button', {name: 'go', exact: true}).click();
+	await waitForFindTarget(back);
+	await expect.poll(loadingStatus).toBe('ready');
+});
+
 test('BRW-02/BRW-04 the address bar opens a page and shows its origin and security', async () => {
 	await openBrowserTab();
 	await page
@@ -843,6 +885,7 @@ test('BRW-03 the same blocked link clicked again after staying on localhost asks
 	await expect(question).toBeVisible();
 	await page.getByRole('button', {name: 'stay on localhost'}).click();
 	await expect(page.getByRole('alert')).toHaveCount(0);
+	await waitForFindTarget();
 	await click();
 	await expect(question).toBeVisible();
 });
