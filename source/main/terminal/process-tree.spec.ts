@@ -1,13 +1,27 @@
 import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {
+	accessSync,
+	chmodSync,
+	constants,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import test from 'ava';
+import {canonicalPath} from '@/main/paths';
 import {
 	captureTerminalProcesses,
 	type ProcessIdentity,
 	type ProcessOperations,
+	psCandidates,
 	stopPosixTree,
+	systemPs,
 	type TerminalProcesses,
 	terminateTree,
 	waitForProcessExit,
@@ -319,8 +333,27 @@ test('TERM-07 deadline is enforced during discovery, before large graph work can
 	t.false(value.signals.some(([, signal]) => signal === 'SIGSTOP'));
 });
 
+function posixExecutable(name: string, defaults: readonly string[]): string {
+	const pathDirs = (process.env.PATH ?? '')
+		.split(path.posix.delimiter)
+		.filter(entry => entry && path.posix.isAbsolute(entry))
+		.map(entry => path.posix.join(entry, name));
+	for (const candidate of [...defaults, ...pathDirs]) {
+		try {
+			accessSync(candidate, constants.X_OK);
+			return candidate;
+		} catch {}
+	}
+	throw new Error(`Missing POSIX executable: ${name}`);
+}
+
 async function processRows(): Promise<Map<number, string[]>> {
-	const {stdout} = await run('/bin/ps', ['-axo', 'pid=,ppid=,stat=,tty='], {
+	const ps = posixExecutable('ps', [
+		'/bin/ps',
+		'/usr/bin/ps',
+		'/run/current-system/sw/bin/ps',
+	]);
+	const {stdout} = await run(ps, ['-axo', 'pid=,ppid=,stat=,tty='], {
 		env: {PATH: '/usr/bin:/bin', LC_ALL: 'C'},
 	});
 	return new Map(
@@ -337,16 +370,21 @@ test('TERM-07 real POSIX teardown captures a shell and its jobs on a real tty an
 		t.pass();
 		return;
 	}
+	const script = posixExecutable('script', [
+		'/usr/bin/script',
+		'/bin/script',
+		'/run/current-system/sw/bin/script',
+	]);
 	const job = 'sleep 600 & sleep 601 & wait';
 	const host = spawn(
-		'/usr/bin/script',
+		script,
 		process.platform === 'darwin'
 			? ['-q', '/dev/null', '/bin/sh', '-c', job]
 			: ['-q', '-c', job, '/dev/null'],
 		{
 			shell: false,
 			stdio: 'ignore',
-			env: {PATH: '/usr/bin:/bin', SHELL: '/bin/sh'},
+			env: {PATH: process.env.PATH ?? '/usr/bin:/bin', SHELL: '/bin/sh'},
 		},
 	);
 	const exited = once(host, 'exit');
@@ -420,5 +458,75 @@ test('TERM-07 real POSIX teardown captures a shell and its jobs on a real tty an
 	}
 	await t.throwsAsync(terminateTree(pid + 1, [], undefined, known), {
 		message: 'Terminal process identity unavailable',
+	});
+});
+
+test('SEC-05 psCandidates builds fixed FHS and Nix paths without PATH lookup', t => {
+	const list = psCandidates(
+		{USER: 'alice', PATH: '/tmp/custom/bin'},
+		'/home/alice',
+	);
+	t.deepEqual(list, [
+		'/bin/ps',
+		'/usr/bin/ps',
+		'/run/current-system/sw/bin/ps',
+		'/nix/var/nix/profiles/default/bin/ps',
+		'/etc/profiles/per-user/alice/bin/ps',
+		'/home/alice/.nix-profile/bin/ps',
+	]);
+	t.false(list.includes('/tmp/custom/bin/ps'));
+	for (const badUser of ['.', '..', '../bad']) {
+		const filtered = psCandidates({USER: badUser}, 'relative/home');
+		t.deepEqual(filtered, [
+			'/bin/ps',
+			'/usr/bin/ps',
+			'/run/current-system/sw/bin/ps',
+			'/nix/var/nix/profiles/default/bin/ps',
+		]);
+	}
+});
+
+test('SEC-05 systemPs resolves fallback order, refuses unsafe candidates, and reports missing executables', async t => {
+	const root = mkdtempSync(path.join(tmpdir(), 'nanocoder-ps-'));
+	t.teardown(() => rmSync(root, {recursive: true, force: true}));
+	const subDir = path.join(root, 'dir');
+	const nonExec = path.join(root, 'non-exec');
+	const firstExec = path.join(root, 'first-ps');
+	const secondExec = path.join(root, 'second-ps');
+	const projectRoot = path.join(root, 'project');
+	const unsafeExec = path.join(projectRoot, 'ps');
+	mkdirSync(subDir);
+	mkdirSync(projectRoot);
+	writeFileSync(nonExec, '#!/bin/sh\n');
+	chmodSync(nonExec, 0o644);
+	writeFileSync(firstExec, '#!/bin/sh\n');
+	chmodSync(firstExec, 0o755);
+	writeFileSync(secondExec, '#!/bin/sh\n');
+	chmodSync(secondExec, 0o755);
+	writeFileSync(unsafeExec, '#!/bin/sh\n');
+	chmodSync(unsafeExec, 0o755);
+
+	const missing = path.join(root, 'missing-ps');
+	const resolved = await systemPs(
+		[projectRoot],
+		[
+			missing,
+			subDir,
+			...(process.platform === 'win32' ? [] : [nonExec]),
+			firstExec,
+			secondExec,
+		],
+	);
+	t.is(resolved, await canonicalPath(firstExec));
+
+	await t.throwsAsync(
+		systemPs([projectRoot], [missing, unsafeExec, secondExec]),
+		{
+			message: 'Unsafe system executable',
+		},
+	);
+
+	await t.throwsAsync(systemPs([projectRoot], [missing, subDir]), {
+		message: 'System ps executable not found',
 	});
 });

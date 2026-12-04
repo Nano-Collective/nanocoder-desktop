@@ -101,7 +101,7 @@ The system default goes through the operating system, which runs a program rathe
 | Platform | Locations tried |
 |---|---|
 | macOS | `/usr/local/bin`, `/opt/homebrew/bin`, then the application bundle |
-| Linux | `/usr/bin`, `/usr/local/bin`, `/snap/bin` (and `~/.local/bin` for Zed) |
+| Linux | `/usr/bin`, `/usr/local/bin`, `/snap/bin` (VS Code), `~/.local/bin` (Zed), and Nix profile paths (`/run/current-system/sw/bin`, `/nix/var/nix/profiles/default/bin`, `/etc/profiles/per-user/$USER/bin`, `~/.nix-profile/bin`, checking `zed` and `zeditor` for Zed) |
 | Windows | `%LOCALAPPDATA%\Programs\...` executables (no `.cmd` shims, which need a shell) |
 
 A line number uses `--goto file:line` (Zed: `file:line`). A missing editor gives a message that names the setting.
