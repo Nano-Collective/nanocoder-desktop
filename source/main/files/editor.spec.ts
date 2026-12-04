@@ -132,6 +132,18 @@ test('SEC-05 candidate lists are absolute on every platform and never a bare nam
 			'Code.exe',
 		),
 	);
+	const nixCode = editorCandidates(
+		'code',
+		'linux',
+		{USER: 'alice'},
+		'/home/alice',
+	);
+	t.true(nixCode.includes('/run/current-system/sw/bin/code'));
+	t.true(nixCode.includes('/etc/profiles/per-user/alice/bin/code'));
+	t.true(nixCode.includes('/home/alice/.nix-profile/bin/code'));
+	const nixZed = editorCandidates('zed', 'linux', {USER: '../bad'}, '');
+	t.true(nixZed.includes('/run/current-system/sw/bin/zeditor'));
+	t.true(nixZed.every(candidate => path.posix.isAbsolute(candidate)));
 });
 
 test('FILE-06 a real program that cannot start gives a plain message and nothing stays running', async t => {

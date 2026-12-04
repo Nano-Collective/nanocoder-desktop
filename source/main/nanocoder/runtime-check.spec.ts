@@ -1,6 +1,5 @@
 import {spawn} from 'node:child_process';
 import {
-	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -48,7 +47,6 @@ function bundle(version = '1.32.0') {
 	);
 	mkdirSync(path.dirname(paths.nodePath), {recursive: true});
 	symlinkSync(process.execPath, paths.nodePath);
-	chmodSync(paths.nodePath, 0o755);
 	return {resources};
 }
 
