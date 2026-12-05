@@ -13,6 +13,11 @@ import {terminalFocusLease} from '@/renderer/terminal-focus';
 import {terminalLinks} from '@/renderer/terminal-links';
 import {TerminalOutput} from '@/renderer/terminal-output';
 import {mirrorTerminalStyles} from '@/renderer/terminal-styles';
+import {
+	ariaKeyboardChord,
+	FIND_SHORTCUT,
+	matchesKeyboardChord,
+} from '@/shared/keyboard';
 
 export interface TerminalHandle {
 	focus(): void;
@@ -210,20 +215,12 @@ export function TerminalView(props: {
 			const mac = navigator.platform.startsWith('Mac');
 			terminal.textarea?.setAttribute(
 				'aria-keyshortcuts',
-				`Control+Shift+Tab ${mac ? 'Meta' : 'Control'}+F`,
+				`Control+Shift+Tab ${ariaKeyboardChord(FIND_SHORTCUT, mac)}`,
 			);
 			terminal.attachCustomKeyEventHandler(event => {
-				const findModifier = mac ? event.metaKey : event.ctrlKey;
 				if (
 					event.type === 'keydown' &&
-					!event.defaultPrevented &&
-					!event.isComposing &&
-					event.keyCode !== 229 &&
-					event.key.toLowerCase() === 'f' &&
-					findModifier &&
-					!(event.ctrlKey && event.metaKey) &&
-					!event.altKey &&
-					!event.shiftKey &&
+					matchesKeyboardChord(FIND_SHORTCUT, event, mac) &&
 					terminal.buffer.active.type === 'normal' &&
 					element.ownerDocument.activeElement === terminal.textarea &&
 					!element.ownerDocument.querySelector('dialog:modal')
