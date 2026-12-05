@@ -15,6 +15,25 @@ const LABELS: Record<Named, string> = {
 	zed: 'Zed',
 };
 
+function nixLinuxCandidates(
+	names: readonly string[],
+	env: NodeJS.ProcessEnv,
+	home: string,
+): string[] {
+	const results: string[] = [];
+	const dirs = [
+		'/run/current-system/sw/bin',
+		'/nix/var/nix/profiles/default/bin',
+	];
+	if (env.USER && /^[A-Za-z0-9._-]+$/u.test(env.USER))
+		dirs.push(`/etc/profiles/per-user/${env.USER}/bin`);
+	if (path.posix.isAbsolute(home))
+		dirs.push(path.posix.join(home, '.nix-profile', 'bin'));
+	for (const name of names)
+		for (const dir of dirs) results.push(path.posix.join(dir, name));
+	return results;
+}
+
 // Known install locations only. A name is never looked up on PATH, so a
 // project cannot put its own program in the way (SEC-05).
 export function editorCandidates(
@@ -52,12 +71,24 @@ export function editorCandidates(
 		}[editor];
 	}
 	return {
-		code: ['/usr/bin/code', '/usr/local/bin/code', '/snap/bin/code'],
-		cursor: ['/usr/bin/cursor', '/usr/local/bin/cursor'],
+		code: [
+			'/usr/bin/code',
+			'/usr/local/bin/code',
+			'/snap/bin/code',
+			...nixLinuxCandidates(['code'], env, home),
+		],
+		cursor: [
+			'/usr/bin/cursor',
+			'/usr/local/bin/cursor',
+			...nixLinuxCandidates(['cursor'], env, home),
+		],
 		zed: [
 			'/usr/bin/zed',
 			'/usr/local/bin/zed',
-			path.posix.join(home, '.local/bin/zed'),
+			...(path.posix.isAbsolute(home)
+				? [path.posix.join(home, '.local/bin/zed')]
+				: []),
+			...nixLinuxCandidates(['zed', 'zeditor'], env, home),
 		],
 	}[editor];
 }
