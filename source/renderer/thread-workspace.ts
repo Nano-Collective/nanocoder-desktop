@@ -50,6 +50,19 @@ export function threadWorkspaceForProject(
 			};
 }
 
+// True when the states match apart from the transcript and the draft. Readers
+// follow those two on their own (subscribeTranscript, subscribeDraft), so the
+// app skips such a state instead of re-rendering for every streamed update.
+export const sameWithoutTranscript = (
+	previous: ThreadWorkspaceState,
+	next: ThreadWorkspaceState,
+) =>
+	previous.workspace === next.workspace &&
+	previous.conversation.projectId === next.conversation.projectId &&
+	previous.conversation.activeThreadId === next.conversation.activeThreadId &&
+	previous.conversation.turn === next.conversation.turn &&
+	previous.conversation.cancellation === next.conversation.cancellation;
+
 export function createThreadWorkspace(options: {
 	bridge: Parameters<typeof createThreadController>[0]['bridge'] &
 		Pick<DesktopApi, 'getUiState'>;
@@ -59,17 +72,17 @@ export function createThreadWorkspace(options: {
 	let workspace = emptyWorkspace(null);
 	let selection = 0;
 	let disposed = false;
-	const getState = (): ThreadWorkspaceState => {
+	const getConversation = (): ThreadConversationState => {
 		const current = conversations.getState();
-		return {
-			workspace,
-			conversation:
-				current.projectId === workspace.projectId &&
-				current.activeThreadId === workspace.activeThreadId
-					? current
-					: emptyConversation(workspace.projectId, workspace.activeThreadId),
-		};
+		return current.projectId === workspace.projectId &&
+			current.activeThreadId === workspace.activeThreadId
+			? current
+			: emptyConversation(workspace.projectId, workspace.activeThreadId);
 	};
+	const getState = (): ThreadWorkspaceState => ({
+		workspace,
+		conversation: getConversation(),
+	});
 	const emit = () => {
 		if (!disposed) options.onChange(getState());
 	};
@@ -170,6 +183,10 @@ export function createThreadWorkspace(options: {
 				: Promise.resolve(false);
 		},
 		setDraft: conversations.setDraft,
+		getDraft: () => getConversation().draft,
+		subscribeDraft: conversations.subscribeDraft,
+		getTranscript: () => getConversation().transcript,
+		subscribeTranscript: conversations.subscribeTranscript,
 		readDraft: conversations.readDraft,
 		clearDraftIfMatch: conversations.clearDraftIfMatch,
 		setDraftIfMatch: conversations.setDraftIfMatch,
