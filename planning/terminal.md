@@ -14,8 +14,8 @@ dock. No terminal capability is advertised to Nanocoder (`TERM-08`).
 - An explicit terminal start requires the active, trusted stored project,
   its unchanged canonical root and an available shell outside every
   stored project root (`TERM-01`, `SEC-03`, `SEC-05`, `SEC-17`).
-- Opt-in auto-start (`terminalAutoStart`, migration `008`, issue #71)
-  defaults to off (`false`). When enabled in Settings, it starts a shell
+- Auto-start (`terminalAutoStart`, migration `008`, issue #71) defaults
+  to on (`true`), and Settings can turn it off. While on, it starts a shell
   only when the user opens the terminal drawer for the active, trusted
   available project and that drawer cycle settles with no shell running.
   It never starts a shell on app launch, on project open or after an

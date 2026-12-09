@@ -256,18 +256,23 @@
 }
 
 .preview-metadata {
-	padding: 10px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 4px;
-	background: var(--colors-surface-elevated);
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	padding: 24px;
+	color: var(--colors-on-surface-muted);
+	text-align: center;
 }
 
 .preview-metadata p {
-	margin: 0 0 4px;
+	margin: 0;
 }
 
 .preview-metadata-reason {
-	font-weight: 600;
+	color: var(--colors-on-surface);
 }
 
 .code-view {
@@ -676,6 +681,7 @@
 	min-height: 28px;
 	border-color: transparent;
 	background: transparent;
+	color: var(--colors-on-surface-muted);
 }
 
 .files-explorer .palette-search {
@@ -712,6 +718,7 @@
 
 .files-shortcuts {
 	margin-block: 6px;
+	padding-inline: 6px;
 }
 
 .review-entry > svg {
@@ -792,5 +799,171 @@
 		height: 1px;
 		overflow: hidden;
 		clip-path: inset(50%);
+	}
+}
+
+.shell-workbench-header-actions {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.ui-button.shell-show-chat {
+	gap: 5px;
+	min-height: 28px;
+	padding: 2px 8px;
+	border-color: transparent;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	font-size: 13px;
+}
+
+.ui-button.shell-show-chat:hover:not(:disabled),
+.ui-button.workbench-refresh:hover:not(:disabled) {
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+}
+
+.shell-workbench[data-expanded="true"] .workbench {
+	gap: 0;
+	padding: 0;
+}
+
+.shell-workbench[data-expanded="true"] .workbench-bar {
+	padding-inline: 8px 141px;
+}
+
+.shell-workbench[data-expanded="true"] .files-layout[data-preview="true"] {
+	grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+	row-gap: 0;
+}
+
+.shell-workbench[data-expanded="true"] .files-explorer {
+	grid-row: 1 / -1;
+	padding: 4px;
+	border-inline-end: 1px solid var(--colors-stroke);
+	background: var(--colors-surface-panel);
+}
+
+.shell-workbench[data-expanded="true"] .file-preview-header {
+	grid-column: 2;
+	grid-row: 1;
+	align-items: center;
+	padding: 0 6px 0 0;
+	background: var(--colors-surface-panel);
+}
+
+.shell-workbench[data-expanded="true"] .file-preview-info {
+	flex: none;
+	max-width: 60%;
+	align-self: stretch;
+	border-inline-end: 1px solid var(--colors-stroke);
+	background: var(--colors-surface);
+	color: var(--colors-on-surface);
+}
+
+.shell-workbench[data-expanded="true"] .file-preview-info summary {
+	min-height: 34px;
+	padding-inline: 10px;
+}
+
+.shell-workbench[data-expanded="true"] .file-preview-details {
+	padding: 0 10px 6px;
+}
+
+.shell-workbench[data-expanded="true"] .file-preview-actions {
+	margin-inline-start: auto;
+}
+
+.shell-workbench[data-expanded="true"] .file-preview {
+	grid-column: 2;
+	grid-row: 2;
+	gap: 0;
+	border-inline-start: 0;
+	animation: editor-in 120ms ease-out;
+}
+
+.shell-workbench[data-expanded="true"] .file-preview-header {
+	min-height: 34px;
+	animation: editor-in 120ms ease-out;
+}
+
+.file-preview-loading {
+	padding: 10px;
+	animation: editor-in 120ms ease-out 250ms backwards;
+}
+
+@keyframes editor-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.shell-workbench[data-expanded="true"]
+		:is(.file-preview, .file-preview-header),
+	.file-preview-loading {
+		animation: none;
+	}
+}
+
+.file-preview-dirty {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--colors-on-surface);
+}
+
+.file-preview-save-error {
+	margin: 0;
+	padding: 6px 10px;
+	border-bottom: 1px solid var(--colors-stroke);
+	color: var(--colors-error);
+	font-size: 12px;
+}
+
+.image-preview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	min-height: 0;
+	margin: 0;
+	padding: 24px;
+	overflow: auto;
+	animation: editor-in 120ms ease-out;
+}
+
+.image-preview img {
+	max-width: 100%;
+	max-height: calc(100% - 28px);
+	object-fit: contain;
+	image-rendering: auto;
+	background-color: var(--colors-surface-panel);
+	background-image:
+		linear-gradient(45deg, var(--colors-surface-elevated) 25%, transparent 25%),
+		linear-gradient(-45deg, var(--colors-surface-elevated) 25%, transparent 25%),
+		linear-gradient(45deg, transparent 75%, var(--colors-surface-elevated) 75%),
+		linear-gradient(-45deg, transparent 75%, var(--colors-surface-elevated) 75%);
+	background-size: 16px 16px;
+	background-position:
+		0 0,
+		0 8px,
+		8px -8px,
+		-8px 0;
+}
+
+.image-preview figcaption {
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.image-preview {
+		animation: none;
 	}
 }

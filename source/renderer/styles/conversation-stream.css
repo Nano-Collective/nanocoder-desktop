@@ -35,10 +35,6 @@
 	font-style: normal;
 }
 
-.stream-author-agent {
-	color: var(--colors-on-surface-muted);
-}
-
 .stream-message-actions {
 	display: flex;
 	justify-content: flex-end;
@@ -86,10 +82,6 @@
 .stream-time {
 	color: var(--colors-on-surface-muted);
 	font-size: inherit;
-}
-
-.gate-message-label {
-	margin-bottom: -18px;
 }
 
 .stream-plain,
@@ -408,14 +400,17 @@ details[open] > summary .stream-disclosure::before {
 }
 
 .technical-gate:has(> .conversation-stream) {
-	max-width: 1088px;
+	max-width: 720px;
 }
 .gate-message-agent .stream-markdown {
 	max-width: 78ch;
 }
 .gate-message-agent > .stream-message-actions {
 	justify-content: flex-start;
+	align-items: center;
+	gap: var(--spacing-xxs);
 	margin: 2px 0 0;
+	font-size: var(--typography-meta-font-size);
 }
 .stream-copy {
 	background: transparent;
@@ -437,9 +432,6 @@ details[open] > summary .stream-disclosure::before {
 	}
 	.gate-message-user > .stream-message-actions {
 		right: 0;
-	}
-	.gate-message-agent > .stream-message-actions {
-		opacity: 0;
 	}
 	.gate-transcript
 		> li:is(:hover, :focus-within)

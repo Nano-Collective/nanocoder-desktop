@@ -44,8 +44,9 @@ const defaultSettings: DesktopSettings = {
 	nanocoderBrowserEnabled: false,
 	browserAllowedSites: [],
 	browserDefaultUrl: null,
-	terminalAutoStart: false,
+	terminalAutoStart: true,
 	keyboardBindings: defaultKeyboardBindings,
+	showTokenUsage: false,
 };
 const defaultUiState: UiState = {
 	window: {width: 1020, height: 720, x: null, y: null, maximised: false},

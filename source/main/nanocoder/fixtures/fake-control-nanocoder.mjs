@@ -8,6 +8,7 @@ try {
 let nextSession = 0;
 let provider = 'a';
 let model = 'old';
+let effort = 'default';
 // Like Nanocoder 1.32.0 (nanocoder#1919): each session keeps its own provider and model.
 const perSession = scenario === 'per-session-model';
 const saved = new Map();
@@ -51,6 +52,17 @@ const config = () => [
 			{name: 'old', value: 'old'},
 			{name: 'confirmed', value: 'confirmed'},
 		],
+	},
+	{
+		id: 'reasoning_effort',
+		name: 'Reasoning effort',
+		type: 'select',
+		category: 'thought_level',
+		currentValue: effort,
+		options: ['Default', 'Low', 'Medium', 'High'].map(name => ({
+			name,
+			value: name.toLowerCase(),
+		})),
 	},
 ];
 const modes = () => ({
@@ -151,10 +163,15 @@ createInterface({input: process.stdin}).on('line', line => {
 		});
 	} else if (method === 'session/set_config_option') {
 		load(params.sessionId);
-		if (params.configId === 'provider') {
+		if (params.configId === 'reasoning_effort') effort = params.value;
+		else if (params.configId === 'provider') {
 			provider = params.value;
 			model = 'confirmed';
-		} else model = params.value;
+			effort = 'default';
+		} else {
+			model = params.value;
+			effort = 'default';
+		}
 		if (perSession) saved.set(params.sessionId, {provider, model});
 		if (scenario === 'config-fails') failure(id);
 		else send({id, result: {configOptions: config()}});

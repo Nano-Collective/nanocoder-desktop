@@ -19,6 +19,7 @@ import type {IpcResult, ProjectEvent, ThreadSnapshot} from '@/shared/ipc';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {openFolderFromPalette} from './qa/open-folder';
+import {showDraftInRail} from './qa/rail-draft';
 import {turnCancelled, turnEnded} from './qa/turn-state';
 
 let work: string;
@@ -91,8 +92,7 @@ test('connecting initialises Nanocoder without creating or resuming a session (C
 test('long thread titles stay inside the rail with visible glyphs, selection rule and keyboard focus at every width and theme (U.3)', async () => {
 	await page.emulateMedia({reducedMotion: 'reduce'});
 	await page.getByRole('button', {name: 'open a project folder'}).click();
-	const selected = page.locator('.thread-row[data-selected="true"]');
-	await expect(selected).toBeVisible();
+	const selected = await showDraftInRail(page);
 	const title = 'waiting-approval fixture '.repeat(7).trim();
 	const renamed = await page.evaluate(async title => {
 		const {desktop} = window as unknown as {desktop: DesktopApi};
@@ -175,8 +175,8 @@ for (const [state, label] of [
 			writeFileSync(path.join(root, '.fake-nanocoder'), 'wait-for-cancel');
 		await page.getByRole('button', {name: 'open a project folder'}).click();
 		const selected = page.locator('.thread-row[data-selected="true"]');
-		await expect(selected).toBeVisible();
-		if (state !== 'new') {
+		if (state === 'new') await showDraftInRail(page);
+		else {
 			await page
 				.getByRole('textbox', {name: 'message'})
 				.fill('synthetic glyph');
@@ -218,7 +218,7 @@ for (const [state, label] of [
 		}
 		await expect(selected.locator('.thread-status')).toHaveCount(0);
 		// The first prompt renames the thread, and the rail can show the new state before the new title.
-		const title = state === 'new' ? 'new thread' : 'synthetic glyph';
+		const title = state === 'new' ? 'draft fixture' : 'synthetic glyph';
 		await expect(selected.locator('.thread-title')).toHaveText(title);
 		for (const theme of ['dark', 'light']) {
 			await page.evaluate(theme => {
@@ -376,8 +376,8 @@ test('rename uses the shared dialog and preserves keyboard focus, draft and thre
 		.click();
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	await expect(input).toBeEnabled();
+	const row = await showDraftInRail(page);
 	await input.fill('retained rename draft');
-	const row = page.locator('.thread-row[data-selected="true"]');
 	const id = await row.getAttribute('data-thread-id');
 	if (!id) throw new Error('Missing selected thread id');
 	const actions = page.getByRole('button', {
@@ -486,8 +486,7 @@ async function openUndoFixture() {
 	await page
 		.getByRole('button', {name: 'open a project folder', exact: true})
 		.click();
-	const selected = page.locator('.thread-row[data-selected="true"]');
-	await expect(selected).toBeVisible();
+	const selected = await showDraftInRail(page);
 	const id = await selected.getAttribute('data-thread-id');
 	if (!id) throw new Error('Missing fixture thread');
 	return page.locator(`.thread-row[data-thread-id="${id}"]`);
@@ -689,5 +688,7 @@ test('#66 permanent history deletion still requires native consent and offers no
 	await expect(row).toBeVisible();
 	await openThreadActions('delete Nanocoder history…');
 	await expect(row).toHaveCount(0);
-	await expect(page.getByRole('button', {name: /^undo:/i})).toHaveCount(0);
+	await expect(
+		page.getByRole('button', {name: /^undo: (?!thread renamed)/i}),
+	).toHaveCount(0);
 });

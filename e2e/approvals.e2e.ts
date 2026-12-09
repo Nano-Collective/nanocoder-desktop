@@ -359,9 +359,9 @@ test('a question already pending when the shelf mounts returns focus to the comp
 		page,
 		page.getByRole('button', {name: 'new thread', exact: true}),
 	);
-	await expect(
-		page.locator('.thread-row[data-selected="true"] .thread-title'),
-	).toHaveText('new thread');
+	await expect(page.locator('.thread-row[data-selected="true"]')).toHaveCount(
+		0,
+	);
 	await expect(question).toHaveCount(0);
 	await page.locator(`[data-thread-id="${threadId}"] .thread-open`).click();
 	await expect(question).toBeVisible();

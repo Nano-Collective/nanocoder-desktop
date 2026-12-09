@@ -8,16 +8,21 @@ import {
 	type TranscriptItem,
 } from '@/renderer/transcript';
 
-const render = (items: TranscriptItem[], running = false) =>
+const render = (
+	items: TranscriptItem[],
+	running = false,
+	showTokenUsage = true,
+) =>
 	renderToStaticMarkup(
 		createElement(ConversationStream, {
 			transcript: {...emptyTranscript, items},
 			running,
+			showTokenUsage,
 			children: createElement('p', null, 'approval slot fixture'),
 		}),
 	);
 
-test('a long resumed history renders one row and one label per message (PERF-03)', t => {
+test('a long resumed history renders one row per message and no agent label (PERF-03)', t => {
 	const items = Array.from({length: 200}, (_, index): TranscriptItem[] => [
 		{kind: 'user', text: `question ${index}`},
 		{kind: 'agent', text: `answer ${index}`},
@@ -25,7 +30,7 @@ test('a long resumed history renders one row and one label per message (PERF-03)
 	const html = render(items);
 	t.is(html.match(/gate-message-user/g)?.length, 200);
 	t.is(html.match(/gate-message-agent/g)?.length, 200);
-	t.is(html.match(/stream-author-agent/g)?.length, 200);
+	t.false(html.includes('stream-author-agent'));
 });
 
 test('user and assistant rows expose copy controls without changing message text or composer labels', t => {
@@ -73,7 +78,7 @@ test('empty streaming rows have no copy action and attachment summaries remain s
 	t.true(html.includes('<div class="stream-plain">attached: fixture.ts</div>'));
 });
 
-test('user and agent author labels show only reported token and cost metadata (CHAT-05 CHAT-19)', t => {
+test('the user label and reported token and cost metadata show, with no agent label (CHAT-05 CHAT-19)', t => {
 	const html = render([
 		{kind: 'user', text: 'question'},
 		{
@@ -84,7 +89,7 @@ test('user and agent author labels show only reported token and cost metadata (C
 	]);
 	t.true(html.includes('stream-author'));
 	t.true(html.includes('you'));
-	t.true(html.includes('Nanocoder'));
+	t.false(html.includes('>Nanocoder<'));
 	t.true(html.includes('+20 tok'));
 	t.true(html.includes('reported cost: 0.01'));
 	t.true(html.includes('<h1>answer</h1>'));
@@ -92,6 +97,31 @@ test('user and agent author labels show only reported token and cost metadata (C
 	const absent = render([{kind: 'agent', text: 'no usage reported'}]);
 	t.false(absent.includes('stream-token-chip'));
 	t.false(absent.includes('reported context:'));
+});
+
+test('reported usage and turn details are hidden unless the setting is on', t => {
+	const transcript = applyEvents(emptyTranscript, [
+		{type: 'user', text: 'question'},
+		{type: 'text', text: 'answer'},
+		{type: 'metadata', metadata: {usage: {totalTokens: 17, cost: 0.02}}},
+		{type: 'user', text: 'next'},
+		{type: 'tool', id: 'tool', status: 'failed'},
+		{type: 'metadata', metadata: {usage: {totalTokens: 31}, outcome: 'failed'}},
+	]);
+	const hidden = renderToStaticMarkup(
+		createElement(ConversationStream, {
+			transcript,
+			running: false,
+		}),
+	);
+	t.false(hidden.includes('stream-reported'));
+	t.false(hidden.includes('turn details'));
+	t.false(hidden.includes('reported cost'));
+	t.true(hidden.includes('answer'));
+	const shown = render(transcript.items);
+	t.true(shown.includes('+17 tok'));
+	t.true(shown.includes('reported cost: 0.02'));
+	t.true(shown.includes('turn details'));
 });
 
 test('assistant-less turns show reported usage in their own turn row (CHAT-19)', t => {
@@ -242,7 +272,7 @@ test('finished reasoning and completed tools fold while reported failures start 
 	t.true(html.includes('routine output'));
 });
 
-test('one agent label per turn carries the first live message time under a day label (A2 C-22 C-23 C-28)', t => {
+test('the agent footer shows the message time before copy, with no agent label (A2 C-22 C-23 C-28)', t => {
 	const at = new Date(2026, 9, 31, 10, 42).getTime();
 	const html = renderToStaticMarkup(
 		createElement(ConversationStream, {
@@ -262,10 +292,15 @@ test('one agent label per turn carries the first live message time under a day l
 				],
 			},
 			running: false,
+			onCopy() {},
 			now: () => new Date(2026, 9, 31, 12, 0).getTime(),
 		}),
 	);
-	t.is(html.match(/stream-author-agent/g)?.length, 1);
+	t.false(html.includes('stream-author-agent'));
+	t.regex(
+		html,
+		/<li class="gate-message-agent"[^>]*>(?:(?!<\/li>).)*<div class="stream-message-actions"><time class="stream-time" dateTime="[^"]+">10:42 AM<\/time><button[^>]*aria-label="copy text"/,
+	);
 	t.true(html.includes('today · 10:42'));
 	t.true(html.includes('you <time'));
 	t.true(html.includes('reasoning · reported by Nanocoder'));

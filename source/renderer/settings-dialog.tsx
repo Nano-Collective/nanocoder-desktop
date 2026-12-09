@@ -187,6 +187,19 @@ function Appearance({
 					</div>
 				</div>
 			</section>
+			<section className="settings-preference">
+				<h4>Messages</h4>
+				<label className="settings-check">
+					<input
+						type="checkbox"
+						checked={settings.showTokenUsage}
+						onChange={event =>
+							void onUpdateSettings({showTokenUsage: event.target.checked})
+						}
+					/>
+					show token usage, cost and duration below responses
+				</label>
+			</section>
 		</>
 	);
 }

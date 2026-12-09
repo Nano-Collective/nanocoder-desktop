@@ -53,7 +53,7 @@ test('starts with the store defaults, not yet loaded', t => {
 		error: null,
 	});
 	t.is(defaultWorkspaceSettings.browserDefaultUrl, null);
-	t.false(defaultWorkspaceSettings.terminalAutoStart);
+	t.true(defaultWorkspaceSettings.terminalAutoStart);
 	t.false(defaultWorkspaceSettings.publicBrowsingEnabled);
 	t.false(defaultWorkspaceSettings.nanocoderBrowserEnabled);
 });
@@ -346,8 +346,8 @@ const terminalReady = {
 	loading: false,
 };
 
-test('the terminal does not start by default', t => {
-	t.false(
+test('an open drawer starts the terminal by default', t => {
+	t.true(
 		shouldAutoStartTerminal({
 			...terminalReady,
 			autoStart: defaultWorkspaceSettings.terminalAutoStart,

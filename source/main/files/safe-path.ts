@@ -120,6 +120,26 @@ function sameFile(a: Stats | BigIntStats, b: Stats | BigIntStats): boolean {
 	return a.dev === b.dev && a.ino === b.ino;
 }
 
+// Opened without truncating, so a swapped file is caught before anything changes.
+export async function openVerifiedForWrite(real: string): Promise<FileHandle> {
+	const before = await lstat(real);
+	if (before.isSymbolicLink() || !before.isFile())
+		throw new IpcFailure('DENIED', 'Only a regular file can be saved');
+	const handle = await open(
+		real,
+		constants.O_WRONLY | (constants.O_NOFOLLOW ?? 0),
+	);
+	try {
+		const after = await handle.stat();
+		if (!after.isFile() || !sameFile(before, after))
+			throw new IpcFailure('DENIED', 'That file changed while opening');
+		return handle;
+	} catch (error) {
+		await handle.close();
+		throw error;
+	}
+}
+
 // Opens a resolved file and confirms it is the file that was checked, so a
 // component swapped for a link after resolution is caught (security.md step 6).
 export async function openVerified(real: string): Promise<FileHandle> {

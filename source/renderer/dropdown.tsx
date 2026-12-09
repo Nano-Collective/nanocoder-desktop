@@ -3,6 +3,7 @@ import * as React from 'react';
 export interface DropdownOption {
 	value: string;
 	label: string;
+	description?: string;
 }
 
 export interface DropdownProps {
@@ -10,6 +11,9 @@ export interface DropdownProps {
 	options: readonly DropdownOption[];
 	onChange(value: string): void;
 	placeholder?: string;
+	// Shown on the closed trigger in place of the current option's label.
+	valueLabel?: string;
+	heading?: string;
 	// Passing open hands the list to the parent, which hears each change through onOpenChange.
 	open?: boolean;
 	onOpenChange?(open: boolean): void;
@@ -166,7 +170,9 @@ export function Dropdown(props: DropdownProps) {
 	// A list taller than its window scrolls the active option into view.
 	React.useEffect(() => {
 		if (open)
-			list.current?.children[active]?.scrollIntoView({block: 'nearest'});
+			list.current
+				?.querySelectorAll('[role="option"]')
+				[active]?.scrollIntoView({block: 'nearest'});
 	}, [open, active]);
 
 	const show = () => setOpen(true);
@@ -272,7 +278,10 @@ export function Dropdown(props: DropdownProps) {
 				}}
 			>
 				<span className="dropdown-value">
-					{current?.label ?? props.placeholder ?? props.value}
+					{props.valueLabel ??
+						current?.label ??
+						props.placeholder ??
+						props.value}
 				</span>
 			</button>
 			<ul
@@ -284,6 +293,11 @@ export function Dropdown(props: DropdownProps) {
 				hidden={!open}
 				style={open && placement ? placement : undefined}
 			>
+				{props.heading && (
+					<li role="presentation" className="dropdown-heading">
+						{props.heading}
+					</li>
+				)}
 				{props.options.map((option, index) => (
 					<li
 						key={option.value}
@@ -300,7 +314,16 @@ export function Dropdown(props: DropdownProps) {
 						}}
 						onClick={() => choose(index)}
 					>
-						{option.label}
+						{option.description ? (
+							<>
+								<span className="dropdown-option-label">{option.label}</span>
+								<span className="dropdown-option-description">
+									{option.description}
+								</span>
+							</>
+						) : (
+							option.label
+						)}
 					</li>
 				))}
 			</ul>

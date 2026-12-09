@@ -280,6 +280,37 @@ test('model controls use the confirmed provider response and remain available on
 	).toBe(1);
 });
 
+test('reasoning effort offers only the levels Nanocoder sent, names the level on its pill and resets with the model (CHAT-10 ACP-14)', async () => {
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('fixture request');
+	await input.press('Enter');
+	const model = page.getByRole('combobox', {
+		name: /^model for every thread in project/,
+	});
+	const effort = page.getByRole('combobox', {
+		name: /^reasoning effort for every thread in project/,
+	});
+	await expect(effort).toBeEnabled();
+	await expectValue(effort, 'default');
+	await expect(effort).toHaveText('default effort');
+	await effort.click();
+	const list = effort.locator('xpath=..').getByRole('listbox');
+	await expect(list.getByRole('option')).toHaveText([
+		'Defaultthe provider decides',
+		'Lowquicker, lighter reasoning',
+		'Mediumbalanced speed and depth',
+		'Highdeeper, slower reasoning',
+	]);
+	await list.locator('[role="option"][data-value="high"]').click();
+	await expectValue(effort, 'high');
+	await expect(effort).toHaveText('high effort');
+	const other =
+		(await model.getAttribute('data-value')) === 'old' ? 'confirmed' : 'old';
+	await choose(model, other);
+	await expectValue(model, other);
+	await expectValue(effort, 'default');
+});
+
 test('native yolo cancellation is the default and accepted pending yolo is never restored on restart (DEC-31)', async () => {
 	await app.evaluate(({dialog}) => {
 		const state = globalThis as unknown as {
@@ -366,8 +397,14 @@ test('New Thread preserves an empty confirmed yolo draft and focuses a fresh dra
 		exact: true,
 	});
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
-	const selected = page.locator('.thread-row[data-selected="true"]');
-	const original = await selected.getAttribute('data-thread-id');
+	const activeThread = () =>
+		page.evaluate(async () => {
+			const ui = await (
+				window as unknown as {desktop: DesktopApi}
+			).desktop.getUiState({});
+			return ui.ok ? ui.value.activeThreadId : null;
+		});
+	const original = await activeThread();
 	if (!original) throw new Error('Missing the original draft');
 	await choose(mode, 'yolo');
 	await expectValue(mode, 'yolo');
@@ -375,7 +412,7 @@ test('New Thread preserves an empty confirmed yolo draft and focuses a fresh dra
 		page,
 		page.getByRole('button', {name: 'new thread', exact: true}),
 	);
-	await expect(selected).not.toHaveAttribute('data-thread-id', original);
+	await expect.poll(activeThread).not.toBe(original);
 	await expect(input).toHaveValue('');
 	await expectValue(mode, 'normal');
 	await page

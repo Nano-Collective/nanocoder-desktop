@@ -34,6 +34,7 @@ const api: DesktopApi = {
 		list: request => ipcRenderer.invoke(FILES_CHANNELS.list, request),
 		search: request => ipcRenderer.invoke(FILES_CHANNELS.search, request),
 		preview: request => ipcRenderer.invoke(FILES_CHANNELS.preview, request),
+		save: request => ipcRenderer.invoke(FILES_CHANNELS.save, request),
 		openInEditor: request =>
 			ipcRenderer.invoke(FILES_CHANNELS.openInEditor, request),
 		reveal: request => ipcRenderer.invoke(FILES_CHANNELS.reveal, request),
@@ -157,6 +158,8 @@ const api: DesktopApi = {
 		ipcRenderer.invoke(CHANNELS.writeClipboard, request),
 	getNanocoderRuntime: () =>
 		ipcRenderer.invoke(CHANNELS.getNanocoderRuntime, {}),
+	getZoom: () => ipcRenderer.invoke(CHANNELS.getZoom, {}),
+	resetZoom: () => ipcRenderer.invoke(CHANNELS.resetZoom, {}),
 	connectNanocoder: () => ipcRenderer.invoke(CHANNELS.connectNanocoder, {}),
 	onProjectEvent: listener => {
 		const handler = (_event: unknown, event: unknown) => {

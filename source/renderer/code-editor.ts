@@ -1,9 +1,30 @@
-import {HighlightStyle, syntaxHighlighting} from '@codemirror/language';
-import {EditorState, StateEffect, StateField} from '@codemirror/state';
+import {
+	defaultKeymap,
+	history,
+	historyKeymap,
+	indentWithTab,
+} from '@codemirror/commands';
+import {
+	bracketMatching,
+	HighlightStyle,
+	indentOnInput,
+	syntaxHighlighting,
+} from '@codemirror/language';
+import {
+	EditorState,
+	StateEffect,
+	StateField,
+	type Text,
+	Transaction,
+} from '@codemirror/state';
 import {
 	Decoration,
 	type DecorationSet,
+	drawSelection,
 	EditorView,
+	highlightActiveLine,
+	highlightActiveLineGutter,
+	keymap,
 	lineNumbers,
 } from '@codemirror/view';
 import {tags} from '@lezer/highlight';
@@ -83,27 +104,37 @@ const theme = EditorView.theme({
 		overflow: 'auto',
 		scrollbarWidth: 'var(--scrollbar-width, auto)',
 	},
-	'.cm-content': {caretColor: 'transparent', padding: '6px 0'},
+	'.cm-content': {caretColor: 'var(--colors-on-surface)', padding: '6px 0'},
+	'.cm-cursor, .cm-dropCursor': {borderLeftColor: 'var(--colors-on-surface)'},
 	'.cm-gutters': {
 		backgroundColor: 'transparent',
 		color: 'var(--colors-on-surface-muted)',
 		border: 'none',
 	},
-	'&.cm-focused': {
-		outline: '2px solid var(--colors-primary)',
-		outlineOffset: '-2px',
-	},
+	'&.cm-focused': {outline: 'none'},
 	'.cm-activeLine, .cm-activeLineGutter': {backgroundColor: 'transparent'},
+	'&.cm-focused .cm-activeLine, &.cm-focused .cm-activeLineGutter': {
+		backgroundColor: 'var(--colors-surface-elevated)',
+	},
+	'&.cm-focused .cm-activeLineGutter': {color: 'var(--colors-on-surface)'},
+	'.cm-selectionBackground, &.cm-focused .cm-selectionBackground, .cm-content ::selection':
+		{backgroundColor: 'var(--colors-primary-soft)'},
+	'.cm-matchingBracket, &.cm-focused .cm-matchingBracket': {
+		backgroundColor: 'var(--colors-surface-elevated)',
+		outline: '1px solid var(--colors-stroke)',
+	},
 	'.cm-target-line': {backgroundColor: 'var(--colors-primary-soft)'},
 });
 
 export interface CodeViewHandle {
 	goToLine(line: number | undefined): void;
+	// The text on disk changed: shown if nothing is unsaved, and the new base either way.
+	setSaved(text: string): void;
 	destroy(): void;
 }
 
-// A read-only view (FILE-09: the desktop browses, it does not edit). It lives in
-// a shadow root so CodeMirror's stylesheet is adopted rather than injected as a
+// FILE-13: the text is edited here, but only main writes it. It lives in a
+// shadow root so CodeMirror's stylesheet is adopted rather than injected as a
 // <style> element, which the app's Content Security Policy forbids.
 export async function mountCodeView(
 	host: HTMLElement,
@@ -113,6 +144,9 @@ export async function mountCodeView(
 		highlight: boolean;
 		label: string;
 		line?: number;
+		editable?: boolean;
+		onDirty?(dirty: boolean): void;
+		onSave?(text: string): void;
 	},
 ): Promise<CodeViewHandle> {
 	const shadow = host.shadowRoot ?? host.attachShadow({mode: 'open'});
@@ -122,6 +156,41 @@ export async function mountCodeView(
 	shadow.append(parent);
 	const key = options.highlight ? languageKey(options.path) : null;
 	const language = key ? await loadLanguage(key).catch(() => null) : null;
+	const editable = options.editable ?? false;
+	let saved: Text | null = null;
+	let dirty = false;
+	const report = (doc: Text) => {
+		const next = saved !== null && !doc.eq(saved);
+		if (next === dirty) return;
+		dirty = next;
+		options.onDirty?.(next);
+	};
+	const editing = editable
+		? [
+				history(),
+				drawSelection(),
+				highlightActiveLine(),
+				highlightActiveLineGutter(),
+				indentOnInput(),
+				bracketMatching(),
+				keymap.of([
+					{
+						key: 'Mod-s',
+						preventDefault: true,
+						run: view => {
+							options.onSave?.(view.state.doc.toString());
+							return true;
+						},
+					},
+					...defaultKeymap,
+					...historyKeymap,
+					indentWithTab,
+				]),
+				EditorView.updateListener.of(update => {
+					if (update.docChanged) report(update.state.doc);
+				}),
+			]
+		: [EditorState.readOnly.of(true), EditorView.editable.of(false)];
 	const view = new EditorView({
 		parent,
 		root: shadow,
@@ -131,11 +200,10 @@ export async function mountCodeView(
 				lineNumbers(),
 				theme,
 				targetLineField,
-				EditorState.readOnly.of(true),
-				EditorView.editable.of(false),
+				...editing,
 				EditorView.contentAttributes.of({
 					tabindex: '0',
-					'aria-readonly': 'true',
+					'aria-readonly': editable ? 'false' : 'true',
 					'aria-label': options.label,
 					role: 'textbox',
 					'aria-multiline': 'true',
@@ -158,6 +226,16 @@ export async function mountCodeView(
 			],
 		});
 	};
+	saved = view.state.doc;
+	const setSaved = (text: string) => {
+		saved = EditorState.create({doc: text}).doc;
+		if (!dirty && !view.state.doc.eq(saved))
+			view.dispatch({
+				changes: {from: 0, to: view.state.doc.length, insert: saved},
+				annotations: Transaction.addToHistory.of(false),
+			});
+		report(view.state.doc);
+	};
 	if (options.line !== undefined) goToLine(options.line);
-	return {goToLine, destroy: () => view.destroy()};
+	return {goToLine, setSaved, destroy: () => view.destroy()};
 }

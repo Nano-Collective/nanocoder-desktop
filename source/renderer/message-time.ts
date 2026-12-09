@@ -27,7 +27,8 @@ function sameDay(left: Date, right: Date) {
 
 export function clockTime(at: number): string {
 	const date = new Date(at);
-	return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+	const hours = date.getHours();
+	return `${hours % 12 || 12}:${pad(date.getMinutes())} ${hours < 12 ? 'AM' : 'PM'}`;
 }
 
 export function dayName(at: number, now: number): string {

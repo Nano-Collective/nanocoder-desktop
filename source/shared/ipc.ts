@@ -36,6 +36,8 @@ export const CHANNELS = {
 	getAppInfo: 'app:get-info',
 	writeClipboard: 'clipboard:write-text',
 	getNanocoderRuntime: 'nanocoder:get-runtime',
+	getZoom: 'window:get-zoom',
+	resetZoom: 'window:reset-zoom',
 	connectNanocoder: 'nanocoder:connect',
 	getSettings: 'store:get-settings',
 	updateSettings: 'store:update-settings',
@@ -304,6 +306,7 @@ export interface DesktopSettings {
 	browserDefaultUrl: string | null;
 	terminalAutoStart: boolean;
 	keyboardBindings: KeyboardBindings;
+	showTokenUsage: boolean;
 }
 
 // Runtime paths are chosen in main, not supplied by a renderer.
@@ -360,7 +363,7 @@ export type CapabilityGate =
 	| {enabled: false; reason: string};
 
 export interface ProjectConfigSelect {
-	id: 'provider' | 'model';
+	id: 'provider' | 'model' | 'reasoning_effort';
 	name: string;
 	currentValue: string;
 	options: Array<{name: string; value: string}>;
@@ -467,6 +470,8 @@ export interface ThreadSnapshot {
 	sequence: number;
 	replaying: boolean;
 	replayEpoch?: string;
+	// Main has no history for this saved session until it is opened (after a restart).
+	historyUnloaded?: true;
 	events: TurnEvent[];
 	result?: IpcResult<TurnResult>;
 }
@@ -527,7 +532,7 @@ export interface WorkspaceRequests {
 	getProjectControls: ProjectRequest;
 	setProjectConfigOption: ProjectRequest & {
 		revision: string;
-		configId: 'provider' | 'model';
+		configId: ProjectConfigSelect['id'];
 		value: string;
 	};
 	getSupervisorState: ProjectRequest;

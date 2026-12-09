@@ -428,12 +428,12 @@ test('ordinary reopen preserves the existing conversation when no replay is prod
 	await expect(turnEnded(page)).toBeVisible();
 	const conversation = page.getByRole('list', {name: 'conversation'});
 	// The author label is a row of its own, so compare messages, not rows.
-	const messages = conversation.locator(':scope > li:not(.gate-message-label)');
+	const messages = conversation.locator(':scope > li');
 	const expected = [
 		/fixture conversation$/,
-		/^Working on it\.$/,
+		/^Working on it\.\s+\d{1,2}:\d{2} [AP]M$/,
 		/execute_bash: echo hi\s+failed$/,
-		/^Tool denied\.$/,
+		/^Tool denied\.\s+\d{1,2}:\d{2} [AP]M$/,
 	];
 	const before = await conversation.innerText();
 	await expect(messages).toHaveText(expected, {useInnerText: true});

@@ -95,6 +95,55 @@ for (const [name, raw] of [
 	});
 }
 
+test('projects the reasoning effort Nanocoder offers as a thought level (CHAT-10 ACP-14)', t => {
+	const effort = {
+		...offered('reasoning_effort', ['default', 'low', 'medium', 'high']),
+		category: 'thought_level',
+		name: 'Reasoning effort',
+	};
+	t.deepEqual(projectConfigOptions([offered(), effort]), [
+		{
+			id: 'model',
+			name: 'model',
+			currentValue: 'fixture-model',
+			options: [{name: 'fixture-model', value: 'fixture-model'}],
+		},
+		{
+			id: 'reasoning_effort',
+			name: 'Reasoning effort',
+			currentValue: 'default',
+			options: ['default', 'low', 'medium', 'high'].map(value => ({
+				name: value,
+				value,
+			})),
+		},
+	]);
+});
+
+for (const [name, raw] of [
+	['effort in the model category', [offered('reasoning_effort', ['low'])]],
+	[
+		'model in the thought level category',
+		[{...offered(), category: 'thought_level'}],
+	],
+	[
+		'too many effort levels',
+		[
+			{
+				...offered(
+					'reasoning_effort',
+					Array.from({length: 17}, (_, i) => `level${i}`),
+				),
+				category: 'thought_level',
+			},
+		],
+	],
+] as const) {
+	test(`refuses ${name} (CHAT-10 ACP-14)`, t => {
+		t.is(projectConfigOptions(raw), undefined);
+	});
+}
+
 test('unknown config IDs are ignored, never passed to the renderer (CHAT-10 ACP-14)', t => {
 	t.deepEqual(projectConfigOptions([offered('credential')]), []);
 });

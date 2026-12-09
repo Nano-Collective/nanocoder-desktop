@@ -65,7 +65,14 @@ export function AppShell({
 	composerPlacement?: 'centred' | 'bottom';
 	approvalShelf?: React.ReactNode;
 	palette?: React.ReactNode;
-	workbench?: {title: string; children: React.ReactNode; onClose(): void};
+	workbench?: {
+		title: string;
+		children: React.ReactNode;
+		onClose(): void;
+		// Covers the chat at any width, with a way back that ends the expansion.
+		expanded?: boolean;
+		onShowChat?(): void;
+	};
 	bottomPanel?: React.ReactNode;
 	onTakeoverChange?(takeover: boolean): void;
 	followKey?: string;
@@ -169,20 +176,22 @@ export function AppShell({
 	const splitWidth = canvasWidth - rail - paneGutter;
 	const workbenchDefault = Math.min(720, Math.round(splitWidth * 0.45));
 	const workbenchMax = splitWidth - 420;
-	const takeover = viewport.width <= 840 || workbenchMax < 280;
+	const narrow = viewport.width <= 840 || workbenchMax < 280;
+	const expanded = Boolean(workbench?.expanded);
+	const takeover = narrow || expanded;
 	React.useLayoutEffect(() => {
-		onTakeoverChange?.(takeover);
-	}, [onTakeoverChange, takeover]);
+		onTakeoverChange?.(narrow);
+	}, [onTakeoverChange, narrow]);
 	const workbenchSize = clampSize(
 		sizes.workbench ?? workbenchDefault,
 		280,
 		workbenchMax,
 	);
 	const lastFocus = React.useRef<HTMLElement | null>(null);
-	const previousTakeover = React.useRef(takeover);
+	const previousNarrow = React.useRef(narrow);
 	React.useLayoutEffect(() => {
-		const entering = takeover && !previousTakeover.current;
-		previousTakeover.current = takeover;
+		const entering = narrow && !previousNarrow.current;
+		previousNarrow.current = narrow;
 		const target = lastFocus.current;
 		if (
 			entering &&
@@ -193,7 +202,7 @@ export function AppShell({
 			workbench.onClose();
 			requestAnimationFrame(() => target.focus({preventScroll: true}));
 		}
-	}, [takeover, workbench]);
+	}, [narrow, workbench]);
 	// Reserve room for the wrapped header, composer and visible transcript rows.
 	const paneHeight = viewport.height - 2 * paneGutter;
 	const bottomMax = Math.min(paneHeight * 0.75, paneHeight - 300);
@@ -434,6 +443,7 @@ export function AppShell({
 							aria-label={workbench.title}
 							data-shell-slot="workbench"
 							data-focus-region="workbench"
+							data-expanded={expanded}
 						>
 							<ResizeHandle
 								label="resize side panel"
@@ -448,13 +458,27 @@ export function AppShell({
 							/>
 							<header className="shell-workbench-header">
 								<h2>{workbench.title}</h2>
-								<Button
-									className="close-button"
-									aria-label={takeover ? 'back to chat' : 'close panel'}
-									onClick={workbench.onClose}
-								>
-									<Icon name="close" size={16} />
-								</Button>
+								<div className="shell-workbench-header-actions">
+									{expanded && workbench.onShowChat && (
+										<Button
+											className="shell-show-chat"
+											title="show chat and close the file"
+											onClick={workbench.onShowChat}
+										>
+											<Icon name="thread" size={15} />
+											show chat
+										</Button>
+									)}
+									<Button
+										className="close-button"
+										aria-label={
+											narrow && !expanded ? 'back to chat' : 'close panel'
+										}
+										onClick={workbench.onClose}
+									>
+										<Icon name="close" size={16} />
+									</Button>
+								</div>
 							</header>
 							{workbench.children}
 						</aside>

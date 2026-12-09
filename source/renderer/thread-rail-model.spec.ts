@@ -76,3 +76,37 @@ test('rail state glyphs have words and the design tones (U.3)', t => {
 		});
 	}
 });
+
+test('rail leaves out a new thread nobody has written in yet (CHAT-03, CHAT-04)', t => {
+	const now = new Date(2026, 9, 29, 0, 30);
+	const rows: ThreadInfo[] = [
+		{...thread, id: 'empty', runState: 'new', title: 'new thread'},
+		{...thread, id: 'renamed', runState: 'new', title: 'plans'},
+		{...thread, id: 'used'},
+	];
+	t.deepEqual(
+		threadGroups(thread.projectId, rows, now)[0]?.threads.map(row => row.id),
+		['renamed', 'used'],
+	);
+	t.deepEqual(
+		threadGroups(thread.projectId, rows, now, id => id === 'empty')[0]
+			?.threads.map(row => row.id)
+			.sort(),
+		['empty', 'renamed', 'used'],
+		'a new thread holding an unsent draft stays reachable',
+	);
+	const yolo: ThreadInfo[] = [
+		{...thread, id: 'yolo', runState: 'new', title: 'new thread', mode: 'yolo'},
+	];
+	t.deepEqual(
+		threadGroups(thread.projectId, yolo, now)[0]?.threads.map(row => row.id),
+		['yolo'],
+		'a new thread whose mode differs from the project default stays reachable',
+	);
+	t.deepEqual(
+		threadGroups(thread.projectId, rows, now, undefined, 'plan')[0]
+			?.threads.map(row => row.id)
+			.sort(),
+		['empty', 'renamed', 'used'],
+	);
+});

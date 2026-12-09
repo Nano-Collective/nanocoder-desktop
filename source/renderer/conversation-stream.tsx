@@ -38,8 +38,11 @@ const ProjectFileContext = React.createContext<
 	((location: ProjectFileLocation) => void) | undefined
 >(undefined);
 
+const ShowTokenUsageContext = React.createContext(false);
+
 function ReportedMetadata({metadata}: {metadata?: StreamMetadata}) {
-	if (!metadata) return null;
+	const show = React.useContext(ShowTokenUsageContext);
+	if (!metadata || !show) return null;
 	const usage = metadata.usage;
 	const tokens = usage?.totalTokens;
 	const tokenLabel =
@@ -162,43 +165,22 @@ function isPanelTool(item: TranscriptItem | undefined) {
 	return item?.kind === 'tool' && !item.delegation;
 }
 
-function isAgentTurnItem(item: TranscriptItem) {
-	return (
-		item.kind === 'agent' ||
-		item.kind === 'thought' ||
-		item.kind === 'plan' ||
-		isPanelTool(item)
-	);
-}
-
-// One pass per change to the transcript: the turn start, run counts, label
-// owners, row keys and tool groups that the render reads by index.
+// One pass per change to the transcript: the turn start, run counts, row keys
+// and tool groups that the render reads by index.
 function indexStream(items: readonly TranscriptItem[]) {
 	const keys = transcriptRowKeys(items);
 	const runPositions: number[] = [];
 	const groups: (string | undefined)[] = [];
-	const labels = new Map<number, {at?: number}>();
 	let turnStart = -1;
 	let lastFailure = -1;
 	let runs = 0;
 	let dayTime: number | undefined;
-	// One agent label per turn, timed from the turn's first live agent message.
-	let label: {at?: number} | null = null;
 	for (const [index, item] of items.entries()) {
 		if (isSubagentRun(item)) runs++;
 		runPositions.push(runs);
 		groups.push(toolGroup(items, index));
 		if (item.kind === 'failure') lastFailure = index;
-		if (item.kind === 'user') {
-			turnStart = index;
-			label = null;
-		} else if (isAgentTurnItem(item)) {
-			if (!label) {
-				label = {};
-				labels.set(index, label);
-			}
-			if (item.kind === 'agent' && label.at === undefined) label.at = item.at;
-		}
+		if (item.kind === 'user') turnStart = index;
 		if (
 			dayTime === undefined &&
 			(item.kind === 'user' || item.kind === 'agent') &&
@@ -210,7 +192,6 @@ function indexStream(items: readonly TranscriptItem[]) {
 		turnStart,
 		lastFailure,
 		runCount: runs,
-		labels,
 		dayTime,
 		keys,
 		runPositions,
@@ -225,38 +206,28 @@ function toolGroup(items: readonly TranscriptItem[], index: number) {
 	return first ? (last ? 'only' : 'first') : last ? 'last' : 'middle';
 }
 
-function AgentLabel({at}: {at?: number}) {
-	return (
-		<li className="gate-message-label">
-			<div className="stream-author stream-author-agent">
-				Nanocoder
-				{at !== undefined && (
-					<>
-						{' '}
-						<time className="stream-time" dateTime={timeStamp(at)}>
-							{clockTime(at)}
-						</time>
-					</>
-				)}
-			</div>
-		</li>
-	);
-}
-
-function CopyMessage({text}: {text: string}) {
+function CopyMessage({text, at}: {text: string; at?: number}) {
 	const copy = React.useContext(CopyContext);
-	if (!copy || !text.length) return null;
+	const canCopy = copy !== undefined && text.length > 0;
+	if (!canCopy && at === undefined) return null;
 	return (
 		<div className="stream-message-actions">
-			<button
-				type="button"
-				className="stream-copy"
-				aria-label="copy text"
-				title="copy text"
-				onClick={() => copy(text)}
-			>
-				<Icon name="copy" size={14} />
-			</button>
+			{at !== undefined && (
+				<time className="stream-time" dateTime={timeStamp(at)}>
+					{clockTime(at)}
+				</time>
+			)}
+			{canCopy && (
+				<button
+					type="button"
+					className="stream-copy"
+					aria-label="copy text"
+					title="copy text"
+					onClick={() => copy(text)}
+				>
+					<Icon name="copy" size={14} />
+				</button>
+			)}
 		</div>
 	);
 }
@@ -332,7 +303,7 @@ const StreamRow = React.memo(function StreamRow({
 							▌
 						</span>
 					)}
-					<CopyMessage text={item.text} />
+					<CopyMessage text={item.text} at={item.at} />
 				</>
 			);
 			break;
@@ -588,6 +559,7 @@ export function ConversationStream({
 	onOpenFile,
 	onCopy,
 	find,
+	showTokenUsage = false,
 	now = Date.now,
 }: {
 	transcript: Transcript;
@@ -603,6 +575,7 @@ export function ConversationStream({
 	onOpenFile?: (location: ProjectFileLocation) => void;
 	onCopy?: (text: string) => void;
 	find?: StreamFind;
+	showTokenUsage?: boolean;
 	now?: () => number;
 }) {
 	const stop = React.useRef(onStopTurn);
@@ -772,110 +745,107 @@ export function ConversationStream({
 		<CopyContext.Provider value={onCopy}>
 			<LocalUrlContext.Provider value={onOpenLocalUrl}>
 				<ProjectFileContext.Provider value={onOpenFile}>
-					<section
-						className="conversation-stream"
-						data-stop-reason={stopReason}
-						data-empty={transcript.items.length === 0 || undefined}
-					>
-						{restoring && transcript.items.length === 0 && (
-							<Loading className="stream-restoring">
-								restoring saved history…
-							</Loading>
-						)}
-						{transcript.items.length > 0 &&
-							(stream.dayTime === undefined ? (
-								<p className="stream-day-label" title={untimedHistoryTitle}>
-									saved history
-								</p>
-							) : (
-								<p className="stream-day-label">
-									{dayLabel(stream.dayTime, now())}
-								</p>
-							))}
-						<ol
-							ref={list}
-							className="gate-transcript"
-							aria-label="conversation"
+					<ShowTokenUsageContext.Provider value={showTokenUsage}>
+						<section
+							className="conversation-stream"
+							data-stop-reason={stopReason}
+							data-empty={transcript.items.length === 0 || undefined}
 						>
-							{transcript.items.map((item, index) => {
-								const key = stream.keys[index];
-								const label = stream.labels.get(index);
-								const row = (
-									<StreamRow
-										key={key}
-										rowKey={key}
-										findOpen={findOpenRow === key}
-										item={item}
-										runPosition={stream.runPositions[index]}
-										runCount={stream.runCount}
-										active={running && index > stream.turnStart}
-										outcome={index > stream.turnStart ? outcome : undefined}
-										stopping={stopping || localStopping}
-										onStopTurn={onStopTurn ? stopTurn : undefined}
-										group={stream.groups[index]}
-										notice={
-											index === stream.lastFailure ? failureNotice : undefined
-										}
-										streaming={
-											running &&
-											(item.kind === 'agent' || item.kind === 'thought') &&
-											index === transcript.items.length - 1
-										}
-									/>
-								);
-								return label ? (
-									<React.Fragment key={key}>
-										<AgentLabel at={label.at} />
-										{row}
-									</React.Fragment>
+							{restoring && transcript.items.length === 0 && (
+								<Loading className="stream-restoring">
+									restoring saved history…
+								</Loading>
+							)}
+							{transcript.items.length > 0 &&
+								(stream.dayTime === undefined ? (
+									<p className="stream-day-label" title={untimedHistoryTitle}>
+										saved history
+									</p>
 								) : (
-									row
-								);
-							})}
-						</ol>
-						<StreamAnnouncements
-							transcript={transcript}
-							running={running}
-							outcome={outcome}
-						/>
-						{stopError && <p role="alert">{stopError}</p>}
-						{stopReason !== undefined && stopReason !== 'end_turn' && (
-							<p className="stream-turn-note">
-								{stopReason === 'cancelled'
-									? 'turn interrupted'
-									: 'turn stopped early'}
-							</p>
-						)}
-						{transcript.mode && (
-							<p className="stream-session">reported mode: {transcript.mode}</p>
-						)}
-						{!!transcript.config?.length && (
-							<details className="stream-session">
-								<summary>reported configuration</summary>
-								<dl>
-									{transcript.config.map(option => (
-										<React.Fragment key={option.id}>
-											<dt>{option.name}</dt>
-											<dd>{String(option.value)}</dd>
-										</React.Fragment>
-									))}
-								</dl>
-							</details>
-						)}
-						{context && (
-							<p className="stream-context">
-								reported context: {context.used} / {context.size} tokens
-								{context.cost && (
-									<>
-										{' '}
-										· session cost: {context.cost.amount}{' '}
-										{context.cost.currency}
-									</>
-								)}
-							</p>
-						)}
-						{children}
-					</section>
+									<p className="stream-day-label">
+										{dayLabel(stream.dayTime, now())}
+									</p>
+								))}
+							<ol
+								ref={list}
+								className="gate-transcript"
+								aria-label="conversation"
+							>
+								{transcript.items.map((item, index) => {
+									if (item.kind === 'turn-metadata' && !showTokenUsage)
+										return null;
+									const key = stream.keys[index];
+									return (
+										<StreamRow
+											key={key}
+											rowKey={key}
+											findOpen={findOpenRow === key}
+											item={item}
+											runPosition={stream.runPositions[index]}
+											runCount={stream.runCount}
+											active={running && index > stream.turnStart}
+											outcome={index > stream.turnStart ? outcome : undefined}
+											stopping={stopping || localStopping}
+											onStopTurn={onStopTurn ? stopTurn : undefined}
+											group={stream.groups[index]}
+											notice={
+												index === stream.lastFailure ? failureNotice : undefined
+											}
+											streaming={
+												running &&
+												(item.kind === 'agent' || item.kind === 'thought') &&
+												index === transcript.items.length - 1
+											}
+										/>
+									);
+								})}
+							</ol>
+							<StreamAnnouncements
+								transcript={transcript}
+								running={running}
+								outcome={outcome}
+							/>
+							{stopError && <p role="alert">{stopError}</p>}
+							{stopReason !== undefined && stopReason !== 'end_turn' && (
+								<p className="stream-turn-note">
+									{stopReason === 'cancelled'
+										? 'turn interrupted'
+										: 'turn stopped early'}
+								</p>
+							)}
+							{transcript.mode && (
+								<p className="stream-session">
+									reported mode: {transcript.mode}
+								</p>
+							)}
+							{!!transcript.config?.length && (
+								<details className="stream-session">
+									<summary>reported configuration</summary>
+									<dl>
+										{transcript.config.map(option => (
+											<React.Fragment key={option.id}>
+												<dt>{option.name}</dt>
+												<dd>{String(option.value)}</dd>
+											</React.Fragment>
+										))}
+									</dl>
+								</details>
+							)}
+							{context && (
+								<p className="stream-context">
+									reported context: {context.used} / {context.size} tokens
+									{context.cost && (
+										<>
+											{' '}
+											· session cost: {context.cost.amount}{' '}
+											{context.cost.currency}
+										</>
+									)}
+								</p>
+							)}
+							{children}
+						</section>
+					</ShowTokenUsageContext.Provider>
 				</ProjectFileContext.Provider>
 			</LocalUrlContext.Provider>
 		</CopyContext.Provider>

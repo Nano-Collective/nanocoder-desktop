@@ -129,3 +129,30 @@ test('a dropdown opened from outside shows its list expanded', t => {
 	t.true(list.includes('role="listbox"'));
 	t.false(list.includes('hidden'));
 });
+
+test('a dropdown can head its list, describe options and name its value on the trigger', t => {
+	const html = renderToStaticMarkup(
+		createElement(Dropdown, {
+			value: 'high',
+			options: [
+				{value: 'low', label: 'Low'},
+				{value: 'high', label: 'High', description: 'deeper reasoning'},
+			],
+			heading: 'Reasoning effort',
+			valueLabel: 'High effort',
+			onChange() {},
+			'aria-label': 'reasoning effort',
+		}),
+	);
+	t.true(html.includes('<span class="dropdown-value">High effort</span>'));
+	t.true(
+		html.includes(
+			'<li role="presentation" class="dropdown-heading">Reasoning effort</li>',
+		),
+	);
+	t.regex(html, /data-value="low"[^>]*>Low<\/li>/);
+	t.regex(
+		html,
+		/data-value="high"[^>]*><span class="dropdown-option-label">High<\/span><span class="dropdown-option-description">deeper reasoning<\/span><\/li>/,
+	);
+});

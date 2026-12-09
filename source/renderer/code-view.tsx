@@ -11,6 +11,9 @@ export function CodeView({
 	label,
 	line,
 	revision,
+	editable = false,
+	onDirty,
+	onSave,
 }: {
 	text: string;
 	path: string;
@@ -18,11 +21,18 @@ export function CodeView({
 	label: string;
 	line?: number;
 	revision?: number;
+	editable?: boolean;
+	onDirty?(dirty: boolean): void;
+	onSave?(text: string): void;
 }): React.ReactElement {
 	const host = React.useRef<HTMLDivElement>(null);
 	const handleRef = React.useRef<CodeViewHandle | null>(null);
 	const lineRef = React.useRef(line);
 	lineRef.current = line;
+	const textRef = React.useRef(text);
+	textRef.current = text;
+	const callbacks = React.useRef({onDirty, onSave});
+	callbacks.current = {onDirty, onSave};
 	const [ready, setReady] = React.useState(false);
 	React.useEffect(() => {
 		let handle: CodeViewHandle | undefined;
@@ -33,11 +43,14 @@ export function CodeView({
 			.then(async ({mountCodeView}) => {
 				if (cancelled || !host.current) return;
 				const mounted = await mountCodeView(host.current, {
-					text,
+					text: textRef.current,
 					path,
 					highlight,
 					label,
 					line: lineRef.current,
+					editable,
+					onDirty: dirty => callbacks.current.onDirty?.(dirty),
+					onSave: value => callbacks.current.onSave?.(value),
 				});
 				if (cancelled) mounted.destroy();
 				else {
@@ -52,7 +65,10 @@ export function CodeView({
 			handleRef.current = null;
 			handle?.destroy();
 		};
-	}, [text, path, highlight, label]);
+	}, [path, highlight, label, editable]);
+	React.useEffect(() => {
+		if (ready) handleRef.current?.setSaved(text);
+	}, [ready, text]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: revision re-scrolls to the same line on explicit reopen
 	React.useEffect(() => {
 		if (!ready || !handleRef.current) return;

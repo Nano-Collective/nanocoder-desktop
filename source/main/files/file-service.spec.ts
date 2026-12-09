@@ -1,6 +1,7 @@
 import {
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	symlinkSync,
@@ -586,4 +587,91 @@ test('FILE-01 SEC-04 search reports truncation honestly for result, directory, e
 	});
 	const timeCap = await limitedTime.search({projectId: 'project', query: ''});
 	t.true(timeCap.reasons.includes('time-limit'));
+});
+
+const PNG = Buffer.from([
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0,
+]);
+
+test('FILE-12 a raster image is previewed by its bytes, not its name', async t => {
+	const f = fixture(t);
+	writeFileSync(path.join(f.root, 'icon.png'), PNG);
+	writeFileSync(path.join(f.root, 'renamed.gif'), PNG);
+	writeFileSync(path.join(f.root, 'fake.png'), Buffer.from([1, 0, 2]));
+	const icon = await f.service.preview(request('icon.png'));
+	t.is(icon.kind, 'image');
+	if (icon.kind === 'image') {
+		t.is(icon.mime, 'image/png');
+		t.deepEqual(Buffer.from(icon.data, 'base64'), PNG);
+	}
+	const renamed = await f.service.preview(request('renamed.gif'));
+	t.is(renamed.kind === 'image' && renamed.mime, 'image/png');
+	const fake = await f.service.preview(request('fake.png'));
+	t.is(fake.kind === 'metadata' && fake.reason, 'binary');
+});
+
+test('FILE-12 an image over its own limit gives metadata only', async t => {
+	const f = fixture(t);
+	const big = Buffer.alloc(FILE_LIMITS.imagePreviewBytes + 1);
+	PNG.copy(big);
+	writeFileSync(path.join(f.root, 'big.png'), big);
+	const preview = await f.service.preview(request('big.png'));
+	t.is(preview.kind === 'metadata' && preview.reason, 'too-large');
+	t.false('data' in preview);
+});
+
+const save = (
+	file: string,
+	text: string,
+	expected: {size: number; modified: number},
+) => ({projectId: 'project', path: file, text, expected});
+
+test('FILE-13 a save writes the text in the encoding it was read with', async t => {
+	const f = fixture(t);
+	const bom = path.join(f.root, 'bom.txt');
+	writeFileSync(bom, Buffer.from([0xef, 0xbb, 0xbf, 0x61]));
+	const read = await f.service.preview(request('bom.txt'));
+	const saved = await f.service.save(save('bom.txt', 'héllo\n', read));
+	t.deepEqual(
+		readFileSync(bom),
+		Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from('héllo\n')]),
+	);
+	t.is(saved.kind === 'text' && saved.text, 'héllo\n');
+	const wide = path.join(f.root, 'wide.txt');
+	writeFileSync(wide, Buffer.from([0xfe, 0xff, 0, 0x61]));
+	const wideRead = await f.service.preview(request('wide.txt'));
+	await f.service.save(save('wide.txt', 'ab', wideRead));
+	t.deepEqual(readFileSync(wide), Buffer.from([0xfe, 0xff, 0, 0x61, 0, 0x62]));
+});
+
+test('FILE-13 a save over a file changed on disk is refused and changes nothing', async t => {
+	const f = fixture(t);
+	const file = path.join(f.root, 'a.ts');
+	writeFileSync(file, 'one\n');
+	const read = await f.service.preview(request('a.ts'));
+	writeFileSync(file, 'two, longer\n');
+	const error = await t.throwsAsync(
+		f.service.save(save('a.ts', 'mine\n', read)),
+	);
+	t.regex(error?.message ?? '', /changed on disk/);
+	t.is(readFileSync(file, 'utf8'), 'two, longer\n');
+});
+
+test('FILE-13 SEC-03 a save never writes outside the project, into .git, or a file it cannot preview as text', async t => {
+	const f = fixture(t);
+	const any = {size: 6, modified: 0};
+	mkdirSync(path.join(f.root, '.git'));
+	writeFileSync(path.join(f.root, '.git', 'config'), 'x');
+	writeFileSync(path.join(f.root, 'blob.bin'), Buffer.from([1, 0, 2]));
+	await t.throwsAsync(f.service.save(save('../outside/secret.txt', 'x', any)));
+	await t.throwsAsync(f.service.save(save('.git/config', 'x', any)));
+	if (f.link(path.join(f.outside, 'secret.txt'), 'out.txt', 'file'))
+		await t.throwsAsync(f.service.save(save('out.txt', 'x', any)));
+	const blob = await f.service.preview(request('blob.bin'));
+	await t.throwsAsync(f.service.save(save('blob.bin', 'x', blob)));
+	t.is(readFileSync(path.join(f.outside, 'secret.txt'), 'utf8'), 'secret');
+	t.deepEqual(
+		readFileSync(path.join(f.root, 'blob.bin')),
+		Buffer.from([1, 0, 2]),
+	);
 });

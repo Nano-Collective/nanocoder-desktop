@@ -57,7 +57,13 @@ export function createFilesRuntime(options: FilesRuntimeOptions) {
 			const preview = await files.preview({projectId: project.id, path});
 			return preview.kind === 'text'
 				? {kind: 'text', text: preview.text}
-				: {kind: 'other', reason: preview.detail};
+				: {
+						kind: 'other',
+						reason:
+							preview.kind === 'image'
+								? 'This file is an image.'
+								: preview.detail,
+					};
 		},
 	});
 	const tracker = new TurnTracker({

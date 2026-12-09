@@ -111,7 +111,15 @@ test('the preload bridge exposes typed methods only', async () => {
 		'stashDraft',
 	]);
 	expect(nested.files).toEqual(
-		['list', 'onEvent', 'openInEditor', 'preview', 'reveal', 'search'].sort(),
+		[
+			'list',
+			'onEvent',
+			'openInEditor',
+			'preview',
+			'reveal',
+			'save',
+			'search',
+		].sort(),
 	);
 	expect(nested.review).toEqual(['agentDiff', 'diff', 'status']);
 	expect(new Set(nested.types)).toEqual(new Set(['function']));

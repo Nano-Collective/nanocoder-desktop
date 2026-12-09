@@ -21,6 +21,10 @@ export interface PreviewState {
 	line?: number;
 	// Bumped on each explicit open so navigating to a line in an open file scrolls again.
 	openRevision?: number;
+	// The editor holds text that is not saved; a change on disk does not replace it.
+	dirty?: boolean;
+	saving?: boolean;
+	saveError?: string | null;
 }
 
 export interface FilesState {
@@ -32,7 +36,8 @@ export interface FilesState {
 	watch: 'active' | 'limited';
 }
 
-export type FilesBridge = Pick<FilesApi, 'list' | 'preview' | 'onEvent'>;
+export type FilesBridge = Pick<FilesApi, 'list' | 'preview' | 'onEvent'> &
+	Partial<Pick<FilesApi, 'save'>>;
 
 export const emptyFilesState = (projectId: string | null): FilesState => ({
 	projectId,
@@ -63,6 +68,7 @@ export class FilesController {
 	constructor(
 		private readonly bridge: FilesBridge,
 		private readonly changed: (state: FilesState) => void,
+		private readonly confirmDiscard: (path: string) => boolean = () => true,
 	) {
 		this.unsubscribe = bridge.onEvent(event => this.receive(event));
 	}
@@ -120,6 +126,22 @@ export class FilesController {
 	async open(path: string, line?: number): Promise<void> {
 		const projectId = this.state.projectId;
 		if (!projectId) return;
+		const current = this.state.preview;
+		if (current?.dirty) {
+			if (current.path === path) {
+				this.update({
+					...this.state,
+					selected: path,
+					preview: {
+						...current,
+						...(line !== undefined ? {line} : {}),
+						openRevision: ++this.previews,
+					},
+				});
+				return;
+			}
+			if (!this.confirmDiscard(current.path)) return;
+		}
 		const safeLine =
 			typeof line === 'number' && Number.isSafeInteger(line) && line >= 1
 				? line
@@ -165,9 +187,104 @@ export class FilesController {
 		});
 	}
 
-	closePreview(): void {
+	closePreview(): boolean {
+		const current = this.state.preview;
+		if (current?.dirty && !this.confirmDiscard(current.path)) return false;
 		++this.previews;
 		this.update({...this.state, preview: null});
+		return true;
+	}
+
+	edit(dirty: boolean): void {
+		const preview = this.state.preview;
+		if (
+			!preview ||
+			preview.status !== 'ready' ||
+			Boolean(preview.dirty) === dirty
+		)
+			return;
+		this.update({...this.state, preview: {...preview, dirty, saveError: null}});
+	}
+
+	async save(text: string): Promise<boolean> {
+		const projectId = this.state.projectId;
+		const preview = this.state.preview;
+		const value = preview?.value;
+		if (!projectId || !preview || value?.kind !== 'text' || !this.bridge.save)
+			return false;
+		if (preview.saving) return false;
+		const epoch = this.epoch;
+		const token = this.previews;
+		this.update({
+			...this.state,
+			preview: {...preview, saving: true, saveError: null},
+		});
+		const result = await this.bridge
+			.save({
+				projectId,
+				path: preview.path,
+				text,
+				expected: {size: value.size, modified: value.modified},
+			})
+			.catch(() => null);
+		const latest = this.state.preview;
+		if (
+			this.disposed ||
+			epoch !== this.epoch ||
+			token !== this.previews ||
+			!latest ||
+			latest.path !== preview.path
+		)
+			return false;
+		if (!result?.ok) {
+			this.update({
+				...this.state,
+				preview: {
+					...latest,
+					saving: false,
+					saveError: result
+						? result.error.message
+						: 'The file could not be saved',
+				},
+			});
+			return false;
+		}
+		this.update({
+			...this.state,
+			preview: {
+				...latest,
+				value: result.value,
+				saving: false,
+				saveError: null,
+			},
+		});
+		return true;
+	}
+
+	// A change on disk: read again in place, keeping the shown text until the
+	// answer arrives, and never over unsaved edits.
+	private async reload(): Promise<void> {
+		const projectId = this.state.projectId;
+		const preview = this.state.preview;
+		if (!projectId || preview?.status !== 'ready' || preview.dirty) return;
+		const epoch = this.epoch;
+		const token = this.previews;
+		const result = await this.bridge
+			.preview({projectId, path: preview.path})
+			.catch(() => null);
+		const latest = this.state.preview;
+		if (
+			this.disposed ||
+			epoch !== this.epoch ||
+			token !== this.previews ||
+			!latest ||
+			latest.path !== preview.path ||
+			latest.dirty ||
+			latest.saving ||
+			!result?.ok
+		)
+			return;
+		this.update({...this.state, preview: {...latest, value: result.value}});
 	}
 
 	// Lists the root and every visible open folder again; hidden folders are marked stale.
@@ -179,8 +296,7 @@ export class FilesController {
 		for (const directory of Object.keys(this.state.directories))
 			if (!this.isVisible(directory, expandedSet)) this.stale.add(directory);
 		await Promise.all(visible.map(path => this.load(path, true)));
-		if (this.state.preview?.status === 'ready')
-			void this.open(this.state.preview.path, this.state.preview.line);
+		void this.reload();
 	}
 
 	dispose(): void {
@@ -302,7 +418,7 @@ export class FilesController {
 			preview?.status === 'ready' &&
 			event.directories.includes(parentPath(preview.path))
 		)
-			void this.open(preview.path, preview.line);
+			void this.reload();
 	}
 
 	private update(next: FilesState): void {

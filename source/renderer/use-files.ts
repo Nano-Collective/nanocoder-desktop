@@ -10,7 +10,11 @@ export function useFiles(projectId: string | null, enabled: boolean) {
 	const [state, setState] = useState<FilesState>(() => emptyFilesState(null));
 	const controller = useRef<FilesController | null>(null);
 	useEffect(() => {
-		const next = new FilesController(window.desktop.files, setState);
+		const next = new FilesController(window.desktop.files, setState, path =>
+			window.confirm(
+				`${path.split('/').at(-1) ?? path} has unsaved changes. Discard them?`,
+			),
+		);
 		controller.current = next;
 		return () => {
 			next.dispose();
@@ -38,7 +42,16 @@ export function useFiles(projectId: string | null, enabled: boolean) {
 			},
 			[],
 		),
-		closePreview: useCallback(() => controller.current?.closePreview(), []),
+		closePreview: useCallback(
+			() => controller.current?.closePreview() ?? true,
+			[],
+		),
+		edit: useCallback((dirty: boolean) => controller.current?.edit(dirty), []),
+		save: useCallback(
+			(text: string) =>
+				controller.current?.save(text) ?? Promise.resolve(false),
+			[],
+		),
 		refresh: useCallback(() => {
 			void controller.current?.refresh();
 		}, []),

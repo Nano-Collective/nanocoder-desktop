@@ -16,8 +16,9 @@ export const defaultWorkspaceSettings: DesktopSettings = {
 	nanocoderBrowserEnabled: false,
 	browserAllowedSites: [],
 	browserDefaultUrl: null,
-	terminalAutoStart: false,
+	terminalAutoStart: true,
 	keyboardBindings: defaultKeyboardBindings,
+	showTokenUsage: false,
 };
 
 export type SettingsBridge = Pick<DesktopApi, 'getSettings' | 'updateSettings'>;

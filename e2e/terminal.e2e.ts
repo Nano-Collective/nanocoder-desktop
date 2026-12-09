@@ -82,6 +82,14 @@ test.beforeEach(async () => {
 		),
 	});
 	page = await app.firstWindow();
+	// These cases drive the manual start path; settings.e2e.ts covers auto-start.
+	const manual = await page.evaluate(() =>
+		(window as unknown as {desktop: DesktopApi}).desktop.updateSettings({
+			patch: {terminalAutoStart: false},
+		}),
+	);
+	if (!manual.ok) throw new Error('Auto-start was not turned off');
+	await page.reload();
 	await app.evaluate(
 		({dialog}, root) => {
 			dialog.showOpenDialog = (async () => ({

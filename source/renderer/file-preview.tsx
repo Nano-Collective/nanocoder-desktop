@@ -3,13 +3,15 @@ import {
 	ExternalLink,
 	FileText,
 	FolderOpen,
+	Image as ImageIcon,
 	Paperclip,
 	X,
 } from 'lucide-react';
-import type * as React from 'react';
+import * as React from 'react';
 import {CodeView} from '@/renderer/code-view';
 import {formatSize} from '@/renderer/file-tree';
 import type {PreviewState} from '@/renderer/files-controller';
+import {commandModifier} from '@/renderer/overlay-model';
 import {Button, Loading} from '@/renderer/ui';
 import {displayName, type FilePreview as Preview} from '@/shared/files';
 
@@ -73,11 +75,22 @@ export function FilePreviewHeader({
 		<header className="file-preview-header">
 			<details key={preview.path} className="file-preview-info">
 				<summary
-					aria-label={`file details for ${name}`}
+					aria-label={`file details for ${name}${preview.dirty ? ', unsaved changes' : ''}`}
 					title="full path and file details"
 				>
-					<FileText size={15} aria-hidden="true" />
+					{value?.kind === 'image' ? (
+						<ImageIcon size={15} aria-hidden="true" />
+					) : (
+						<FileText size={15} aria-hidden="true" />
+					)}
 					<span>{name}</span>
+					{preview.dirty && (
+						<span
+							className="file-preview-dirty"
+							title={preview.saving ? 'saving' : 'unsaved changes'}
+							aria-hidden="true"
+						/>
+					)}
 					<ChevronDown size={12} aria-hidden="true" />
 				</summary>
 				<div
@@ -98,6 +111,8 @@ export function FilePreviewHeader({
 							{value.kind === 'text' &&
 								!value.highlight &&
 								' · no highlighting (large file)'}
+							{value.kind === 'text' &&
+								` · ${commandModifier(navigator.platform ?? '')}S to save`}
 						</p>
 					)}
 				</div>
@@ -141,12 +156,42 @@ export function FilePreviewHeader({
 	);
 }
 
+function ImagePreview({
+	value,
+}: {
+	value: Extract<Preview, {kind: 'image'}>;
+}): React.ReactElement {
+	const [size, setSize] = React.useState<string | null>(null);
+	return (
+		<figure className="image-preview">
+			<img
+				src={`data:${value.mime};base64,${value.data}`}
+				alt={displayName(value.name)}
+				draggable={false}
+				onLoad={event =>
+					setSize(
+						`${event.currentTarget.naturalWidth} × ${event.currentTarget.naturalHeight}`,
+					)
+				}
+			/>
+			<figcaption>
+				{size && `${size} · `}
+				{formatSize(value.size)}
+			</figcaption>
+		</figure>
+	);
+}
+
 export function FilePreview({
 	preview,
 	attachReason,
+	onDirty,
+	onSave,
 }: {
 	preview: PreviewState;
 	attachReason: string | null;
+	onDirty?(dirty: boolean): void;
+	onSave?(text: string): void;
 }): React.ReactElement {
 	const value = preview.value;
 	return (
@@ -159,8 +204,15 @@ export function FilePreview({
 			{attachReason && value?.kind === 'text' && (
 				<p className="files-hint">cannot attach this file: {attachReason}</p>
 			)}
-			{preview.status === 'loading' && <Loading>reading the file…</Loading>}
+			{preview.status === 'loading' && (
+				<Loading className="file-preview-loading">reading the file…</Loading>
+			)}
 			{preview.status === 'error' && <p role="alert">{preview.error}</p>}
+			{preview.saveError && (
+				<p className="file-preview-save-error" role="alert">
+					not saved: {preview.saveError}
+				</p>
+			)}
 			{value?.kind === 'text' && (
 				<CodeView
 					text={value.text}
@@ -169,7 +221,13 @@ export function FilePreview({
 					label={`contents of ${displayName(value.path)}`}
 					line={preview.line}
 					revision={preview.openRevision}
+					editable={onSave !== undefined}
+					onDirty={onDirty}
+					onSave={onSave}
 				/>
+			)}
+			{value?.kind === 'image' && (
+				<ImagePreview key={value.path} value={value} />
 			)}
 			{value?.kind === 'metadata' && (
 				<div className="preview-metadata" role="status">

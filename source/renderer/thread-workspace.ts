@@ -114,6 +114,22 @@ export function createThreadWorkspace(options: {
 		const id = workspace.activeThreadId;
 		return id ? controller.read(id) : false;
 	};
+	const historyNotLoaded = async (projectId: string, threadId: string) => {
+		const result = await options.bridge
+			.getThreadSnapshot({projectId, threadId})
+			.catch(() => null);
+		return result?.ok === true && result.value.historyUnloaded === true;
+	};
+	const stayInProject = async (removed: boolean) => {
+		if (
+			removed &&
+			!disposed &&
+			workspace.projectId &&
+			!workspace.activeThreadId
+		)
+			await create();
+		return removed;
+	};
 	return {
 		getState,
 		selectProject: async (projectId: string | null) => {
@@ -144,7 +160,12 @@ export function createThreadWorkspace(options: {
 					: b.lastActivityAt.localeCompare(a.lastActivityAt),
 			);
 			const id = workspace.activeThreadId ?? preferred?.id ?? ordered[0]?.id;
-			if (id) await controller.read(id);
+			if (!id) return;
+			if (await historyNotLoaded(projectId, id)) {
+				if (!disposed && current === selection) await create();
+				return;
+			}
+			if (!disposed && current === selection) await controller.read(id);
 		},
 		ensureThread: async () => {
 			if (
@@ -228,9 +249,11 @@ export function createThreadWorkspace(options: {
 		rename: controller.rename,
 		setMode: controller.setMode,
 		archive: controller.archive,
-		remove: controller.remove,
+		remove: async (threadId: string) =>
+			stayInProject(await controller.remove(threadId)),
 		undo: controller.undo,
-		deleteHistory: controller.deleteHistory,
+		deleteHistory: async (threadId: string) =>
+			stayInProject(await controller.deleteHistory(threadId)),
 		dispose() {
 			disposed = true;
 			selection++;

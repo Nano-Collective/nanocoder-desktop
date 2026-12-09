@@ -136,6 +136,33 @@ test('later workbench and bottom slots preserve plain children with an explicit 
 	t.true(html.includes('terminal fixture'));
 });
 
+test('an expanded workbench covers the chat at any width and offers show chat', t => {
+	const render = (expanded: boolean) =>
+		renderToStaticMarkup(
+			createElement(AppShell, {
+				title: 'Nanocoder',
+				statusBadges: null,
+				children: 'chat fixture',
+				workbench: {
+					title: 'files and review',
+					children: 'editor fixture',
+					onClose() {},
+					expanded,
+					onShowChat() {},
+				},
+			}),
+		);
+	const expanded = render(true);
+	t.true(expanded.includes('data-takeover="true"'));
+	t.true(expanded.includes('data-split="false"'));
+	t.true(expanded.includes('data-expanded="true"'));
+	t.regex(expanded, />show chat<\/button>/);
+	t.true(expanded.includes('aria-label="close panel"'));
+	const split = render(false);
+	t.true(split.includes('data-takeover="false"'));
+	t.false(split.includes('show chat'));
+});
+
 test.serial(
 	'saved panel sizes are kept between the minimum and maximum the handles use (R2-02)',
 	t => {

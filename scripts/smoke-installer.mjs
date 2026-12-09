@@ -87,6 +87,19 @@ async function linux() {
 	}
 }
 
+// The image can stay busy for a moment after a copy, so detaching is retried.
+function detach(mount, attempts = 10) {
+	for (let attempt = 1; ; attempt++) {
+		try {
+			execFileSync('hdiutil', ['detach', mount, '-force'], {stdio: 'inherit'});
+			return;
+		} catch (error) {
+			if (attempt >= attempts) throw error;
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2000);
+		}
+	}
+}
+
 async function darwin() {
 	const dmg = artefact(/\.dmg$/);
 	const mount = path.join(work, 'mount');
@@ -110,7 +123,7 @@ async function darwin() {
 			verbatimSymlinks: true,
 		});
 	} finally {
-		execFileSync('hdiutil', ['detach', mount, '-force'], {stdio: 'inherit'});
+		detach(mount);
 	}
 	const macos = path.join(app, 'Contents', 'MacOS');
 	launch(path.join(macos, readdirSync(macos)[0]));

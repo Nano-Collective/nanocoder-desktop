@@ -270,7 +270,7 @@ test('SP-07 FILE-04 a text file previews with highlighting, and binary and non-U
 	expect(colours.token).not.toBe(colours.line);
 	await expect(
 		preview.getByRole('textbox', {name: 'contents of src/a.ts'}),
-	).toHaveAttribute('aria-readonly', 'true');
+	).toHaveAttribute('aria-readonly', 'false');
 	// The editor stays inside a shadow root, so the page keeps its strict stylesheet policy.
 	await expect(preview.locator('.code-view-host')).toBeVisible();
 	expect(
@@ -285,6 +285,24 @@ test('SP-07 FILE-04 a text file previews with highlighting, and binary and non-U
 	).toBeVisible();
 	await expect(page.getByText(/Latin-1/)).toBeVisible();
 	await expect(page.locator('.cm-content')).toHaveCount(0);
+});
+
+test('an open file covers the chat like an editor, and show chat closes it', async () => {
+	await start();
+	await openFiles();
+	const chat = page.locator('.shell-chat-column');
+	await expect(composer()).toBeVisible();
+	await item('README.md').click();
+	const preview = page.getByRole('region', {name: 'preview of README.md'});
+	await expect(preview).toBeVisible();
+	await expect(chat).toBeHidden();
+	await expect(composer()).toBeHidden();
+	await expect(tree()).toBeVisible();
+	await page.getByRole('button', {name: 'show chat'}).click();
+	await expect(preview).toHaveCount(0);
+	await expect(composer()).toBeFocused();
+	await expect(tree()).toBeVisible();
+	await expect(page.getByRole('button', {name: 'show chat'})).toHaveCount(0);
 });
 
 test('SP-07 FILE-11 the tree is fully operable from the keyboard with tree semantics', async () => {
@@ -436,10 +454,10 @@ test('SP-09 FILE-08 CHAT-16 an attached file reaches Nanocoder through the check
 		.getByRole('group', {name: 'file actions'})
 		.getByRole('button', {name: 'attach to chat'})
 		.click();
-	await expect(chips().getByText('src/a.ts')).toBeVisible();
 	// The same file is not attached twice.
 	await item('a.ts').focus();
 	await page.keyboard.press('Shift+Enter');
+	await expect(chips().getByText('src/a.ts')).toBeVisible();
 	await expect(chips().getByRole('listitem')).toHaveCount(1);
 	await send('please look at this file');
 	await expect(

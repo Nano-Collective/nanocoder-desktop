@@ -70,7 +70,7 @@ const workspaceSchemas: {
 	setProjectConfigOption: z.strictObject({
 		...project,
 		revision: id,
-		configId: z.enum(['provider', 'model']),
+		configId: z.enum(['provider', 'model', 'reasoning_effort']),
 		value: z
 			.string()
 			.min(1)

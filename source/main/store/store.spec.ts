@@ -624,18 +624,18 @@ test('title metadata refuses cross-project targets and non-allowlisted fields (C
 	t.false(store.threads.getTitleManuallySet(owner.id, saved.id));
 });
 
-test('CHAT-08 current schema independently pins version fourteen, migration ids and the exact metadata tables', async t => {
+test('CHAT-08 current schema independently pins version fifteen, migration ids and the exact metadata tables', async t => {
 	const f = fixture(t);
 	(await f.open()).close();
 	const db = f.driver.open(f.filename);
 	t.teardown(() => db.close());
-	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 14);
+	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 15);
 	t.deepEqual(
 		db
 			.prepare('SELECT version FROM schema_migration ORDER BY version')
 			.all()
 			.map(row => row.version),
-		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
 	);
 	t.deepEqual(
 		db
@@ -1077,8 +1077,9 @@ test('settings and bounded UI state persist across close and reopen', async t =>
 		nanocoderBrowserEnabled: false,
 		browserAllowedSites: [],
 		browserDefaultUrl: null,
-		terminalAutoStart: false,
+		terminalAutoStart: true,
 		keyboardBindings: defaultShortcuts,
+		showTokenUsage: false,
 	});
 	const settings = store.updateSettings({
 		publicBrowsingEnabled: true,
@@ -1890,7 +1891,7 @@ test('DEC-50 the always-allowed sites are a bounded list of distinct web origins
 	]);
 });
 
-test('issue 71 a version seven database keeps its settings when the setting table learns the workspace keys, which start empty and off', async t => {
+test('issue 71 a version seven database keeps its settings when the setting table learns the workspace keys, which start empty, with terminal auto-start on', async t => {
 	const f = fixture(t);
 	const database = f.driver.open(f.filename);
 	try {
@@ -1919,7 +1920,7 @@ test('issue 71 a version seven database keeps its settings when the setting tabl
 		nanocoderBrowserEnabled: true,
 		browserAllowedSites: ['https://docs.example.com'],
 		browserDefaultUrl: null,
-		terminalAutoStart: false,
+		terminalAutoStart: true,
 	});
 	t.like(
 		store.updateSettings({
@@ -2092,11 +2093,42 @@ test('DATA-09 issue 74 upgrades existing settings and persists shortcuts and res
 	);
 	const upgraded = f.driver.open(f.filename);
 	t.teardown(() => upgraded.close());
-	t.is(schemaVersion(upgraded), 14);
+	t.is(schemaVersion(upgraded), 15);
 	t.true(readdirSync(f.root).some(name => name.includes('.backup')));
 	t.throws(() =>
 		upgraded.prepare('INSERT INTO setting VALUES (?, ?)').run('apiKey', '""'),
 	);
+});
+
+test('the token usage setting is off by default, upgrades existing settings and persists across reopen', async t => {
+	const f = fixture(t);
+	const previous = f.driver.open(f.filename);
+	try {
+		for (const migration of migrations.slice(0, 14))
+			transaction(previous, () => {
+				previous.exec(migration.sql);
+				previous
+					.prepare('INSERT INTO schema_migration VALUES (?, ?)')
+					.run(migration.version, '2026-12-09T12:00:00.000Z');
+				previous.exec(`PRAGMA user_version = ${migration.version}`);
+			});
+		const insert = previous.prepare('INSERT INTO setting VALUES (?, ?)');
+		insert.run('theme', '"light"');
+		t.throws(() => insert.run('showTokenUsage', 'true'));
+	} finally {
+		previous.close();
+	}
+	const store = await f.open();
+	t.like(store.getSettings(), {theme: 'light', showTokenUsage: false});
+	t.true(store.updateSettings({showTokenUsage: true}).showTokenUsage);
+	store.close();
+	const reopened = await f.open();
+	t.like(reopened.getSettings(), {theme: 'light', showTokenUsage: true});
+	t.false(settingsPatch.safeParse({showTokenUsage: 'yes'}).success);
+	reopened.close();
+	const upgraded = f.driver.open(f.filename);
+	t.teardown(() => upgraded.close());
+	t.is(schemaVersion(upgraded), 15);
 });
 
 test('DATA-09 issue 74 refuses invalid shortcut maps at IPC and store boundaries', async t => {

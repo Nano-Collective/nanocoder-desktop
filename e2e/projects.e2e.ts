@@ -33,6 +33,7 @@ import {
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import type {projectHydrationHarness} from './qa/project-hydration-harness';
+import {activeThreadId} from './qa/rail-draft';
 import {
 	expectRuntimeProcess,
 	openRuntimeSettings,
@@ -699,7 +700,7 @@ test('opening a recent project exposes only its own thread and restores each pro
 	);
 	await expect(input).toBeEnabled();
 	await expect(input).toHaveValue('');
-	await expect(selected).not.toHaveAttribute('data-thread-id', firstThreadId);
+	await expect.poll(() => activeThreadId(page)).not.toBe(firstThreadId);
 	const secondRuntime = await openRuntimeSettings(page);
 	await expect(secondRuntime.locator('.runtime-rows')).toContainText(second);
 	await closeDialog(secondRuntime);

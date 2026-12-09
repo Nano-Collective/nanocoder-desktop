@@ -1,4 +1,4 @@
-import {type IpcMainInvokeEvent, ipcMain} from 'electron';
+import {type IpcMainInvokeEvent, ipcMain, type WebContents} from 'electron';
 import type {z} from 'zod';
 import {handleRequest, type Sender} from '@/main/ipc/handle-request';
 
@@ -22,6 +22,24 @@ export function registerHandler<Request, Value>(
 			payload,
 			schema,
 			handler,
+			allowedOrigins,
+		}),
+	);
+}
+
+/** Like registerHandler, for a handler that acts on the window that asked. */
+export function registerSenderHandler<Request, Value>(
+	channel: string,
+	schema: z.ZodType<Request>,
+	handler: (request: Request, sender: WebContents) => Value | Promise<Value>,
+	allowedOrigins: readonly string[],
+): void {
+	ipcMain.handle(channel, (event, payload: unknown) =>
+		handleRequest({
+			sender: senderOf(event),
+			payload,
+			schema,
+			handler: request => handler(request, event.sender),
 			allowedOrigins,
 		}),
 	);

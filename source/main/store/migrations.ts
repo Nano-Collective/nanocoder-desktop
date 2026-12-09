@@ -14,6 +14,7 @@ import {turnPromptProvenanceSql} from '@/main/store/migrations/011-turn-prompt-p
 import {clearLegacyPromptTagsSql} from '@/main/store/migrations/012-clear-legacy-prompt-tags';
 import {scrubLegacyPromptPages} from '@/main/store/migrations/013-scrub-legacy-prompt-pages';
 import {keyboardBindingsSql} from '@/main/store/migrations/014-keyboard-bindings';
+import {showTokenUsageSql} from '@/main/store/migrations/015-show-token-usage';
 
 export const migrations = [
 	{version: 1, sql: metadataSql},
@@ -30,6 +31,7 @@ export const migrations = [
 	{version: 12, sql: clearLegacyPromptTagsSql},
 	{version: 13, sql: '', before: scrubLegacyPromptPages},
 	{version: 14, sql: keyboardBindingsSql},
+	{version: 15, sql: showTokenUsageSql},
 ] as const;
 
 export function transaction<T>(

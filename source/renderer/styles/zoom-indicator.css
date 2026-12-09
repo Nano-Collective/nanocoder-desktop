@@ -1,0 +1,27 @@
+.zoom-indicator-layer {
+	position: fixed;
+	right: var(--spacing-xl);
+	bottom: var(--spacing-xl);
+	z-index: 50;
+}
+
+.zoom-indicator {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-md);
+	padding: var(--spacing-xs) var(--spacing-xs) var(--spacing-xs)
+		var(--spacing-md);
+	border: 1px solid var(--colors-stroke);
+	border-radius: var(--rounded-lg);
+	background: var(--colors-surface-panel);
+	color: var(--colors-on-surface-muted);
+}
+
+.zoom-indicator-value {
+	min-width: 4ch;
+	color: var(--colors-on-surface);
+	font-size: var(--typography-body-sm-font-size);
+	line-height: var(--typography-body-sm-line-height);
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}

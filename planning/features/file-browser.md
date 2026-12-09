@@ -1,14 +1,14 @@
 # File browser
 
-The read-oriented project tree and file preview.
+The project tree and the file preview, which edits text files (`DEC-54`).
 
 - Status: Draft
-- Last updated: 2026-11-24
+- Last updated: 2026-12-09
 - Drafted by: @akramcodez
 
 ## Purpose
 
-Help the user understand and reference the project without turning the desktop into an editor ([whitepaper, File browser][wp-files]). Visual design: see [`DESIGN.md`](../../DESIGN.md).
+Help the user understand, reference and make small edits to the project ([whitepaper, File browser][wp-files]; editing in `DEC-54`). Visual design: see [`DESIGN.md`](../../DESIGN.md).
 
 ## v1 requirements
 
@@ -25,6 +25,8 @@ Help the user understand and reference the project without turning the desktop i
 | FILE-09 | All privileged file operations run in the main process; the renderer receives data only. | Decided ([whitepaper][wp-files]) |
 | FILE-10 | Links that resolve outside the root are listed but never followed (`SEC-03`). | Decided ([whitepaper][wp-files]) |
 | FILE-11 | The tree is keyboard operable with tree semantics for assistive technology (`A11Y-01` to `A11Y-03`). | Decided as a v1 goal ([whitepaper, Milestone 4][wp-next]) |
+| FILE-12 | Preview PNG, JPEG, GIF, WebP, BMP, ICO and AVIF images, recognised by their bytes, up to 10 MiB; larger images show metadata only. | Proposed in `DEC-54` |
+| FILE-13 | Edit a previewed text file and save it with `Cmd/Ctrl+S`. Main saves only over the version that was read, in its encoding, and refuses when the file changed on disk; unsaved edits survive a reload and leaving the file asks first. | Proposed in `DEC-54` |
 
 ## Behaviour
 
@@ -76,18 +78,18 @@ Up and down move between visible entries, right expands or moves to the first ch
 
 ### Data flow
 
-The renderer asks for `files.list(projectId, relativePath)` and `files.preview(projectId, relativePath)`. The main process canonicalises (`SEC-03`), applies limits (`SEC-04`) and returns rows or text. The same canonicalisation answers ACP reads (`SEC-20`).
+The renderer asks for `files.list(projectId, relativePath)`, `files.preview(projectId, relativePath)` and `files.save(projectId, relativePath, text, expected)`. The main process canonicalises (`SEC-03`), applies limits (`SEC-04`) and returns rows, text or image bytes; a save is checked like a preview and refused unless the file still has the size and modified time it was read with. The same canonicalisation answers ACP reads (`SEC-20`).
 
 ## Explicit deferrals
 
-Editing, rename and delete, project-wide content search, rich documents, multiple workspace roots ([whitepaper][wp-files]).
+Rename, delete and new files, project-wide content search, rich documents, multiple workspace roots ([whitepaper][wp-files]).
 
 ## Edge cases and failure modes
 
 - Huge directories (for example `node_modules`): entry limit with "N more not shown".
 - Files changing while previewed: refresh on watcher event; if the file disappears, say so.
 - Unreadable files (permissions, locks held by other programs on Windows): show the error, not an empty preview.
-- Encodings other than UTF-8: detect and label; never rewrite.
+- Encodings other than UTF-8: detect and label; a save keeps the encoding and byte order mark it was read with, and an unsupported encoding is not editable.
 - `.nanocoder/` written by Nanocoder inside the project (timeline snapshots and its own `.gitignore`, [source][nc-gitignore]): listed like any other folder.
 - The project root deleted or unmounted while open: the project becomes "missing" (`CHAT-01`) and listings stop.
 
@@ -107,7 +109,7 @@ None.
 
 ## Open questions
 
-`OQ-07` (editors). Highlighting is decided: CodeMirror 6, read-only (`DEC-28`).
+`OQ-07` (editors). Highlighting is decided: CodeMirror 6 (`DEC-28`), editable since `DEC-54`.
 
 ## Acceptance criteria
 

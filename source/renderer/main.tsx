@@ -21,6 +21,8 @@ import '@/renderer/styles/projects-dialog.css';
 import '@/renderer/styles/runtime-dialogs.css';
 import '@/renderer/styles/terminal.css';
 import '@/renderer/styles/browser.css';
+import '@/renderer/styles/zoom-indicator.css';
+import {ZoomWatcher} from '@/renderer/zoom-indicator';
 
 const root = document.getElementById('root');
 if (!root) {
@@ -30,5 +32,6 @@ if (!root) {
 createRoot(root).render(
 	<StrictMode>
 		<App />
+		<ZoomWatcher />
 	</StrictMode>,
 );

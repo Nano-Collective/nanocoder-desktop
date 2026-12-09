@@ -139,7 +139,6 @@ async function expectAttachmentAboveBrowser() {
 
 async function startServerInTerminal() {
 	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
-	await page.getByRole('button', {name: 'start terminal'}).click();
 	await expect(
 		page.getByRole('status').filter({hasText: 'running'}),
 	).toBeVisible();
