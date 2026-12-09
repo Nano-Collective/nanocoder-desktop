@@ -84,6 +84,18 @@ export function isKnownGap(fg: Rgb, bg: Rgb, theme: string): boolean {
 }
 
 export async function visibleTextContrast(page: Page, theme: string) {
+	await page.evaluate(() =>
+		Promise.allSettled(
+			document
+				.getAnimations()
+				.filter(
+					animation =>
+						animation instanceof CSSAnimation &&
+						animation.animationName === 'editor-in',
+				)
+				.map(animation => animation.finished),
+		),
+	);
 	const samples = await page.evaluate(() => {
 		const parseColor = (color: string) =>
 			color.match(/[\d.]+/g)?.map(Number) ?? [];

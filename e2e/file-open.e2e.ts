@@ -607,18 +607,6 @@ test('A11Y-01 transcript file buttons and file picker pass contrast in both them
 		.click();
 	await page.getByRole('button', {name: 'open src/long.ts at line 45'}).click();
 	await expect(page.locator('.file-preview')).toBeVisible();
-	await page.evaluate(() =>
-		Promise.all(
-			document
-				.getAnimations()
-				.filter(
-					animation =>
-						animation instanceof CSSAnimation &&
-						animation.animationName === 'editor-in',
-				)
-				.map(animation => animation.finished),
-		),
-	);
 	for (const theme of ['dark', 'light']) {
 		await page.evaluate(next => {
 			document.documentElement.dataset.theme = next;
