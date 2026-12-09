@@ -338,8 +338,13 @@ test('shell geometry and pinned composer follow all three widths without an empt
 				expect(
 					geometry.menu.x - (geometry.title.x + geometry.title.width),
 				).toBeCloseTo(4, 1);
-				expect(geometry.reading.width).toBeLessThanOrEqual(1088);
-				if (width >= 1240) expect(geometry.reading.width).toBeGreaterThan(840);
+				expect(geometry.reading.width).toBeLessThanOrEqual(720);
+				if (width >= 1240) {
+					expect(geometry.reading.width).toBe(720);
+					expect(geometry.composer.width).toBeGreaterThan(
+						geometry.reading.width,
+					);
+				}
 				if (geometry.tools === 0)
 					expect(geometry.readingOffset).toBeCloseTo(
 						width <= 840 ? 15 : width <= 1050 ? 17 : 20,
@@ -379,9 +384,7 @@ test('the compact shell exposes real controls and omits unused later surfaces', 
 	await expect(
 		page.getByRole('button', {name: 'new thread', exact: true}),
 	).toBeEnabled();
-	await expect(
-		threads.locator('.thread-open[aria-current="true"]'),
-	).toHaveCount(1);
+	await expect(threads.locator('.thread-open')).toHaveCount(0);
 	await expect(
 		page.locator('.shell-workbench,.shell-bottom-panel,.shell-placeholder'),
 	).toHaveCount(0);
@@ -490,6 +493,9 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 				page.getByRole('button', {name: 'Toggle workbench', exact: true}),
 				palette,
 				stream,
+				...(await page
+					.getByRole('button', {name: 'dismiss notice', exact: true})
+					.all()),
 				...(await stream
 					.getByRole('button', {name: 'copy text', exact: true})
 					.all()),

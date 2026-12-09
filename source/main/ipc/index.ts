@@ -41,10 +41,11 @@ import {clipboardWriteSchema, writeClipboard} from '@/main/ipc/clipboard';
 import {registerComposerHandlers} from '@/main/ipc/composer';
 import {registerFilesHandlers} from '@/main/ipc/files';
 import {IpcFailure} from '@/main/ipc/handle-request';
-import {registerHandler} from '@/main/ipc/register';
+import {registerHandler, registerSenderHandler} from '@/main/ipc/register';
 import {registerTerminalHandlers} from '@/main/ipc/terminal';
 import {registerWorkspaceHandlers} from '@/main/ipc/workspace';
 import type {WorkspaceServices} from '@/main/ipc/workspace-services';
+import {getZoomPercent, resetZoom, zoomRequestSchema} from '@/main/ipc/zoom';
 import {disposeDesktop} from '@/main/lifecycle';
 import {untilAborted} from '@/main/nanocoder/abort';
 import {NanocoderFailure} from '@/main/nanocoder/acp-client';
@@ -920,6 +921,18 @@ export function registerIpcHandlers(
 		CHANNELS.writeClipboard,
 		clipboardWriteSchema,
 		request => writeClipboard(request, text => clipboard.writeText(text)),
+		allowedOrigins,
+	);
+	registerSenderHandler(
+		CHANNELS.getZoom,
+		zoomRequestSchema,
+		(_request, sender) => getZoomPercent(sender),
+		allowedOrigins,
+	);
+	registerSenderHandler(
+		CHANNELS.resetZoom,
+		zoomRequestSchema,
+		(_request, sender) => resetZoom(sender),
 		allowedOrigins,
 	);
 	registerHandler(

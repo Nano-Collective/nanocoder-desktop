@@ -444,65 +444,51 @@ test('sessions is strictly read-only and shortcuts renders the shared bindings',
 	await page.keyboard.press('Escape');
 });
 
-test('terminal auto-start defaults off and starts only through the drawer lifecycle when enabled', async () => {
-	// Defaults off: opening the drawer leaves the shell stopped.
+test('terminal auto-start defaults on, starts only through the drawer lifecycle and can be turned off', async () => {
 	const terminalButton = page.getByRole('button', {
 		name: 'open terminal',
 		exact: true,
 	});
-	await terminalButton.click();
 	const panel = page.getByRole('region', {name: /terminal/i});
-	await expect(panel).toBeVisible();
-	await expect(
-		panel.getByRole('button', {name: 'start terminal', exact: true}),
-	).toBeVisible();
+	const stop = panel.getByRole('button', {name: 'stop', exact: true});
+	const start = panel.getByRole('button', {
+		name: 'start terminal',
+		exact: true,
+	});
+
+	await terminalButton.click();
+	await expect(stop).toBeEnabled({timeout: 10_000});
+
+	await stop.click();
+	await expect(start).toBeVisible({timeout: 10_000});
+
+	await start.click();
+	await expect(stop).toBeEnabled({timeout: 10_000});
+	await terminalButton.click();
+	await expect(panel).toBeHidden();
+	await terminalButton.click();
+	await expect(stop).toBeEnabled({timeout: 10_000});
+	await stop.click();
+	await expect(start).toBeVisible({timeout: 10_000});
 	await terminalButton.click();
 	await expect(panel).toBeHidden();
 
-	// Enable auto-start in Settings.
 	const {dialog} = await openSettingsFromFooter();
 	await dialog.getByRole('tab', {name: 'terminal', exact: true}).click();
 	const autoStart = dialog.getByRole('checkbox', {
 		name: 'start terminal automatically when the drawer opens',
 		exact: true,
 	});
-	await expect(autoStart).not.toBeChecked();
-	await autoStart.click();
 	await expect(autoStart).toBeChecked();
+	await autoStart.click();
+	await expect(autoStart).not.toBeChecked();
 	await page.keyboard.press('Escape');
 
-	// Reopening the drawer starts the shell automatically.
 	await terminalButton.click();
-	await expect(
-		panel.getByRole('button', {name: 'stop', exact: true}),
-	).toBeEnabled({timeout: 10_000});
-
-	// Clicking stop keeps it stopped while the drawer remains open.
-	await panel.getByRole('button', {name: 'stop', exact: true}).click();
-	await expect(
-		panel.getByRole('button', {name: 'start terminal', exact: true}),
-	).toBeVisible({timeout: 10_000});
-
-	// Reopening the drawer while a shell is already running and clicking stop must not restart it.
-	await panel
-		.getByRole('button', {name: 'start terminal', exact: true})
-		.click();
-	await expect(
-		panel.getByRole('button', {name: 'stop', exact: true}),
-	).toBeEnabled({timeout: 10_000});
+	await expect(start).toBeVisible();
 	await terminalButton.click();
 	await expect(panel).toBeHidden();
-	await terminalButton.click();
-	await expect(
-		panel.getByRole('button', {name: 'stop', exact: true}),
-	).toBeEnabled({timeout: 10_000});
-	await panel.getByRole('button', {name: 'stop', exact: true}).click();
-	await expect(
-		panel.getByRole('button', {name: 'start terminal', exact: true}),
-	).toBeVisible({timeout: 10_000});
-	await terminalButton.click();
 
-	// Clean up setting back to default off.
 	const reset = await openSettingsFromFooter();
 	await reset.dialog.getByRole('tab', {name: 'terminal', exact: true}).click();
 	const resetAutoStart = reset.dialog.getByRole('checkbox', {
@@ -510,7 +496,7 @@ test('terminal auto-start defaults off and starts only through the drawer lifecy
 		exact: true,
 	});
 	await resetAutoStart.click();
-	await expect(resetAutoStart).not.toBeChecked();
+	await expect(resetAutoStart).toBeChecked();
 	await page.keyboard.press('Escape');
 });
 

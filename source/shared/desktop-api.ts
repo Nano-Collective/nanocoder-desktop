@@ -29,6 +29,8 @@ export interface DesktopApi extends WorkspaceApi {
 	getAppInfo(): Promise<IpcResult<AppInfo>>;
 	writeClipboard(request: {text: string}): Promise<IpcResult<null>>;
 	getNanocoderRuntime(): Promise<IpcResult<NanocoderRuntime>>;
+	getZoom(): Promise<IpcResult<number>>;
+	resetZoom(): Promise<IpcResult<number>>;
 	connectNanocoder(): Promise<IpcResult<ConnectResult>>;
 	// Returns a function that stops listening.
 	onProjectEvent(listener: (event: ProjectEvent) => void): () => void;

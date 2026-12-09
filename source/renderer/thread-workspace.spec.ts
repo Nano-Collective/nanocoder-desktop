@@ -60,6 +60,7 @@ function fixture() {
 	let listener: ((event: ProjectEvent) => void) | undefined;
 	let count = 0;
 	const rows = [row('a'), row('b', 'project-b')];
+	const uncached = new Set<string>();
 	const bridge = {
 		listThreads: async (request: WorkspaceRequests['listThreads']) => {
 			calls.push(['list', request]);
@@ -89,14 +90,15 @@ function fixture() {
 		},
 		getThreadSnapshot: async (request: ThreadRequest) => {
 			calls.push(['snapshot', request]);
+			const thread =
+				rows.find(
+					row =>
+						row.id === request.threadId && row.projectId === request.projectId,
+				) ?? row(request.threadId, request.projectId);
 			return ok({
 				...snap(request.threadId, request.projectId),
-				thread:
-					rows.find(
-						row =>
-							row.id === request.threadId &&
-							row.projectId === request.projectId,
-					) ?? row(request.threadId, request.projectId),
+				...(uncached.has(thread.id) && {historyUnloaded: true as const}),
+				thread,
 			});
 		},
 		openThread: async (request: ThreadRequest) => {
@@ -169,6 +171,7 @@ function fixture() {
 		changes,
 		timers,
 		rows,
+		uncached,
 		emit: (event: ProjectEvent) => listener?.(event),
 	};
 }
@@ -292,6 +295,7 @@ test('initial selection reads main cache only and restores only a desktop thread
 		['list', {projectId: 'project-a', archiveState: 'archived'}],
 		['ui'],
 		['snapshot', {projectId: 'project-a', threadId: 'a'}],
+		['snapshot', {projectId: 'project-a', threadId: 'a'}],
 	]);
 	await model.selectProject('project-b');
 	t.is(model.getState().workspace.activeThreadId, 'b');
@@ -300,6 +304,24 @@ test('initial selection reads main cache only and restores only a desktop thread
 			call =>
 				Array.isArray(call) && ['open', 'create', 'prompt'].includes(call[0]),
 		),
+	);
+});
+
+test('after a restart a saved thread whose history main has not loaded is not restored as active; a new thread is shown instead (CHAT-03, CHAT-08)', async t => {
+	const {model, calls, uncached} = fixture();
+	uncached.add('a');
+	await model.selectProject('project-a');
+	const {workspace, conversation} = model.getState();
+	t.is(workspace.activeThreadId, 'new-1');
+	t.is(conversation.activeThreadId, 'new-1');
+	t.false(
+		calls.some(
+			call => Array.isArray(call) && ['open', 'prompt'].includes(call[0]),
+		),
+	);
+	t.deepEqual(
+		calls.filter(call => Array.isArray(call) && call[0] === 'create'),
+		[['create', {projectId: 'project-a'}]],
 	);
 });
 
@@ -508,4 +530,15 @@ test('an uninitialised renderer projects only empty loading state for its reques
 	t.is(initial.conversation.projectId, 'project-a');
 	t.deepEqual(initial.conversation.transcript.items, []);
 	t.is(initial.conversation.draft, '');
+});
+
+test('removing the open thread keeps the project open on a new thread instead of the welcome page (CHAT-03)', async t => {
+	const {model, calls} = fixture();
+	await model.selectProject('project-a');
+	calls.length = 0;
+	t.true(await model.remove('a'));
+	const {workspace} = model.getState();
+	t.is(workspace.projectId, 'project-a');
+	t.is(workspace.activeThreadId, 'new-1');
+	t.deepEqual(calls[0], ['create', {projectId: 'project-a'}]);
 });

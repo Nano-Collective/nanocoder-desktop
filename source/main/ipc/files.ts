@@ -23,6 +23,15 @@ const filesSchemas: {[K in keyof FilesRequests]: z.ZodType<FilesRequests[K]>} =
 		list: z.strictObject({...project, path}),
 		search: z.strictObject({...project, query}),
 		preview: z.strictObject({...project, path}),
+		save: z.strictObject({
+			...project,
+			path: path.min(1),
+			text: z.string().max(FILE_LIMITS.previewBytes),
+			expected: z.strictObject({
+				size: z.number().int().min(0),
+				modified: z.number().min(0),
+			}),
+		}),
 		openInEditor: z.strictObject({
 			...project,
 			path,
@@ -61,6 +70,7 @@ export function registerFilesHandlers(
 		list: request => available().files.list(request),
 		search: request => available().files.search(request),
 		preview: request => available().files.preview(request),
+		save: request => available().files.save(request),
 		openInEditor: async request => {
 			const {files: service, editor} = available();
 			// The path is resolved and contained before anything is launched.

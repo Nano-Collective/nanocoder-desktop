@@ -7,6 +7,7 @@ import {authorisedRoot} from '@/main/files/project-access';
 import {
 	contains,
 	openVerified,
+	openVerifiedForWrite,
 	type ResolvedPath,
 	relativeSegments,
 	resolveInside,
@@ -21,7 +22,9 @@ import type {
 	FileSearchEntry,
 	FileSearchResult,
 	FileSearchTruncationReason,
+	ImageMime,
 	PreviewReason,
+	TextEncoding,
 } from '@/shared/files';
 import type {ProjectInfo} from '@/shared/ipc';
 import type {ReviewMark} from '@/shared/review';
@@ -487,6 +490,40 @@ export class FileService {
 		return this.read(located.resolved);
 	}
 
+	async save(request: {
+		projectId: string;
+		path: string;
+		text: string;
+		expected: {size: number; modified: number};
+	}): Promise<FilePreview> {
+		const {resolved} = await this.locate(request.projectId, request.path);
+		const current = await this.read(resolved);
+		if (current.kind !== 'text')
+			throw new IpcFailure('DENIED', 'Only a text file can be saved');
+		if (
+			current.size !== request.expected.size ||
+			current.modified !== request.expected.modified
+		)
+			throw new IpcFailure(
+				'DENIED',
+				'The file changed on disk since it was opened. Reload it first.',
+			);
+		const bytes = encodeText(request.text, current.encoding);
+		if (bytes.length > FILE_LIMITS.previewBytes)
+			throw new IpcFailure(
+				'LIMIT',
+				`Files over ${FILE_LIMITS.previewBytes / 1_048_576} MiB cannot be saved here.`,
+			);
+		const handle = await openVerifiedForWrite(resolved.real);
+		try {
+			await handle.truncate(0);
+			await handle.write(bytes, 0, bytes.length, 0);
+		} finally {
+			await handle.close();
+		}
+		return this.read(resolved);
+	}
+
 	private async read(resolved: ResolvedPath): Promise<FilePreview> {
 		const name = resolved.segments.at(-1) ?? '';
 		const base = {path: resolved.relative, name, size: 0, modified: 0};
@@ -499,7 +536,17 @@ export class FileService {
 		const known = {...base, size: info.size, modified: info.mtimeMs};
 		if (!info.isFile())
 			return metadata(known, 'not-a-file', 'This is not a regular file.');
-		if (info.size > FILE_LIMITS.previewBytes)
+		const image = IMAGE_EXTENSION.test(name);
+		if (image && info.size > FILE_LIMITS.imagePreviewBytes)
+			return metadata(
+				known,
+				'too-large',
+				`Images over ${FILE_LIMITS.imagePreviewBytes / 1_048_576} MiB are not previewed.`,
+			);
+		const limit = image
+			? FILE_LIMITS.imagePreviewBytes
+			: FILE_LIMITS.previewBytes;
+		if (info.size > limit)
 			return metadata(
 				known,
 				'too-large',
@@ -509,7 +556,7 @@ export class FileService {
 		try {
 			const handle = await openVerified(resolved.real);
 			try {
-				const buffer = Buffer.alloc(FILE_LIMITS.previewBytes + 1);
+				const buffer = Buffer.alloc(limit + 1);
 				const {bytesRead} = await handle.read(buffer, 0, buffer.length, 0);
 				bytes = buffer.subarray(0, bytesRead);
 			} finally {
@@ -524,8 +571,17 @@ export class FileService {
 					: 'The file could not be read. It may be locked by another program.',
 			);
 		}
-		if (bytes.length > FILE_LIMITS.previewBytes)
+		if (bytes.length > limit)
 			return metadata(known, 'too-large', 'The file grew while it was read.');
+		const mime = image ? sniffImage(bytes) : null;
+		if (mime)
+			return {...known, kind: 'image', mime, data: bytes.toString('base64')};
+		if (bytes.length > FILE_LIMITS.previewBytes)
+			return metadata(
+				known,
+				'too-large',
+				`Files over ${FILE_LIMITS.previewBytes / 1_048_576} MiB are not previewed.`,
+			);
 		const decoded = decodeText(bytes);
 		if (decoded.kind === 'binary')
 			return metadata(known, 'binary', 'This file looks binary.');
@@ -538,6 +594,49 @@ export class FileService {
 			encoding: decoded.encoding,
 			highlight: bytes.length <= FILE_LIMITS.highlightBytes,
 		};
+	}
+}
+
+const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|bmp|ico|avif)$/i;
+
+// The type comes from the bytes, so a misnamed file is never handed to the
+// image decoder as something else. SVG stays text: it is code.
+function sniffImage(bytes: Buffer): ImageMime | null {
+	const ascii = (start: number, end: number) =>
+		bytes.subarray(start, end).toString('latin1');
+	if (bytes.length >= 8 && ascii(0, 8) === '\x89PNG\r\n\x1a\n')
+		return 'image/png';
+	if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff)
+		return 'image/jpeg';
+	if (ascii(0, 6) === 'GIF87a' || ascii(0, 6) === 'GIF89a') return 'image/gif';
+	if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+	if (ascii(0, 2) === 'BM' && bytes.length > 14) return 'image/bmp';
+	if (bytes.length > 6 && bytes.readUInt32BE(0) === 0x00000100)
+		return 'image/x-icon';
+	if (ascii(4, 8) === 'ftyp' && /^avi[fs]$/.test(ascii(8, 12)))
+		return 'image/avif';
+	return null;
+}
+
+function encodeText(text: string, encoding: TextEncoding): Buffer {
+	switch (encoding) {
+		case 'utf-8':
+			return Buffer.from(text, 'utf8');
+		case 'utf-8-bom':
+			return Buffer.concat([
+				Buffer.from([0xef, 0xbb, 0xbf]),
+				Buffer.from(text, 'utf8'),
+			]);
+		case 'utf-16le':
+			return Buffer.concat([
+				Buffer.from([0xff, 0xfe]),
+				Buffer.from(text, 'utf16le'),
+			]);
+		case 'utf-16be':
+			return Buffer.concat([
+				Buffer.from([0xfe, 0xff]),
+				Buffer.from(text, 'utf16le').swap16(),
+			]);
 	}
 }
 

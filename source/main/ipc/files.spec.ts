@@ -1,4 +1,5 @@
 import test from 'ava';
+import {FILE_LIMITS} from '@/main/files/limits';
 import type {FilesRuntime} from '@/main/files/runtime';
 import {registerFilesHandlers} from '@/main/ipc/files';
 import {handleRequest, type Sender} from '@/main/ipc/handle-request';
@@ -23,6 +24,7 @@ function fixture(withRuntime = true) {
 			list: async () => (calls.push('list'), {entries: []}),
 			search: async () => (calls.push('search'), {entries: [], reasons: []}),
 			preview: async () => (calls.push('preview'), {kind: 'text'}),
+			save: async () => (calls.push('save'), {kind: 'text'}),
 			locate: async (_project: string, path: string) => {
 				calls.push(`locate:${path}`);
 				return {resolved: {real: `/work/app/${path}`}};
@@ -80,10 +82,12 @@ const valid = (channel: string): Record<string, unknown> =>
 			? {projectId, query: 'app'}
 			: channel === REVIEW_CHANNELS.diff
 				? {projectId, path: 'a', staged: true}
-				: {projectId, path: 'a'};
+				: channel === FILES_CHANNELS.save
+					? {projectId, path: 'a', text: '', expected: {size: 0, modified: 0}}
+					: {projectId, path: 'a'};
 
 test('SEC-02 every file and review channel is registered and answers a valid request', async t => {
-	t.is(all.length, 8);
+	t.is(all.length, 9);
 	const f = fixture();
 	for (const channel of all)
 		t.true((await f.call(channel, valid(channel))).ok, channel);
@@ -94,6 +98,24 @@ test('SEC-02 requests with extra fields, bad ids or oversized paths are refused 
 	for (const [channel, payload] of [
 		[FILES_CHANNELS.list, {projectId, path: '', root: '/etc'}],
 		[FILES_CHANNELS.list, {projectId: 'not-a-uuid', path: ''}],
+		[
+			FILES_CHANNELS.save,
+			{
+				projectId,
+				path: 'a',
+				text: 'x'.repeat(FILE_LIMITS.previewBytes + 1),
+				expected: {size: 0, modified: 0},
+			},
+		],
+		[
+			FILES_CHANNELS.save,
+			{
+				projectId,
+				path: 'a',
+				text: '',
+				expected: {size: 0, modified: 0, mode: 1},
+			},
+		],
 		[FILES_CHANNELS.list, {projectId, path: 'a'.repeat(4_097)}],
 		[FILES_CHANNELS.list, {projectId}],
 		[FILES_CHANNELS.search, {projectId, query: 'a', root: '/etc'}],

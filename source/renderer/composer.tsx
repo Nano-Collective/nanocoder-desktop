@@ -5,6 +5,7 @@ import {composerStatusCopy} from '@/renderer/composer-queue';
 import {stashCountLabel} from '@/renderer/draft-stash';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
+import {modelControls} from '@/renderer/model-controls';
 import {keyHint} from '@/renderer/overlay-model';
 import {
 	idlePromptHistoryWalk,
@@ -168,6 +169,7 @@ export function Composer(props: ComposerProps) {
 	const missingOffers =
 		'available after the first message: Nanocoder supplies model options after a session exists';
 	const options = props.projectControls?.configOptions ?? [];
+	const controls = modelControls(options);
 	const ownModel = props.projectControls?.modelScope === 'thread';
 	const modelTarget = ownModel
 		? `this thread in project ${props.projectName}`
@@ -478,21 +480,21 @@ export function Composer(props: ComposerProps) {
 								/>
 							</div>
 						)}
-						{options.length ? (
-							options.map(option => (
+						{controls.length ? (
+							controls.map(control => (
 								<Dropdown
-									key={option.id}
-									className={`composer-pill${option.id === 'model' ? ' composer-model' : ''}`}
+									key={control.id}
+									className={`composer-pill composer-${control.id === 'reasoning_effort' ? 'effort' : control.id}`}
 									placement="up"
-									aria-label={`${option.id} for ${modelTarget}`}
+									align="end"
+									aria-label={`${control.name} for ${modelTarget}`}
 									aria-describedby={noteId}
-									value={option.currentValue}
+									heading={control.heading}
+									value={control.value}
+									valueLabel={control.valueLabel}
 									disabled={!!modelReason}
-									options={option.options.map(value => ({
-										value: value.value,
-										label: value.name,
-									}))}
-									onChange={value => props.onConfig(option.id, value)}
+									options={control.options}
+									onChange={value => props.onConfig(control.id, value)}
 								/>
 							))
 						) : (

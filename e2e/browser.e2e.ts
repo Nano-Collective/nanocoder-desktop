@@ -644,7 +644,9 @@ test('UI-12 browser stays beside the running terminal during dock and rail resiz
 		BrowserWindow.getAllWindows()[0].setContentSize(1280, 800),
 	);
 	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
-	await page.getByRole('button', {name: 'start terminal'}).click();
+	await expect(
+		page.getByRole('button', {name: 'stop', exact: true}),
+	).toBeEnabled({timeout: 10_000});
 	await openBrowserTab();
 	await openAddress(`127.0.0.1:${port}/a`);
 	const dock = page.locator('.shell-bottom-panel');

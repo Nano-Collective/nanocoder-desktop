@@ -3272,6 +3272,7 @@ test('a restarted waiting thread is interrupted with no synthetic terminal, laun
 		sequence: 0,
 		events: [],
 		replaying: false,
+		historyUnloaded: true,
 	});
 	await t.throwsAsync(
 		restarted.answerThreadPermission({
@@ -3344,6 +3345,26 @@ test('New Thread reuses only an untouched selected draft, including when a manua
 			.map(row => row.id)
 			.sort(),
 		[draft.id, next.id].sort(),
+	);
+	t.deepEqual(calls, []);
+});
+
+test('New Thread returns the existing untouched thread instead of making another (CHAT-03)', async t => {
+	const {project, service, calls} = await fixture(t);
+	const projectId = project.id;
+	const draft = await service.createThread({projectId});
+	t.deepEqual(
+		await service.createThread({projectId, reuseDraftId: draft.id}),
+		draft,
+	);
+	const sibling = await service.createThread({projectId});
+	t.not(sibling.id, draft.id, 'an open draft the renderer did not offer stays');
+	t.deepEqual(await service.createThread({projectId}), draft);
+	t.deepEqual(
+		(await service.listThreads({projectId, archiveState: 'active'}))
+			.map(row => row.id)
+			.sort(),
+		[draft.id, sibling.id].sort(),
 	);
 	t.deepEqual(calls, []);
 });

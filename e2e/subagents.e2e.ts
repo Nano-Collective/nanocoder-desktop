@@ -273,9 +273,9 @@ test.describe('fc01-shaped delegation cards', () => {
 			page,
 			page.getByRole('button', {name: 'new thread', exact: true}),
 		);
-		await expect(
-			page.locator('.thread-row[data-selected="true"] .thread-title'),
-		).toHaveText('new thread');
+		await expect(page.locator('.thread-row[data-selected="true"]')).toHaveCount(
+			0,
+		);
 		const scope = await page.evaluate(async () => {
 			const {desktop} = window as unknown as {
 				desktop: import('@/shared/desktop-api').DesktopApi;

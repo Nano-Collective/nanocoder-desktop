@@ -5,6 +5,7 @@ export const FILES_CHANNELS = {
 	list: 'files:list',
 	search: 'files:search',
 	preview: 'files:preview',
+	save: 'files:save',
 	openInEditor: 'files:open-in-editor',
 	reveal: 'files:reveal',
 	// Pushed from main to the renderer.
@@ -58,6 +59,15 @@ export type PreviewReason =
 	| 'outside-project'
 	| 'unreadable';
 
+export type ImageMime =
+	| 'image/png'
+	| 'image/jpeg'
+	| 'image/gif'
+	| 'image/webp'
+	| 'image/bmp'
+	| 'image/x-icon'
+	| 'image/avif';
+
 export type TextEncoding = 'utf-8' | 'utf-8-bom' | 'utf-16le' | 'utf-16be';
 
 interface PreviewBase {
@@ -74,6 +84,12 @@ export type FilePreview =
 			encoding: TextEncoding;
 			// Highlighting is only offered up to its own, smaller size limit.
 			highlight: boolean;
+	  })
+	| (PreviewBase & {
+			kind: 'image';
+			mime: ImageMime;
+			// Base64 of the file's bytes, shown as a data: URL.
+			data: string;
 	  })
 	| (PreviewBase & {
 			kind: 'metadata';
@@ -97,6 +113,13 @@ export interface FilesRequests {
 	list: {projectId: string; path: string};
 	search: {projectId: string; query: string};
 	preview: {projectId: string; path: string};
+	// Saved only over the version that was read, so a change on disk is not lost.
+	save: {
+		projectId: string;
+		path: string;
+		text: string;
+		expected: {size: number; modified: number};
+	};
 	openInEditor: {projectId: string; path: string; line?: number};
 	reveal: {projectId: string; path: string};
 }
@@ -105,6 +128,7 @@ export interface FilesValues {
 	list: FileListing;
 	search: FileSearchResult;
 	preview: FilePreview;
+	save: FilePreview;
 	openInEditor: {editor: 'system' | 'code' | 'cursor' | 'zed'};
 	reveal: null;
 }

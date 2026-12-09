@@ -328,7 +328,7 @@ test('100 updates per second keep ordered content and input and scroll response 
 	await expect(agent.locator('p').filter({hasText: /^item \d+$/})).toHaveText(
 		Array.from({length: 300}, (_, index) => `item ${index + 1}`),
 	);
-	await expect(page.locator('.stream-token-chip')).toHaveText('+400 tok');
+	await expect(page.locator('.stream-token-chip')).toHaveCount(0);
 	const usageButton = page.getByRole('button', {name: 'usage and stats'});
 	await usageButton.click();
 	const usage = page.getByRole('dialog', {name: 'usage and stats'});

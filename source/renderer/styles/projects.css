@@ -151,6 +151,20 @@
 	font-size: 13px;
 	line-height: 1.8;
 	overflow-wrap: anywhere;
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+}
+.project-trust-feedback > button {
+	flex: none;
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
+}
+.project-trust-feedback > button:hover:not(:disabled) {
+	border-color: transparent;
+	background: transparent;
 }
 /* Keep the project-scoped list compact while the rail remains usable. */
 .technical-gate:has(> .session-import-page) {

@@ -12,7 +12,15 @@ export function threadGroups(
 ): ThreadGroup[] {
 	if (!projectId) return [];
 	const sorted = threads
-		.filter(thread => thread.projectId === projectId)
+		.filter(
+			thread =>
+				thread.projectId === projectId &&
+				!(
+					thread.runState === 'new' &&
+					thread.nanocoderSessionId === null &&
+					thread.title === 'new thread'
+				),
+		)
 		.sort(
 			(a, b) =>
 				Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt) ||

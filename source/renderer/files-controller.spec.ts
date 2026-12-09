@@ -1,5 +1,6 @@
 import test from 'ava';
 import {
+	type FilesBridge,
 	FilesController,
 	type FilesState,
 	flattenTree,
@@ -58,7 +59,13 @@ function deferred<T>() {
 	return {promise, resolve};
 }
 
-function fixture(tree: Record<string, FileListing | IpcResult<FileListing>>) {
+function fixture(
+	tree: Record<string, FileListing | IpcResult<FileListing>>,
+	options: {
+		save?: FilesBridge['save'];
+		confirm?: (path: string) => boolean;
+	} = {},
+) {
 	const calls: string[] = [];
 	const gates = new Map<
 		string,
@@ -90,6 +97,7 @@ function fixture(tree: Record<string, FileListing | IpcResult<FileListing>>) {
 				if (value && 'promise' in value) return value.promise;
 				return value ?? fail('NOT_FOUND', 'gone');
 			},
+			save: options.save,
 			onEvent: next => {
 				listener = next;
 				return () => {
@@ -98,6 +106,7 @@ function fixture(tree: Record<string, FileListing | IpcResult<FileListing>>) {
 			},
 		},
 		state => states.push(state),
+		options.confirm,
 	);
 	const flush = () => new Promise<void>(resolve => setImmediate(resolve));
 	return {
@@ -617,4 +626,91 @@ test('FILE-03 open and openInProject carry target line numbers and bump revision
 	const second = f.controller.getState().preview;
 	t.is(second?.line, 3);
 	t.not(second?.openRevision, first?.openRevision);
+});
+
+test('FILE-13 a change on disk does not replace unsaved edits', async t => {
+	const f = fixture({'': listing('', [entry('a.ts')])});
+	f.previews.set('a.ts', ok(text('a.ts', 'one')));
+	f.controller.select('p');
+	await f.flush();
+	await f.controller.open('a.ts');
+	f.controller.edit(true);
+	f.previews.set('a.ts', ok(text('a.ts', 'two')));
+	f.emit({type: 'changed', projectId: 'p', directories: [''], overflow: false});
+	await f.flush();
+	const preview = f.controller.getState().preview;
+	t.true(preview?.dirty);
+	t.is(preview?.value?.kind === 'text' && preview.value.text, 'one');
+});
+
+test('FILE-13 a reload keeps the open file shown instead of a loading state', async t => {
+	const f = fixture({'': listing('', [entry('a.ts')])});
+	f.previews.set('a.ts', ok(text('a.ts', 'one')));
+	f.controller.select('p');
+	await f.flush();
+	await f.controller.open('a.ts');
+	const before = f.controller.getState().preview?.openRevision;
+	const gate = deferred<IpcResult<FilePreview>>();
+	f.previews.set('a.ts', gate);
+	f.emit({type: 'changed', projectId: 'p', directories: [''], overflow: false});
+	await f.flush();
+	t.is(f.controller.getState().preview?.status, 'ready');
+	gate.resolve(ok(text('a.ts', 'two')));
+	await f.flush();
+	const preview = f.controller.getState().preview;
+	t.is(preview?.value?.kind === 'text' && preview.value.text, 'two');
+	t.is(preview?.openRevision, before);
+});
+
+test('FILE-13 leaving a file with unsaved edits asks first and stays when refused', async t => {
+	let answer = false;
+	const asked: string[] = [];
+	const f = fixture(
+		{'': listing('', [entry('a.ts'), entry('b.ts')])},
+		{confirm: path => (asked.push(path), answer)},
+	);
+	f.previews.set('a.ts', ok(text('a.ts', 'one')));
+	f.previews.set('b.ts', ok(text('b.ts', 'bee')));
+	f.controller.select('p');
+	await f.flush();
+	await f.controller.open('a.ts');
+	f.controller.edit(true);
+	await f.controller.open('b.ts');
+	t.false(f.controller.closePreview());
+	t.is(f.controller.getState().preview?.path, 'a.ts');
+	t.deepEqual(asked, ['a.ts', 'a.ts']);
+	answer = true;
+	await f.controller.open('b.ts');
+	t.is(f.controller.getState().preview?.path, 'b.ts');
+});
+
+test('FILE-13 a save sends the version that was read and shows a refusal', async t => {
+	const sent: unknown[] = [];
+	let result: IpcResult<FilePreview> = fail('DENIED', 'changed on disk');
+	const f = fixture(
+		{'': listing('', [entry('a.ts')])},
+		{save: async request => (sent.push(request), result)},
+	);
+	const read = text('a.ts', 'one');
+	f.previews.set('a.ts', ok(read));
+	f.controller.select('p');
+	await f.flush();
+	await f.controller.open('a.ts');
+	f.controller.edit(true);
+	t.false(await f.controller.save('mine'));
+	t.deepEqual(sent, [
+		{
+			projectId: 'p',
+			path: 'a.ts',
+			text: 'mine',
+			expected: {size: read.size, modified: read.modified},
+		},
+	]);
+	t.is(f.controller.getState().preview?.saveError, 'changed on disk');
+	t.true(f.controller.getState().preview?.dirty);
+	result = ok(text('a.ts', 'mine'));
+	t.true(await f.controller.save('mine'));
+	const preview = f.controller.getState().preview;
+	t.is(preview?.saveError, null);
+	t.is(preview?.value?.kind === 'text' && preview.value.text, 'mine');
 });

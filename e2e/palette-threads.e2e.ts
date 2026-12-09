@@ -178,17 +178,17 @@ test('New Thread from the palette keeps a renamed empty draft and focuses its ne
 	await page.keyboard.press(paletteKey);
 	await paletteSearch().fill('new thread');
 	await page.keyboard.press('Enter');
-	await expect(rows).toHaveCount(before + 1);
+	const current = page.locator(`.thread-row[data-thread-id="${currentId}"]`);
+	await expect(current).not.toHaveAttribute('data-selected', 'true');
+	await expect(rows).toHaveCount(before);
 	await expect(page.getByRole('dialog')).toHaveCount(0);
 	await expect(
 		page.getByRole('textbox', {name: 'message', exact: true}),
 	).toBeFocused();
-	await expect(page.locator(`[data-thread-id="${currentId}"]`)).toContainText(
-		'keyboard current',
+	await expect(current).toContainText('keyboard current');
+	await expect(page.locator('.thread-row[data-selected="true"]')).toHaveCount(
+		0,
 	);
-	await expect(
-		page.locator('.thread-row[data-selected="true"] .thread-title'),
-	).toHaveText('new thread');
 });
 
 test('returning to a pending approval preserves its focus and numbered shortcuts', async () => {

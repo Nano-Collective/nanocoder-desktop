@@ -302,11 +302,15 @@ export function App() {
 		!projectControls.pending &&
 		currentProject?.trusted === true;
 	const inspectorOpen = browserTabOpen || filesTabOpen;
+	const files = useFiles(projectId, filesTabOpen);
+	const editorOpen =
+		filesTabOpen && inspector === 'files' && files.state.preview !== null;
 	const [takeover, setTakeover] = useState(false);
-	const chatCovered = takeover && inspectorOpen;
+	const chatCovered = (takeover || editorOpen) && inspectorOpen;
 	const terminalVisible = terminalOpen && !chatCovered;
 	const revealChat = () => {
-		if (chatCovered) setInspector(null);
+		if (editorOpen) files.closePreview();
+		else if (chatCovered) setInspector(null);
 	};
 	const openTerminal = () => {
 		revealChat();
@@ -321,7 +325,6 @@ export function App() {
 		if (terminalVisible) closeTerminal();
 		else openTerminal();
 	};
-	const files = useFiles(projectId, filesTabOpen);
 	const reviewPanel = useReview(
 		projectId,
 		filesTabOpen,
@@ -970,6 +973,10 @@ export function App() {
 		projectId
 			? editorFailure(window.desktop.files.reveal({projectId, path}))
 			: Promise.resolve('open a project first');
+	const showChat = () => {
+		files.closePreview();
+		requestAnimationFrame(() => composerInput.current?.focus());
+	};
 	const hidePanel = () => {
 		setSearchReturn(null);
 		setInspector(null);
@@ -1815,6 +1822,8 @@ export function App() {
 						? {
 								title: inspector === 'browser' ? 'browser' : 'files and review',
 								onClose: hidePanel,
+								expanded: editorOpen,
+								onShowChat: showChat,
 								children: (
 									<Workbench
 										tab={inspector}
@@ -1942,7 +1951,10 @@ export function App() {
 				}
 				streamTools={
 					<>
-						<TrustFeedback feedback={projectControls.feedback} />
+						<TrustFeedback
+							feedback={projectControls.feedback}
+							onDismiss={projectControls.clearFeedback}
+						/>
 						{processState?.status !== 'ready' &&
 							!recoveryInFailure &&
 							recoveryTools}
@@ -2149,6 +2161,7 @@ export function App() {
 							projectId && currentProject?.trusted ? openProjectFile : undefined
 						}
 						onCopy={copy}
+						showTokenUsage={workspaceSettings.settings.showTokenUsage}
 						find={
 							findShown
 								? {

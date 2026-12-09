@@ -7,6 +7,7 @@ export const FILE_LIMITS = {
 	listMilliseconds: 2_000,
 	previewBytes: 1_048_576,
 	highlightBytes: 262_144,
+	imagePreviewBytes: 10_485_760,
 	binarySniffBytes: 8_192,
 	acpReadBytes: 1_048_576,
 	acpReadMilliseconds: 5_000,

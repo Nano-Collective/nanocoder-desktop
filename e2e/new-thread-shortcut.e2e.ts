@@ -9,6 +9,7 @@ import {
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {expect, test} from '@playwright/test';
+import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 
@@ -72,54 +73,35 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 				.evaluateAll(rows =>
 					rows.map(row => row.getAttribute('data-thread-id') ?? ''),
 				);
-		const addedRow = async (before: string[]) => {
-			await expect.poll(rowIds).toHaveLength(before.length + 1);
-			const added = (await rowIds()).filter(id => !before.includes(id));
-			expect(added).toHaveLength(1);
-			return added[0] ?? '';
-		};
-		const selectedRow = (id: string) =>
-			page.locator(`.thread-row[data-thread-id="${id}"]`);
+		const activeThread = () =>
+			page.evaluate(async () => {
+				const ui = await (
+					window as unknown as {desktop: DesktopApi}
+				).desktop.getUiState({});
+				return ui.ok ? ui.value.activeThreadId : null;
+			});
 		const message = page.getByRole('textbox', {name: 'message', exact: true});
 		const newThreadButton = page.getByRole('button', {
 			name: 'new thread',
 			exact: true,
 		});
-		const draft = 'draft for the second new thread';
 
-		await expect.poll(rowIds).toHaveLength(1);
+		await expect.poll(activeThread).not.toBeNull();
+		const original = await activeThread();
+		expect(await rowIds()).toEqual([]);
 		await expect(newThreadButton).toBeEnabled();
-		const beforeFirst = await rowIds();
 		await page.keyboard.press(newThreadKey);
 		await expect(message).toBeFocused();
 		await expect(dialog).toHaveCount(0);
-		expect(await rowIds()).toEqual(beforeFirst);
+		expect(await activeThread()).toBe(original);
+		expect(await rowIds()).toEqual([]);
+
 		await message.fill('original draft');
 		await page.keyboard.press(newThreadKey);
-		const first = await addedRow(beforeFirst);
-		await expect(selectedRow(first)).toHaveAttribute('data-selected', 'true');
-		await expect(
-			page.locator('.thread-row[data-selected="true"] .thread-title'),
-		).toHaveText('new thread');
-
-		await expect(newThreadButton).toBeEnabled();
-		await message.fill('first draft');
-		const beforeSecond = await rowIds();
-		await page.keyboard.press(newThreadKey);
-		const second = await addedRow(beforeSecond);
-		await expect(selectedRow(second)).toHaveAttribute('data-selected', 'true');
+		await expect.poll(activeThread).not.toBe(original);
 		await expect(message).toBeFocused();
-		await message.fill(draft);
-		await page
-			.locator(`.thread-row[data-thread-id="${first}"] .thread-open`)
-			.click();
-		await expect(selectedRow(first)).toHaveAttribute('data-selected', 'true');
-		await expect(message).toHaveValue('first draft');
-		await page
-			.locator(`.thread-row[data-thread-id="${second}"] .thread-open`)
-			.click();
-		await expect(selectedRow(second)).toHaveAttribute('data-selected', 'true');
-		await expect(message).toHaveValue(draft);
+		await expect(message).toHaveValue('');
+		expect(await rowIds()).toEqual([]);
 	} finally {
 		await test.step('close the hidden app', () => app.close(), {
 			timeout: 5_000,

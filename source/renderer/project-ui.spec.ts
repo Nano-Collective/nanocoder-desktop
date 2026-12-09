@@ -142,3 +142,16 @@ test('trust feedback escapes messages and never offers a renderer trust-grant ac
 		'',
 	);
 });
+
+test('trust feedback offers a dismiss button only when it can be dismissed', t => {
+	const feedback = {status: 'ready', message: 'project ready: a'} as const;
+	const dismissible = renderToStaticMarkup(
+		createElement(TrustFeedback, {feedback, onDismiss: () => undefined}),
+	);
+	t.regex(dismissible, /aria-label="dismiss notice"/);
+	t.false(
+		renderToStaticMarkup(createElement(TrustFeedback, {feedback})).includes(
+			'dismiss notice',
+		),
+	);
+});

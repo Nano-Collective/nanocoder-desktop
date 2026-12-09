@@ -69,6 +69,7 @@ export const settingsPatch = z.strictObject({
 	nanocoderBrowserEnabled: z.boolean().optional(),
 	browserDefaultUrl: browserDefaultUrl.optional(),
 	terminalAutoStart: z.boolean().optional(),
+	showTokenUsage: z.boolean().optional(),
 	keyboardBindings: keyboardBindingsSchema.optional(),
 });
 

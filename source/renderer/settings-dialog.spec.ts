@@ -540,14 +540,23 @@ test('sessions counts the unpinned threads nearing retention', t => {
 	);
 });
 
-test('terminal auto-start is off by default and checked when enabled', t => {
+test('appearance shows token usage below responses off by default and checked when enabled', t => {
+	const label = 'show token usage, cost and duration below responses';
+	const off = render('appearance');
+	t.not(checkbox(off, label), undefined);
+	t.false(checkbox(off, label)?.includes('checked'));
+	const on = render('appearance', withSettings({showTokenUsage: true}));
+	t.true(checkbox(on, label)?.includes('checked'));
+});
+
+test('terminal auto-start is on by default and unchecked when turned off', t => {
 	const label = 'start terminal automatically when the drawer opens';
-	const off = render('terminal');
+	const on = render('terminal');
+	t.true(checkbox(on, label)?.includes('checked'));
+	t.true(on.includes('The project must be trusted and available.'));
+	const off = render('terminal', withSettings({terminalAutoStart: false}));
 	t.truthy(checkbox(off, label));
 	t.false(checkbox(off, label)?.includes('checked'));
-	t.true(off.includes('The project must be trusted and available.'));
-	const on = render('terminal', withSettings({terminalAutoStart: true}));
-	t.true(checkbox(on, label)?.includes('checked'));
 });
 
 test('shortcuts exposes a capture control for each editable binding and offers reset', t => {

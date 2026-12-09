@@ -451,11 +451,15 @@ export function createThreadService(
 	const snapshot = (request: ThreadRequest) => {
 		const thread = presentThread(getThread(request));
 		const replay = resume.replayOf(thread);
+		const log = recorder.log(request.threadId);
 		return {
 			thread,
-			...(recorder.log(request.threadId) ?? {sequence: 0, events: []}),
+			...(log ?? {sequence: 0, events: []}),
 			replaying: replay ? replay.phase !== 'complete' : false,
 			...(replay && {replayEpoch: replay.epoch}),
+			...(!log &&
+				!replay &&
+				thread.nanocoderSessionId !== null && {historyUnloaded: true as const}),
 		};
 	};
 	const threadForSession = (projectId: string, sessionId: string) => {
@@ -837,26 +841,36 @@ export function createThreadService(
 		},
 		createThread: async ({projectId, reuseDraftId}) => {
 			const project = getProject(projectId);
-			if (
-				reuseDraftId &&
-				options.store.getUiState().activeThreadId === reuseDraftId
-			) {
-				const row = options.store.threads.get(projectId, reuseDraftId);
-				if (
-					row?.runState === 'new' &&
-					row.archiveState === 'active' &&
-					row.nanocoderSessionId === null &&
-					row.mode === project.defaultMode &&
-					row.title === 'new thread' &&
-					options.resolveLiveMode?.(
-						projectId,
-						row.id,
-						null,
-						connectionBinding(projectId),
-					) === undefined &&
-					options.store.threads.getTitleManuallySet(projectId, row.id) === false
-				)
-					return row;
+			const untouched = (row: ThreadInfo | undefined) =>
+				row?.runState === 'new' &&
+				row.archiveState === 'active' &&
+				row.nanocoderSessionId === null &&
+				row.mode === project.defaultMode &&
+				row.title === 'new thread' &&
+				pending.get(projectId) !== row.id &&
+				!composerTurns.has(row.id) &&
+				options.resolveLiveMode?.(
+					projectId,
+					row.id,
+					null,
+					connectionBinding(projectId),
+				) === undefined &&
+				options.store.threads.getTitleManuallySet(projectId, row.id) === false;
+			const activeId = options.store.getUiState().activeThreadId;
+			const requested =
+				reuseDraftId && activeId === reuseDraftId
+					? options.store.threads.get(projectId, reuseDraftId)
+					: undefined;
+			// Only the renderer knows whether the open thread holds an unsent draft.
+			const reusable = untouched(requested)
+				? requested
+				: options.store.threads
+						.list(projectId, 'active')
+						.find(row => row.id !== activeId && untouched(row));
+			if (reusable) {
+				if (reusable.id !== requested?.id)
+					metadata.select({projectId, threadId: reusable.id});
+				return presentThread(reusable);
 			}
 			const thread: ThreadInfo = {
 				id: randomUUID(),

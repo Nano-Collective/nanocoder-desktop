@@ -230,6 +230,8 @@ export function Workbench({
 							<FilePreview
 								preview={files.state.preview}
 								attachReason={attachReason}
+								onDirty={files.edit}
+								onSave={text => void files.save(text)}
 							/>
 						)}
 					</div>

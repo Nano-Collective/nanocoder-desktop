@@ -13,6 +13,12 @@
 	font-size: 13px;
 }
 
+.composer-control-group > .ui-button {
+	min-height: 28px;
+	padding: 0 8px;
+	font-size: 12px;
+}
+
 .composer-control-group > .ui-button:hover:not(:disabled) {
 	border-color: transparent;
 	background: var(--colors-stroke);
@@ -219,18 +225,29 @@
 	box-sizing: border-box;
 	min-width: 0;
 	max-width: 100%;
-	height: 34px;
-	padding: 0 8px;
+	height: 28px;
+	padding: 0 7px;
 	border: 0;
 	border-radius: 6px;
 	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface-muted);
-	font-size: 13px;
+	font-size: 12px;
 }
 
 .composer .composer-model {
 	width: auto;
-	max-width: 210px;
+	max-width: 180px;
+	padding: 0;
+}
+
+.composer .composer-provider {
+	width: auto;
+	max-width: 130px;
+	padding: 0;
+}
+
+.composer .composer-effort {
+	width: auto;
 	padding: 0;
 }
 
@@ -245,9 +262,52 @@
 }
 
 .composer .composer-pill .dropdown-trigger {
-	height: 34px;
+	gap: 6px;
+	height: 28px;
+	min-height: 28px;
+	padding: 0 8px;
 	background: transparent;
+	font-size: 12px;
+}
+
+.composer .composer-pill .dropdown-list {
+	width: max-content;
+	max-width: min(320px, calc(100vw - 16px));
 	font-size: 13px;
+}
+
+.composer .composer-pill .dropdown-option {
+	position: relative;
+	padding-inline-end: 28px;
+}
+
+.composer .composer-pill .dropdown-option[aria-selected="true"]::after {
+	content: "";
+	position: absolute;
+	top: 50%;
+	right: 11px;
+	width: 4px;
+	height: 8px;
+	margin-top: -6px;
+	border-right: 1.5px solid currentColor;
+	border-bottom: 1.5px solid currentColor;
+	transform: rotate(45deg);
+}
+
+.composer .composer-pill .dropdown-option:has(.dropdown-option-description) {
+	display: grid;
+	gap: 1px;
+}
+
+.composer .dropdown-option-description {
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+}
+
+.composer .dropdown-heading {
+	padding: 6px 10px 4px;
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
 }
 
 .composer-stash-menu .dropdown-option {
@@ -400,12 +460,13 @@
 
 .shell-stream[data-composer-placement="bottom"] .shell-composer,
 .shell-stream[data-composer-placement="bottom"] .shell-approval-shelf {
-	max-width: 1120px;
+	max-width: 768px;
 }
 .shell-stream[data-composer-placement="bottom"] .shell-conversation-footer {
 	padding-inline: 24px;
 }
-.shell-stream[data-composer-placement="centred"] .shell-composer {
+.shell-stream[data-composer-placement="centred"] .shell-composer,
+.shell-stream[data-composer-placement="centred"] .shell-stream-tools {
 	max-width: 672px;
 }
 .shell-stream[data-composer-placement="centred"]

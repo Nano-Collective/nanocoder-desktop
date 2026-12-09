@@ -221,16 +221,11 @@ async function exercisePaletteAndNewThread(page: Page, binding: Binding) {
 	await expect(message(page)).toBeFocused();
 
 	await message(page).fill('Keyboard fixture draft');
-	const rows = page.locator('.thread-row[data-thread-id]');
-	await expect(rows.first()).toBeVisible();
-	const count = await rows.count();
 	if (binding === 'rebound') {
 		await pressMod(page, commands.newThread.initial);
 		await expect(message(page)).toHaveValue('Keyboard fixture draft');
-		await expect(rows).toHaveCount(count);
 	}
 	await pressMod(page, commands.newThread[binding]);
-	await expect(rows).toHaveCount(count + 1);
 	await expect(message(page)).toBeFocused();
 	await expect(message(page)).toHaveValue('');
 }

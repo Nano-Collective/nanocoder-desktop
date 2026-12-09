@@ -1,5 +1,14 @@
 import type {NanocoderMode, ProjectConfigSelect} from '@/shared/ipc';
 
+const projected: Record<
+	ProjectConfigSelect['id'],
+	{category: string; limit: number}
+> = {
+	provider: {category: 'model', limit: 64},
+	model: {category: 'model', limit: 256},
+	reasoning_effort: {category: 'thought_level', limit: 16},
+};
+
 function own(value: unknown, key: string): unknown {
 	return value !== null && typeof value === 'object'
 		? Object.getOwnPropertyDescriptor(value, key)?.value
@@ -43,24 +52,25 @@ export function projectConfigOptions(
 ): ProjectConfigSelect[] | undefined {
 	try {
 		if (!Array.isArray(value) || value.length > 32) return undefined;
-		const projected: ProjectConfigSelect[] = [];
+		const selects: ProjectConfigSelect[] = [];
 		const ids = new Set<string>();
 		for (let i = 0; i < value.length; i++) {
 			const raw = own(value, String(i));
 			const id = own(raw, 'id');
 			if (typeof id !== 'string') return undefined;
-			if (id !== 'provider' && id !== 'model') continue;
+			if (!Object.hasOwn(projected, id)) continue;
+			const rule = projected[id as ProjectConfigSelect['id']];
 			const name = own(raw, 'name');
 			const currentValue = own(raw, 'currentValue');
 			const options = own(raw, 'options');
 			if (
 				ids.has(id) ||
 				own(raw, 'type') !== 'select' ||
-				own(raw, 'category') !== 'model' ||
+				own(raw, 'category') !== rule.category ||
 				!text(name, 256) ||
 				!text(currentValue, 512) ||
 				!Array.isArray(options) ||
-				options.length > (id === 'provider' ? 64 : 256)
+				options.length > rule.limit
 			)
 				return undefined;
 			const values = new Set<string>();
@@ -76,10 +86,15 @@ export function projectConfigOptions(
 			}
 			if (!values.has(currentValue)) return undefined;
 			ids.add(id);
-			projected.push({id, name, currentValue, options: offered});
+			selects.push({
+				id: id as ProjectConfigSelect['id'],
+				name,
+				currentValue,
+				options: offered,
+			});
 		}
-		return Buffer.byteLength(JSON.stringify(projected), 'utf8') <= 256 * 1024
-			? projected
+		return Buffer.byteLength(JSON.stringify(selects), 'utf8') <= 256 * 1024
+			? selects
 			: undefined;
 	} catch {
 		return undefined;

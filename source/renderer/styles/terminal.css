@@ -103,9 +103,6 @@
 .terminal-view .xterm-helper-textarea:focus-visible {
 	outline: none;
 }
-.terminal-panel:has(.terminal-view:focus-within) .terminal-toolbar > button {
-	box-shadow: inset 0 -2px var(--colors-primary);
-}
 @media (forced-colors: none) {
 	/* Preserve xterm's draggable hit area while narrowing the painted thumb. */
 	.terminal-view .xterm-scrollable-element > .scrollbar.vertical > .slider {
