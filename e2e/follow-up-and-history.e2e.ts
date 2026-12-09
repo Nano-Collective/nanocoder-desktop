@@ -9,6 +9,7 @@ import path from 'node:path';
 import {expect, type Page, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {MAX_PROMPT_LENGTH, type ThreadRequest} from '@/shared/ipc';
+import {activeThreadId, showDraftInRail} from './qa/rail-draft';
 import {openSeededProject} from './qa/seeded-project';
 import {turnCancelled, turnEnded} from './qa/turn-state';
 import {
@@ -352,14 +353,12 @@ test('#73 choose a stashed draft by keyboard without sending or changing attachm
 		await removeFile.click();
 		await workbenchToggle(page).click();
 
-		const selected = page.locator('.thread-row[data-selected="true"]');
-		const originalId = await selected.getAttribute('data-thread-id');
+		const originalId = await (await showDraftInRail(page)).getAttribute(
+			'data-thread-id',
+		);
 		expect(originalId).toBeTruthy();
 		await page.getByRole('button', {name: 'new thread', exact: true}).click();
-		await expect(selected).not.toHaveAttribute(
-			'data-thread-id',
-			originalId ?? '',
-		);
+		await expect.poll(() => activeThreadId(page)).not.toBe(originalId);
 		await draft.press(stashChord);
 		await expect(draft).toHaveValue('');
 		await page.locator(`[data-thread-id="${originalId}"] .thread-open`).click();
@@ -436,6 +435,7 @@ test('#73 SEC-07 draft stashes survive reload and are discarded on quit', async 
 				(window as unknown as {desktop: DesktopApi}).desktop.connectNanocoder(),
 			);
 			expect(connected.ok && connected.value.status).toBe('connected');
+			await showDraftInRail(page);
 			await message(page).fill(sentinel);
 			await message(page).press(stashChord);
 			await expect(message(page)).toHaveValue('');

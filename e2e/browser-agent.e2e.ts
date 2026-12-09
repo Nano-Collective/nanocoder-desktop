@@ -164,11 +164,6 @@ test.beforeEach(async () => {
 	await page
 		.getByRole('button', {name: 'open a project folder', exact: true})
 		.click();
-	// Opening the folder also connects the agent and selects its first thread.
-	await page
-		.getByRole('region', {name: 'project threads'})
-		.locator('button[aria-current="true"]:enabled')
-		.waitFor();
 	const composer = page.getByRole('textbox', {name: 'message', exact: true});
 	await expect(composer).toBeEnabled();
 	await composer.fill('hello');

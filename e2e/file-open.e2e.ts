@@ -138,6 +138,8 @@ const fileSearch = () =>
 	});
 
 async function sendMessage(text: string) {
+	const showChat = page.getByRole('button', {name: 'show chat', exact: true});
+	if (await showChat.isVisible()) await showChat.click();
 	const box = page.getByRole('textbox', {name: 'message'});
 	await box.fill(text);
 	await box.press('Enter');
@@ -522,9 +524,8 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 			}),
 		)
 		.toBeLessThanOrEqual(1);
-	await page.setViewportSize({width: 1240, height: 400});
-	await page.getByRole('separator', {name: 'resize side panel'}).press('Home');
-	await expect(page.locator('.shell-workbench')).toHaveCSS('width', '280px');
+	// The open file fills the window, so a short window is what makes its details scroll.
+	await page.setViewportSize({width: 900, height: 240});
 	const details = page.getByLabel(`file details for ${name}`, {exact: true});
 	await details.press('Enter');
 	await expect(page.locator('.file-preview-path')).toHaveText(path);
@@ -532,9 +533,11 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 		'32 B · UTF-8',
 	);
 	const metadata = page.getByRole('region', {name: 'file metadata'});
-	expect(
-		await metadata.evaluate(node => node.scrollHeight > node.clientHeight),
-	).toBe(true);
+	await expect
+		.poll(() =>
+			metadata.evaluate(node => node.scrollHeight > node.clientHeight),
+		)
+		.toBe(true);
 	await details.press('Tab');
 	await expect(metadata).toBeFocused();
 	await page.keyboard.press('ArrowDown');
@@ -543,21 +546,26 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 		.toBeGreaterThan(0);
 	await metadata.press('ArrowUp');
 	await expect.poll(() => metadata.evaluate(node => node.scrollTop)).toBe(0);
-	const header = await page.locator('.file-preview-header').boundingBox();
-	const explorer = await page.locator('.files-explorer').boundingBox();
-	const document = await preview.boundingBox();
-	expect(
-		header &&
+	await page.setViewportSize({width: 1240, height: 800});
+	const layout = async () => {
+		const header = await page.locator('.file-preview-header').boundingBox();
+		const explorer = await page.locator('.files-explorer').boundingBox();
+		const document = await preview.boundingBox();
+		return (
+			header &&
 			explorer &&
 			document &&
-			header.x <= explorer.x &&
-			header.x + header.width >= document.x + document.width - 1 &&
+			explorer.x + explorer.width <= header.x + 1 &&
 			explorer.x + explorer.width <= document.x + 1 &&
-			Math.abs(explorer.y - document.y) < 1 &&
+			Math.abs(header.x - document.x) < 1 &&
+			Math.abs(header.width - document.width) < 1 &&
+			Math.abs(explorer.y - header.y) < 1 &&
 			explorer.height >= 100 &&
 			document.height >= 100 &&
-			header.y + header.height <= document.y,
-	).toBe(true);
+			header.y + header.height <= document.y + 1
+		);
+	};
+	await expect.poll(layout).toBe(true);
 	const close = page.getByRole('button', {name: 'close preview'});
 	await close.press('Enter');
 	await expect(search).toBeFocused();
@@ -599,6 +607,18 @@ test('A11Y-01 transcript file buttons and file picker pass contrast in both them
 		.click();
 	await page.getByRole('button', {name: 'open src/long.ts at line 45'}).click();
 	await expect(page.locator('.file-preview')).toBeVisible();
+	await page.evaluate(() =>
+		Promise.all(
+			document
+				.getAnimations()
+				.filter(
+					animation =>
+						animation instanceof CSSAnimation &&
+						animation.animationName === 'editor-in',
+				)
+				.map(animation => animation.finished),
+		),
+	);
 	for (const theme of ['dark', 'light']) {
 		await page.evaluate(next => {
 			document.documentElement.dataset.theme = next;

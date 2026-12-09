@@ -316,6 +316,7 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		page.getByRole('button', {name: 'Collapse project threads'}),
 		switcher,
 		page.getByRole('button', {name: 'Project actions'}),
+		rail.locator('.thread-open'),
 		rail.locator('.sidebar-link', {hasText: 'archived'}),
 		page.getByRole('button', {name: 'usage and stats', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),

@@ -29,3 +29,12 @@ export async function showDraftInRail(page: Page, title = 'draft fixture') {
 	await expect(row.locator('.thread-title')).toHaveText(title);
 	return row;
 }
+
+export async function activeThreadId(page: Page) {
+	return page.evaluate(async () => {
+		const ui = await (
+			window as unknown as {desktop: DesktopApi}
+		).desktop.getUiState({});
+		return ui.ok ? ui.value.activeThreadId : null;
+	});
+}

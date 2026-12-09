@@ -101,7 +101,7 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 		await expect.poll(activeThread).not.toBe(original);
 		await expect(message).toBeFocused();
 		await expect(message).toHaveValue('');
-		expect(await rowIds()).toEqual([]);
+		await expect.poll(rowIds).toEqual([original]);
 	} finally {
 		await test.step('close the hidden app', () => app.close(), {
 			timeout: 5_000,

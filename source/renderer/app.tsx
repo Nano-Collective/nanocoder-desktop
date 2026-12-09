@@ -1073,7 +1073,7 @@ export function App() {
 					row =>
 						row.projectId === projectId &&
 						row.id !== thread?.id &&
-						untouchedThread(row) &&
+						untouchedThread(row, currentProject?.defaultMode) &&
 						!controls.readDraft(projectId, row.id).text,
 				)?.id;
 		const request = {};
@@ -1928,6 +1928,7 @@ export function App() {
 								activeThreadId={workspace.activeThreadId}
 								pending={pending}
 								now={new Date()}
+								defaultMode={currentProject?.defaultMode}
 								hasDraft={id =>
 									id === workspace.activeThreadId
 										? !!draft || attached.length > 0

@@ -290,8 +290,8 @@ test('SP-07 FILE-04 a text file previews with highlighting, and binary and non-U
 test('an open file covers the chat like an editor, and show chat closes it', async () => {
 	await start();
 	await openFiles();
-	const chat = page.getByRole('region', {name: 'conversation', exact: true});
-	await expect(chat).toBeVisible();
+	const chat = page.locator('.shell-chat-column');
+	await expect(composer()).toBeVisible();
 	await item('README.md').click();
 	const preview = page.getByRole('region', {name: 'preview of README.md'});
 	await expect(preview).toBeVisible();
@@ -300,7 +300,6 @@ test('an open file covers the chat like an editor, and show chat closes it', asy
 	await expect(tree()).toBeVisible();
 	await page.getByRole('button', {name: 'show chat'}).click();
 	await expect(preview).toHaveCount(0);
-	await expect(chat).toBeVisible();
 	await expect(composer()).toBeFocused();
 	await expect(tree()).toBeVisible();
 	await expect(page.getByRole('button', {name: 'show chat'})).toHaveCount(0);
@@ -458,7 +457,6 @@ test('SP-09 FILE-08 CHAT-16 an attached file reaches Nanocoder through the check
 	// The same file is not attached twice.
 	await item('a.ts').focus();
 	await page.keyboard.press('Shift+Enter');
-	await page.getByRole('button', {name: 'show chat'}).click();
 	await expect(chips().getByText('src/a.ts')).toBeVisible();
 	await expect(chips().getByRole('listitem')).toHaveCount(1);
 	await send('please look at this file');
@@ -534,7 +532,6 @@ test('SP-09 an attachment can be removed before sending', async () => {
 		.getByRole('group', {name: 'file actions'})
 		.getByRole('button', {name: 'attach to chat'})
 		.click();
-	await page.getByRole('button', {name: 'show chat'}).click();
 	await expect(chips().getByText('README.md')).toBeVisible();
 	await page.getByRole('button', {name: 'remove README.md'}).click();
 	await expect(chips()).toHaveCount(0);

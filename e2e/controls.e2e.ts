@@ -397,8 +397,14 @@ test('New Thread preserves an empty confirmed yolo draft and focuses a fresh dra
 		exact: true,
 	});
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
-	const selected = page.locator('.thread-row[data-selected="true"]');
-	const original = await selected.getAttribute('data-thread-id');
+	const activeThread = () =>
+		page.evaluate(async () => {
+			const ui = await (
+				window as unknown as {desktop: DesktopApi}
+			).desktop.getUiState({});
+			return ui.ok ? ui.value.activeThreadId : null;
+		});
+	const original = await activeThread();
 	if (!original) throw new Error('Missing the original draft');
 	await choose(mode, 'yolo');
 	await expectValue(mode, 'yolo');
@@ -406,7 +412,7 @@ test('New Thread preserves an empty confirmed yolo draft and focuses a fresh dra
 		page,
 		page.getByRole('button', {name: 'new thread', exact: true}),
 	);
-	await expect(selected).not.toHaveAttribute('data-thread-id', original);
+	await expect.poll(activeThread).not.toBe(original);
 	await expect(input).toHaveValue('');
 	await expectValue(mode, 'normal');
 	await page

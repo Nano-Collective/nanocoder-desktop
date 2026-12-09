@@ -1,4 +1,4 @@
-import type {ThreadInfo} from '@/shared/ipc';
+import type {DefaultMode, ThreadInfo} from '@/shared/ipc';
 
 interface ThreadGroup {
 	id: 'today' | 'earlier' | 'archived';
@@ -10,13 +10,14 @@ export function threadGroups(
 	threads: readonly ThreadInfo[],
 	now: Date,
 	hasDraft: (threadId: string) => boolean = () => false,
+	defaultMode: DefaultMode = 'normal',
 ): ThreadGroup[] {
 	if (!projectId) return [];
 	const sorted = threads
 		.filter(
 			thread =>
 				thread.projectId === projectId &&
-				!(untouchedThread(thread) && !hasDraft(thread.id)),
+				!(untouchedThread(thread, defaultMode) && !hasDraft(thread.id)),
 		)
 		.sort(
 			(a, b) =>
@@ -36,9 +37,13 @@ export function threadGroups(
 	];
 }
 
-export function untouchedThread(thread: ThreadInfo): boolean {
+export function untouchedThread(
+	thread: ThreadInfo,
+	defaultMode: DefaultMode = 'normal',
+): boolean {
 	return (
 		thread.runState === 'new' &&
+		thread.mode === defaultMode &&
 		thread.archiveState === 'active' &&
 		thread.nanocoderSessionId === null &&
 		thread.title === 'new thread'

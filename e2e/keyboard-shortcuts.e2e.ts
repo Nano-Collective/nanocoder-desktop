@@ -581,8 +581,10 @@ test('#74 the file picker preview is restored on return to the workbench', async
 	await page.keyboard.press('Enter');
 	const preview = page.getByRole('region', {name: 'preview of notes.txt'});
 	await expect(preview).toBeFocused();
+	// The open file covers the chat, so the previous region is the sidebar.
 	await page.keyboard.press('Shift+F6');
-	await expect(message(page)).toBeFocused();
+	await expect(message(page)).toBeHidden();
+	await expect(preview).not.toBeFocused();
 	await page.keyboard.press('F6');
 	await expect(preview).toBeFocused();
 });

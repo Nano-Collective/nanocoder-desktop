@@ -6,7 +6,7 @@ import {
 	threadAppearance,
 	threadGroups,
 } from '@/renderer/thread-rail-model';
-import type {ThreadInfo} from '@/shared/ipc';
+import type {DefaultMode, ThreadInfo} from '@/shared/ipc';
 import type {RetentionWarning} from '@/shared/retention';
 
 interface ThreadRailProps {
@@ -16,6 +16,7 @@ interface ThreadRailProps {
 	pending: boolean;
 	now: Date;
 	hasDraft?(threadId: string): boolean;
+	defaultMode?: DefaultMode;
 	retention?: {hint: string; byThread: ReadonlyMap<string, RetentionWarning>};
 	onOpen(threadId: string): void;
 	onOpenArchives(opener: HTMLElement): void;
@@ -27,6 +28,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 		props.threads,
 		props.now,
 		props.hasDraft,
+		props.defaultMode,
 	);
 	const archived = groups.find(group => group.id === 'archived')?.threads ?? [];
 	const active = groups.filter(

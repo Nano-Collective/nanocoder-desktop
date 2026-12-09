@@ -95,4 +95,18 @@ test('rail leaves out a new thread nobody has written in yet (CHAT-03, CHAT-04)'
 		['empty', 'renamed', 'used'],
 		'a new thread holding an unsent draft stays reachable',
 	);
+	const yolo: ThreadInfo[] = [
+		{...thread, id: 'yolo', runState: 'new', title: 'new thread', mode: 'yolo'},
+	];
+	t.deepEqual(
+		threadGroups(thread.projectId, yolo, now)[0]?.threads.map(row => row.id),
+		['yolo'],
+		'a new thread whose mode differs from the project default stays reachable',
+	);
+	t.deepEqual(
+		threadGroups(thread.projectId, rows, now, undefined, 'plan')[0]
+			?.threads.map(row => row.id)
+			.sort(),
+		['empty', 'renamed', 'used'],
+	);
 });
