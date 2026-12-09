@@ -9,17 +9,14 @@ export function threadGroups(
 	projectId: string | null,
 	threads: readonly ThreadInfo[],
 	now: Date,
+	hasDraft: (threadId: string) => boolean = () => false,
 ): ThreadGroup[] {
 	if (!projectId) return [];
 	const sorted = threads
 		.filter(
 			thread =>
 				thread.projectId === projectId &&
-				!(
-					thread.runState === 'new' &&
-					thread.nanocoderSessionId === null &&
-					thread.title === 'new thread'
-				),
+				!(untouchedThread(thread) && !hasDraft(thread.id)),
 		)
 		.sort(
 			(a, b) =>
@@ -37,6 +34,15 @@ export function threadGroups(
 			threads: sorted.filter(thread => thread.archiveState === 'archived'),
 		},
 	];
+}
+
+export function untouchedThread(thread: ThreadInfo): boolean {
+	return (
+		thread.runState === 'new' &&
+		thread.archiveState === 'active' &&
+		thread.nanocoderSessionId === null &&
+		thread.title === 'new thread'
+	);
 }
 
 export function compactAge(iso: string, now: Date): string {

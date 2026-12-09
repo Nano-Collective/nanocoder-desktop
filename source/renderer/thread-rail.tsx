@@ -15,13 +15,19 @@ interface ThreadRailProps {
 	activeThreadId: string | null;
 	pending: boolean;
 	now: Date;
+	hasDraft?(threadId: string): boolean;
 	retention?: {hint: string; byThread: ReadonlyMap<string, RetentionWarning>};
 	onOpen(threadId: string): void;
 	onOpenArchives(opener: HTMLElement): void;
 }
 
 export function ThreadRail(props: ThreadRailProps): React.ReactElement {
-	const groups = threadGroups(props.projectId, props.threads, props.now);
+	const groups = threadGroups(
+		props.projectId,
+		props.threads,
+		props.now,
+		props.hasDraft,
+	);
 	const archived = groups.find(group => group.id === 'archived')?.threads ?? [];
 	const active = groups.filter(
 		group => group.id !== 'archived' && group.threads.length > 0,

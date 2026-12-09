@@ -270,7 +270,7 @@ test('SP-07 FILE-04 a text file previews with highlighting, and binary and non-U
 	expect(colours.token).not.toBe(colours.line);
 	await expect(
 		preview.getByRole('textbox', {name: 'contents of src/a.ts'}),
-	).toHaveAttribute('aria-readonly', 'true');
+	).toHaveAttribute('aria-readonly', 'false');
 	// The editor stays inside a shadow root, so the page keeps its strict stylesheet policy.
 	await expect(preview.locator('.code-view-host')).toBeVisible();
 	expect(

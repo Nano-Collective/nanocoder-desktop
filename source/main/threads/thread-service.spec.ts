@@ -3349,8 +3349,8 @@ test('New Thread reuses only an untouched selected draft, including when a manua
 	t.deepEqual(calls, []);
 });
 
-test('New Thread returns the existing untouched thread instead of making another (CHAT-03)', async t => {
-	const {project, service, calls} = await fixture(t);
+test('New Thread returns the untouched thread the renderer names instead of making another (CHAT-03)', async t => {
+	const {project, service, calls, store} = await fixture(t);
 	const projectId = project.id;
 	const draft = await service.createThread({projectId});
 	t.deepEqual(
@@ -3358,13 +3358,19 @@ test('New Thread returns the existing untouched thread instead of making another
 		draft,
 	);
 	const sibling = await service.createThread({projectId});
-	t.not(sibling.id, draft.id, 'an open draft the renderer did not offer stays');
-	t.deepEqual(await service.createThread({projectId}), draft);
+	t.not(sibling.id, draft.id, 'a draft the renderer did not offer stays');
+	t.deepEqual(
+		await service.createThread({projectId, reuseDraftId: draft.id}),
+		draft,
+	);
+	t.is(store.getUiState().activeThreadId, draft.id);
+	const third = await service.createThread({projectId});
+	t.false([draft.id, sibling.id].includes(third.id));
 	t.deepEqual(
 		(await service.listThreads({projectId, archiveState: 'active'}))
 			.map(row => row.id)
 			.sort(),
-		[draft.id, sibling.id].sort(),
+		[draft.id, sibling.id, third.id].sort(),
 	);
 	t.deepEqual(calls, []);
 });

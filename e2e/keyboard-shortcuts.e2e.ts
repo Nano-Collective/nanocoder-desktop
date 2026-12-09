@@ -406,7 +406,6 @@ test('#74 F6 moves in both directions, remembers controls and skips closed panel
 	await expect(address(page)).toBeFocused();
 
 	await terminalButton(page).click();
-	await terminal(page).getByRole('button', {name: 'start terminal'}).click();
 	await expect(
 		terminal(page).getByRole('button', {name: 'stop', exact: true}),
 	).toBeEnabled();
@@ -533,7 +532,6 @@ test('#74 repeated Ctrl+D toggles Files once and never reaches the PTY', async (
 	).toHaveText(mac ? '⌃D' : 'Ctrl+D');
 	await page.keyboard.press('Escape');
 	await terminalButton(page).click();
-	await terminal(page).getByRole('button', {name: 'start terminal'}).click();
 	const input = terminalInput(page);
 	await expect(
 		terminal(page).getByRole('button', {name: 'stop', exact: true}),
@@ -651,7 +649,6 @@ test('#74 fixed chords still belong to find, files, the composer, approvals, Und
 
 	await newThreadButton(page).focus();
 	await terminalButton(page).click();
-	await terminal(page).getByRole('button', {name: 'start terminal'}).click();
 	await expect(
 		terminal(page).getByRole('button', {name: 'stop', exact: true}),
 	).toBeEnabled();

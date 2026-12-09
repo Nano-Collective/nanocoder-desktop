@@ -99,6 +99,7 @@ import {
 	threadSearchPalette,
 } from '@/renderer/thread-palette';
 import {ThreadRail} from '@/renderer/thread-rail';
+import {untouchedThread} from '@/renderer/thread-rail-model';
 import {ThreadRecoveryNotice} from '@/renderer/thread-recovery-notice';
 import {
 	findTranscriptMatches,
@@ -1066,9 +1067,18 @@ export function App() {
 			followUp.loaded &&
 			followUp.stashes.length === 0 &&
 			!transcript.items.length;
+		const reuseId = reuse
+			? thread.id
+			: workspace.threads.find(
+					row =>
+						row.projectId === projectId &&
+						row.id !== thread?.id &&
+						untouchedThread(row) &&
+						!controls.readDraft(projectId, row.id).text,
+				)?.id;
 		const request = {};
 		paletteFocus.current = request;
-		void controls.create(reuse ? thread.id : undefined).then(id => {
+		void controls.create(reuseId).then(id => {
 			if (paletteFocus.current !== request) return;
 			if (!id) paletteFocus.current = null;
 			else setSettledPaletteFocus({request, projectId, threadId: id});
@@ -1840,7 +1850,11 @@ export function App() {
 										files={files}
 										review={reviewPanel}
 										attachReason={attachReason}
-										onAttachFile={path => attach({kind: 'file', path})}
+										onAttachFile={path => {
+											attach({kind: 'file', path});
+											// The open editor covers the composer the attachment goes into.
+											if (editorOpen) showChat();
+										}}
 										onComment={attach}
 										onOpenEditor={openInEditor}
 										onReveal={reveal}
@@ -1914,6 +1928,11 @@ export function App() {
 								activeThreadId={workspace.activeThreadId}
 								pending={pending}
 								now={new Date()}
+								hasDraft={id =>
+									id === workspace.activeThreadId
+										? !!draft || attached.length > 0
+										: !!projectId && !!controls.readDraft(projectId, id).text
+								}
 								retention={retentionView}
 								onOpen={id => {
 									void openThread(id);

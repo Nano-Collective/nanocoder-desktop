@@ -856,19 +856,12 @@ export function createThreadService(
 					connectionBinding(projectId),
 				) === undefined &&
 				options.store.threads.getTitleManuallySet(projectId, row.id) === false;
-			const activeId = options.store.getUiState().activeThreadId;
-			const requested =
-				reuseDraftId && activeId === reuseDraftId
-					? options.store.threads.get(projectId, reuseDraftId)
-					: undefined;
-			// Only the renderer knows whether the open thread holds an unsent draft.
-			const reusable = untouched(requested)
-				? requested
-				: options.store.threads
-						.list(projectId, 'active')
-						.find(row => row.id !== activeId && untouched(row));
-			if (reusable) {
-				if (reusable.id !== requested?.id)
+			// Only the renderer knows which threads hold an unsent draft, so it names the one to reuse.
+			const reusable = reuseDraftId
+				? options.store.threads.get(projectId, reuseDraftId)
+				: undefined;
+			if (reusable && untouched(reusable)) {
+				if (options.store.getUiState().activeThreadId !== reusable.id)
 					metadata.select({projectId, threadId: reusable.id});
 				return presentThread(reusable);
 			}

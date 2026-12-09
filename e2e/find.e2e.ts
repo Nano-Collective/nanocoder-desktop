@@ -607,7 +607,6 @@ test('#74 review comments retain editing and yield workspace shortcuts', async (
 		const terminal = page.getByRole('region', {name: 'your project terminal'});
 		await expect(terminal).toBeVisible();
 		await expect(comment).toBeFocused();
-		await terminal.getByRole('button', {name: 'start terminal'}).click();
 		await expect(
 			terminal.getByRole('button', {name: 'stop', exact: true}),
 		).toBeEnabled();
