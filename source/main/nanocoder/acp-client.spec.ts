@@ -208,6 +208,7 @@ test('records the protocol version, agent version and capabilities', async t => 
 			prompt: {image: false, audio: false, embeddedContext: false},
 			mcp: {http: false, sse: false},
 			perSessionModel: false,
+			startModels: false,
 			retention: null,
 		},
 	});
@@ -1235,4 +1236,73 @@ test('CHAT-23 pinning uses only the probed method, names the session and the sta
 			{sessionId: 'fake-session', pinned: false},
 		],
 	);
+});
+
+test('DEC-51 lists models before a session exists, without opening one', async t => {
+	const root = fakeProject('start-models');
+	const connection = await connect(root);
+	t.teardown(() => connection.close());
+	t.true(connection.agent.capabilities.startModels);
+	t.deepEqual(await connection.listModels?.(), {
+		providers: ['alpha', 'beta'],
+		provider: 'alpha',
+		model: 'a-1',
+		models: ['a-1', 'a-2'],
+	});
+	t.deepEqual(await connection.listModels?.('beta'), {
+		providers: ['alpha', 'beta'],
+		provider: 'beta',
+		model: 'b-1',
+		models: ['b-1', 'b-2'],
+	});
+	const requests = fakeEvents(connection.stderr.lines()).filter(
+		event => event.method,
+	);
+	t.deepEqual(
+		requests.map(event => event.method),
+		['initialize', '_nanocoder/models/list', '_nanocoder/models/list'],
+	);
+	t.deepEqual(requests[1].params, {cwd: root});
+	t.deepEqual(requests[2].params, {cwd: root, provider: 'beta'});
+});
+
+test('DEC-51 refuses to list models when Nanocoder did not advertise the method', async t => {
+	const connection = await connect(fakeProject());
+	t.teardown(() => connection.close());
+	const error = await rejection(connection.listModels?.() ?? Promise.resolve());
+	t.is(error.code, 'UNSUPPORTED');
+	t.false(
+		fakeEvents(connection.stderr.lines()).some(
+			event => event.method === '_nanocoder/models/list',
+		),
+	);
+});
+
+test('DEC-51 reports a failed model list as unavailable, not as an empty one', async t => {
+	const connection = await connect(fakeProject('start-models'));
+	t.teardown(() => connection.close());
+	const error = await rejection(
+		connection.listModels?.('broken') ?? Promise.resolve(),
+	);
+	t.is(error.code, 'AGENT_UNAVAILABLE');
+});
+
+test('DEC-51 sends the chosen provider and model with session/new and only those', async t => {
+	const connection = await connect(fakeProject('start-models'));
+	t.teardown(() => connection.close());
+	await connection.newSession('normal', {provider: 'beta', model: 'b-2'});
+	await connection.newSession('normal', {model: 'a-2'});
+	await connection.newSession('normal', {});
+	await connection.newSession('normal');
+	const created = fakeEvents(connection.stderr.lines()).filter(
+		event => event.method === 'session/new',
+	);
+	t.like(created[0].params, {
+		_meta: {'nanocoder/startWith': {provider: 'beta', model: 'b-2'}},
+	});
+	t.like(created[1].params, {
+		_meta: {'nanocoder/startWith': {model: 'a-2'}},
+	});
+	t.is((created[2].params as {_meta?: unknown})._meta, undefined);
+	t.is((created[3].params as {_meta?: unknown})._meta, undefined);
 });

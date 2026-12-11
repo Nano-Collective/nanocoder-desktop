@@ -412,6 +412,13 @@ export class BrowserController {
 		return (await this.setPublicSites(true)) && this.open(url);
 	}
 
+	async still(): Promise<string | null> {
+		const {projectId} = this.state;
+		if (!projectId || this.disposed) return null;
+		const result = await this.bridge.browser.still({projectId});
+		return result.ok ? result.value : null;
+	}
+
 	setBounds(bounds: BrowserBounds | null): void {
 		this.wantedBounds = bounds;
 		const {projectId} = this.state;

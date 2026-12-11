@@ -486,7 +486,7 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 	await page.keyboard.press(shortcut);
 	const search = fileSearch();
 	await page.getByRole('separator', {name: 'resize side panel'}).press('Home');
-	await expect(page.locator('.shell-workbench')).toHaveCSS('width', '280px');
+	await expect(page.locator('.shell-workbench')).toHaveCSS('width', '440px');
 	await search.fill('reconciliation-summary');
 	const result = page.getByRole('option', {name: path, exact: true});
 	await expect(result).toHaveAttribute('title', path);

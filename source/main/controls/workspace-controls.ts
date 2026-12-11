@@ -46,6 +46,7 @@ export function createWorkspaceControls(options: {
 		controls: {
 			getProjectControls: controls.getProjectControls,
 			setProjectConfigOption: controls.setProjectConfigOption,
+			listStartModels: controls.listStartModels,
 		},
 		setThreadMode: modes.setThreadMode,
 		setProjectDefaultMode: modes.setProjectDefaultMode,

@@ -180,6 +180,7 @@ export function createElectronViewFactory(
 		});
 		let retire: (() => void) | undefined;
 		view.setVisible(false);
+		view.setBorderRadius(9);
 		window.contentView.addChildView(view);
 		return {
 			load: url => {
@@ -233,6 +234,13 @@ export function createElectronViewFactory(
 			setBounds: bounds => {
 				if (bounds) view.setBounds(bounds);
 				view.setVisible(bounds !== null);
+			},
+			still: async () => {
+				if (!visible()) return null;
+				const image = await contents.capturePage();
+				return image.isEmpty()
+					? null
+					: `data:image/jpeg;base64,${image.toJPEG(92).toString('base64')}`;
 			},
 			find: (query, action) => {
 				if (!visible()) throw new Error('The browser view is unavailable');

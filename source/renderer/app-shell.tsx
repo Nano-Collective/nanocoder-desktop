@@ -1,3 +1,4 @@
+import {ChevronLeft, ChevronRight, Maximize2, Minimize2} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {WorkspaceNotifications} from '@/renderer/overlays';
@@ -27,7 +28,6 @@ export function AppShell({
 	title,
 	logoSrc,
 	threadTitle,
-	projectName,
 	statusBadges,
 	projectRail,
 	threadRail,
@@ -50,7 +50,6 @@ export function AppShell({
 	logoSrc?: string;
 	// Undefined on the welcome page, which shows the local workspace eyebrow.
 	threadTitle?: string;
-	projectName?: string;
 	// Header turn status slot.
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
@@ -72,6 +71,8 @@ export function AppShell({
 		// Covers the chat at any width, with a way back that ends the expansion.
 		expanded?: boolean;
 		onShowChat?(): void;
+		fullscreen?: boolean;
+		onToggleFullscreen?(): void;
 	};
 	bottomPanel?: React.ReactNode;
 	onTakeoverChange?(takeover: boolean): void;
@@ -176,7 +177,23 @@ export function AppShell({
 	const splitWidth = canvasWidth - rail - paneGutter;
 	const workbenchDefault = Math.min(720, Math.round(splitWidth * 0.45));
 	const workbenchMax = splitWidth - 420;
-	const narrow = viewport.width <= 840 || workbenchMax < 280;
+	const workbenchMin = 440;
+	const narrow = viewport.width <= 840 || workbenchMax < workbenchMin;
+	const [railCollapsed, setRailCollapsed] = React.useState(false);
+	const railHidden = railCollapsed;
+	const [railReveal, setRailReveal] = React.useState(false);
+	const revealTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
+	React.useEffect(() => () => clearTimeout(revealTimer.current), []);
+	const revealHandlers = {
+		onPointerEnter: () => {
+			clearTimeout(revealTimer.current);
+			setRailReveal(true);
+		},
+		onPointerLeave: () => {
+			clearTimeout(revealTimer.current);
+			revealTimer.current = setTimeout(() => setRailReveal(false), 300);
+		},
+	};
 	const expanded = Boolean(workbench?.expanded);
 	const takeover = narrow || expanded;
 	React.useLayoutEffect(() => {
@@ -184,7 +201,7 @@ export function AppShell({
 	}, [onTakeoverChange, narrow]);
 	const workbenchSize = clampSize(
 		sizes.workbench ?? workbenchDefault,
-		280,
+		workbenchMin,
 		workbenchMax,
 	);
 	const lastFocus = React.useRef<HTMLElement | null>(null);
@@ -218,6 +235,8 @@ export function AppShell({
 	return (
 		<div
 			className="app-shell"
+			data-rail-hidden={railHidden}
+			data-rail-reveal={railReveal}
 			style={style}
 			onFocusCapture={event => {
 				lastFocus.current = event.target;
@@ -227,6 +246,7 @@ export function AppShell({
 				className="shell-project-rail"
 				aria-label="project rail"
 				data-focus-region="rail"
+				{...revealHandlers}
 			>
 				<ResizeHandle
 					label="resize sidebar"
@@ -241,7 +261,7 @@ export function AppShell({
 				/>
 				<h1 className="shell-brand">
 					{logoSrc && <img className="official-logo" src={logoSrc} alt="" />}
-					{title}
+					<span className="shell-brand-title">{title}</span>
 				</h1>
 				<div data-shell-slot="project-rail">{projectRail}</div>
 				<div data-shell-slot="thread-rail">{threadRail}</div>
@@ -249,38 +269,58 @@ export function AppShell({
 					<footer className="shell-sidebar-footer">{sidebarFooter}</footer>
 				)}
 			</aside>
+			{railHidden && (
+				<div
+					className="shell-rail-edge"
+					aria-hidden="true"
+					{...revealHandlers}
+				/>
+			)}
+			<button
+				type="button"
+				className="shell-rail-toggle"
+				aria-label={railHidden ? 'show sidebar' : 'hide sidebar'}
+				title={railHidden ? 'show sidebar' : 'hide sidebar'}
+				aria-expanded={!railHidden}
+				{...revealHandlers}
+				onClick={() => setRailCollapsed(!railCollapsed)}
+			>
+				{railHidden ? (
+					<ChevronRight size={16} aria-hidden="true" />
+				) : (
+					<ChevronLeft size={16} aria-hidden="true" />
+				)}
+			</button>
 			<div
 				className="shell-main-area"
 				data-split={Boolean(workbench) && !takeover}
 			>
-				<header className="shell-title-bar">
-					<div className="shell-identity">
-						<h2 title={inThread ? threadTitle : undefined}>
-							{inThread ? threadTitle : 'your projects'}
-						</h2>
-						{inThread && onOpenThreadMenu && (
-							<button
-								type="button"
-								className="shell-menu-button"
-								title="Thread actions"
-								aria-label="thread actions"
-								aria-haspopup="dialog"
-								onClick={onOpenThreadMenu}
-							>
-								<Icon name="more" />
-							</button>
-						)}
-						<p className="shell-breadcrumb">
-							{inThread
-								? (projectName ?? 'selected project')
-								: 'local workspace'}
-						</p>
-					</div>
-					<div className="shell-header-actions">
-						{statusBadges}
-						{palette}
-					</div>
-				</header>
+				{!workbench?.fullscreen && (
+					<header className="shell-title-bar">
+						<div className="shell-identity">
+							<h2 title={inThread ? threadTitle : undefined}>
+								{inThread ? threadTitle : 'your projects'}
+							</h2>
+							{inThread && onOpenThreadMenu && (
+								<button
+									type="button"
+									className="shell-menu-button"
+									title="Thread actions"
+									aria-label="thread actions"
+									aria-haspopup="dialog"
+									onClick={onOpenThreadMenu}
+								>
+									<Icon name="more" />
+								</button>
+							)}
+							{!inThread && <p className="shell-breadcrumb">local workspace</p>}
+						</div>
+						<div className="shell-header-actions">
+							{statusBadges}
+							{palette}
+						</div>
+					</header>
+				)}
 				<WorkspaceNotifications />
 				<div
 					className="shell-canvas"
@@ -451,7 +491,7 @@ export function AppShell({
 								direction={-1}
 								className="shell-workbench-resize"
 								size={workbenchSize}
-								min={280}
+								min={workbenchMin}
 								max={workbenchMax}
 								onResize={size => setSize('workbench', size)}
 								onReset={() => setSize('workbench', undefined)}
@@ -467,6 +507,29 @@ export function AppShell({
 										>
 											<Icon name="thread" size={15} />
 											show chat
+										</Button>
+									)}
+									{workbench.onToggleFullscreen && (
+										<Button
+											className="workbench-fullscreen"
+											aria-label={
+												workbench.fullscreen
+													? 'exit full screen'
+													: 'full screen panel'
+											}
+											title={
+												workbench.fullscreen
+													? 'show chat again'
+													: 'hide chat and fill the window'
+											}
+											aria-pressed={workbench.fullscreen === true}
+											onClick={workbench.onToggleFullscreen}
+										>
+											{workbench.fullscreen ? (
+												<Minimize2 size={15} aria-hidden="true" />
+											) : (
+												<Maximize2 size={15} aria-hidden="true" />
+											)}
 										</Button>
 									)}
 									<Button

@@ -29,7 +29,8 @@ test('shell slots preserve plain child components without extra controls', t => 
 	t.true(html.includes('data-focus-region="composer"'));
 	t.false(html.includes('project list not built yet'));
 	t.false(html.includes('thread list not built yet'));
-	t.false(html.includes('<button'));
+	t.is(html.split('<button').length - 1, 1);
+	t.true(html.includes('aria-label="hide sidebar"'));
 });
 
 test('unused later shell slots render no placeholders or pretend actions', t => {
@@ -56,12 +57,11 @@ test('header shows the thread identity, and the thread actions button only when 
 	const thread = renderToStaticMarkup(
 		createElement(AppShell, {
 			title: 'Nanocoder',
-			projectName: 'tide',
 			threadTitle: 'fixture thread',
 			children: null,
 		}),
 	);
-	t.true(thread.includes('<p class="shell-breadcrumb">tide</p>'));
+	t.false(thread.includes('shell-breadcrumb'));
 	t.true(thread.includes('fixture thread'));
 	t.false(thread.includes('aria-label="thread actions"'));
 	const wired = renderToStaticMarkup(
@@ -182,16 +182,16 @@ test.serial(
 			// A 1280 by 800 viewport reserves the pane gutters before clamping each handle.
 			const small = render({rail: 1, workbench: 1, bottom: 1});
 			t.true(small.includes('--shell-rail-width:180px'));
-			t.true(small.includes('--shell-workbench-width:280px'));
+			t.true(small.includes('--shell-workbench-width:440px'));
 			t.true(small.includes('--shell-bottom-height:160px'));
 			t.regex(small, /aria-label="resize sidebar"[^>]*aria-valuenow="180"/);
 			const large = render({rail: 99999, workbench: 99999, bottom: 99999});
 			t.true(large.includes('--shell-rail-width:420px'));
-			t.true(large.includes('--shell-workbench-width:425px'));
+			t.true(large.includes('--shell-workbench-width:440px'));
 			t.true(large.includes('--shell-bottom-height:490px'));
-			const ordinary = render({rail: 300, workbench: 400, bottom: 400});
+			const ordinary = render({rail: 300, workbench: 500, bottom: 400});
 			t.true(ordinary.includes('--shell-rail-width:300px'));
-			t.true(ordinary.includes('--shell-workbench-width:400px'));
+			t.true(ordinary.includes('--shell-workbench-width:500px'));
 			t.true(ordinary.includes('--shell-bottom-height:400px'));
 			t.true(render({}).includes('--shell-rail-width:260px'));
 			Object.assign(globalThis, {innerWidth: 841});

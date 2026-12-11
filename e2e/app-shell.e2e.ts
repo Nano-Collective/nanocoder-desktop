@@ -161,7 +161,7 @@ test('ACP readiness is replayed on reopening after a renderer reload', async () 
 	await expectRuntimeProcess(page, '✓ ACP connected');
 });
 
-test('the window will not shrink until the header clips, and a long project name stays out of the header actions (QA-04)', async () => {
+test('the window will not shrink until the header clips, and the header actions stay clear of the title (QA-04)', async () => {
 	await open(project(`long-${'x'.repeat(120)}`));
 	try {
 		await app.evaluate(({BrowserWindow}) => {
@@ -173,17 +173,11 @@ test('the window will not shrink until the header clips, and a long project name
 					const actions = document
 						.querySelector('.shell-header-actions')
 						?.getBoundingClientRect();
-					const name = document.querySelector('.shell-breadcrumb');
 					const identity = document.querySelector('.shell-identity');
-					if (!actions || !name || !identity)
-						throw new Error('Missing header region');
+					if (!actions || !identity) throw new Error('Missing header region');
 					return {
 						narrow: innerWidth < 700,
 						actionsFit: actions.right <= innerWidth,
-						// A name too long for its line must be clipped, not painted over the actions.
-						nameContained:
-							name.scrollWidth <= name.clientWidth ||
-							getComputedStyle(name).overflowX !== 'visible',
 						// The title row keeps room for its title and menu, on its own line if need be.
 						identityRoomy: identity.getBoundingClientRect().width >= 176,
 						identityClear: [...identity.children].every(part => {
@@ -201,7 +195,6 @@ test('the window will not shrink until the header clips, and a long project name
 			.toEqual({
 				narrow: true,
 				actionsFit: true,
-				nameContained: true,
 				identityRoomy: true,
 				identityClear: true,
 			});
@@ -304,7 +297,6 @@ test('shell geometry and pinned composer follow all three widths without an empt
 						stream: measure('.shell-stream'),
 						composer: measure('.composer-options'),
 						header: measure('.shell-title-bar'),
-						breadcrumb: measure('.shell-breadcrumb'),
 						title: measure('.shell-identity h2'),
 						palette: measure('.shell-header-actions > button:last-child'),
 						paletteIcon: measure('[aria-label="command palette"] svg'),
@@ -328,7 +320,6 @@ test('shell geometry and pinned composer follow all three widths without an empt
 					width <= 840 ? 878 : width <= 1050 ? 877 : 875,
 				);
 				expect(geometry.header.height).toBe(52);
-				expect(geometry.breadcrumb.y).toBeCloseTo(20.5, 1);
 				expect(geometry.title.y).toBeCloseTo(18.5, 1);
 				expect(geometry.palette.width).toBe(width <= 840 ? 30 : 36);
 				expect(geometry.paletteIcon.width).toBe(16);
@@ -374,9 +365,6 @@ test('the compact shell exposes real controls and omits unused later surfaces', 
 	await open(project('compact-shell'));
 	await page.setViewportSize({width: 1240, height: 900});
 	await expect(page.getByRole('banner')).not.toContainText('not built yet');
-	const crumb = page.locator('.shell-breadcrumb');
-	await expect(crumb).toHaveCSS('line-height', '20px');
-	expect((await crumb.boundingBox())?.height).toBeCloseTo(20, 0);
 	await expect(
 		page.getByRole('banner').getByRole('button', {name: 'command palette'}),
 	).toBeVisible();
@@ -655,7 +643,7 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 						.boundingBox();
 					if (!panelBox || !headerBox) throw new Error('Missing split header');
 					expect(panelBox.y).toBe(headerBox.y);
-					expect(panelBox.width).toBeGreaterThanOrEqual(280);
+					expect(panelBox.width).toBeGreaterThanOrEqual(440);
 					expect(panelBox.y).toBe(5);
 					expect(panelBox.height).toBe(890);
 					expect(headerBox.x + headerBox.width + 5).toBe(panelBox.x);

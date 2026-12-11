@@ -25,6 +25,7 @@ function fixture() {
 		open: count,
 		navigate: count,
 		setBounds: count,
+		still: count,
 		find: count,
 		closeView: count,
 		profiles: count,
@@ -145,6 +146,7 @@ test('SEC-02 every browser handler refuses foreign origins and child frames', as
 		open: {projectId, url: 'http://localhost:3000/'},
 		navigate: {projectId, action: 'reload'},
 		setBounds: {projectId, bounds},
+		still: {projectId},
 		find: {
 			projectId,
 			target: 1,

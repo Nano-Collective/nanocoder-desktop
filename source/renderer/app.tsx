@@ -123,6 +123,7 @@ import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
 import {useReview} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
 import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
+import {useStartModels} from '@/renderer/use-start-models';
 import {useTerminal} from '@/renderer/use-terminal';
 import {useEffectiveTheme} from '@/renderer/use-theme';
 import {useThreads} from '@/renderer/use-threads';
@@ -283,6 +284,13 @@ export function App() {
 		rootControlReason,
 		processState?.status === 'ready',
 	);
+	const startModels = useStartModels(
+		projectId,
+		workspace.activeThreadId,
+		processState?.status === 'ready' &&
+			processState.gates?.features.startModels.enabled === true &&
+			thread?.nanocoderSessionId === null,
+	);
 	const currentProject = projectControls.projects.find(
 		project => project.id === projectId,
 	);
@@ -307,10 +315,13 @@ export function App() {
 	const editorOpen =
 		filesTabOpen && inspector === 'files' && files.state.preview !== null;
 	const [takeover, setTakeover] = useState(false);
-	const chatCovered = (takeover || editorOpen) && inspectorOpen;
+	const [panelFullRequested, setPanelFull] = useState(false);
+	const panelFull = panelFullRequested && inspectorOpen;
+	const chatCovered = (takeover || editorOpen || panelFull) && inspectorOpen;
 	const terminalVisible = terminalOpen && !chatCovered;
 	const revealChat = () => {
 		if (editorOpen) files.closePreview();
+		else if (panelFull) setPanelFull(false);
 		else if (chatCovered) setInspector(null);
 	};
 	const openTerminal = () => {
@@ -798,8 +809,17 @@ export function App() {
 		) {
 			const key = attachKey;
 			void controls
-				.send(attached.length ? promptAttachments(attached) : undefined)
+				.send(
+					attached.length ? promptAttachments(attached) : undefined,
+					undefined,
+					undefined,
+					startModels.controls && workspace.activeThreadId
+						? startModels.startFor(workspace.activeThreadId)
+						: undefined,
+				)
 				.then(result => {
+					if (result?.ok && workspace.activeThreadId)
+						startModels.forget(workspace.activeThreadId);
 					// Attached context goes with one message only, then it is forgotten.
 					if (result?.ok && key)
 						setAttachments(current => clearAttachments(current, key));
@@ -1740,7 +1760,6 @@ export function App() {
 						? () => openOverlay({kind: 'thread-menu', threadId: thread.id})
 						: undefined
 				}
-				projectName={currentProject?.displayName}
 				sidebarFooter={
 					<SidebarFooter
 						runtimeError={
@@ -1832,8 +1851,12 @@ export function App() {
 						? {
 								title: inspector === 'browser' ? 'browser' : 'files and review',
 								onClose: hidePanel,
-								expanded: editorOpen,
-								onShowChat: showChat,
+								expanded: editorOpen || panelFull,
+								onShowChat: editorOpen ? showChat : undefined,
+								fullscreen: panelFull,
+								onToggleFullscreen: editorOpen
+									? undefined
+									: () => setPanelFull(!panelFull),
 								children: (
 									<Workbench
 										tab={inspector}
@@ -2063,10 +2086,13 @@ export function App() {
 									: null)
 							}
 							projectName={currentProject?.displayName ?? 'selected project'}
-							projectControls={controlsForThread(
-								modelControls.controls,
-								workspace.activeThreadId,
-							)}
+							projectControls={
+								startModels.controls ??
+								controlsForThread(
+									modelControls.controls,
+									workspace.activeThreadId,
+								)
+							}
 							mode={thread.mode}
 							defaultMode={currentProject?.defaultMode ?? 'normal'}
 							modePending={thread.nanocoderSessionId === null}
@@ -2077,6 +2103,7 @@ export function App() {
 								stashError ??
 								followUp.error ??
 								modelControls.error ??
+								startModels.error ??
 								(cancellation && !cancellation.ok
 									? cancellation.error.message
 									: null)
@@ -2117,7 +2144,8 @@ export function App() {
 								});
 							}}
 							onConfig={(id, value) => {
-								void modelControls.setConfig(id, value);
+								if (startModels.controls) void startModels.setConfig(id, value);
+								else void modelControls.setConfig(id, value);
 							}}
 						/>
 					)

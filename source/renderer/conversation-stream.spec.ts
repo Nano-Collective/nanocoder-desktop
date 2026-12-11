@@ -78,7 +78,7 @@ test('empty streaming rows have no copy action and attachment summaries remain s
 	t.true(html.includes('<div class="stream-plain">attached: fixture.ts</div>'));
 });
 
-test('the user label and reported token and cost metadata show, with no agent label (CHAT-05 CHAT-19)', t => {
+test('reported token and cost metadata show, with no agent label (CHAT-05 CHAT-19)', t => {
 	const html = render([
 		{kind: 'user', text: 'question'},
 		{
@@ -87,8 +87,7 @@ test('the user label and reported token and cost metadata show, with no agent la
 			metadata: {usage: {totalTokens: 20, cost: 0.01}},
 		},
 	]);
-	t.true(html.includes('stream-author'));
-	t.true(html.includes('you'));
+	t.false(html.includes('stream-author'));
 	t.false(html.includes('>Nanocoder<'));
 	t.true(html.includes('+20 tok'));
 	t.true(html.includes('reported cost: 0.01'));
@@ -302,7 +301,8 @@ test('the agent footer shows the message time before copy, with no agent label (
 		/<li class="gate-message-agent"[^>]*>(?:(?!<\/li>).)*<div class="stream-message-actions"><time class="stream-time" dateTime="[^"]+">10:42 AM<\/time><button[^>]*aria-label="copy text"/,
 	);
 	t.true(html.includes('today · 10:42'));
-	t.true(html.includes('you <time'));
+	t.false(html.includes('you <time'));
+	t.true(html.includes('stream-author"><time'));
 	t.true(html.includes('reasoning · reported by Nanocoder'));
 });
 

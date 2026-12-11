@@ -181,7 +181,7 @@ test('workbench tabs follow visual direction and all five toolbar targets fit th
 		await document.fonts.load('13px Montserrat');
 	});
 	const panel = page.locator('.shell-workbench');
-	await expect(panel).toHaveCSS('width', '280px');
+	await expect(panel).toHaveCSS('width', '440px');
 	const files = panel.getByRole('tab', {name: 'files'});
 	const review = panel.getByRole('tab', {name: 'review'});
 	const browser = panel.getByRole('tab', {name: 'browser'});

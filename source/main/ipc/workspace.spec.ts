@@ -43,6 +43,7 @@ const payloads = {
 		configId: 'model',
 		value: 'fixture-model',
 	},
+	listStartModels: {...project, provider: 'beta'},
 	getSupervisorState: project,
 	startProject: project,
 	stopProject: project,
@@ -265,6 +266,16 @@ test('typed project control handlers return the service snapshot unchanged (CHAT
 			setProjectConfigOption: payload => {
 				seen.push(payload);
 				return confirmed;
+			},
+			listStartModels: scope => {
+				seen.push(scope);
+				return {
+					...scope,
+					providers: ['alpha'],
+					provider: 'alpha',
+					model: 'm',
+					models: ['m'],
+				};
 			},
 		},
 	});

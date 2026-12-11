@@ -131,3 +131,4 @@ is not a claim of whole-application AA.
 
 Fixture-only logs and screenshots live under `.qa/wave-4/`. The foundation
 checkpoint `73bb4ef` passed 921 unit tests before application composition.
+- Update, 2026-12-11 (`DEC-51`): when Nanocoder advertises `_nanocoder/models/list` in `agentCapabilities._meta.nanocoder.extMethods` (the `startModels` gate), the composer of an empty thread shows provider and model pickers filled from that sessionless, trust-gated call, so no session is created to show models. Choosing a provider reloads its models. The choice is held per thread draft in the renderer and sent as `_meta["nanocoder/startWith"]` (`{provider?, model?}`) on `session/new` with the first message, then forgotten. Without the method (the pinned 1.32.0) the model button stays disabled with the same reason. `controls.acp.ts` proves it against a local Nanocoder build.

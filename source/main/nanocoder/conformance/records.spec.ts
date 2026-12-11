@@ -77,3 +77,28 @@ test('a recorded answer that lacks a capability leaves the gate closed with its 
 	t.false(gates.features.browserControl);
 	t.false(describeAgent('/r', stripped).capabilities.perSessionModel);
 });
+
+test('an answer that advertises _nanocoder/models/list opens the start models gate, and a recorded one does not (DEC-51)', t => {
+	const record = readRecord(bundled);
+	if (!record) return t.fail('no bundled record');
+	t.false(gatesFor(record.initialize).features.startModels);
+	const advertised = {
+		...record.initialize,
+		agentCapabilities: {
+			...record.initialize.agentCapabilities,
+			_meta: {
+				...record.initialize.agentCapabilities?._meta,
+				nanocoder: {
+					...(
+						record.initialize.agentCapabilities?._meta as
+							| {nanocoder?: object}
+							| undefined
+					)?.nanocoder,
+					extMethods: ['_nanocoder/models/list'],
+				},
+			},
+		},
+	};
+	t.true(gatesFor(advertised).features.startModels);
+	t.true(describeAgent('/r', advertised).capabilities.startModels);
+});

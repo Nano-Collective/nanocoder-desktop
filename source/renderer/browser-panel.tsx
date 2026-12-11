@@ -40,6 +40,7 @@ export interface BrowserPanelProps {
 	onOpen(input: string): Promise<boolean>;
 	onNavigate(action: BrowserNavigation): void;
 	onBounds(bounds: BrowserBounds | null): void;
+	onStill?(): Promise<string | null>;
 	onPublicSites(enabled: boolean): void;
 	onNanocoderBrowser(enabled: boolean): void;
 	onAgentPaused(paused: boolean): void;
@@ -91,6 +92,7 @@ function useViewportBounds(
 	node: React.RefObject<HTMLDivElement | null>,
 	active: boolean,
 	onBounds: (bounds: BrowserBounds | null) => void,
+	still?: () => Promise<string | null>,
 ): void {
 	React.useEffect(() => {
 		const element = node.current;
@@ -99,33 +101,71 @@ function useViewportBounds(
 			return;
 		}
 		let frame = 0;
+		let disposed = false;
+		let wanted = false;
+		let asking = false;
+		let frozen = false;
+		let thaw: ReturnType<typeof setTimeout> | undefined;
+		// The native page draws above the app, so a still image stands in for it while the sidebar tab covers it.
+		const image = document.createElement('img');
+		image.className = 'browser-still';
+		image.alt = '';
+		image.hidden = true;
+		element.append(image);
+		const freeze = () => {
+			if (asking || !still) return;
+			asking = true;
+			void still()
+				.catch(() => null)
+				.then(source => {
+					asking = false;
+					if (disposed || !wanted || !source) return;
+					clearTimeout(thaw);
+					image.src = source;
+					image.hidden = false;
+					frozen = true;
+					schedule();
+				});
+		};
 		const pane = element.closest('.shell-workbench');
 		const report = () => {
 			frame = 0;
 			const rect = element.getBoundingClientRect();
 			const clip = pane?.getBoundingClientRect();
-			const x = Math.ceil(Math.max(0, rect.left, clip?.left ?? 0));
+			const left = Math.ceil(Math.max(0, rect.left, clip?.left ?? 0));
 			const y = Math.ceil(Math.max(0, rect.top, clip?.top ?? 0));
 			const width =
 				Math.floor(
 					Math.min(window.innerWidth, rect.right, clip?.right ?? Infinity),
-				) - x;
+				) - left;
 			const height =
 				Math.floor(
 					Math.min(window.innerHeight, rect.bottom, clip?.bottom ?? Infinity),
 				) - y;
-			onBounds(
-				width >= 1 &&
-					height >= 1 &&
-					!pane?.querySelector('.dropdown[data-open]')
-					? {
-							x,
-							y,
-							width,
-							height,
-						}
-					: null,
+			const tab = document.querySelector<HTMLElement>(
+				'.app-shell[data-rail-reveal="true"] > .shell-rail-toggle',
 			);
+			const shown =
+				width >= 1 &&
+				height >= 1 &&
+				!pane?.querySelector('.dropdown[data-open]');
+			wanted = shown && tab !== null && tab.offsetLeft + tab.offsetWidth > left;
+			if (wanted && !frozen) freeze();
+			if (!wanted && frozen) {
+				frozen = false;
+				clearTimeout(thaw);
+				thaw = setTimeout(() => {
+					image.hidden = true;
+					image.removeAttribute('src');
+				}, 200);
+			}
+			Object.assign(image.style, {
+				left: `${left}px`,
+				top: `${y}px`,
+				width: `${width}px`,
+				height: `${height}px`,
+			});
+			onBounds(shown && !frozen ? {x: left, y, width, height} : null);
 		};
 		const schedule = () => {
 			if (frame === 0) frame = requestAnimationFrame(report);
@@ -145,6 +185,12 @@ function useViewportBounds(
 			watchSiblings();
 			schedule();
 		});
+		const shell = element.closest('.app-shell');
+		if (shell)
+			mutations.observe(shell, {
+				attributes: true,
+				attributeFilter: ['data-rail-reveal'],
+			});
 		if (parent)
 			mutations.observe(parent, {
 				childList: true,
@@ -156,6 +202,9 @@ function useViewportBounds(
 		window.addEventListener('resize', schedule);
 		schedule();
 		return () => {
+			disposed = true;
+			clearTimeout(thaw);
+			image.remove();
 			if (frame !== 0) cancelAnimationFrame(frame);
 			document.removeEventListener('scroll', schedule, true);
 			observer.disconnect();
@@ -163,7 +212,7 @@ function useViewportBounds(
 			window.removeEventListener('resize', schedule);
 			onBounds(null);
 		};
-	}, [node, active, onBounds]);
+	}, [node, active, onBounds, still]);
 }
 
 function BrowserPanel({
@@ -184,6 +233,7 @@ function BrowserPanel({
 	onOpen,
 	onNavigate,
 	onBounds,
+	onStill,
 	onPublicSites,
 	onNanocoderBrowser,
 	onAgentPaused,
@@ -219,7 +269,7 @@ function BrowserPanel({
 	const [newName, setNewName] = React.useState('');
 	const current = profiles?.current ?? 'project';
 	const named = profiles?.profiles.some(entry => entry.id === current) ?? false;
-	useViewportBounds(viewport, !suspended, onBounds);
+	useViewportBounds(viewport, !suspended, onBounds, onStill);
 	const shownUrl = snapshot?.url ?? null;
 	React.useEffect(() => {
 		if (shownUrl !== undefined && document.activeElement !== address.current)
@@ -238,6 +288,57 @@ function BrowserPanel({
 		const input = draft ?? snapshot?.url ?? '';
 		if (await onOpen(input)) setDraft(null);
 	};
+	const agentActive = Boolean(snapshot?.agent.busy || snapshot?.agent.paused);
+	const agentSection = snapshot && (
+		<section className="browser-agent" aria-label="agent in the browser">
+			<div className="browser-manage-row">
+				<span role="status">
+					{snapshot.agent.paused
+						? 'agent control paused'
+						: snapshot.agent.busy
+							? 'agent is acting…'
+							: 'agent control on'}
+				</span>
+				{snapshot.agent.busy && !snapshot.agent.paused && (
+					<Button onClick={onInterruptAgent}>stop agent action</Button>
+				)}
+				<Button onClick={() => onAgentPaused(!snapshot.agent.paused)}>
+					{snapshot.agent.paused ? 'let the agent continue' : 'take control'}
+				</Button>
+			</div>
+			{snapshot.agent.activity.length > 0 && (
+				<details className="browser-manage">
+					<summary>agent activity ({snapshot.agent.activity.length})</summary>
+					<ol className="browser-downloads" aria-label="agent activity">
+						{snapshot.agent.activity.map(entry => (
+							<li key={entry.id}>
+								<span className="browser-download-name">{entry.text}</span>{' '}
+								<span>· {ACTIVITY_WORDS[entry.outcome]}</span>
+							</li>
+						))}
+					</ol>
+				</details>
+			)}
+			{sites.length > 0 && (
+				<details className="browser-manage">
+					<summary>always allowed sites ({sites.length})</summary>
+					<ul className="browser-downloads" aria-label="always allowed sites">
+						{sites.map(origin => (
+							<li key={origin} className="browser-manage-row">
+								<span className="browser-download-name">{origin}</span>
+								<Button
+									onClick={() => onForgetSite(origin)}
+									aria-label={`forget ${origin}`}
+								>
+									forget
+								</Button>
+							</li>
+						))}
+					</ul>
+				</details>
+			)}
+		</section>
+	);
 	return (
 		<div className="browser-panel">
 			<form
@@ -269,6 +370,14 @@ function BrowserPanel({
 				>
 					<Icon name={busy ? 'close' : 'reload'} />
 				</Button>
+				{security?.tone === 'warn' && snapshot?.origin && (
+					<span
+						className="browser-dot browser-security--warn"
+						title={`${security.word} ${snapshot.origin}`}
+						role="img"
+						aria-label={security.word}
+					/>
+				)}
 				<input
 					className="browser-address"
 					type="text"
@@ -284,14 +393,16 @@ function BrowserPanel({
 					}}
 					disabled={loading}
 				/>
-				<Button
-					type="submit"
-					aria-label="go"
-					title="go to address"
-					disabled={pending || loading}
-				>
-					<CornerDownLeft size={16} aria-hidden="true" />
-				</Button>
+				{draft !== null && (
+					<Button
+						type="submit"
+						aria-label="go"
+						title="go to address"
+						disabled={pending || loading}
+					>
+						<CornerDownLeft size={16} aria-hidden="true" />
+					</Button>
+				)}
 				<Button
 					aria-label="browser options"
 					title="browser options"
@@ -302,47 +413,48 @@ function BrowserPanel({
 					<Icon name="more" />
 				</Button>
 			</form>
-			<div className="browser-meta">
-				<span className="browser-origin" role="status">
-					{security && snapshot?.origin ? (
-						<>
-							<span
-								className={`browser-security browser-security--${security.tone}`}
-							>
-								<span aria-hidden="true">{security.glyph}</span> {security.word}
-							</span>{' '}
-							<span>{snapshot.origin}</span>
-						</>
-					) : (
-						'no page open'
-					)}
-					{busy && (
-						<>
-							{' · '}
-							<LoadingMark /> loading…
-						</>
-					)}
-				</span>
-				<Button
-					aria-label="send page to chat"
-					title={
-						attachReason ??
-						'add this page address and title to your next message'
-					}
-					disabled={
-						snapshot?.status !== 'ready' ||
-						!snapshot.url ||
-						attachReason !== null
-					}
-					onClick={() => snapshot?.url && onSendToChat(snapshot.url)}
-				>
-					<Paperclip size={16} aria-hidden="true" />
-				</Button>
-				<span className="browser-attachment-state">
-					{pageAttached ? 'page in draft' : 'URL and title only'}
-				</span>
-			</div>
 			<div id={optionsId} className="browser-options" hidden={!optionsOpen}>
+				<div className="browser-meta">
+					<span className="browser-origin" role="status">
+						{security && snapshot?.origin ? (
+							<>
+								<span
+									className={`browser-security browser-security--${security.tone}`}
+								>
+									<span aria-hidden="true">{security.glyph}</span>{' '}
+									{security.word}
+								</span>{' '}
+								<span>{snapshot.origin}</span>
+							</>
+						) : (
+							'no page open'
+						)}
+						{busy && (
+							<>
+								{' · '}
+								<LoadingMark /> loading…
+							</>
+						)}
+					</span>
+					<Button
+						aria-label="send page to chat"
+						title={
+							attachReason ??
+							'add this page address and title to your next message'
+						}
+						disabled={
+							snapshot?.status !== 'ready' ||
+							!snapshot.url ||
+							attachReason !== null
+						}
+						onClick={() => snapshot?.url && onSendToChat(snapshot.url)}
+					>
+						<Paperclip size={16} aria-hidden="true" />
+					</Button>
+					{pageAttached && (
+						<span className="browser-attachment-state">page in draft</span>
+					)}
+				</div>
 				<div className="browser-policies">
 					<label
 						className="browser-public"
@@ -454,64 +566,9 @@ function BrowserPanel({
 						</div>
 					)}
 				</details>
+				{!agentActive && agentSection}
 			</div>
-			{snapshot && (
-				<section className="browser-agent" aria-label="agent in the browser">
-					<div className="browser-manage-row">
-						<span role="status">
-							{snapshot.agent.paused
-								? 'agent control paused'
-								: snapshot.agent.busy
-									? 'agent is acting…'
-									: 'agent control on'}
-						</span>
-						{snapshot.agent.busy && !snapshot.agent.paused && (
-							<Button onClick={onInterruptAgent}>stop agent action</Button>
-						)}
-						<Button onClick={() => onAgentPaused(!snapshot.agent.paused)}>
-							{snapshot.agent.paused
-								? 'let the agent continue'
-								: 'take control'}
-						</Button>
-					</div>
-					{snapshot.agent.activity.length > 0 && (
-						<details className="browser-manage">
-							<summary>
-								agent activity ({snapshot.agent.activity.length})
-							</summary>
-							<ol className="browser-downloads" aria-label="agent activity">
-								{snapshot.agent.activity.map(entry => (
-									<li key={entry.id}>
-										<span className="browser-download-name">{entry.text}</span>{' '}
-										<span>· {ACTIVITY_WORDS[entry.outcome]}</span>
-									</li>
-								))}
-							</ol>
-						</details>
-					)}
-					{sites.length > 0 && (
-						<details className="browser-manage">
-							<summary>always allowed sites ({sites.length})</summary>
-							<ul
-								className="browser-downloads"
-								aria-label="always allowed sites"
-							>
-								{sites.map(origin => (
-									<li key={origin} className="browser-manage-row">
-										<span className="browser-download-name">{origin}</span>
-										<Button
-											onClick={() => onForgetSite(origin)}
-											aria-label={`forget ${origin}`}
-										>
-											forget
-										</Button>
-									</li>
-								))}
-							</ul>
-						</details>
-					)}
-				</section>
-			)}
+			{agentActive && agentSection}
 			{snapshot && snapshot.downloads.length > 0 && (
 				<ul className="browser-downloads" aria-label="downloads">
 					{snapshot.downloads.map(download => (
@@ -631,6 +688,7 @@ export function ConnectedBrowserPanel({
 			onOpen={browser.open}
 			onNavigate={browser.navigate}
 			onBounds={browser.setBounds}
+			onStill={browser.still}
 			onPublicSites={browser.setPublicSites}
 			onNanocoderBrowser={browser.setNanocoderBrowser}
 			onAgentPaused={browser.setAgentPaused}

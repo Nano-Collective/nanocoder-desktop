@@ -71,6 +71,7 @@ const api: DesktopApi = {
 		navigate: request => ipcRenderer.invoke(BROWSER_CHANNELS.navigate, request),
 		setBounds: request =>
 			ipcRenderer.invoke(BROWSER_CHANNELS.setBounds, request),
+		still: request => ipcRenderer.invoke(BROWSER_CHANNELS.still, request),
 		find: request => ipcRenderer.invoke(BROWSER_CHANNELS.find, request),
 		close: request => ipcRenderer.invoke(BROWSER_CHANNELS.close, request),
 		profiles: request => ipcRenderer.invoke(BROWSER_CHANNELS.profiles, request),
@@ -117,6 +118,8 @@ const api: DesktopApi = {
 		ipcRenderer.invoke(CHANNELS.setProjectDefaultMode, request),
 	getProjectControls: request =>
 		ipcRenderer.invoke(CHANNELS.getProjectControls, request),
+	listStartModels: request =>
+		ipcRenderer.invoke(CHANNELS.listStartModels, request),
 	setProjectConfigOption: request =>
 		ipcRenderer.invoke(CHANNELS.setProjectConfigOption, request),
 	getSupervisorState: request =>

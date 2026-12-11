@@ -1210,6 +1210,7 @@ export function createThreadService(
 							projectOperations.assertCurrent(lease);
 							const session = await connection.newSession(
 								startingMode(thread, project),
+								request.start,
 							);
 							signal.throwIfAborted();
 							try {

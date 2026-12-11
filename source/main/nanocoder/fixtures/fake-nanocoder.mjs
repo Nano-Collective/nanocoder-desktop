@@ -101,6 +101,11 @@ const results = {
 							...(mode === 'no-resume' ? {} : {resume: {}}),
 						},
 						...(mcpHttp && {mcpCapabilities: {http: true, sse: false}}),
+						...(mode === 'start-models' && {
+							_meta: {
+								nanocoder: {extMethods: ['_nanocoder/models/list']},
+							},
+						}),
 					},
 		agentInfo: {
 			name: 'nanocoder',
@@ -117,6 +122,18 @@ const results = {
 		},
 		authMethods: [],
 	}),
+	// Like Nanocoder after 1.32.0: what a new session would start on, without opening one.
+	'_nanocoder/models/list': params => {
+		if (mode !== 'start-models' || params?.provider === 'broken')
+			return undefined;
+		const other = params?.provider === 'beta';
+		return {
+			providers: ['alpha', 'beta'],
+			provider: params?.provider ?? 'alpha',
+			model: other ? 'b-1' : 'a-1',
+			models: other ? ['b-1', 'b-2'] : ['a-1', 'a-2'],
+		};
+	},
 	'session/new': params => {
 		if (mode === 'no-session') return undefined;
 		// The end-to-end browser tests read this to call the desktop's server as the agent would.

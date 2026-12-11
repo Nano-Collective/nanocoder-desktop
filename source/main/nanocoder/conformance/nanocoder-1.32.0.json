@@ -63,6 +63,7 @@
 			"agentChanges": true,
 			"browserControl": true,
 			"nanocoderBrowserOff": true,
+			"startModels": false,
 			"subagentTree": false
 		},
 		"assumed": [

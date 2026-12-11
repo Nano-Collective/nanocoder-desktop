@@ -10,7 +10,12 @@ let provider = 'a';
 let model = 'old';
 let effort = 'default';
 // Like Nanocoder 1.32.0 (nanocoder#1919): each session keeps its own provider and model.
-const perSession = scenario === 'per-session-model';
+const perSession =
+	scenario === 'per-session-model' || scenario === 'start-models';
+// Like Nanocoder after 1.32.0: each provider lists its own models.
+const startModels = scenario === 'start-models';
+const modelsFor = name =>
+	startModels && name === 'b' ? ['b-one', 'b-two'] : ['old', 'confirmed'];
 const saved = new Map();
 const load = sessionId => {
 	if (!perSession) return;
@@ -48,10 +53,7 @@ const config = () => [
 		type: 'select',
 		category: 'model',
 		currentValue: model,
-		options: [
-			{name: 'old', value: 'old'},
-			{name: 'confirmed', value: 'confirmed'},
-		],
+		options: modelsFor(provider).map(name => ({name, value: name})),
 	},
 	{
 		id: 'reasoning_effort',
@@ -116,14 +118,38 @@ createInterface({input: process.stdin}).on('line', line => {
 				agentInfo: {name: 'nanocoder', version: '9.9.9'},
 				agentCapabilities: {
 					sessionCapabilities: {resume: {}, close: {}},
-					...(perSession && {_meta: {nanocoder: {perSessionModel: true}}}),
+					...(perSession && {
+						_meta: {
+							nanocoder: {
+								perSessionModel: true,
+								...(startModels && {extMethods: ['_nanocoder/models/list']}),
+							},
+						},
+					}),
 				},
 				authMethods: [],
+			},
+		});
+	} else if (method === '_nanocoder/models/list' && startModels) {
+		const name = params?.provider ?? 'a';
+		send({
+			id,
+			result: {
+				providers: ['a', 'b'],
+				provider: name,
+				model: modelsFor(name)[0],
+				models: modelsFor(name),
 			},
 		});
 	} else if (method === 'session/new') {
 		const sessionId = `session-${++nextSession}`;
 		load(sessionId);
+		const start = params?._meta?.['nanocoder/startWith'];
+		if (startModels && start) {
+			provider = start.provider ?? provider;
+			model = start.model ?? modelsFor(provider)[0];
+			saved.set(sessionId, {provider, model});
+		}
 		send({
 			id,
 			result: {
@@ -166,7 +192,7 @@ createInterface({input: process.stdin}).on('line', line => {
 		if (params.configId === 'reasoning_effort') effort = params.value;
 		else if (params.configId === 'provider') {
 			provider = params.value;
-			model = 'confirmed';
+			model = startModels ? modelsFor(provider)[0] : 'confirmed';
 			effort = 'default';
 		} else {
 			model = params.value;

@@ -3089,6 +3089,35 @@ test('a mode result from a replaced connection cannot commit readiness or conten
 	);
 });
 
+test('the first message starts the session on the chosen provider and model, and later ones send none (DEC-51)', async t => {
+	const f = await fixture(t, true);
+	const thread = await f.service.createThread({projectId: f.project.id});
+	await f.supervisor.ensureProcess(f.project);
+	const connection = f.supervisor.getConnection(f.project.id);
+	const starts: unknown[] = [];
+	connection.newSession = async (_mode, start) => {
+		starts.push(start);
+		return {id: 'chosen-session', mode: 'normal'};
+	};
+	connection.getSessionOffers = id =>
+		id === 'chosen-session'
+			? {offeredModes: ['normal'], configOptions: []}
+			: undefined;
+	connection.prompt = async () => ({stopReason: 'end_turn'});
+	const request = {projectId: f.project.id, threadId: thread.id};
+	await f.service.promptThread({
+		...request,
+		text: 'first',
+		start: {provider: 'beta', model: 'b-2'},
+	});
+	await f.service.promptThread({
+		...request,
+		text: 'second',
+		start: {provider: 'gamma'},
+	});
+	t.deepEqual(starts, [{provider: 'beta', model: 'b-2'}]);
+});
+
 test('thread cancellation waits for the exact owning supervisor settlement before replying (ACP-10)', async t => {
 	const {service, supervisor, target, turn} = await waitingThread(t);
 	const original = supervisor.cancel.bind(supervisor);

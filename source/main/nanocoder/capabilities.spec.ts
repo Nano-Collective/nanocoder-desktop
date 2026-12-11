@@ -24,6 +24,7 @@ test('records what Nanocoder 1.31.0 answers to initialize', t => {
 				prompt: {image: false, audio: false, embeddedContext: false},
 				mcp: {http: false, sse: false},
 				perSessionModel: false,
+				startModels: false,
 				retention: null,
 			},
 		},
@@ -51,6 +52,7 @@ test('treats anything missing or malformed as not offered', t => {
 			prompt: {image: true, audio: false, embeddedContext: false},
 			mcp: {http: false, sse: false},
 			perSessionModel: false,
+			startModels: false,
 			retention: null,
 		},
 	});
@@ -335,4 +337,45 @@ test('GIT-09 the agent changes view needs both the timeline list and read probes
 		t.false(gate(timeline, read).enabled);
 		t.truthy(gate(timeline, read).reason);
 	}
+});
+
+test('reads the sessionless model list as offered only when Nanocoder names it in extMethods (DEC-51)', t => {
+	const offered = (extMethods: unknown) =>
+		describeAgent('/p', {
+			protocolVersion: 1,
+			agentCapabilities: {_meta: {nanocoder: {extMethods}}},
+		} as unknown as Parameters<typeof describeAgent>[1]).capabilities
+			.startModels;
+	t.true(offered(['_nanocoder/renameSession', '_nanocoder/models/list']));
+	t.false(offered(['_nanocoder/renameSession']));
+	t.false(offered(['models/list']));
+	for (const value of ['_nanocoder/models/list', {}, null, 3, undefined])
+		t.false(offered(value));
+});
+
+test('opens the startModels gate only when the list is advertised, and gives the reason otherwise (DEC-51)', t => {
+	const gate = (startModels: boolean) =>
+		capabilityGates(
+			'p',
+			{
+				root: '/p',
+				protocolVersion: 1,
+				name: 'nanocoder',
+				version: '1.32.0',
+				capabilities: {
+					loadSession: true,
+					sessions: {close: true, delete: true, list: true, resume: true},
+					prompt: {image: false, audio: false, embeddedContext: false},
+					mcp: {http: true, sse: false},
+					perSessionModel: true,
+					startModels,
+					retention: null,
+				},
+			},
+			{rename: true, timeline: true, pin: true, read: true},
+		).features.startModels;
+	t.deepEqual(gate(true), {enabled: true, reason: null});
+	const closed = gate(false);
+	t.false(closed.enabled);
+	t.regex(closed.reason ?? '', /models\/list/);
 });

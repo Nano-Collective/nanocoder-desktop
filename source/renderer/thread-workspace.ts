@@ -9,7 +9,7 @@ import {
 } from '@/renderer/thread-conversations';
 import {emptyTranscript} from '@/renderer/transcript';
 import type {DesktopApi} from '@/shared/desktop-api';
-import type {IpcResult, PromptAttachment} from '@/shared/ipc';
+import type {IpcResult, PromptAttachment, StartSelection} from '@/shared/ipc';
 
 export interface ThreadWorkspaceState {
 	workspace: ThreadControllerState;
@@ -198,6 +198,7 @@ export function createThreadWorkspace(options: {
 			attachments?: PromptAttachment[],
 			text?: string,
 			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
+			start?: StartSelection,
 		) => {
 			const threadId = workspace.activeThreadId;
 			if (
@@ -215,6 +216,7 @@ export function createThreadWorkspace(options: {
 				ticket.text,
 				attachments,
 				followUpClaim,
+				start,
 			);
 			conversations.finishTurn(ticket, result);
 			return result;

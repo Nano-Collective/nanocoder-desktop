@@ -833,6 +833,18 @@
 	padding-inline: 8px 141px;
 }
 
+.shell-workbench[data-expanded="true"]
+	.workbench:has(> .workbench-panel--browser:not([hidden])) {
+	gap: 8px;
+	padding: 0 8px 13px;
+}
+
+.shell-workbench[data-expanded="true"]
+	.workbench:has(> .workbench-panel--browser:not([hidden]))
+	.workbench-bar {
+	padding-inline: 0 36px;
+}
+
 .shell-workbench[data-expanded="true"] .files-layout[data-preview="true"] {
 	grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
 	grid-template-rows: auto minmax(0, 1fr);
@@ -966,4 +978,16 @@
 	.image-preview {
 		animation: none;
 	}
+}
+
+.ui-button.workbench-fullscreen {
+	min-height: 28px;
+	border-color: transparent;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+}
+
+.ui-button.workbench-fullscreen:hover:not(:disabled) {
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
 }

@@ -124,6 +124,7 @@ function fixture(
 				find: (query, action) => view.findCalls.push({query, action}),
 				stopFind: () => view.calls.push('stopFind'),
 				focusPage: () => view.calls.push('focusPage'),
+				still: async () => 'data:image/jpeg;base64,aGk=',
 				destroy: () => {
 					view.destroyed++;
 				},
@@ -191,6 +192,21 @@ test('#74 only the current visible view may route a native browser shortcut', as
 	f.service.setBounds({projectId: first, bounds});
 	t.is(firstView.keyboardProject(), null);
 	t.is(f.views[2].hooks.keyboardProject(), first);
+});
+
+test('BRW-01 only the visible page of the active project gives a still image', async t => {
+	const {service} = fixture(t, {commitLoads: true});
+	service.activate(first);
+	await service.open({projectId: first, url: 'http://localhost:3000/'});
+	t.is(await service.still({projectId: first}), null);
+	service.setBounds({
+		projectId: first,
+		bounds: {x: 0, y: 0, width: 500, height: 300},
+	});
+	t.is(await service.still({projectId: first}), 'data:image/jpeg;base64,aGk=');
+	await t.throwsAsync(async () => service.still({projectId: second}));
+	service.setBounds({projectId: first, bounds: null});
+	t.is(await service.still({projectId: first}), null);
 });
 
 test('#75 BRW-01 only the currently visible page can be searched or refocused', async t => {
