@@ -190,6 +190,13 @@ test('TERM-05 the address in the terminal output is itself a link that opens the
 	await expect.poll(browserUrl).toBe(`${origin}/dev`);
 });
 
+async function sendPageToChat() {
+	const options = page.getByRole('button', {name: 'browser options'});
+	if ((await options.getAttribute('aria-expanded')) !== 'true')
+		await options.click();
+	await page.getByRole('button', {name: 'send page to chat'}).click();
+}
+
 test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localhost link in the answer opens the browser', async () => {
 	await page.getByRole('button', {name: /^archived/i}).click();
 	await expect(
@@ -199,7 +206,7 @@ test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localho
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
-	await page.getByRole('button', {name: 'send page to chat'}).click();
+	await sendPageToChat();
 	const chips = page.getByRole('list', {name: 'attached to your next message'});
 	await expect(chips.getByText('A page', {exact: true})).toBeVisible();
 	await expect(chips.getByText(origin, {exact: true})).toBeVisible();
@@ -238,7 +245,7 @@ test('UI-12 attaching a page from the compact browser returns to the draft and r
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
-	await page.getByRole('button', {name: 'send page to chat'}).click();
+	await sendPageToChat();
 	await expect(page.locator('.shell-workbench')).toHaveCount(0);
 	await expect(composer()).toBeFocused();
 	await expect(composer()).toHaveValue('keep this text');
@@ -270,10 +277,9 @@ test('BRW-10 replacing an attached page with the same title and origin reveals i
 		await page.getByRole('button', {name: 'go', exact: true}).click();
 		await expect.poll(browserUrl).toBe(origin + route);
 	};
-	const attach = page.getByRole('button', {name: 'send page to chat'});
 	const list = page.getByRole('list', {name: 'attached to your next message'});
 	await navigate('/first');
-	await attach.click();
+	await sendPageToChat();
 	await expect(list.getByRole('listitem').last()).toContainText('A page');
 	await expect(list.getByRole('listitem')).toHaveCount(names.length + 1);
 	await navigate('/second');
@@ -285,7 +291,7 @@ test('BRW-10 replacing an attached page with the same title and origin reveals i
 			node => node.scrollHeight - node.clientHeight - node.scrollTop,
 		);
 	expect(await distanceToBottom()).toBeGreaterThan(1);
-	await attach.click();
+	await sendPageToChat();
 	await expect.poll(distanceToBottom).toBeLessThanOrEqual(1);
 	await expect(list.getByRole('listitem')).toHaveCount(names.length + 1);
 	await expect(list.getByRole('listitem').last()).toContainText('A page');
@@ -296,7 +302,7 @@ test('BRW-10 a page that changed after it was attached is refused with a reason'
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect.poll(browserUrl).toBe(`${origin}/a`);
-	await page.getByRole('button', {name: 'send page to chat'}).click();
+	await sendPageToChat();
 	await page.getByRole('textbox', {name: 'address'}).fill(`${origin}/b`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	await expect(composer()).toHaveValue('');

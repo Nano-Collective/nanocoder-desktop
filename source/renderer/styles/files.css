@@ -25,7 +25,7 @@
 	justify-content: space-between;
 	gap: 8px;
 	min-height: 40px;
-	padding-right: 36px;
+	padding-right: 80px;
 	border-bottom: 1px solid var(--colors-stroke);
 }
 

@@ -367,7 +367,7 @@ test('allow once: the tool runs and the turn ends', async () => {
 		conversation.locator('.gate-message-agent').first(),
 	).toContainText('Working on it.');
 	await expect(conversation.locator('.stream-author').first()).toHaveText(
-		/^you( \d{1,2}:\d{2} [AP]M)?$/,
+		/^\d{1,2}:\d{2} [AP]M$/,
 	);
 	const tool = conversation.locator('.gate-message-tool');
 	await expect(tool.locator('.stream-tool-name')).toHaveText(

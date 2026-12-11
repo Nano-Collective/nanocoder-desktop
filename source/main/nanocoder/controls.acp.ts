@@ -186,7 +186,7 @@ test('models are listed before any session exists, and the chosen provider and m
 	const connection = await connectNanocoder({runtime, root, env, clientInfo});
 	t.teardown(() => connection.close());
 	if (!connection.agent.capabilities.startModels)
-		return t.log('this Nanocoder does not advertise _nanocoder/models/list');
+		return t.pass('this Nanocoder does not advertise _nanocoder/models/list');
 	const first = await connection.listModels?.();
 	t.truthy(first?.providers.includes('Other'));
 	const other = await connection.listModels?.('Other');

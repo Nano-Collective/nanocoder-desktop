@@ -560,6 +560,7 @@ test('BRW-02/BRW-04 the address bar opens a page and shows its origin and securi
 		.getByRole('textbox', {name: 'address'})
 		.fill(`127.0.0.1:${port}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
+	await page.getByRole('button', {name: 'browser options'}).click();
 	const status = page.getByRole('status').filter({hasText: 'local'});
 	await expect(status).toContainText(origin);
 	await expect(page.getByRole('button', {name: 'reload'})).toBeEnabled();
@@ -632,6 +633,7 @@ for (const width of [1240, 1020, 840]) {
 			.getByRole('textbox', {name: 'address'})
 			.fill(`127.0.0.1:${port}/a`);
 		await page.getByRole('button', {name: 'go', exact: true}).click();
+		await page.getByRole('button', {name: 'browser options'}).click();
 		await expect(
 			page.getByRole('status').filter({hasText: 'local'}),
 		).toBeVisible();

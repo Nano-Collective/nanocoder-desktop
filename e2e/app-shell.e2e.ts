@@ -475,6 +475,7 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 				rail.locator('.sidebar-link', {hasText: 'archived'}),
 				page.getByRole('button', {name: 'usage and stats', exact: true}),
 				page.getByRole('button', {name: 'settings', exact: true}),
+				page.getByRole('button', {name: 'hide sidebar', exact: true}),
 				page.getByRole('button', {name: 'thread actions', exact: true}),
 				page.getByRole('button', {name: 'Thread details', exact: true}),
 				page.getByRole('button', {name: 'open terminal', exact: true}),
@@ -600,7 +601,7 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 				await page.getByRole('button', {name: 'open fixture panel'}).count(),
 				fixtureErrors.join('\n'),
 			).toBe(1);
-			for (const width of [1240, 1020, 947, 946, 841, 840, 839]) {
+			for (const width of [1240, 1135, 1134, 1020, 841, 840, 839]) {
 				await page.setViewportSize({width, height: 900});
 				const rail = page.getByRole('complementary', {name: 'project rail'});
 				const handle = rail.getByRole('separator', {name: 'resize sidebar'});
@@ -628,9 +629,10 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 					includeHidden: true,
 				});
 				await expect(draft).toHaveValue(typedDraft);
-				if (width < 947) {
+				const narrow = width <= 840 || width - initial - 15 < 860;
+				if (narrow) {
 					await expect(chat).toBeHidden();
-					const railWidth = width <= 840 ? 212 : 232;
+					const railWidth = width <= 840 ? 212 : width <= 1050 ? 232 : 260;
 					expect((await panel.boundingBox())?.width).toBe(
 						width - railWidth - 10,
 					);
@@ -668,7 +670,7 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 					await page.mouse.up();
 				}
 				const close = panel.getByRole('button', {
-					name: width < 947 ? 'back to chat' : 'close panel',
+					name: narrow ? 'back to chat' : 'close panel',
 					exact: true,
 				});
 				await close.focus();
