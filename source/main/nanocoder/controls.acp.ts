@@ -158,3 +158,52 @@ test('a model change reaches one session when Nanocoder advertises per-session m
 	);
 	t.is(model(second.id), advertised ? SCRIPTED_MODEL : 'other-fixture-model');
 });
+
+test('models are listed before any session exists, and the chosen provider and model start the first session (DEC-51)', async t => {
+	t.timeout(120_000);
+	const {root, provider, env} = await setupProject(folder.work, 'start', []);
+	t.teardown(() => provider.close());
+	writeFileSync(
+		path.join(env.NANOCODER_CONFIG_DIR, 'agents.config.json'),
+		JSON.stringify({
+			nanocoder: {
+				providers: [
+					{
+						name: 'Scripted',
+						baseUrl: provider.baseUrl,
+						models: [SCRIPTED_MODEL],
+					},
+					{
+						name: 'Other',
+						baseUrl: provider.baseUrl,
+						models: ['other-fixture-model', 'other-second-model'],
+					},
+				],
+			},
+		}),
+	);
+	await trustDirectory({runtime, root, env});
+	const connection = await connectNanocoder({runtime, root, env, clientInfo});
+	t.teardown(() => connection.close());
+	if (!connection.agent.capabilities.startModels)
+		return t.pass('this Nanocoder does not advertise _nanocoder/models/list');
+	const first = await connection.listModels?.();
+	t.truthy(first?.providers.includes('Other'));
+	const other = await connection.listModels?.('Other');
+	t.is(other?.provider, 'Other');
+	t.deepEqual(other?.models, ['other-fixture-model', 'other-second-model']);
+	const session = await connection.newSession('normal', {
+		provider: 'Other',
+		model: 'other-second-model',
+	});
+	const offers = connection.getSessionOffers(session.id);
+	t.is(
+		offers?.configOptions?.find(option => option.id === 'provider')
+			?.currentValue,
+		'Other',
+	);
+	t.is(
+		offers?.configOptions?.find(option => option.id === 'model')?.currentValue,
+		'other-second-model',
+	);
+});

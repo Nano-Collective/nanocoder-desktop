@@ -222,7 +222,6 @@ function CopyMessage({text, at}: {text: string; at?: number}) {
 					type="button"
 					className="stream-copy"
 					aria-label="copy text"
-					title="copy text"
 					onClick={() => copy(text)}
 				>
 					<Icon name="copy" size={14} />
@@ -265,17 +264,13 @@ const StreamRow = React.memo(function StreamRow({
 		case 'user':
 			content = (
 				<>
-					<div className="stream-author">
-						you
-						{item.at !== undefined && (
-							<>
-								{' '}
-								<time className="stream-time" dateTime={timeStamp(item.at)}>
-									{clockTime(item.at)}
-								</time>
-							</>
-						)}
-					</div>
+					{item.at !== undefined && (
+						<div className="stream-author">
+							<time className="stream-time" dateTime={timeStamp(item.at)}>
+								{clockTime(item.at)}
+							</time>
+						</div>
+					)}
 					<CopyMessage text={item.text} />
 					<div
 						className="stream-plain"

@@ -98,6 +98,22 @@
 	background: var(--colors-surface);
 }
 
+.workbench-panel--browser .browser-viewport {
+	margin: 0 -7px -12px;
+	border: 0;
+	border-radius: 0 0 9px 9px;
+}
+
+.browser-still {
+	position: fixed;
+	border-radius: 9px;
+	pointer-events: none;
+}
+
+.browser-still[hidden] {
+	display: none;
+}
+
 .browser-empty {
 	max-width: 28ch;
 	margin: 0;
@@ -213,4 +229,47 @@
 .browser-viewport {
 	min-height: 48px;
 	border-radius: var(--rounded-md);
+}
+
+.browser-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin-inline: 2px;
+	border-radius: 50%;
+	background: var(--colors-on-surface-muted);
+	opacity: 0.5;
+}
+
+.browser-dot.browser-security--ok {
+	background: var(--colors-success);
+	opacity: 1;
+}
+
+.browser-dot.browser-security--warn {
+	background: var(--colors-warning);
+	opacity: 1;
+}
+
+.browser-panel {
+	gap: 4px;
+}
+
+.browser-toolbar .ui-button {
+	width: 26px;
+	min-height: 26px;
+}
+
+.browser-address {
+	min-height: 28px;
+	padding: 2px 10px;
+	font-size: 13px;
+}
+
+.browser-options:not([hidden]) {
+	font-size: 12px;
+}
+
+.browser-options .browser-meta {
+	justify-content: space-between;
 }

@@ -31,6 +31,7 @@ Visual design: see [`DESIGN.md`](../DESIGN.md).
 | 9 | [`roadmap.md`](roadmap.md) | Where the project is in the NC process, and the build in small phases with checklists: scaffold, technical gate, milestones 1 to 4. |
 | 10 | [`tech-stack.md`](tech-stack.md) | Decided stack, NC toolchain defaults and the Electron choices still open. |
 | 11 | [`testing-strategy.md`](testing-strategy.md) | How each requirement is tested, including the restart-and-resume test. |
+| 11a | [`manual-testing.md`](manual-testing.md) | Unchecked hand-testing and smoke-testing checklist for a release candidate. |
 | 12 | [`repo-setup.md`](repo-setup.md) | Everything to create at scaffold time, and the launch checklist. |
 | 13 | [`release-and-distribution.md`](release-and-distribution.md) | Bundling Nanocoder, packaging, signing and the release flow. |
 | 14 | [`risks.md`](risks.md) | The open risks with likelihood, impact and mitigation. |

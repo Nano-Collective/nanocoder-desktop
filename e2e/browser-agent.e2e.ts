@@ -622,6 +622,7 @@ test('BRW-14 the user can stop an action, take control and give it back, and eac
 	await page.getByRole('button', {name: 'let the agent continue'}).click();
 	expect((await agent('desktop_browser_snapshot')).isError).toBe(false);
 
+	await page.getByRole('button', {name: 'browser options'}).click();
 	await page.getByText(/^agent activity \(\d+\)$/).click();
 	const activity = page.getByRole('list', {name: 'agent activity'});
 	await expect(activity).toContainText('stopped by you');

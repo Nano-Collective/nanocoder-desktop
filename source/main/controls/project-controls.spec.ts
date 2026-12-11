@@ -67,6 +67,13 @@ function fixture(perSessionModel = false) {
 		],
 	};
 	const calls: unknown[][] = [];
+	const listCalls: Array<string | undefined> = [];
+	let startList = async (provider?: string) => ({
+		providers: ['a', 'b'],
+		provider: provider ?? 'a',
+		model: 'old',
+		models: ['old', 'newer'],
+	});
 	let mutate = async (): Promise<SessionOffers> => {
 		const next = structuredClone(offers);
 		if (next.configOptions?.[0]) next.configOptions[0].currentValue = 'b';
@@ -93,7 +100,14 @@ function fixture(perSessionModel = false) {
 		failure: (_code, message) => new Error(message),
 	});
 	const connection = {
-		agent: {root: '/fixture', capabilities: {perSessionModel}},
+		agent: {
+			root: '/fixture',
+			capabilities: {perSessionModel, startModels: true},
+		},
+		listModels: async (provider?: string) => {
+			listCalls.push(provider);
+			return startList(provider);
+		},
 		getSessionOffers: (sessionId: string) =>
 			structuredClone(offersBySession.get(sessionId) ?? offers),
 		observeConfigOptions: (
@@ -113,7 +127,9 @@ function fixture(perSessionModel = false) {
 			return mutate();
 		},
 	} as unknown as NanocoderConnection;
-	const connections = new Map<string, object>([[project.id, connection]]);
+	const connections = new Map<string, NanocoderConnection>([
+		[project.id, connection],
+	]);
 	const operations = createProjectOperations({
 		getProject: id => projects.get(id),
 		getThread: (projectId, id) => {
@@ -174,6 +190,10 @@ function fixture(perSessionModel = false) {
 		operations,
 		controls,
 		calls,
+		listCalls,
+		startList: (next: typeof startList) => {
+			startList = next;
+		},
 		published,
 		admissions,
 		observe,
@@ -242,7 +262,8 @@ for (const change of [
 		await f.observe();
 		if (change === 'deleted') f.threads.delete(f.thread.id);
 		if (change === 'invalidated') f.controls.invalidate(f.project.id);
-		if (change === 'foreign connection') f.connections.set(f.project.id, {});
+		if (change === 'foreign connection')
+			f.connections.set(f.project.id, {} as NanocoderConnection);
 		if (change === 'disposed') f.controls.dispose();
 		const count = f.published.length;
 		t.false(f.notify());
@@ -380,7 +401,8 @@ for (const change of [
 		if (change === 'session')
 			f.threads.set('thread', {...f.thread, nanocoderSessionId: 'replacement'});
 		if (change === 'thread removal') f.threads.delete('thread');
-		if (change === 'connection') f.connections.set('project', {});
+		if (change === 'connection')
+			f.connections.set('project', {} as NanocoderConnection);
 		pending.resolve('/fixture');
 		await t.throwsAsync(changing);
 		t.deepEqual(f.calls, []);
@@ -432,7 +454,7 @@ test('late config success after invalidation stays reserved through settlement a
 	await invoked.promise;
 	f.operations.invalidate('project');
 	f.controls.invalidate('project');
-	f.connections.set('project', {});
+	f.connections.set('project', {} as NanocoderConnection);
 	t.true(f.operations.isBusy('project'));
 	const count = f.published.length;
 	await t.throwsAsync(f.controls.setProjectConfigOption(f.request()), {
@@ -566,4 +588,72 @@ test('without per-session model state selecting a thread leaves the project-wide
 	t.deepEqual(f.controls.getProjectControls({projectId: f.project.id}), before);
 	t.is(f.published.length, count);
 	t.true(before.modelGate.enabled);
+});
+
+test('DEC-51 lists models for a trusted ready project without a session or a lease', async t => {
+	const f = fixture();
+	const listed = await f.controls.listStartModels({
+		projectId: f.project.id,
+		provider: 'b',
+	});
+	t.deepEqual(listed, {
+		projectId: f.project.id,
+		providers: ['a', 'b'],
+		provider: 'b',
+		model: 'old',
+		models: ['old', 'newer'],
+	});
+	t.deepEqual(f.listCalls, ['b']);
+	t.deepEqual(f.admissions, []);
+	t.deepEqual(f.calls, []);
+});
+
+test('DEC-51 refuses to list models for an untrusted, unavailable or connectionless project', async t => {
+	const f = fixture();
+	const refused = async () => {
+		const error = await t.throwsAsync(
+			f.controls.listStartModels({projectId: f.project.id}),
+		);
+		t.is((error as {code?: string}).code, 'UNAVAILABLE');
+	};
+	f.projects.set(f.project.id, {...f.project, trusted: false});
+	await refused();
+	f.projects.set(f.project.id, {...f.project, availability: 'missing'});
+	await refused();
+	f.projects.set(f.project.id, f.project);
+	f.connections.delete(f.project.id);
+	await refused();
+	t.deepEqual(f.listCalls, []);
+});
+
+test('DEC-51 refuses to list models when the agent did not advertise them', async t => {
+	const f = fixture();
+	(f.connection.agent.capabilities as {startModels: boolean}).startModels =
+		false;
+	const error = await t.throwsAsync(
+		f.controls.listStartModels({projectId: f.project.id}),
+	);
+	t.is((error as {code?: string}).code, 'UNSUPPORTED');
+	t.deepEqual(f.listCalls, []);
+});
+
+test('DEC-51 reports a failed list as unavailable and drops an answer for a replaced connection', async t => {
+	const f = fixture();
+	f.startList(async () => {
+		throw new Error('boom');
+	});
+	const failed = await t.throwsAsync(
+		f.controls.listStartModels({projectId: f.project.id}),
+	);
+	t.is((failed as {code?: string}).code, 'AGENT_UNAVAILABLE');
+	f.startList(async () => {
+		f.connections.set(f.project.id, {
+			...f.connection,
+		} as unknown as NanocoderConnection);
+		return {providers: ['a'], provider: 'a', model: 'm', models: ['m']};
+	});
+	const stale = await t.throwsAsync(
+		f.controls.listStartModels({projectId: f.project.id}),
+	);
+	t.is((stale as {code?: string}).code, 'DENIED');
 });

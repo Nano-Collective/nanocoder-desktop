@@ -277,3 +277,11 @@
 	min-height: 0;
 	min-width: 0;
 }
+
+.app-shell[data-rail-hidden="true"] {
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell[data-rail-hidden="true"] > .shell-project-rail {
+	display: none;
+}

@@ -115,6 +115,10 @@ export function useBrowser(
 		allowAndOpen: (url: string) => {
 			void controller?.allowAndOpen(url);
 		},
+		still: useCallback(
+			() => controller?.still() ?? Promise.resolve(null),
+			[controller],
+		),
 		setBounds: useCallback(
 			(bounds: BrowserBounds | null) => {
 				controller?.setBounds(bounds);

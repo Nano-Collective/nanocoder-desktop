@@ -17,6 +17,7 @@ import {readTextForAgent} from '@/main/files/acp-fs';
 import {
 	describeAgent,
 	type ExtensionProbes,
+	START_MODELS_METHOD,
 } from '@/main/nanocoder/capabilities';
 import {sessionModeOptions} from '@/main/nanocoder/control-options';
 import {
@@ -37,6 +38,11 @@ import {
 	type SessionTitleChange,
 	sessionTitle,
 } from '@/main/nanocoder/session-title';
+import {
+	parseStartModels,
+	type StartModelList,
+	startWithMeta,
+} from '@/main/nanocoder/start-models';
 import {redact, StderrRing} from '@/main/nanocoder/stderr-ring';
 import {
 	parseTimelineEntries,
@@ -57,6 +63,7 @@ import type {
 	NanocoderRuntime,
 	ProjectConfigSelect,
 	SessionInfo,
+	StartSelection,
 	StreamMetadata,
 	TurnEvent,
 	TurnResult,
@@ -117,7 +124,9 @@ export interface NanocoderConnection {
 	// The mode Nanocoder last confirmed for a session; the public-site rule reads it (BRW-16).
 	sessionMode?(sessionId: string): NanocoderMode | undefined;
 	listSessions?(): Promise<unknown>;
-	newSession(mode: NanocoderMode): Promise<SessionInfo>;
+	newSession(mode: NanocoderMode, start?: StartSelection): Promise<SessionInfo>;
+	// The providers and models a new session could start on, with no session opened (DEC-51).
+	listModels?(provider?: string): Promise<StartModelList>;
 	resumeSession(
 		sessionId: string,
 		mode: NanocoderMode,
@@ -570,14 +579,18 @@ export async function connectNanocoder(
 		);
 	};
 
-	const newSession = async (mode: NanocoderMode): Promise<SessionInfo> => {
+	const newSession = async (
+		mode: NanocoderMode,
+		start?: StartSelection,
+	): Promise<SessionInfo> => {
 		const lease = browserServers?.lease();
 		const tools = sessionTools();
+		const meta = {...disabledToolsMeta(tools)._meta, ...startWithMeta(start)};
 		const created = await connection.agent
 			.request(methods.agent.session.new, {
 				cwd: options.root,
 				mcpServers: lease ? [lease.server] : [],
-				...disabledToolsMeta(tools),
+				...(Object.keys(meta).length > 0 ? {_meta: meta} : {}),
 			})
 			.catch(() => {
 				lease?.release();
@@ -914,6 +927,30 @@ export async function connectNanocoder(
 			);
 		return read;
 	};
+	const listModels = async (provider?: string): Promise<StartModelList> => {
+		if (!agent.capabilities.startModels)
+			throw new NanocoderFailure(
+				'UNSUPPORTED',
+				'This version of Nanocoder cannot list models before a session exists',
+			);
+		const unavailable = () =>
+			new NanocoderFailure(
+				'AGENT_UNAVAILABLE',
+				'Nanocoder could not list its models',
+			);
+		let answer: unknown;
+		try {
+			answer = await connection.agent.request(START_MODELS_METHOD, {
+				cwd: options.root,
+				...(provider === undefined ? {} : {provider}),
+			});
+		} catch {
+			throw unavailable();
+		}
+		const list = parseStartModels(answer);
+		if (!list) throw unavailable();
+		return list;
+	};
 	const probeExtensions = async (): Promise<ExtensionProbes> => {
 		const probe = async (
 			name: string,
@@ -989,6 +1026,7 @@ export async function connectNanocoder(
 		sessionMode: sessionId => liveModes.get(sessionId),
 		listSessions,
 		newSession,
+		listModels,
 		resumeSession,
 		deleteSession,
 		renameSession,

@@ -5,6 +5,7 @@ export const BROWSER_CHANNELS = {
 	open: 'browser:open',
 	navigate: 'browser:navigate',
 	setBounds: 'browser:set-bounds',
+	still: 'browser:still',
 	find: 'browser:find',
 	close: 'browser:close',
 	profiles: 'browser:profiles',
@@ -113,6 +114,7 @@ export interface BrowserRequests {
 	open: {projectId: string; url: string};
 	navigate: {projectId: string; action: BrowserNavigation};
 	setBounds: {projectId: string; bounds: BrowserBounds | null};
+	still: {projectId: string};
 	find: BrowserFindRequest;
 	close: {projectId: string};
 	profiles: {projectId: string};
@@ -132,6 +134,7 @@ export interface BrowserResults {
 	open: BrowserSnapshot;
 	navigate: BrowserSnapshot;
 	setBounds: null;
+	still: string | null;
 	find: null;
 	close: BrowserSnapshot;
 	profiles: BrowserProfileList;

@@ -97,6 +97,7 @@ export interface BrowserViewHandle {
 	find(query: string, action: 'start' | 'next' | 'previous'): number;
 	stopFind(): void;
 	focusPage(): void;
+	still(): Promise<string | null>;
 	destroy(): void;
 	driver?: PageDriver;
 }
@@ -643,6 +644,12 @@ export class BrowserService {
 		this.view?.setBounds(bounds);
 		if (wasSearchable !== searchable) this.publish();
 		return null;
+	}
+
+	async still({projectId}: BrowserRequests['still']): Promise<string | null> {
+		this.check(projectId);
+		if (!this.bounds?.width || !this.bounds.height) return null;
+		return (await this.view?.still()) ?? null;
 	}
 
 	find(request: BrowserFindRequest): null {

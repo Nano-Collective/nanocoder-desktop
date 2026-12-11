@@ -23,6 +23,11 @@ import {PAGE_TITLE_LIMIT} from '@/shared/page-title';
 
 const id = z.uuid();
 const project = {projectId: id};
+const choice = z
+	.string()
+	.min(1)
+	.max(512)
+	.regex(/^[^\u0000-\u001f\u007f]+$/u);
 const thread = {...project, threadId: id};
 const empty = z.strictObject({});
 const projectRequest = z.strictObject(project);
@@ -71,12 +76,9 @@ const workspaceSchemas: {
 		...project,
 		revision: id,
 		configId: z.enum(['provider', 'model', 'reasoning_effort']),
-		value: z
-			.string()
-			.min(1)
-			.max(512)
-			.regex(/^[^\u0000-\u001f\u007f]+$/u),
+		value: choice,
 	}),
+	listStartModels: z.strictObject({...project, provider: choice.optional()}),
 	getSupervisorState: projectRequest,
 	startProject: projectRequest,
 	stopProject: projectRequest,
@@ -103,6 +105,9 @@ const workspaceSchemas: {
 	promptThread: z.strictObject({
 		...thread,
 		text: z.string().trim().min(1).max(MAX_PROMPT_LENGTH),
+		start: z
+			.strictObject({provider: choice.optional(), model: choice.optional()})
+			.optional(),
 		attachments: z.array(attachmentSchema).max(20).optional(),
 		followUpClaim: z
 			.strictObject({
@@ -164,6 +169,8 @@ export function registerWorkspaceHandlers(
 			available(services.projects).removeProject(request),
 		setProjectDefaultMode: request =>
 			available(services.projects).setProjectDefaultMode(request),
+		listStartModels: request =>
+			available(services.controls).listStartModels(request),
 		getProjectControls: request =>
 			available(services.controls).getProjectControls(request),
 		setProjectConfigOption: request =>

@@ -40,11 +40,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 		const risk = props.retention?.byThread.get(thread.id);
 		const riskLabel = risk ? retentionLabel(risk) : null;
 		const age = (
-			<time
-				className="thread-age"
-				dateTime={thread.lastActivityAt}
-				title={new Date(thread.lastActivityAt).toLocaleString()}
-			>
+			<time className="thread-age" dateTime={thread.lastActivityAt}>
 				{compactAge(thread.lastActivityAt, props.now)}
 			</time>
 		);
@@ -60,7 +56,9 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 					className="thread-open"
 					aria-label={`${thread.title} · ${status.label}${riskLabel ? `, ${riskLabel}` : ''}`}
 					aria-current={selected ? 'true' : undefined}
-					title={`${thread.title} · ${status.label}${thread.viewOnlyReason ? `: ${thread.viewOnlyReason}` : ''}${riskLabel ? `\n${riskLabel}. ${props.retention?.hint}` : ''}`}
+					title={
+						riskLabel ? `${riskLabel}. ${props.retention?.hint}` : undefined
+					}
 					disabled={props.pending}
 					onClick={() => props.onOpen(thread.id)}
 				>

@@ -51,6 +51,7 @@ export const CHANNELS = {
 	setProjectDefaultMode: 'projects:set-default-mode',
 	getProjectControls: 'projects:get-controls',
 	setProjectConfigOption: 'projects:set-config-option',
+	listStartModels: 'projects:list-start-models',
 	getSupervisorState: 'supervisor:get-state',
 	startProject: 'supervisor:start',
 	stopProject: 'supervisor:stop',
@@ -100,6 +101,8 @@ export interface AgentCapabilities {
 	prompt: {image: boolean; audio: boolean; embeddedContext: boolean};
 	mcp: {http: boolean; sse: boolean};
 	perSessionModel: boolean;
+	// `_nanocoder/models/list` is named in extMethods: models can be listed before a session exists (DEC-51).
+	startModels: boolean;
 	// The limits Nanocoder reported for its saved sessions, or null when it did not (DEC-45).
 	retention: {days: number; maxSessions: number} | null;
 }
@@ -369,6 +372,20 @@ export interface ProjectConfigSelect {
 	options: Array<{name: string; value: string}>;
 }
 
+// A provider and model chosen on an empty thread, sent with the first message (DEC-51).
+export interface StartSelection {
+	provider?: string;
+	model?: string;
+}
+
+export interface StartModels {
+	projectId: string;
+	providers: string[];
+	provider: string;
+	model: string;
+	models: string[];
+}
+
 // What a model change reaches: this thread's session only, or every thread in the project's process (ACP-14).
 export type ModelScope = 'thread' | 'project';
 
@@ -393,6 +410,7 @@ export type FeatureId =
 	| 'agentChanges'
 	| 'browserControl'
 	| 'nanocoderBrowserOff'
+	| 'startModels'
 	| 'subagentTree';
 
 export type VersionPolicyResult =
@@ -535,6 +553,7 @@ export interface WorkspaceRequests {
 		configId: ProjectConfigSelect['id'];
 		value: string;
 	};
+	listStartModels: ProjectRequest & {provider?: string};
 	getSupervisorState: ProjectRequest;
 	startProject: ProjectRequest;
 	stopProject: ProjectRequest;
@@ -554,6 +573,7 @@ export interface WorkspaceRequests {
 	deleteThreadHistory: ThreadRequest;
 	promptThread: ThreadRequest & {
 		text: string;
+		start?: StartSelection;
 		attachments?: PromptAttachment[];
 		followUpClaim?: {token: string; mode: 'auto' | 'manual'};
 	};
@@ -577,6 +597,7 @@ export interface WorkspaceValues {
 	setProjectDefaultMode: ProjectInfo;
 	getProjectControls: ProjectControls;
 	setProjectConfigOption: ProjectControls;
+	listStartModels: StartModels;
 	getSupervisorState: SupervisorState;
 	startProject: SupervisorState;
 	stopProject: SupervisorState;

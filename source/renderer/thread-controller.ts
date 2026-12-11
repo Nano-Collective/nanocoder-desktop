@@ -5,6 +5,7 @@ import type {
 	NanocoderMode,
 	ProjectEvent,
 	PromptAttachment,
+	StartSelection,
 	ThreadInfo,
 	ThreadSnapshot,
 	ThreadUndoOffer,
@@ -390,6 +391,7 @@ export function createThreadController(options: {
 			text: string,
 			attachments?: PromptAttachment[],
 			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
+			start?: StartSelection,
 		) => {
 			const thread = state.threads.find(row => row.id === threadId);
 			if (
@@ -406,6 +408,7 @@ export function createThreadController(options: {
 					text,
 					...(attachments?.length ? {attachments} : {}),
 					...(followUpClaim ? {followUpClaim} : {}),
+					...(start ? {start} : {}),
 				}),
 			);
 		},

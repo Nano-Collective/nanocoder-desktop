@@ -8,6 +8,7 @@ import type {
 	IpcResult,
 	NanocoderMode,
 	PromptAttachment,
+	StartSelection,
 	ThreadUndoOffer,
 } from '@/shared/ipc';
 
@@ -61,8 +62,9 @@ export function useThreads(projectId: string | null, ready: boolean) {
 			attachments?: PromptAttachment[],
 			text?: string,
 			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
+			start?: StartSelection,
 		) =>
-			model.current?.send(attachments, text, followUpClaim) ??
+			model.current?.send(attachments, text, followUpClaim, start) ??
 			Promise.resolve(null),
 		[],
 	);

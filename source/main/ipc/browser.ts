@@ -15,6 +15,7 @@ const methods = {
 	open: 'open',
 	navigate: 'navigate',
 	setBounds: 'setBounds',
+	still: 'still',
 	find: 'find',
 	close: 'closeView',
 	profiles: 'profiles',
@@ -52,6 +53,7 @@ export function registerBrowserHandlers(
 				.strictObject({x: edge, y: edge, width: edge, height: edge})
 				.nullable(),
 		}),
+		still: z.strictObject(project),
 		find: z.discriminatedUnion('action', [
 			z.strictObject({
 				...find,

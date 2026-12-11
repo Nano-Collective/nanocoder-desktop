@@ -1,6 +1,9 @@
 import {randomUUID} from 'node:crypto';
 import {IpcFailure} from '@/main/ipc/handle-request';
-import type {NanocoderConnection} from '@/main/nanocoder/acp-client';
+import {
+	type NanocoderConnection,
+	NanocoderFailure,
+} from '@/main/nanocoder/acp-client';
 import {canonicalPath} from '@/main/paths';
 import type {
 	createProjectOperations,
@@ -12,6 +15,7 @@ import type {
 	ProjectControls,
 	ProjectInfo,
 	SessionInfo,
+	StartModels,
 	ThreadInfo,
 	WorkspaceRequests,
 } from '@/shared/ipc';
@@ -31,7 +35,7 @@ interface ProjectControlOptions {
 	>['runProjectOperation'];
 	getProject(projectId: string): ProjectInfo | undefined;
 	getThread(projectId: string, threadId: string): ThreadInfo | undefined;
-	getConnection(projectId: string): object | undefined;
+	getConnection(projectId: string): NanocoderConnection | undefined;
 	publishControls(controls: ProjectControls): void;
 	canonicalise?(path: string): Promise<string>;
 }
@@ -285,6 +289,47 @@ export function createProjectControls(options: ProjectControlOptions) {
 			projectId,
 		}: WorkspaceRequests['getProjectControls']): ProjectControls {
 			return snapshot(projectId);
+		},
+		async listStartModels({
+			projectId,
+			provider,
+		}: WorkspaceRequests['listStartModels']): Promise<StartModels> {
+			const owner = project(projectId);
+			const connection = options.getConnection(projectId);
+			if (
+				!owner.trusted ||
+				owner.availability !== 'available' ||
+				owner.canonicalRoot !== owner.sessionCwd ||
+				!connection ||
+				connection.agent.root !== owner.canonicalRoot
+			)
+				throw new IpcFailure('UNAVAILABLE', 'Nanocoder is not ready');
+			if (!connection.agent.capabilities.startModels || !connection.listModels)
+				throw new IpcFailure(
+					'UNSUPPORTED',
+					'This version of Nanocoder cannot list models before a session exists',
+				);
+			let list: Awaited<ReturnType<NonNullable<typeof connection.listModels>>>;
+			try {
+				list = await connection.listModels(provider);
+			} catch (error) {
+				throw new IpcFailure(
+					error instanceof NanocoderFailure && error.code === 'UNSUPPORTED'
+						? 'UNSUPPORTED'
+						: 'AGENT_UNAVAILABLE',
+					error instanceof NanocoderFailure
+						? error.message
+						: 'Nanocoder could not list its models',
+				);
+			}
+			const current = options.getProject(projectId);
+			if (
+				disposed ||
+				current?.canonicalRoot !== owner.canonicalRoot ||
+				options.getConnection(projectId) !== connection
+			)
+				throw changed();
+			return {projectId, ...list};
 		},
 		setProjectConfigOption: (
 			request: WorkspaceRequests['setProjectConfigOption'],

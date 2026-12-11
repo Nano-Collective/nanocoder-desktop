@@ -25,6 +25,11 @@ function nanocoderMeta(meta: unknown): Record<string, unknown> {
 	return present(nanocoder) ? (nanocoder as Record<string, unknown>) : {};
 }
 
+export const START_MODELS_METHOD = '_nanocoder/models/list';
+
+const advertisesMethod = (methods: unknown, name: string): boolean =>
+	Array.isArray(methods) && methods.includes(name);
+
 export interface ExtensionProbes {
 	rename: boolean;
 	timeline: boolean;
@@ -107,6 +112,10 @@ export function capabilityGates(
 				supportsDisabledTools(agent.version),
 				`Nanocoder ${agent.version ?? 'without a version'} cannot turn its own browser tool off for a session; that needs ${DISABLED_TOOLS_MIN_VERSION}. Its browser stays on and does not follow the desktop's browser settings.`,
 			),
+			startModels: gate(
+				agent.capabilities.startModels,
+				`Nanocoder did not advertise ${START_MODELS_METHOD}, so models can be chosen only after the first message.`,
+			),
 			subagentTree: gate(
 				false,
 				'Nanocoder does not yet offer a verified child-event projection; subagents remain tool cards.',
@@ -165,6 +174,10 @@ export function describeAgent(
 			mcp: {http: mcp.http === true, sse: mcp.sse === true},
 			perSessionModel:
 				nanocoderMeta(capabilities._meta).perSessionModel === true,
+			startModels: advertisesMethod(
+				nanocoderMeta(capabilities._meta).extMethods,
+				START_MODELS_METHOD,
+			),
 			retention: retentionLimits(response._meta),
 		},
 	};
