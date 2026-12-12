@@ -1,4 +1,6 @@
 import {execFile} from 'node:child_process';
+import {constants} from 'node:fs';
+import {access, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {
 	setTimeout as delay,
@@ -302,10 +304,59 @@ function systemOperations(executable: string): ProcessOperations {
 		now: () => performance.now(),
 	};
 }
+const POSIX_PS_PATHS = [
+	'/bin/ps',
+	'/usr/bin/ps',
+	'/run/current-system/sw/bin/ps',
+];
+
+function pathPsCandidates(pathValue: string | undefined): string[] {
+	if (!pathValue) return [];
+	const results: string[] = [];
+	for (const entry of pathValue.split(path.posix.delimiter)) {
+		if (!entry || !path.posix.isAbsolute(entry)) continue;
+		results.push(path.posix.join(entry, 'ps'));
+	}
+	return results;
+}
+
+async function resolveExecutable(
+	candidate: string,
+): Promise<string | undefined> {
+	try {
+		const executable = await canonicalPath(candidate);
+		if (!(await stat(executable)).isFile()) return undefined;
+		await access(executable, constants.X_OK);
+		return executable;
+	} catch {
+		return undefined;
+	}
+}
+
 async function systemPs(roots: readonly string[]): Promise<string> {
-	const executable = await canonicalPath('/bin/ps');
-	if (isInside(executable, roots)) throw new Error('Unsafe system executable');
-	return executable;
+	const seen = new Set<string>();
+	for (const candidate of POSIX_PS_PATHS) {
+		seen.add(candidate);
+		const executable = await resolveExecutable(candidate);
+		if (!executable) continue;
+		if (isInside(executable, roots))
+			throw new Error('Unsafe system executable');
+		return executable;
+	}
+	let sawUnsafe = false;
+	for (const candidate of pathPsCandidates(process.env.PATH)) {
+		if (seen.has(candidate)) continue;
+		seen.add(candidate);
+		const executable = await resolveExecutable(candidate);
+		if (!executable) continue;
+		if (isInside(executable, roots)) {
+			sawUnsafe = true;
+			continue;
+		}
+		return executable;
+	}
+	if (sawUnsafe) throw new Error('Unsafe system executable');
+	throw new Error('System ps executable not found');
 }
 
 export async function captureTerminalProcesses(

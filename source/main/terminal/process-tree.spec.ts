@@ -1,5 +1,7 @@
 import {execFile, spawn} from 'node:child_process';
 import {once} from 'node:events';
+import {accessSync, constants} from 'node:fs';
+import path from 'node:path';
 import {setImmediate as yieldTurn} from 'node:timers/promises';
 import {promisify} from 'node:util';
 import test from 'ava';
@@ -319,8 +321,27 @@ test('TERM-07 deadline is enforced during discovery, before large graph work can
 	t.false(value.signals.some(([, signal]) => signal === 'SIGSTOP'));
 });
 
+function posixExecutable(name: string, defaults: readonly string[]): string {
+	const pathDirs = (process.env.PATH ?? '')
+		.split(path.posix.delimiter)
+		.filter(entry => entry && path.posix.isAbsolute(entry))
+		.map(entry => path.posix.join(entry, name));
+	for (const candidate of [...defaults, ...pathDirs]) {
+		try {
+			accessSync(candidate, constants.X_OK);
+			return candidate;
+		} catch {}
+	}
+	throw new Error(`Missing POSIX executable: ${name}`);
+}
+
 async function processRows(): Promise<Map<number, string[]>> {
-	const {stdout} = await run('/bin/ps', ['-axo', 'pid=,ppid=,stat=,tty='], {
+	const ps = posixExecutable('ps', [
+		'/bin/ps',
+		'/usr/bin/ps',
+		'/run/current-system/sw/bin/ps',
+	]);
+	const {stdout} = await run(ps, ['-axo', 'pid=,ppid=,stat=,tty='], {
 		env: {PATH: '/usr/bin:/bin', LC_ALL: 'C'},
 	});
 	return new Map(
@@ -337,16 +358,21 @@ test('TERM-07 real POSIX teardown captures a shell and its jobs on a real tty an
 		t.pass();
 		return;
 	}
+	const script = posixExecutable('script', [
+		'/usr/bin/script',
+		'/bin/script',
+		'/run/current-system/sw/bin/script',
+	]);
 	const job = 'sleep 600 & sleep 601 & wait';
 	const host = spawn(
-		'/usr/bin/script',
+		script,
 		process.platform === 'darwin'
 			? ['-q', '/dev/null', '/bin/sh', '-c', job]
 			: ['-q', '-c', job, '/dev/null'],
 		{
 			shell: false,
 			stdio: 'ignore',
-			env: {PATH: '/usr/bin:/bin', SHELL: '/bin/sh'},
+			env: {PATH: process.env.PATH ?? '/usr/bin:/bin', SHELL: '/bin/sh'},
 		},
 	);
 	const exited = once(host, 'exit');
