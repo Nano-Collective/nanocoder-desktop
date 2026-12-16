@@ -1,6 +1,6 @@
 import * as React from 'react';
 import {FilePreview, FilePreviewHeader} from '@/renderer/file-preview';
-import {useFiles} from '@/renderer/use-files';
+import {useFiles, useFilesView} from '@/renderer/use-files';
 
 export function EditorTab({
 	projectId,
@@ -21,7 +21,11 @@ export function EditorTab({
 	onClose(): void;
 	guards: Map<string, () => boolean>;
 }) {
-	const {state, open, save, edit, closePreview} = useFiles(projectId, true);
+	const {controller, open, save, edit, closePreview} = useFiles(
+		projectId,
+		true,
+	);
+	const {state} = useFilesView(controller);
 	const editor = React.useRef<{save(): void}>(null);
 	const [wrap, setWrap] = React.useState(false);
 	React.useEffect(() => {

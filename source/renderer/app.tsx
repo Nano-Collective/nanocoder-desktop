@@ -26,8 +26,8 @@ import {
 } from '@/renderer/attachments';
 import {BackgroundProjects} from '@/renderer/background-projects';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
-import {Composer} from '@/renderer/composer';
-import {ConversationStream} from '@/renderer/conversation-stream';
+import {ConnectedComposer} from '@/renderer/composer';
+import {ConnectedConversationStream} from '@/renderer/conversation-stream';
 import {copyContent} from '@/renderer/copy-content';
 import {
 	createDraftActionGuard,
@@ -99,6 +99,7 @@ import {
 import {ThreadRail} from '@/renderer/thread-rail';
 import {untouchedThread} from '@/renderer/thread-rail-model';
 import {ThreadRecoveryNotice} from '@/renderer/thread-recovery-notice';
+import type {Transcript, TranscriptItem} from '@/renderer/transcript';
 import {
 	findTranscriptMatches,
 	type TranscriptFindTarget,
@@ -107,7 +108,7 @@ import {TrustFeedback} from '@/renderer/trust-feedback';
 import {Button, Card, StatusBadge} from '@/renderer/ui';
 import {useBrowser} from '@/renderer/use-browser';
 import {useDiagnosticReview} from '@/renderer/use-diagnostic-review';
-import {useFiles} from '@/renderer/use-files';
+import {useFiles, useFilesPreviewOpen} from '@/renderer/use-files';
 import {useFollowUp} from '@/renderer/use-follow-up';
 import {useModalOpen} from '@/renderer/use-modal-open';
 import {
@@ -118,14 +119,14 @@ import {useProjectControls} from '@/renderer/use-project-controls';
 import {useProjects} from '@/renderer/use-projects';
 import {useRegionFocus} from '@/renderer/use-region-focus';
 import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
-import {useReview} from '@/renderer/use-review';
+import {useReview, useReviewTextDiff} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
 import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
 import {useStartModels} from '@/renderer/use-start-models';
 import {useTerminal} from '@/renderer/use-terminal';
 import {useEffectiveTheme} from '@/renderer/use-theme';
 import {useThreadBranches} from '@/renderer/use-thread-branches';
-import {useThreads} from '@/renderer/use-threads';
+import {useThreads, useTranscriptView} from '@/renderer/use-threads';
 import {WelcomePage} from '@/renderer/welcome-page';
 import {Workbench} from '@/renderer/workbench';
 import {
@@ -162,6 +163,25 @@ function focusedElement(): HTMLElement | null {
 		? active
 		: null;
 }
+
+// What the app reads from the transcript. It follows only these, so a streamed
+// reply re-renders the stream and the other transcript readers, not the app.
+const summarizeTranscript = ({
+	items,
+	permissions,
+	commands,
+	context,
+}: Transcript) => ({
+	permissions,
+	commands,
+	context,
+	empty: items.length === 0,
+	failed: items.some(item => item.kind === 'failure'),
+	userMessages: items.filter(item => item.kind === 'user'),
+	promptHistory: extractPromptHistory(items),
+});
+const itemsOf = ({items}: Transcript) => items;
+const noItems = (): TranscriptItem[] => [];
 
 export function App() {
 	const [info, setInfo] = useState<AppInfo | null>(null);
@@ -220,7 +240,15 @@ export function App() {
 	const [importFocus, setImportFocus] = useState(0);
 	const thread =
 		workspace.threads.find(row => row.id === workspace.activeThreadId) ?? null;
-	const {transcript, draft, turn, cancellation} = conversation;
+	const {turn, cancellation} = conversation;
+	const transcript = useTranscriptView(controls, summarizeTranscript);
+	const followContent = useMemo(
+		() => ({
+			subscribe: controls.subscribeTranscript,
+			getSnapshot: () => controls.getTranscript().items,
+		}),
+		[controls.subscribeTranscript, controls.getTranscript],
+	);
 	const agent = agents[projectId ?? ''];
 	const outcome =
 		opened?.ok && opened.value.status !== 'cancelled'
@@ -271,7 +299,7 @@ export function App() {
 	const centredComposer =
 		composerState.visible &&
 		activeReplay === undefined &&
-		transcript.items.length === 0 &&
+		transcript.empty &&
 		!sending;
 	const rootControlReason =
 		replayReason ??
@@ -349,6 +377,7 @@ export function App() {
 				tabs.tabs.includes('files') &&
 				inspectorOpen),
 	);
+	const filesPreviewOpen = useFilesPreviewOpen(files.controller);
 	const reviewPanel = useReview(
 		projectId,
 		filesTabOpen,
@@ -356,7 +385,7 @@ export function App() {
 	);
 	const editorOpen =
 		reviewPanel.expanded ||
-		(filesTabOpen && inspector === 'files' && files.state.preview !== null);
+		(filesTabOpen && inspector === 'files' && filesPreviewOpen);
 	const closeEditor = () =>
 		reviewPanel.expanded ? reviewPanel.collapse() : files.closePreview();
 	const [takeover, setTakeover] = useState(false);
@@ -453,12 +482,11 @@ export function App() {
 		setTranscriptFind(current => closeFind(current));
 	}
 	const findShown = transcriptFind.open && thread !== null && readingChat;
+	const findItems = useTranscriptView(controls, findShown ? itemsOf : noItems);
 	const transcriptMatches = useMemo(
 		() =>
-			findShown
-				? findTranscriptMatches(transcript.items, transcriptFind.query)
-				: [],
-		[findShown, transcript.items, transcriptFind.query],
+			findShown ? findTranscriptMatches(findItems, transcriptFind.query) : [],
+		[findShown, findItems, transcriptFind.query],
 	);
 	const liveFind = useMemo(
 		() => reconcileFindMatches(transcriptFind, transcriptMatches),
@@ -468,10 +496,9 @@ export function App() {
 		liveFind.activeIndex >= 0
 			? liveFind.matches[liveFind.activeIndex]
 			: undefined;
+	const reviewTextDiff = useReviewTextDiff(reviewPanel.controller);
 	const reviewDiffOpen =
-		inspectorOpen &&
-		inspector === 'review' &&
-		reviewPanel.state.diff?.value?.kind === 'text';
+		inspectorOpen && inspector === 'review' && reviewTextDiff;
 	useLayoutEffect(() => {
 		if (!findFocus) return;
 		findInput.current?.focus();
@@ -832,7 +859,7 @@ export function App() {
 			!rootBusy &&
 			!modelControls.pending &&
 			!configUncertain &&
-			draft.trim()
+			controls.getDraft().trim()
 		) {
 			const key = attachKey;
 			void controls
@@ -1005,7 +1032,8 @@ export function App() {
 		requestAnimationFrame(() => composerInput.current?.focus());
 	};
 	const hidePanel = () => {
-		if (files.state.preview?.dirty && !files.closePreview()) return;
+		if (files.controller?.getState().preview?.dirty && !files.closePreview())
+			return;
 		setSearchReturn(null);
 		setInspector(null);
 		workbenchTrigger.current?.focus();
@@ -1101,11 +1129,11 @@ export function App() {
 		const reuse =
 			thread?.runState === 'new' &&
 			thread.archiveState === 'active' &&
-			!draft &&
+			!controls.getDraft() &&
 			!attached.length &&
 			followUp.loaded &&
 			followUp.stashes.length === 0 &&
-			!transcript.items.length;
+			transcript.empty;
 		if (
 			reuse &&
 			thread.nanocoderSessionId &&
@@ -1230,14 +1258,7 @@ export function App() {
 							? CONFIG_UNCERTAINTY_REASON
 							: null);
 	const followUp = useFollowUp(projectId, thread?.id ?? null);
-	const promptHistory = useMemo(
-		() => extractPromptHistory(transcript.items),
-		[transcript.items],
-	);
-	const userMessages = useMemo(
-		() => transcript.items.filter(item => item.kind === 'user'),
-		[transcript.items],
-	);
+	const {promptHistory, userMessages} = transcript;
 	const userMessageCount = userMessages.length;
 	const followUpScopeRef = useRef({
 		projectId,
@@ -1514,7 +1535,7 @@ export function App() {
 		readingChat &&
 		processState?.status !== 'ready' &&
 		turnFailure !== null &&
-		transcript.items.some(item => item.kind === 'failure');
+		transcript.failed;
 	const recoveryTools = (
 		<RecoveryTools
 			state={processState}
@@ -1551,7 +1572,8 @@ export function App() {
 		/>
 	);
 
-	const threadDialogData: ThreadDialogData = {
+	// Built only when a dialog is open, not on every render.
+	const threadDialogData = (): ThreadDialogData => ({
 		threads: workspace.threads,
 		projectName: currentProject?.displayName ?? 'selected project',
 		pending,
@@ -1575,9 +1597,12 @@ export function App() {
 			},
 			deleteHistory: controls.deleteHistory,
 		},
-	};
-	const workspaceDialogData: Omit<WorkspaceDialogsProps, 'kind' | 'onClose'> = {
-		usage: thread ? {title: thread.title, transcript} : null,
+	});
+	const workspaceDialogData = (): Omit<
+		WorkspaceDialogsProps,
+		'kind' | 'onClose'
+	> => ({
+		usage: thread ? {title: thread.title, transcripts: controls} : null,
 		projects: {
 			projects: projectControls.projects,
 			activeProjectId: projectId,
@@ -1648,7 +1673,7 @@ export function App() {
 			mac,
 		},
 		browserController: browser.controller,
-	};
+	});
 
 	return (
 		<OverlayProvider
@@ -1679,10 +1704,14 @@ export function App() {
 					<WorkspaceDialogs
 						kind={request}
 						onClose={api.close}
-						{...workspaceDialogData}
+						{...workspaceDialogData()}
 					/>
 				) : (
-					<ThreadDialogs request={request} data={threadDialogData} api={api} />
+					<ThreadDialogs
+						request={request}
+						data={threadDialogData()}
+						api={api}
+					/>
 				)
 			}
 			threads={threadSearchPalette({
@@ -1852,7 +1881,7 @@ export function App() {
 									key={thread.id}
 									project={currentProject}
 									thread={thread}
-									transcript={transcript}
+									transcripts={controls}
 									onOpenReview={() => {
 										showPanel('review');
 										requestAnimationFrame(() =>
@@ -2152,7 +2181,7 @@ export function App() {
 						/>
 					) : undefined
 				}
-				followContent={transcript.items}
+				followContent={followContent}
 				approvalShelf={
 					readingChat &&
 					thread && (
@@ -2177,7 +2206,7 @@ export function App() {
 				composer={
 					renderComposer &&
 					thread && (
-						<Composer
+						<ConnectedComposer
 							emptyThread={centredComposer}
 							onOpenFiles={() => showPanel('files')}
 							filesDisabledReason={
@@ -2185,7 +2214,8 @@ export function App() {
 									? undefined
 									: 'open a trusted project first'
 							}
-							draft={draft}
+							subscribeDraft={controls.subscribeDraft}
+							getDraft={controls.getDraft}
 							editable={editable}
 							sendReason={sendReason}
 							onPrepareModels={
@@ -2323,9 +2353,10 @@ export function App() {
 					/>
 				)}
 				{readingChat && thread && (
-					<ConversationStream
+					<ConnectedConversationStream
 						key={`${projectId}:${thread.id}`}
-						transcript={transcript}
+						subscribeTranscript={controls.subscribeTranscript}
+						getTranscript={controls.getTranscript}
 						restoring={activeReplay === 'replaying'}
 						failureNotice={
 							recoveryInFailure ? (

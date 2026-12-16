@@ -7,6 +7,9 @@ import {ShellFrame, useShellLayout} from '@/renderer/shell-frame';
 import {initialFollowState, reduceFollow} from '@/renderer/transcript-follow';
 import {Button} from '@/renderer/ui';
 
+const ignoreUpdates = () => () => {};
+const readNothing = () => undefined;
+
 export function AppShell({
 	title,
 	logoSrc,
@@ -61,10 +64,20 @@ export function AppShell({
 
 	onTakeoverChange?(takeover: boolean): void;
 	followKey?: string;
-	followContent?: unknown;
+	// What the thread shows. The shell re-follows the bottom when it changes.
+	followContent?: {
+		subscribe(listener: () => void): () => void;
+		getSnapshot(): unknown;
+	};
 	children: React.ReactNode;
 }) {
 	const inThread = threadTitle !== undefined;
+	const getFollowed = followContent?.getSnapshot ?? readNothing;
+	const followed = React.useSyncExternalStore(
+		followContent?.subscribe ?? ignoreUpdates,
+		getFollowed,
+		getFollowed,
+	);
 	const scroller = React.useRef<HTMLDivElement>(null);
 	const content = React.useRef<HTMLDivElement>(null);
 	const metrics = React.useRef({height: 0, width: 0, content: 0});
@@ -122,13 +135,13 @@ export function AppShell({
 		if (
 			!element ||
 			followKey === undefined ||
-			followContent === undefined ||
+			followed === undefined ||
 			follow.key !== followKey ||
 			!follow.following
 		)
 			return;
 		followStream();
-	}, [follow.following, follow.key, followContent, followKey, followStream]);
+	}, [follow.following, follow.key, followed, followKey, followStream]);
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
 		if (!element || followKey === undefined) return;

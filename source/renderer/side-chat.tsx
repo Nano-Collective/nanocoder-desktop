@@ -32,8 +32,11 @@ export function SideChat({
 }) {
 	const parent = React.useRef(parentId);
 	const controls = useThreads(projectId, false, true);
-	const {workspace, conversation} = controls;
-	const {transcript} = conversation;
+	const {workspace} = controls;
+	const transcript = React.useSyncExternalStore(
+		controls.subscribeTranscript,
+		controls.getTranscript,
+	);
 	const [draft, setDraft] = React.useState('');
 	const [sending, setSending] = React.useState(false);
 	const [error, setError] = React.useState('');

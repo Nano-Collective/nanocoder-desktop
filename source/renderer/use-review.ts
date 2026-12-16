@@ -1,9 +1,14 @@
-import {useCallback, useEffect, useRef, useState} from 'react';
+import {
+	useCallback,
+	useEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from 'react';
 import {
 	emptyReviewState,
 	ReviewController,
 	type ReviewFilter,
-	type ReviewState,
 	type ReviewView,
 } from '@/renderer/review-controller';
 import {
@@ -23,12 +28,17 @@ export type ReviewScrollPositions = Map<
 	}
 >;
 
+const noSubscription = () => () => {};
+const idle = emptyReviewState(null);
+
+// The app holds the controller and its actions but not the changes, so a
+// refresh or a diff re-renders the review panel alone.
 export function useReview(
 	projectId: string | null,
 	enabled: boolean,
 	open = enabled,
 ) {
-	const [state, setState] = useState<ReviewState>(() => emptyReviewState(null));
+	const [model, setModel] = useState<ReviewController | null>(null);
 	const [expandedProject, expand] = useState<string | null>(null);
 	const controller = useRef<ReviewController | null>(null);
 	const scrollPositions = useRef<ReviewScrollPositions>(new Map());
@@ -42,14 +52,15 @@ export function useReview(
 				onEvent: listener => window.desktop.files.onEvent(listener),
 			},
 			next => {
-				setState(next);
 				if (!next.selected) expand(null);
 			},
 		);
 		controller.current = next;
+		setModel(next);
 		return () => {
 			next.dispose();
 			controller.current = null;
+			setModel(current => (current === next ? null : current));
 		};
 	}, []);
 	useEffect(() => {
@@ -59,8 +70,8 @@ export function useReview(
 		current.select(retainProject ? projectId : null, enabled && open);
 	}, [projectId, enabled, open]);
 	return {
-		expanded: open && !!state.selected && expandedProject === projectId,
-		state,
+		controller: model,
+		expanded: open && expandedProject === projectId && !!projectId,
 		scrollPositions: scrollPositions.current,
 		interactions,
 		setInteraction: useCallback(
@@ -106,4 +117,19 @@ export function useReview(
 			void controller.current?.refresh();
 		}, []),
 	};
+}
+
+export function useReviewView(controller: ReviewController | null) {
+	return useSyncExternalStore(
+		controller?.subscribe ?? noSubscription,
+		controller?.getState ?? (() => idle),
+	);
+}
+
+// The app follows only whether a text diff is open, for find routing.
+export function useReviewTextDiff(controller: ReviewController | null) {
+	return useSyncExternalStore(
+		controller?.subscribe ?? noSubscription,
+		() => controller?.getState().diff?.value?.kind === 'text',
+	);
 }
