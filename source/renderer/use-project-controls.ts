@@ -35,11 +35,13 @@ export function useProjectControls(
 	useEffect(() => {
 		const current = model.current;
 		if (!current) return;
+		const snapshot = current.getState();
 		if (
 			ready &&
 			!controlReason &&
-			current.getState().projectId === projectId &&
-			!current.getState().loading
+			snapshot.projectId === projectId &&
+			!snapshot.loading &&
+			!snapshot.controls?.modelGate.enabled
 		)
 			void current.reload();
 	}, [projectId, controlReason, ready]);
