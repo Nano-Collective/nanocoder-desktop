@@ -302,7 +302,7 @@ function DiffView({
 	const label = agent ? 'agent changes' : side;
 	const described = agent ? 'agent changes' : `${side} changes`;
 	const scrollToRow = React.useCallback(
-		(index: number) => {
+		(index: number, alignment: 'nearest' | 'center' = 'nearest') => {
 			const element = scroller.current;
 			if (!element) return;
 			const top = scrollTopForRow(
@@ -310,6 +310,7 @@ function DiffView({
 				element.scrollTop,
 				element.clientHeight,
 				shown.length - headerCount,
+				alignment,
 			);
 			if (top !== element.scrollTop) element.scrollTop = top;
 			updateWindow(top, element.clientHeight);
@@ -489,7 +490,7 @@ function DiffView({
 		navigatedRevision.current = targetLine.revision;
 		pendingHorizontalReveal.current = null;
 		setFocusedIndex(targetRow);
-		scrollToRow(targetRow);
+		scrollToRow(targetRow, 'center');
 	}, [
 		targetLine,
 		loading,
