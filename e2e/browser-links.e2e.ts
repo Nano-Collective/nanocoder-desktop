@@ -138,7 +138,7 @@ async function expectAttachmentAboveBrowser() {
 }
 
 async function startServerInTerminal() {
-	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
+	await openWorkbenchTab(page, 'terminal');
 	await expect(
 		page.getByRole('status').filter({hasText: 'running'}),
 	).toBeVisible();
@@ -198,7 +198,10 @@ async function sendPageToChat() {
 }
 
 test('BRW-10 TERM-05 the page url and title reach the next prompt, and a localhost link in the answer opens the browser', async () => {
-	await page.getByRole('button', {name: /^archived/i}).click();
+	await page
+		.getByRole('button', {name: 'Project actions', exact: true})
+		.click();
+	await page.getByRole('menuitem', {name: 'Archived threads'}).click();
 	await expect(
 		page.getByRole('region', {name: 'archived threads'}),
 	).toBeVisible();
@@ -265,13 +268,13 @@ test('BRW-10 replacing an attached page with the same title and origin reveals i
 			`attachment-${i}-with-a-long-name-that-fills-a-row-in-the-draft.txt`,
 	);
 	for (const name of names) writeFileSync(path.join(work, 'project', name), '');
-	await workbenchToggle(page).click();
+	await openWorkbenchTab(page, 'files');
 	const tree = page.getByRole('tree', {name: 'project files'});
 	for (const name of names) {
 		await tree.getByRole('treeitem', {name}).press('Shift+Enter');
 	}
 
-	await page.getByRole('tab', {name: 'browser'}).click();
+	await openWorkbenchTab(page, 'browser');
 	const navigate = async (route: string) => {
 		await page.getByRole('textbox', {name: 'address'}).fill(origin + route);
 		await page.getByRole('button', {name: 'go', exact: true}).click();

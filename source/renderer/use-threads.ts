@@ -12,7 +12,11 @@ import type {
 	ThreadUndoOffer,
 } from '@/shared/ipc';
 
-export function useThreads(projectId: string | null, ready: boolean) {
+export function useThreads(
+	projectId: string | null,
+	ready: boolean,
+	side = false,
+) {
 	const [state, setState] = useState<ThreadWorkspaceState | null>(null);
 	const model = useRef<ReturnType<typeof createThreadWorkspace> | null>(null);
 	useEffect(() => {
@@ -28,8 +32,8 @@ export function useThreads(projectId: string | null, ready: boolean) {
 		};
 	}, []);
 	useEffect(() => {
-		void model.current?.selectProject(projectId);
-	}, [projectId]);
+		void model.current?.selectProject(projectId, side);
+	}, [projectId, side]);
 	const scoped = threadWorkspaceForProject(state, projectId);
 	const {workspace} = scoped;
 	useEffect(() => {

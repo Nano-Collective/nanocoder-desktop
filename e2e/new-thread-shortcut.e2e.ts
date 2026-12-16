@@ -13,6 +13,8 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 
+import {turnEnded} from './qa/turn-state';
+
 const newThreadKey = process.platform === 'darwin' ? 'Meta+n' : 'Control+n';
 
 test('the new thread shortcut refuses without a project and focuses the inline draft with one', async () => {
@@ -23,6 +25,7 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 	const project = path.join(work, 'project');
 	const cli = path.join(work, 'nanocoder/dist/cli.js');
 	mkdirSync(project);
+	writeFileSync(path.join(project, '.fake-nanocoder'), 'files');
 	mkdirSync(path.dirname(cli), {recursive: true});
 	copyFileSync(
 		path.join(root, 'source/main/nanocoder/fixtures/fake-nanocoder.mjs'),
@@ -101,7 +104,21 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 		await expect.poll(activeThread).not.toBe(original);
 		await expect(message).toBeFocused();
 		await expect(message).toHaveValue('');
-		await expect.poll(rowIds).toEqual([original]);
+		await expect.poll(rowIds).toEqual([]);
+		await page.reload();
+		await message.fill('after reload');
+		await expect(message).toHaveValue('after reload');
+		await expect(
+			page.getByRole('button', {name: 'send', exact: true}),
+		).toBeEnabled();
+		await expect.poll(rowIds).toEqual([]);
+		await message.press('Enter');
+		await expect(turnEnded(page)).toBeAttached();
+		await expect(page.locator('.thread-open')).toHaveCount(1);
+		await page.locator('.thread-open').first().click({button: 'right'});
+		await expect(
+			page.getByRole('button', {name: 'remove from desktop…'}),
+		).toBeEnabled();
 	} finally {
 		await test.step('close the hidden app', () => app.close(), {
 			timeout: 5_000,

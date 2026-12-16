@@ -785,7 +785,9 @@ test('runtime details reviews diagnostics with computed presentation in both the
 		for (const width of [1240, 1020, 840]) {
 			await page.setViewportSize({width, height: 900});
 			const details = await openRuntimeSettings(page);
-			await expect(details).toHaveCSS('border-radius', '10px');
+			await expect(
+				page.locator('.dialog-shell--settings .shell-main-area'),
+			).toHaveCSS('border-top-left-radius', '10px');
 			await expect(
 				details.getByRole('button', {name: 'review diagnostics', exact: true}),
 			).toBeVisible();

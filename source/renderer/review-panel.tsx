@@ -842,6 +842,21 @@ export function ReviewPanel({
 			</div>
 		);
 	const entries = visibleEntries(value, state.filter);
+	const totals = {added: 0, removed: 0};
+	for (const entry of entries) {
+		const counts =
+			state.filter === 'staged'
+				? entry.stagedCounts
+				: state.filter === 'unstaged'
+					? entry.unstagedCounts
+					: entry.staged !== 'none' && entry.unstaged !== 'none'
+						? entry.netCounts
+						: (entry.stagedCounts ?? entry.unstagedCounts);
+		if (counts) {
+			totals.added += counts.added;
+			totals.removed += counts.removed;
+		}
+	}
 	const selected = state.selected;
 	const current: ReviewEntry | undefined = selected
 		? visibleEntries(value, 'all').find(entry => entry.path === selected.path)
@@ -987,6 +1002,13 @@ export function ReviewPanel({
 				>
 					<RotateCw size={15} aria-hidden="true" />
 				</Button>
+				<span
+					className="diff-counts review-totals"
+					title="Line changes in listed, tracked text files"
+				>
+					<span className="diff-count--add">+{totals.added}</span>{' '}
+					<span className="diff-count--remove">−{totals.removed}</span>
+				</span>
 				<details className="review-source">
 					<summary>review source</summary>
 					<div className="review-source-body">
@@ -1102,12 +1124,12 @@ export function ReviewPanel({
 										</span>
 									)}
 								</button>
-								{expanded && selectedDiff}
 							</li>
 						);
 					})}
 				</ul>
 			)}
+			{selectedDiff}
 			{value.notShown > 0 && (
 				<p className="files-hint" role="status">
 					{value.notShown.toLocaleString('en')} more changed{' '}

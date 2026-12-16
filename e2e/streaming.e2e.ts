@@ -21,6 +21,7 @@ import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab} from './qa/workbench';
 
 const root = path.resolve(import.meta.dirname, '..');
 let work: string;
@@ -488,8 +489,8 @@ test('transcript follows only at the end and copies exact message and fence text
 	}
 	await input.fill(Array.from({length: 8}, () => 'fixture draft').join('\n'));
 	await expect.poll(atEnd).toBe(true);
-	await page.getByRole('button', {name: 'open terminal', exact: true}).click();
-	await expect(page.locator('.shell-bottom-panel')).toBeVisible();
+	await openWorkbenchTab(page, 'terminal');
+	await expect(page.locator('#workbench-panel-terminal')).toBeVisible();
 	await expect.poll(atEnd).toBe(true);
 	await page
 		.getByRole('button', {name: 'close terminal panel', exact: true})
