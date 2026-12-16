@@ -92,10 +92,10 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 		await expect.poll(activeThread).not.toBeNull();
 		const original = await activeThread();
 		expect(await rowIds()).toEqual([]);
-		// Typing alone lists the thread, and clearing the draft hides it again.
 		await message.click();
 		await message.pressSequentially('typed');
-		await expect.poll(rowIds).toEqual([original]);
+		await expect(message).toHaveValue('typed');
+		expect(await rowIds()).toEqual([]);
 		await message.fill('');
 		await expect.poll(rowIds).toEqual([]);
 		await expect(newThreadButton).toBeEnabled();

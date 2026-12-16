@@ -435,8 +435,8 @@ test('ordinary reopen preserves the existing conversation when no replay is prod
 		/execute_bash: echo hi\s+failed$/,
 		/^Tool denied\.\s+\d{1,2}:\d{2} [AP]M$/,
 	];
-	const before = await conversation.innerText();
 	await expect(messages).toHaveText(expected, {useInnerText: true});
+	const before = await conversation.innerText();
 	await page.evaluate(async projectId => {
 		await (window as unknown as {desktop: DesktopApi}).desktop.stopProject({
 			projectId,
