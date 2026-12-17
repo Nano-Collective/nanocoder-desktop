@@ -302,7 +302,7 @@ test('CHAT-08 a failed resume keeps an interruption for the next replay', t => {
 	);
 	t.like(f.recorder.log(f.stored().id)?.events.at(-1), {
 		type: 'notice',
-		title: 'The previous turn was interrupted.',
+		title: 'the previous turn was interrupted',
 	});
 });
 

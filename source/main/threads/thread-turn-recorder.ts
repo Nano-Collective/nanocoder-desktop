@@ -335,8 +335,8 @@ export function createTurnRecorder({
 					mapped.events.push({
 						type: 'notice',
 						severity: 'info',
-						title: 'The previous turn was interrupted.',
-						description: 'Send a new message to continue.',
+						title: 'the previous turn was interrupted',
+						description: 'send a new message to continue',
 					});
 				appendToSnapshot(log, structuredClone(mapped.events));
 				logs.set(thread.id, {sequence: allocator.current(), events: log});

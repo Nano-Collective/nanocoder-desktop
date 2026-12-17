@@ -132,7 +132,7 @@ test('the app killed in the middle of a turn comes back with that thread interru
 	expect(threads).toEqual([{runState: 'interrupted', saved: true}]);
 	await page.getByRole('button', {name: /interrupted/}).click();
 
-	const interrupted = /The previous turn was interrupted\./;
+	const interrupted = /the previous turn was interrupted/;
 	await expect(page.locator('.thread-open')).toHaveAccessibleName(/· ready/);
 	await expect(page.getByText('Earlier answer')).toBeVisible();
 	await expect(page.getByText(interrupted)).toBeVisible();

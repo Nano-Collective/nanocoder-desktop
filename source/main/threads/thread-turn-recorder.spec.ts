@@ -236,8 +236,8 @@ test('CHAT-08 an interruption survives reopening the saved chat without changing
 		{
 			type: 'notice',
 			severity: 'info',
-			title: 'The previous turn was interrupted.',
-			description: 'Send a new message to continue.',
+			title: 'the previous turn was interrupted',
+			description: 'send a new message to continue',
 		},
 	];
 	t.deepEqual(replay({...f.thread, runState: 'interrupted'}), notice);
