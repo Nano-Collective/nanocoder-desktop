@@ -15,7 +15,7 @@ import {FileSearch} from '@/renderer/file-search';
 import {ImageMarkup} from '@/renderer/image-markup';
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useStartModels} from '@/renderer/use-start-models';
-import {useThreads} from '@/renderer/use-threads';
+import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
 import type {DefaultMode, NanocoderMode} from '@/shared/ipc';
 import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 export interface ChatSettings {
@@ -51,6 +51,12 @@ export function SideChat({
 	const [sending, setSending] = React.useState(false);
 	const [error, setError] = React.useState('');
 	const input = React.useRef<HTMLTextAreaElement>(null);
+	const hasDraft = draft !== '';
+	React.useLayoutEffect(() => {
+		if (!hasDraft) return;
+		reportDraftPresence(input, true);
+		return () => reportDraftPresence(input, false);
+	}, [hasDraft]);
 	const stream = React.useRef<HTMLDivElement>(null);
 	const id = workspace.activeThreadId;
 	const thread = workspace.threads.find(item => item.id === id);
