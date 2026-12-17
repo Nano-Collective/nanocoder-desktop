@@ -1085,7 +1085,9 @@ export function App() {
 	const goToDraft = () => {
 		setArchiveFor(null);
 		setImportFor(null);
-		setExpandedDraftThread(approvalThread);
+		setExpandedDraftThread(
+			transcript.permissions.length > 0 ? thread?.id : undefined,
+		);
 		reviewPanel.collapse();
 		setPanelFull(false);
 		if (takeover) setInspector(null);

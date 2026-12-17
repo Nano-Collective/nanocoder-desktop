@@ -55,7 +55,7 @@ async function start(
 	options: {
 		source?: string;
 		repository?: boolean;
-		fake?: 'files' | 'files-timeline';
+		fake?: 'files' | 'files-timeline' | 'permission';
 	} = {},
 ) {
 	work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-files-')));
@@ -928,6 +928,39 @@ test('GIT-07 CHAT-16 expanded review keeps the diff open until Go to draft is ac
 	await expect(chips().getByText('src/a.ts')).toBeVisible();
 	await expect(chips().getByText('README.md:2 (comment)')).toBeVisible();
 	await expect(go).toHaveCount(0);
+});
+
+test('GIT-07 CHAT-16 Go to draft from archived threads shows the draft behind an approval', async () => {
+	await start({fake: 'permission'});
+	put('README.md', '# demo\nnew line\n');
+	put('notes.txt', 'another change\n');
+	await composer().fill('Run the check');
+	await composer().press('Enter');
+	await expect(
+		page.getByRole('button', {name: 'Show saved draft'}),
+	).toBeVisible();
+	await page
+		.getByRole('button', {name: 'Project actions', exact: true})
+		.click();
+	await page.getByRole('menuitem', {name: 'Archived threads'}).click();
+	const archive = page.getByRole('region', {name: 'archived threads'});
+	await expect(archive).toBeVisible();
+	await openWorkbenchTab(page, 'review');
+	await page
+		.getByRole('list', {name: 'changed files'})
+		.getByRole('button', {name: /README\.md/})
+		.click();
+	await page.getByRole('option', {name: /added line 2: new line/}).click();
+	const form = page.getByRole('form', {name: 'review comment'});
+	await form.getByRole('textbox').fill('Check this line');
+	await form.getByRole('button', {name: 'add to next message'}).click();
+	await page.getByRole('button', {name: 'Go to draft'}).click();
+	await expect(archive).toHaveCount(0);
+	await expect(
+		page.getByRole('button', {name: 'Hide saved draft'}),
+	).toBeVisible();
+	await expect(composer()).toBeFocused();
+	await expect(chips().getByText('README.md:2 (comment)')).toBeVisible();
 });
 
 test('SP-09 GIT-07 a diff line range can be chosen from the keyboard', async () => {
