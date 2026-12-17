@@ -36,11 +36,23 @@ export function dictionary(source: string) {
 
 export function correctSpeech(text: string, terms: Map<string, string>) {
 	if (!terms.size) return text;
-	const alternatives = [...terms.keys()]
-		.sort((a, b) => b.length - a.length)
-		.join('|');
-	return text.replace(
-		new RegExp('\\b(?:' + alternatives + ')\\b', 'gi'),
-		match => terms.get(match.toLowerCase()) ?? match,
-	);
+	const phrases = [...terms.keys()].sort((a, b) => b.length - a.length);
+	const starts = /\b\w/g;
+	let result = '';
+	let cursor = 0;
+	for (let word = starts.exec(text); word; word = starts.exec(text)) {
+		const start = word.index;
+		const sample = text.slice(start, start + 64).toLowerCase();
+		const phrase = phrases.find(
+			key =>
+				key.length > 0 &&
+				sample.startsWith(key) &&
+				!/\w/.test(text[start + key.length] ?? ''),
+		);
+		if (!phrase) continue;
+		result += text.slice(cursor, start) + terms.get(phrase);
+		cursor = start + phrase.length;
+		starts.lastIndex = cursor;
+	}
+	return result + text.slice(cursor);
 }

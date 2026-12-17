@@ -67,7 +67,7 @@ async function runTurn(
 			ran: existsSync(path.join(root, 'marker.txt')),
 			wrote: existsSync(path.join(root, 'notes.txt')),
 			root,
-			requests: provider.requests,
+			requests: provider.requests.filter(request => request.tools?.length),
 		};
 	} finally {
 		await connection.close();

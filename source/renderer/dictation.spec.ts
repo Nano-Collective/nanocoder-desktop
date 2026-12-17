@@ -37,3 +37,8 @@ test('dictionary matches whole phrases once and accepts only technical terms', t
 	])
 		t.throws(() => dictionary(invalid));
 });
+
+test('speech matching treats dictionary keys as literal text', t => {
+	const entries = new Map([['a+b', 'literal']]);
+	t.is(correctSpeech('A+B and ab', entries), 'literal and ab');
+});
