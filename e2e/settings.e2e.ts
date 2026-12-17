@@ -184,6 +184,38 @@ test('settings opens from the sidebar footer and palette, traps focus and return
 	await expect(paletteTrigger).toBeFocused();
 });
 
+test('appearance dropdowns stay open when settings scroll', async () => {
+	const size = await app.evaluate(({BrowserWindow}) => {
+		const [window] = BrowserWindow.getAllWindows();
+		const [width, height] = window.getContentSize();
+		window.setContentSize(width, 360);
+		return {width, height};
+	});
+	try {
+		const {dialog} = await openSettingsFromFooter();
+		const body = dialog.getByRole('combobox', {name: 'Body font'});
+		const before = await body.getAttribute('data-value');
+		await expect
+			.poll(() =>
+				dialog
+					.locator('.settings-body')
+					.evaluate(element => element.scrollHeight > element.clientHeight),
+			)
+			.toBe(true);
+		await choose(body, 'Geist');
+		await expect(page.locator('html')).toHaveAttribute(
+			'data-body-font',
+			'Geist',
+		);
+		if (before) await choose(body, before);
+		await page.keyboard.press('Escape');
+	} finally {
+		await app.evaluate(({BrowserWindow}, {width, height}) => {
+			BrowserWindow.getAllWindows()[0].setContentSize(width, height);
+		}, size);
+	}
+});
+
 test('appearance persists body and code choices independently', async () => {
 	const {dialog} = await openSettingsFromFooter();
 	await choose(dialog.getByRole('combobox', {name: 'Body font'}), 'Geist');
