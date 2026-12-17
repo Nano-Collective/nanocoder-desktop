@@ -65,6 +65,7 @@ export interface ThreadHistoryPatch {
 export interface ThreadHistoryRepository {
 	read(scope: ThreadHistoryScope): ThreadHistory | undefined;
 	apply(scope: ThreadHistoryScope, patch: ThreadHistoryPatch): number;
+	markInterrupted(scope: ThreadHistoryScope): void;
 	rollbackUnstartedTurn?(
 		scope: ThreadHistoryScope,
 		turnId: string,
@@ -370,6 +371,16 @@ export function threadHistoryRepository(
 						.get(scope.threadId)?.revision,
 				);
 			}),
+		// Leaves the revision alone: the turns are unchanged and the next replay applies over it.
+		markInterrupted: input => {
+			const scope = validate(scopeSchema, input);
+			database
+				.prepare(
+					`UPDATE thread_history SET last_turn_interrupted=1 WHERE thread_id=? AND session_id=?
+				AND thread_id IN (SELECT id FROM thread WHERE project_id=? AND nanocoder_session_id=?)`,
+				)
+				.run(scope.threadId, scope.sessionId, scope.projectId, scope.sessionId);
+		},
 		rollbackUnstartedTurn: (input, turnIdInput, expectedRevisionInput) =>
 			transaction(database, () => {
 				const scope = validate(scopeSchema, input);
