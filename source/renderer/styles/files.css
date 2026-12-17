@@ -77,7 +77,8 @@
 	display: none;
 }
 
-.file-action-message {
+.file-action-message,
+.review-confirmation {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -86,6 +87,15 @@
 	border-radius: var(--rounded-lg);
 	background: var(--colors-surface-elevated);
 	overflow-wrap: anywhere;
+}
+
+.review-confirmation {
+	align-self: flex-start;
+	max-width: 100%;
+}
+
+.review-confirmation .ui-button {
+	flex: none;
 }
 
 .file-action-message .ui-button {

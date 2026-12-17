@@ -423,6 +423,15 @@ export function App() {
 	const attached: PendingAttachment[] = attachKey
 		? (attachments[attachKey] ?? [])
 		: [];
+	const [reviewComment, setReviewComment] =
+		useState<Extract<PendingAttachment, {kind: 'review-comment'}>>();
+	if (
+		reviewComment &&
+		(inspector !== 'review' ||
+			!chatCovered ||
+			!attached.includes(reviewComment))
+	)
+		setReviewComment(undefined);
 	const attachReason = !currentProject?.trusted
 		? 'open a trusted project first'
 		: !thread
@@ -472,10 +481,10 @@ export function App() {
 	const composerInput = useRef<HTMLTextAreaElement>(null);
 	// Send, queue, stash and restore all take the same per-thread draft guard, one at a time.
 	const [draftGuard] = useState(createDraftActionGuard);
-	const [pageAttachmentFocus, setPageAttachmentFocus] = useState(0);
+	const [attachmentFocus, setAttachmentFocus] = useState(0);
 	useLayoutEffect(() => {
-		if (pageAttachmentFocus > 0) composerInput.current?.focus();
-	}, [pageAttachmentFocus]);
+		if (attachmentFocus > 0) composerInput.current?.focus();
+	}, [attachmentFocus]);
 	const retryFocus = useRef(false);
 	const retryScope = useRef<string | null>(null);
 	const retrying = useRef(false);
@@ -920,6 +929,10 @@ export function App() {
 	const attach = (item: PendingAttachment) => {
 		if (!attachKey || attachReason) return;
 		setAttachments(current => addAttachment(current, attachKey, item));
+		if (item.kind === 'review-comment' && chatCovered) {
+			setReviewComment(item);
+			return;
+		}
 		overlays.current?.notify(
 			`attached ${labelFor(item)} to your next message`,
 			attachKey,
@@ -1068,6 +1081,15 @@ export function App() {
 		if (closeEditor() === false) return;
 		setPanelFull(false);
 		requestAnimationFrame(() => composerInput.current?.focus());
+	};
+	const goToDraft = () => {
+		setArchiveFor(null);
+		setImportFor(null);
+		setExpandedDraftThread(approvalThread);
+		reviewPanel.collapse();
+		setPanelFull(false);
+		if (takeover) setInspector(null);
+		setAttachmentFocus(request => request + 1);
 	};
 	const hidePanel = () => {
 		if (files.controller?.getState().preview?.dirty && !files.closePreview())
@@ -2086,6 +2108,8 @@ export function App() {
 											if (editorOpen) showChat();
 										}}
 										onComment={attach}
+										reviewComment={reviewComment}
+										onGoToDraft={goToDraft}
 										onOpenEditor={openInEditor}
 										onReveal={reveal}
 										browser={
@@ -2120,7 +2144,7 @@ export function App() {
 													setArchiveFor(null);
 													setImportFor(null);
 													revealChat();
-													setPageAttachmentFocus(request => request + 1);
+													setAttachmentFocus(request => request + 1);
 												}}
 											/>
 										}
@@ -2571,7 +2595,7 @@ export function App() {
 						attach(item);
 						setPicture(null);
 						revealChat();
-						setPageAttachmentFocus(request => request + 1);
+						setAttachmentFocus(request => request + 1);
 					}}
 				/>
 			)}

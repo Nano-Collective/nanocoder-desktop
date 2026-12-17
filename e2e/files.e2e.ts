@@ -885,6 +885,51 @@ test('SP-09 GIT-07 CHAT-16 a comment on selected diff lines reaches only the nex
 	expect(stored).not.toContain(secret);
 });
 
+test('GIT-07 a comment in split review goes straight into the visible draft', async () => {
+	await start();
+	put('README.md', '# demo\nnew line\n');
+	await openWorkbenchTab(page, 'review');
+	await page.getByRole('option', {name: /added line 2: new line/}).click();
+	const form = page.getByRole('form', {name: 'review comment'});
+	await form.getByRole('textbox').fill('Check this line');
+	await form.getByRole('button', {name: 'add to next message'}).click();
+	await expect(chips().getByText('README.md:2 (comment)')).toBeVisible();
+	await expect(page.getByRole('button', {name: 'Go to draft'})).toHaveCount(0);
+});
+
+test('GIT-07 CHAT-16 expanded review keeps the diff open until Go to draft is activated', async () => {
+	await start();
+	put('README.md', '# demo\nnew line\n');
+	put('notes.txt', 'another change\n');
+	await composer().fill('Please check the wording.');
+	await openFiles();
+	await item('src').press('ArrowRight');
+	await item('a.ts').press('Shift+Enter');
+	await openWorkbenchTab(page, 'review');
+	await page
+		.getByRole('list', {name: 'changed files'})
+		.getByRole('button', {name: /README\.md/})
+		.click();
+	const line = page.getByRole('option', {name: /added line 2: new line/});
+	await line.click();
+	const form = page.getByRole('form', {name: 'review comment'});
+	await form.getByRole('textbox').fill('Check this line');
+	await form.getByRole('button', {name: 'add to next message'}).press('Enter');
+	const go = page.getByRole('button', {name: 'Go to draft'});
+	await expect(go).toHaveAccessibleDescription(
+		'attached README.md:2 (comment) to your next message',
+	);
+	await expect(go).toBeFocused();
+	await expect(line).toBeVisible();
+	await expect(composer()).toBeHidden();
+	await page.keyboard.press('Enter');
+	await expect(composer()).toBeFocused();
+	await expect(composer()).toHaveValue('Please check the wording.');
+	await expect(chips().getByText('src/a.ts')).toBeVisible();
+	await expect(chips().getByText('README.md:2 (comment)')).toBeVisible();
+	await expect(go).toHaveCount(0);
+});
+
 test('SP-09 GIT-07 a diff line range can be chosen from the keyboard', async () => {
 	await start();
 	await send('please edit src/a.ts now');

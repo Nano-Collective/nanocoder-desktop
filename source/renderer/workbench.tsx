@@ -10,6 +10,7 @@ import {
 	X,
 } from 'lucide-react';
 import * as React from 'react';
+import {labelFor} from '@/renderer/attachments';
 import {EditorTab} from '@/renderer/editor-tab';
 import {useFileMenu} from '@/renderer/file-menu';
 import {FilePreview, FilePreviewHeader} from '@/renderer/file-preview';
@@ -54,6 +55,8 @@ const TABS: Array<{id: WorkbenchTab; label: string; icon: LucideIcon}> = [
 	{id: 'terminal', label: 'terminal', icon: SquareTerminal},
 ];
 
+type ReviewComment = Extract<PromptAttachment, {kind: 'review-comment'}>;
+
 export interface WorkbenchProps {
 	chatSettings: ChatSettings;
 	openTabs: WorkbenchTab[];
@@ -78,7 +81,9 @@ export interface WorkbenchProps {
 	// Why attaching to the chat is unavailable right now, or null.
 	attachReason: string | null;
 	onAttachFile(path: string): void;
-	onComment(comment: Extract<PromptAttachment, {kind: 'review-comment'}>): void;
+	onComment(comment: ReviewComment): void;
+	reviewComment?: ReviewComment;
+	onGoToDraft(): void;
 	// Resolve to a plain message when the editor or file manager could not be used.
 	onOpenEditor(path: string, line?: number): Promise<string | null>;
 	onReveal(path: string): Promise<string | null>;
@@ -112,6 +117,8 @@ export function Workbench({
 	attachReason,
 	onAttachFile,
 	onComment,
+	reviewComment,
+	onGoToDraft,
 	onOpenEditor,
 	onReveal,
 	reviewRef,
@@ -121,6 +128,10 @@ export function Workbench({
 	const {state: filesState, rows} = useFilesView(files.controller);
 	const reviewState = useReviewView(review.controller);
 	const [message, setMessage] = React.useState<string | null>(null);
+	const draftButton = React.useRef<HTMLButtonElement>(null);
+	React.useLayoutEffect(() => {
+		if (reviewComment) draftButton.current?.focus();
+	}, [reviewComment]);
 	const fileMenu = useFileMenu(projectRoot, onCopy, path =>
 		onTab(`file:${path}`),
 	);
@@ -391,6 +402,20 @@ export function Workbench({
 						Automatic updates paused. The system file watch limit was reached.
 					</p>
 					{refresh}
+				</div>
+			)}
+			{reviewComment && (
+				<div className="review-confirmation">
+					<p className="files-hint" id="review-confirmation" role="status">
+						attached {labelFor(reviewComment)} to your next message
+					</p>
+					<Button
+						ref={draftButton}
+						aria-describedby="review-confirmation"
+						onClick={onGoToDraft}
+					>
+						Go to draft
+					</Button>
 				</div>
 			)}
 			{message && (
