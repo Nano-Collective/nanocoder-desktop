@@ -41,6 +41,7 @@ export interface ExecutionIdentity {
 }
 
 export interface ThreadHistory {
+	lastTurnInterrupted?: true;
 	revision: number;
 	generation: number;
 	sequence: number;
@@ -50,6 +51,7 @@ export interface ThreadHistory {
 }
 
 export interface ThreadHistoryPatch {
+	lastTurnInterrupted?: true;
 	expectedRevision: number | null;
 	generation: number;
 	sequence: number;
@@ -97,6 +99,7 @@ const executionSchema = z.strictObject({
 	outcome: outcomeSchema,
 });
 const historySchema = z.strictObject({
+	lastTurnInterrupted: z.literal(true).optional(),
 	revision: counter.min(1),
 	generation: counter,
 	sequence: counter,
@@ -105,6 +108,7 @@ const historySchema = z.strictObject({
 	executions: z.array(executionSchema).max(THREAD_HISTORY_LIMIT),
 });
 const patchSchema = z.strictObject({
+	lastTurnInterrupted: historySchema.shape.lastTurnInterrupted,
 	expectedRevision: counter.max(Number.MAX_SAFE_INTEGER - 1).nullable(),
 	generation: counter,
 	sequence: counter,
@@ -188,6 +192,7 @@ export function threadHistoryRepository(
 							outcome: execution.outcome,
 						}));
 					return validate(historySchema, {
+						...(row.last_turn_interrupted === 1 && {lastTurnInterrupted: true}),
 						revision: Number(row.revision),
 						generation: Number(row.generation),
 						sequence: Number(row.sequence),
@@ -243,9 +248,10 @@ export function threadHistoryRepository(
 					throw new IpcFailure('DENIED', 'The thread history changed');
 				database
 					.prepare(
-						`INSERT INTO thread_history (thread_id,session_id,revision,generation,sequence,complete)
-				VALUES (?,?,1,?,?,?) ON CONFLICT(thread_id) DO UPDATE SET
-				revision=revision+1,generation=excluded.generation,sequence=excluded.sequence,complete=excluded.complete`,
+						`INSERT INTO thread_history (thread_id,session_id,revision,generation,sequence,complete,last_turn_interrupted)
+				VALUES (?,?,1,?,?,?,?) ON CONFLICT(thread_id) DO UPDATE SET
+				revision=revision+1,generation=excluded.generation,sequence=excluded.sequence,complete=excluded.complete,
+				last_turn_interrupted=excluded.last_turn_interrupted`,
 					)
 					.run(
 						scope.threadId,
@@ -253,6 +259,7 @@ export function threadHistoryRepository(
 						patch.generation,
 						patch.sequence,
 						patch.complete ? 1 : 0,
+						patch.lastTurnInterrupted ? 1 : 0,
 					);
 				for (const turn of patch.turns) {
 					const existing = database
