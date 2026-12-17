@@ -2024,6 +2024,7 @@ export function App() {
 											},
 											defaultMode: currentProject?.defaultMode ?? 'normal',
 											locked: !!rootControlReason,
+											projectTurnRunning: rootBusy,
 											start:
 												processState?.gates?.features.startModels.enabled ===
 												true,

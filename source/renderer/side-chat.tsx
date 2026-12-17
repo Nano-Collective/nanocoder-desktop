@@ -23,6 +23,7 @@ export interface ChatSettings {
 	onDefault(mode: DefaultMode): void;
 	defaultMode: DefaultMode;
 	locked: boolean;
+	projectTurnRunning: boolean;
 	start: boolean;
 }
 export function SideChat({
@@ -78,6 +79,9 @@ export function SideChat({
 		settings.locked ||
 		live.pending ||
 		start.loading;
+	const waitReason = settings.projectTurnRunning
+		? 'Another turn is running in this project. You can send when it ends.'
+		: 'Waiting for Nanocoder…';
 	const [attachments, setAttachments] = React.useState<AttachmentStore>({});
 	const attached = attachments[draftKey] ?? [];
 	const [picture, setPicture] = React.useState<File | null>(null);
@@ -215,7 +219,7 @@ export function SideChat({
 				draft={draft}
 				onDraft={setDraft}
 				editable={!workspace.loading}
-				sendReason={!running && locked ? 'Waiting for Nanocoder…' : null}
+				sendReason={!running && locked ? waitReason : null}
 				mode={thread?.mode ?? settings.defaultMode}
 				modePending={preparing}
 				defaultMode={settings.defaultMode}
