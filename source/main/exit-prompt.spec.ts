@@ -3,15 +3,19 @@ import {createExitPrompt, type ShowMessageBox} from '@/main/exit-prompt';
 
 function fixture(response: number, unsent = {drafts: false, followUps: false}) {
 	const shown: Parameters<ShowMessageBox>[0][] = [];
+	const scopes: string[] = [];
 	const prompt = createExitPrompt({
 		showMessageBox: async options => {
 			shown.push(options);
 			return {response};
 		},
 		projectName: id => ({a: 'api', b: 'web', c: 'docs', d: 'infra'})[id],
-		unsentText: () => unsent,
+		unsentText: scope => {
+			scopes.push(scope);
+			return unsent;
+		},
 	});
-	return {prompt, shown};
+	return {prompt, shown, scopes};
 }
 
 test('CHAT-22 the detail warns about only the text at risk and keeps the same choices', async t => {
@@ -33,6 +37,13 @@ test('CHAT-22 the detail warns about only the text at risk and keeps the same ch
 			detail: `${plain.shown[0].detail}\n\nLeaving discards ${warning}.`,
 		});
 	}
+});
+
+test('CHAT-22 a window close asks about unsent text for that window, not the whole quit', async t => {
+	const f = fixture(0);
+	await f.prompt(['a']);
+	await f.prompt(['a'], 'window-1');
+	t.deepEqual(f.scopes, ['quit', 'window-1']);
 });
 
 test('CHAT-22 the answers map to keep working, wait and cancel, and the cancel answer keeps working', async t => {
