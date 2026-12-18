@@ -36,7 +36,7 @@ function connect(
 			),
 		},
 		clientInfo: {name: 'fixture', version: '0.0.0'},
-		shutdownGraceMs: 20,
+		shutdownGraceMs: scenario === 'live-mode-waits' ? 20 : undefined,
 		onUpdate,
 	});
 }
