@@ -592,7 +592,163 @@ test('empty queries hide threads and command names work without selected-title k
 		palette.getByRole('option', {name: /archive thread/}),
 	).toBeVisible();
 	await input.fill('no fake result matches this');
-	await expect(palette.getByText('No matches', {exact: true})).toBeVisible();
+	await expect(
+		palette.getByText('No matches in project', {exact: true}),
+	).toBeVisible();
 	await expect(input).toHaveAttribute('aria-expanded', 'false');
+	await page.keyboard.press('Escape');
+});
+
+test('#194 names the active project, matches title words in any order, and searches all projects from the empty state', async () => {
+	const tideDir = path.join(work, 'tide');
+	const kiteDir = path.join(work, 'kite');
+	mkdirSync(tideDir, {recursive: true});
+	mkdirSync(kiteDir, {recursive: true});
+	writeFileSync(path.join(tideDir, '.fake-nanocoder'), 'ok\n');
+	writeFileSync(path.join(kiteDir, '.fake-nanocoder'), 'ok\n');
+
+	const seedProject = async (
+		folder: string,
+		activeTitle: string,
+		archivedTitle?: string,
+	) => {
+		await app.evaluate(({dialog}, target) => {
+			dialog.showOpenDialog = (async () => ({
+				canceled: false,
+				filePaths: [target],
+			})) as typeof dialog.showOpenDialog;
+			dialog.showMessageBox = (async () => ({
+				response: 0,
+				checkboxChecked: false,
+			})) as typeof dialog.showMessageBox;
+		}, folder);
+		return page.evaluate(
+			async ({title, archived}) => {
+				const {desktop} = window as unknown as {desktop: DesktopApi};
+				const added = await desktop.addProject({});
+				if (!added.ok || added.value.status !== 'selected')
+					throw new Error('Expected project to be added');
+				const projectId = added.value.project.id;
+				const opened = await desktop.openProject({projectId});
+				if (!opened.ok) throw new Error('Expected project to open');
+				const created = await desktop.createThread({projectId});
+				if (!created.ok) throw new Error('Expected thread to be created');
+				const renamed = await desktop.renameThread({
+					projectId,
+					threadId: created.value.id,
+					title,
+				});
+				if (!renamed.ok) throw new Error('Expected thread to be renamed');
+				let archivedId: string | null = null;
+				if (archived) {
+					const extra = await desktop.createThread({projectId});
+					if (!extra.ok) throw new Error('Expected archived thread');
+					const renamedExtra = await desktop.renameThread({
+						projectId,
+						threadId: extra.value.id,
+						title: archived,
+					});
+					const moved = await desktop.archiveThread({
+						projectId,
+						threadId: extra.value.id,
+						archived: true,
+					});
+					if (!renamedExtra.ok || !moved.ok)
+						throw new Error('Expected archived metadata update');
+					archivedId = extra.value.id;
+				}
+				const active = await desktop.openThread({
+					projectId,
+					threadId: created.value.id,
+				});
+				if (!active.ok) throw new Error('Expected thread to open');
+				return {projectId, threadId: created.value.id, archivedId};
+			},
+			{title: activeTitle, archived: archivedTitle ?? null},
+		);
+	};
+
+	await seedProject(kiteDir, 'Kite cache triage', 'Kite archived audit');
+	await seedProject(tideDir, 'Tide cache refactor');
+	await page.reload();
+	await expect(
+		page.locator('.shell-identity h2').filter({hasText: 'Tide cache refactor'}),
+	).toBeVisible();
+	await expect(
+		page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeEnabled();
+
+	// Send a message with a unique body phrase to prove search stays on local titles only.
+	const composer = page.getByRole('textbox', {name: 'message', exact: true});
+	await composer.fill('secret-body-only-phrase');
+	await composer.press('Enter');
+	await expect(
+		page.getByRole('list', {name: 'conversation', exact: true}),
+	).toContainText('secret-body-only-phrase');
+
+	await page.keyboard.press(paletteKey);
+	const palette = page.getByRole('dialog', {
+		name: 'command palette',
+		exact: true,
+	});
+	const input = paletteSearch();
+	await expect(input).toHaveAttribute(
+		'placeholder',
+		'Search threads in tide and actions…',
+	);
+
+	// Word-order matching within the current project.
+	await input.fill('refactor tide');
+	await expect(
+		palette.getByRole('option', {name: /Tide cache refactor/}),
+	).toBeVisible();
+
+	// Conversation bodies are never searched.
+	await input.fill('secret-body-only-phrase');
+	await expect(
+		palette.getByText('No matches in tide', {exact: true}),
+	).toBeVisible();
+
+	// Searching for another project's thread shows the scoped empty state and All projects button.
+	await input.fill('Kite triage');
+	await expect(
+		palette.getByText('No matches in tide', {exact: true}),
+	).toBeVisible();
+	const allProjectsButton = palette.getByRole('button', {
+		name: 'Search all projects',
+		exact: true,
+	});
+	await expect(allProjectsButton).toBeVisible();
+	await allProjectsButton.click();
+
+	// All projects keeps the query, labels matches with their project, and restores focus to search.
+	await expect(input).toBeFocused();
+	await expect(input).toHaveValue('Kite triage');
+	const kiteOption = palette.getByRole('option', {
+		name: /Kite cache triage.*kite/,
+	});
+	await expect(kiteOption).toBeVisible();
+
+	// Archived threads in other projects are also found by local title metadata.
+	await input.fill('audit kite');
+	await expect(
+		palette.getByRole('option', {name: /Kite archived audit.*kite/}),
+	).toBeVisible();
+
+	// Opening a thread from another project switches to that project and opens the thread.
+	await input.fill('Kite triage');
+	await expect(kiteOption).toBeVisible();
+	await page.keyboard.press('Enter');
+	await expect(palette).toBeHidden();
+	await expect(
+		page.locator('.shell-identity h2').filter({hasText: 'Kite cache triage'}),
+	).toBeVisible();
+
+	// Reopening the palette resets scope back to the now-active project (kite).
+	await page.keyboard.press(paletteKey);
+	await expect(paletteSearch()).toHaveAttribute(
+		'placeholder',
+		'Search threads in kite and actions…',
+	);
 	await page.keyboard.press('Escape');
 });

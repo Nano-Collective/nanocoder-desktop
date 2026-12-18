@@ -214,6 +214,11 @@ export function OverlayProvider({
 	ref,
 	actions,
 	threads = [],
+	allThreads = [],
+	threadScopeProjectName,
+	canSearchAllProjects = false,
+	loadingAllThreads = false,
+	onThreadSearchScopeChange,
 	undoProjectId = null,
 	attachmentScope = null,
 	composerVisible = false,
@@ -235,6 +240,11 @@ export function OverlayProvider({
 	ref?: Ref<OverlayHandle>;
 	actions: PaletteAction[];
 	threads?: PaletteThread[];
+	allThreads?: PaletteThread[];
+	threadScopeProjectName?: string;
+	canSearchAllProjects?: boolean;
+	loadingAllThreads?: boolean;
+	onThreadSearchScopeChange?(scope: 'project' | 'all'): void;
 	undoProjectId?: string | null;
 	attachmentScope?: string | null;
 	composerVisible?: boolean;
@@ -259,12 +269,14 @@ export function OverlayProvider({
 }) {
 	const [current, setCurrent] = useState<OverlayRequest | null>(null);
 	const [query, setQuery] = useState('');
+	const [threadScope, setThreadScope] = useState<'project' | 'all'>('project');
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [toast, setToast] = useState<Toast | null>(null);
 	const [undoToasts, setUndoToasts] = useState<UndoToast[]>([]);
 	const [themeError, setThemeError] = useState('');
 	const themeAttempt = useRef(0);
 	const dialog = useRef<HTMLDialogElement>(null);
+	const paletteInput = useRef<HTMLInputElement>(null);
 	const latestHooks = useRef({
 		bindings,
 		canClose,
@@ -275,6 +287,7 @@ export function OverlayProvider({
 		onStashDraft,
 		onRegionFocus,
 		onSelectTheme,
+		onThreadSearchScopeChange,
 	});
 	const menuAnchor = useRef<HTMLElement | null>(null);
 	const returnFocus = useRef<(() => void) | null>(null);
@@ -300,7 +313,13 @@ export function OverlayProvider({
 				)
 					active.blur();
 			},
-			onClosed: request => latestHooks.current.onClosed?.(request),
+			onClosed: request => {
+				if (request === 'palette') {
+					setThreadScope('project');
+					latestHooks.current.onThreadSearchScopeChange?.('project');
+				}
+				latestHooks.current.onClosed?.(request);
+			},
 		}),
 	);
 	const mac = navigator.platform.startsWith('Mac');
@@ -389,6 +408,8 @@ export function OverlayProvider({
 				);
 			}
 			setQuery('');
+			setThreadScope('project');
+			latestHooks.current.onThreadSearchScopeChange?.('project');
 			setSelectedId(null);
 			setCurrent(request);
 		},
@@ -440,6 +461,7 @@ export function OverlayProvider({
 			onStashDraft,
 			onRegionFocus,
 			onSelectTheme,
+			onThreadSearchScopeChange,
 		};
 	});
 
@@ -618,9 +640,23 @@ export function OverlayProvider({
 			run: () => open('shortcuts'),
 		},
 	];
+	const searchAllProjects = canSearchAllProjects && threadScope === 'all';
+	const changeThreadScope = (next: 'project' | 'all') => {
+		setThreadScope(next);
+		setSelectedId(null);
+		latestHooks.current.onThreadSearchScopeChange?.(next);
+		paletteInput.current?.focus();
+	};
+	const searchPlaceholder = searchAllProjects
+		? 'Search threads in all projects and actions…'
+		: threadScopeProjectName
+			? `Search threads in ${threadScopeProjectName} and actions…`
+			: 'Search threads and actions…';
 	// The results are only read while the palette is open.
 	const groups =
-		current === 'palette' ? filterPalette(commands, threads, query) : [];
+		current === 'palette'
+			? filterPalette(commands, searchAllProjects ? allThreads : threads, query)
+			: [];
 	const filtered = groups.flatMap(group => group.results);
 	const resultKey = (result: (typeof filtered)[number]) =>
 		`${result.kind}-${result.id}`;
@@ -712,6 +748,7 @@ export function OverlayProvider({
 						<div className="palette-search">
 							<Icon name="search" />
 							<input
+								ref={paletteInput}
 								data-autofocus
 								role="combobox"
 								aria-label="find a thread or action"
@@ -724,7 +761,7 @@ export function OverlayProvider({
 										: undefined
 								}
 								value={query}
-								placeholder="Search threads and actions…"
+								placeholder={searchPlaceholder}
 								onChange={event => {
 									setQuery(event.target.value);
 									setSelectedId(null);
@@ -760,6 +797,41 @@ export function OverlayProvider({
 								<Icon name="close" />
 							</button>
 						</div>
+						{threadScopeProjectName && (
+							<div
+								className="palette-scope"
+								role={canSearchAllProjects ? 'group' : undefined}
+								aria-label={
+									canSearchAllProjects ? 'thread search scope' : undefined
+								}
+							>
+								<span className="palette-scope-label">
+									{canSearchAllProjects
+										? 'Threads'
+										: `Searching threads in ${threadScopeProjectName}`}
+								</span>
+								{canSearchAllProjects && (
+									<div className="palette-scope-options">
+										<button
+											type="button"
+											className="palette-scope-button"
+											aria-pressed={!searchAllProjects}
+											onClick={() => changeThreadScope('project')}
+										>
+											{threadScopeProjectName}
+										</button>
+										<button
+											type="button"
+											className="palette-scope-button"
+											aria-pressed={searchAllProjects}
+											onClick={() => changeThreadScope('all')}
+										>
+											All projects
+										</button>
+									</div>
+								)}
+							</div>
+						)}
 						{filtered.length ? (
 							<div
 								id="palette-results"
@@ -823,12 +895,34 @@ export function OverlayProvider({
 															</span>
 														)}
 													</span>
+													{result.kind === 'thread' && result.projectName && (
+														<span className="palette-project">
+															{result.projectName}
+														</span>
+													)}
 													{result.shortcut && <kbd>{result.shortcut}</kbd>}
 												</div>
 											);
 										})}
 									</div>
 								))}
+							</div>
+						) : searchAllProjects ? (
+							<div className="palette-empty">
+								<p role="status">
+									{loadingAllThreads
+										? 'Searching all projects…'
+										: 'No matches in all projects'}
+								</p>
+							</div>
+						) : threadScopeProjectName ? (
+							<div className="palette-empty">
+								<p role="status">No matches in {threadScopeProjectName}</p>
+								{canSearchAllProjects && (
+									<Button onClick={() => changeThreadScope('all')}>
+										Search all projects
+									</Button>
+								)}
 							</div>
 						) : (
 							<p className="palette-empty" role="status">

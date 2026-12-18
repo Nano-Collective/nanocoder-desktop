@@ -98,6 +98,7 @@ import {threadComposerState} from '@/renderer/thread-composer-state';
 import {ThreadDetails} from '@/renderer/thread-details';
 import {type ThreadDialogData, ThreadDialogs} from '@/renderer/thread-dialogs';
 import {
+	allProjectsThreadSearchPalette,
 	importPalette,
 	threadPalette,
 	threadSearchPalette,
@@ -1252,6 +1253,63 @@ export function App() {
 		projectId: string;
 		action: string;
 	} | null>(null);
+	const [allProjectThreads, setAllProjectThreads] = useState<ThreadInfo[]>([]);
+	const [loadingAllThreads, setLoadingAllThreads] = useState(false);
+	const allThreadsRequest = useRef(0);
+	const onThreadSearchScopeChange = (scope: 'project' | 'all') => {
+		const request = ++allThreadsRequest.current;
+		if (scope !== 'all') {
+			setAllProjectThreads([]);
+			setLoadingAllThreads(false);
+			return;
+		}
+		const others = projectControls.projects.filter(
+			project => project.id !== projectId,
+		);
+		if (others.length === 0) {
+			setAllProjectThreads([]);
+			setLoadingAllThreads(false);
+			return;
+		}
+		setLoadingAllThreads(true);
+		void Promise.all(
+			others.flatMap(project => [
+				window.desktop.listThreads({
+					projectId: project.id,
+					archiveState: 'active',
+				}),
+				window.desktop.listThreads({
+					projectId: project.id,
+					archiveState: 'archived',
+				}),
+			]),
+		)
+			.then(results => {
+				if (allThreadsRequest.current !== request) return;
+				const rows: ThreadInfo[] = [];
+				for (const result of results) {
+					if (result.ok) rows.push(...result.value);
+				}
+				setAllProjectThreads(rows);
+			})
+			.finally(() => {
+				if (allThreadsRequest.current === request) setLoadingAllThreads(false);
+			});
+	};
+	const openAllProjectsThread = (targetProjectId: string, threadId: string) => {
+		if (targetProjectId === projectId) {
+			openPaletteThread(threadId);
+			return;
+		}
+		const target = projectControls.projects.find(
+			project => project.id === targetProjectId,
+		);
+		if (!target || target.availability !== 'available') return;
+		setCollapsedProject(null);
+		projectControls.onOpen(targetProjectId, () => {
+			setDestination({projectId: targetProjectId, action: threadId});
+		});
+	};
 	const goToChat = useEffectEvent((action: string) => {
 		if (action === 'new') onNew();
 		else if (action === 'archives') {
@@ -1807,12 +1865,29 @@ export function App() {
 					/>
 				)
 			}
+			threadScopeProjectName={currentProject?.displayName}
+			canSearchAllProjects={
+				Boolean(projectId) && projectControls.projects.length > 1
+			}
+			loadingAllThreads={loadingAllThreads}
+			onThreadSearchScopeChange={onThreadSearchScopeChange}
 			threads={threadSearchPalette({
 				projectId,
 				threads: workspace.threads,
 				activeThreadId: workspace.activeThreadId,
 				pending,
 				onOpen: openPaletteThread,
+			})}
+			allThreads={allProjectsThreadSearchPalette({
+				projects: projectControls.projects,
+				threads: [
+					...workspace.threads,
+					...allProjectThreads.filter(row => row.projectId !== projectId),
+				],
+				activeProjectId: projectId,
+				activeThreadId: workspace.activeThreadId,
+				pending,
+				onOpen: openAllProjectsThread,
 			})}
 			actions={[
 				...threadPalette({

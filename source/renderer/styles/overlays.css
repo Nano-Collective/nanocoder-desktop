@@ -333,8 +333,62 @@ body:has(.thread-open[data-menu-anchor])
 }
 
 .dialog-shell--palette .palette-search,
+.dialog-shell--palette .palette-scope,
 .dialog-shell--palette .overlay-hint {
 	flex: none;
+}
+
+.palette-scope {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-sm);
+	margin-top: 6px;
+	padding: 0 2px;
+}
+
+.palette-scope-label {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-meta-font-size);
+	line-height: 1.5;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.palette-scope-options {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.palette-scope-button {
+	max-width: 190px;
+	overflow: hidden;
+	padding: 3px 9px;
+	border: 1px solid var(--colors-stroke-soft);
+	border-radius: var(--rounded-sm);
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	font: inherit;
+	font-size: var(--typography-meta-font-size);
+	line-height: 1.4;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.palette-scope-button:hover {
+	color: var(--colors-on-surface);
+	border-color: var(--colors-stroke);
+}
+
+.palette-scope-button[aria-pressed="true"] {
+	border-color: var(--colors-stroke);
+	background: var(--components-palette-row-selected-background-color);
+	color: var(--components-palette-row-selected-text-color);
 }
 
 .palette-results {
@@ -432,12 +486,25 @@ body:has(.thread-open[data-menu-anchor])
 }
 
 .palette-current,
-.palette-reason {
+.palette-reason,
+.palette-project {
 	color: var(--colors-on-surface-muted);
 	font-size: 13px;
 }
 
+.palette-project {
+	max-width: 140px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .palette-empty {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-sm);
 	margin: 10px 0 0;
 	padding: 12px 14px;
 	border-radius: var(--rounded-md);
@@ -445,6 +512,10 @@ body:has(.thread-open[data-menu-anchor])
 	color: var(--colors-on-surface-muted);
 	font-size: 13px;
 	line-height: 1.6;
+}
+
+.palette-empty p {
+	margin: 0;
 }
 
 .overlay-hint {

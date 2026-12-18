@@ -124,22 +124,35 @@ test('a title query groups active and archived threads before matching actions',
 	);
 });
 
-test('palette title matching is a case-insensitive substring, not action keyword matching', t => {
+test('palette title matching matches words in any order without case sensitivity or action keywords', t => {
 	const threads = [
 		{
-			...action('thread-open-a', 'Review the parser'),
+			...action('thread-open-a', 'Review the parser', 'hidden-keyword'),
+			archived: false,
+			current: false,
+		},
+		{
+			...action('thread-open-b', 'Tide cache refactor'),
 			archived: false,
 			current: false,
 		},
 	];
+	for (const query of ['THE PAR', 'parser review', '  review   parser  ']) {
+		t.deepEqual(
+			filterPalette([], threads, query)
+				.flatMap(group => group.results)
+				.map(result => result.id),
+			['thread-open-a'],
+		);
+	}
 	t.deepEqual(
-		filterPalette([], threads, 'THE PAR')
+		filterPalette([], threads, 'Tide refactor')
 			.flatMap(group => group.results)
 			.map(result => result.id),
-		['thread-open-a'],
+		['thread-open-b'],
 	);
-	t.deepEqual(filterPalette([], threads, 'parser review'), []);
-	t.deepEqual(filterPalette([], threads, 'missing'), []);
+	t.deepEqual(filterPalette([], threads, 'Tide missing'), []);
+	t.deepEqual(filterPalette([], threads, 'hidden-keyword'), []);
 });
 
 test('a project without threads keeps matching actions and an honest empty result', t => {

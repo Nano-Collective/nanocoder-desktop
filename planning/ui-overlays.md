@@ -1,7 +1,7 @@
 # Workspace overlays
 
 - Status: implemented for U.12 in issue #17
-- Last updated: 2026-12-04
+- Last updated: 2026-12-18
 
 Visual design: see [`DESIGN.md`](../DESIGN.md).
 
@@ -32,15 +32,21 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
   unavailable rows so their reasons can be read. Enter runs the selected
   available action.
 - With a non-empty query, the renderer also searches the current project's
-  thread titles by case-insensitive substring. Results are grouped as active
-  threads, archived threads and matching actions, in that order. The selected
-  thread is marked as current; opening it changes selection only and does not
-  rename, archive or create anything. A single flattened result order drives
-  arrow-key movement, pointer highlighting and Enter, including across group
-  boundaries. Archived results appear only for a non-empty matching query.
-  The highlighted result follows its identity through live title, order and
-  archive changes; if it disappears, selection returns to the first result.
-  Greek final and medial sigma are equivalent when matching titles.
+  thread titles by case-insensitive words in any order. When a project is open,
+  the search input and empty state name that project, and when more than one
+  project is saved the scope control and empty state offer an **All projects**
+  search. **All projects** searches local thread metadata (titles only, never
+  conversation bodies) across saved projects and labels each matching thread
+  with its project; opening a thread in another project switches to that
+  project and opens the thread. Results are grouped as active threads, archived
+  threads and matching actions, in that order. The selected thread is marked as
+  current; opening it changes selection only and does not rename, archive or
+  create anything. A single flattened result order drives arrow-key movement,
+  pointer highlighting and Enter, including across group boundaries. Archived
+  results appear only for a non-empty matching query. The highlighted result
+  follows its identity through live title, order and archive changes; if it
+  disappears, selection returns to the first result. Greek final and medial
+  sigma are equivalent when matching titles.
 - Opening an active thread closes the palette and focuses the editable composer
   after selection settles. Opening an archived thread keeps it archived and
   focuses the conversation region instead. Escape still closes the palette and
@@ -162,7 +168,8 @@ disabled refusal, focus return and notification timing.
 `e2e/overlays.e2e.ts` covers built-app keyboard actions, settings persistence,
 native picker cancellation, unavailable-runtime refusal, all three widths in
 both themes, reduced motion and notification focus/live-region behaviour.
-`e2e/palette-threads.e2e.ts` covers current-project title search, active and
+`e2e/palette-threads.e2e.ts` covers current-project and all-projects title
+search, any-order word matching, scoped empty states, active and
 archived groups, pointer/arrow selection, Enter, Escape, composer or
 conversation focus, empty-query action behaviour and command keywords.
 The same suite covers the modal running-turn notice, approval shortcut ownership,

@@ -1,6 +1,6 @@
 import type {PaletteAction, PaletteThread} from '@/renderer/overlay-model';
 import {threadActionReason} from '@/renderer/thread-actions';
-import type {ThreadInfo} from '@/shared/ipc';
+import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 
 interface ThreadControls {
 	projectId: string | null;
@@ -53,6 +53,45 @@ export function threadSearchPalette(controls: {
 				? 'another thread request is pending'
 				: undefined,
 			run: () => controls.onOpen(thread.id),
+		}));
+}
+
+export function allProjectsThreadSearchPalette(controls: {
+	projects: readonly ProjectInfo[];
+	threads: readonly ThreadInfo[];
+	activeProjectId: string | null;
+	activeThreadId: string | null;
+	pending: boolean;
+	onOpen(projectId: string, threadId: string): void;
+}): PaletteThread[] {
+	const projectsById = new Map(
+		controls.projects.map(project => [project.id, project]),
+	);
+	return controls.threads
+		.flatMap((thread, index) => {
+			const project = projectsById.get(thread.projectId);
+			return project ? [{thread, project, index}] : [];
+		})
+		.sort(
+			(a, b) =>
+				b.thread.lastActivityAt.localeCompare(a.thread.lastActivityAt) ||
+				a.index - b.index,
+		)
+		.map(({thread, project}) => ({
+			id: `thread-open-${thread.id}`,
+			label: thread.title,
+			projectName: project.displayName,
+			icon: thread.archiveState === 'archived' ? 'archive' : 'thread',
+			archived: thread.archiveState === 'archived',
+			current:
+				thread.projectId === controls.activeProjectId &&
+				thread.id === controls.activeThreadId,
+			disabledReason: controls.pending
+				? 'another thread request is pending'
+				: project.availability !== 'available'
+					? `folder ${project.availability}`
+					: undefined,
+			run: () => controls.onOpen(thread.projectId, thread.id),
 		}));
 }
 

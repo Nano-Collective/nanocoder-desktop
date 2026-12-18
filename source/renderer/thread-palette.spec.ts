@@ -1,11 +1,12 @@
 import test from 'ava';
 import {filterActions, runAction} from '@/renderer/overlay-model';
 import {
+	allProjectsThreadSearchPalette,
 	importPalette,
 	threadPalette,
 	threadSearchPalette,
 } from '@/renderer/thread-palette';
-import type {ThreadInfo} from '@/shared/ipc';
+import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 
 const thread: ThreadInfo = {
 	id: '22222222-2222-4222-8222-222222222222',
@@ -213,4 +214,104 @@ test('pending thread requests disable search results without hiding them', t => 
 	});
 	t.is(result?.disabledReason, 'another thread request is pending');
 	t.false(runAction(result));
+});
+
+test('all-projects thread search labels threads with their project, sorts by recency and guards unavailable projects', t => {
+	const tide: ProjectInfo = {
+		id: thread.projectId,
+		displayName: 'tide',
+		canonicalRoot: '/fixture/tide',
+		trusted: true,
+		availability: 'available',
+		lastOpenedAt: '2026-10-29T00:00:00.000Z',
+	};
+	const kite: ProjectInfo = {
+		id: '44444444-4444-4444-8444-444444444444',
+		displayName: 'kite',
+		canonicalRoot: '/fixture/kite',
+		trusted: true,
+		availability: 'available',
+		lastOpenedAt: '2026-10-29T00:00:00.000Z',
+	};
+	const gone: ProjectInfo = {
+		id: '55555555-5555-4555-8555-555555555555',
+		displayName: 'gone',
+		canonicalRoot: '/fixture/gone',
+		trusted: true,
+		availability: 'missing',
+		lastOpenedAt: '2026-10-28T00:00:00.000Z',
+	};
+	const kiteThread: ThreadInfo = {
+		...thread,
+		id: '66666666-6666-4666-8666-666666666666',
+		projectId: kite.id,
+		title: 'Kite cache triage',
+		lastActivityAt: '2026-10-30T00:00:00.000Z',
+	};
+	const goneThread: ThreadInfo = {
+		...thread,
+		id: '77777777-7777-4777-8777-777777777777',
+		projectId: gone.id,
+		title: 'Archived gone cache',
+		archiveState: 'archived',
+		lastActivityAt: '2026-10-27T00:00:00.000Z',
+	};
+	const orphanThread: ThreadInfo = {
+		...thread,
+		id: '88888888-8888-4888-8888-888888888888',
+		projectId: 'unknown-project',
+		title: 'Orphan cache',
+	};
+	const opened: Array<[string, string]> = [];
+	const results = allProjectsThreadSearchPalette({
+		projects: [tide, kite, gone],
+		threads: [thread, kiteThread, goneThread, orphanThread],
+		activeProjectId: tide.id,
+		activeThreadId: thread.id,
+		pending: false,
+		onOpen: (projectId, threadId) => opened.push([projectId, threadId]),
+	});
+	t.deepEqual(
+		results.map(item => ({
+			id: item.id,
+			label: item.label,
+			projectName: item.projectName,
+			archived: item.archived,
+			current: item.current,
+			disabledReason: item.disabledReason,
+		})),
+		[
+			{
+				id: `thread-open-${kiteThread.id}`,
+				label: 'Kite cache triage',
+				projectName: 'kite',
+				archived: false,
+				current: false,
+				disabledReason: undefined,
+			},
+			{
+				id: `thread-open-${thread.id}`,
+				label: 'fixture thread',
+				projectName: 'tide',
+				archived: false,
+				current: true,
+				disabledReason: undefined,
+			},
+			{
+				id: `thread-open-${goneThread.id}`,
+				label: 'Archived gone cache',
+				projectName: 'gone',
+				archived: true,
+				current: false,
+				disabledReason: 'folder missing',
+			},
+		],
+	);
+	t.true(runAction(results[0]));
+	t.true(runAction(results[1]));
+	t.false(runAction(results[2]));
+	t.deepEqual(opened, [
+		[kite.id, kiteThread.id],
+		[tide.id, thread.id],
+	]);
 });

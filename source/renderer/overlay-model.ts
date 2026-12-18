@@ -24,6 +24,7 @@ export interface PaletteAction {
 export interface PaletteThread extends PaletteAction {
 	archived: boolean;
 	current: boolean;
+	projectName?: string;
 }
 
 type PaletteResult =
@@ -138,8 +139,11 @@ export function filterPalette(
 		];
 	const fold = (value: string) =>
 		value.toLocaleLowerCase().replaceAll('ς', 'σ');
-	const text = fold(query.trim());
-	const matches = threads.filter(thread => fold(thread.label).includes(text));
+	const words = fold(query.trim()).split(/\s+/);
+	const matches = threads.filter(thread => {
+		const label = fold(thread.label);
+		return words.every(word => label.includes(word));
+	});
 	const groups: PaletteGroup[] = [
 		{
 			id: 'active-threads',
