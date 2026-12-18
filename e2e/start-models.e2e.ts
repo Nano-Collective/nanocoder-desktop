@@ -260,7 +260,11 @@ test('CHAT-10 graphical provider setup allows manual entry after empty discovery
 test('CHAT-10 a graphical provider preset needs only the API key', async () => {
 	await app.evaluate(({dialog}) => {
 		dialog.showMessageBox = (async options => ({
-			response: JSON.stringify(options).includes('sample-password') ? 0 : 1,
+			response:
+				JSON.stringify(options).includes('count towards usage') &&
+				!JSON.stringify(options).includes('sample-password')
+					? 1
+					: 0,
 			checkboxChecked: false,
 		})) as typeof dialog.showMessageBox;
 	});
@@ -277,6 +281,17 @@ test('CHAT-10 a graphical provider preset needs only the API key', async () => {
 	await expect(key).toBeFocused();
 	await expect(setup.getByLabel('Provider name')).toBeHidden();
 	await expect(setup.getByText('first-default', {exact: true})).toBeVisible();
+	await key.fill('   ');
+	await key.press('Enter');
+	await expect(key).toHaveAttribute('aria-invalid', 'true');
+	await expect(key).toHaveAccessibleDescription('Enter a valid API key.');
+	await key.fill('invalid-sample-password');
+	await key.press('Enter');
+	await expect(setup.getByRole('alert')).toContainText('rejected the API key');
+	await expect(key).toBeFocused();
+	await expect(key).toHaveAccessibleDescription(/rejected the API key/);
+	await expect(key).toHaveValue('invalid-sample-password');
+	await expectValue(provider, 'a');
 	await key.fill('sample-password');
 	await key.press('Enter');
 	await expect(setup.getByRole('status')).toContainText(

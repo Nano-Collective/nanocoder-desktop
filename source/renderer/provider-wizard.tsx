@@ -19,6 +19,19 @@ const scopes = {
 	project: 'This project',
 	session: 'Until Nanocoder stops',
 };
+const verificationMessages = {
+	credentials:
+		'The provider rejected the API key. Check the key and try again.',
+	permission:
+		'Access denied. Check the key permissions or choose a different model.',
+	quota:
+		'The provider reported a usage limit. Check your balance or try again later.',
+	model:
+		'The provider could not use the first model. Check the endpoint and model ID.',
+	connection: 'Could not reach the provider. Check the endpoint and try again.',
+	response:
+		'The response did not match the selected API type. Check the endpoint and API type.',
+};
 const choices = {
 	serviceTier: ['flex', 'priority'],
 	reasoningEffort: ['xhigh', 'high', 'medium', 'low', 'minimal', 'none'],
@@ -29,7 +42,9 @@ function Field({
 	field,
 	answers,
 	change,
+	errorId,
 }: {
+	errorId?: string;
 	field: ProviderTemplate['fields'][number];
 	answers: Answers;
 	change: (key: keyof Answers, value: string) => void;
@@ -62,6 +77,8 @@ function Field({
 					type={
 						name === 'apiKey' ? 'password' : name === 'baseUrl' ? 'url' : 'text'
 					}
+					aria-invalid={errorId ? true : undefined}
+					aria-describedby={errorId}
 					required={required || name === 'providerName' || name === 'baseUrl'}
 					maxLength={name === 'providerName' ? 80 : 4096}
 					autoComplete="off"
@@ -97,6 +114,7 @@ export function ProviderWizard({
 	const dialog = React.useRef<HTMLDialogElement>(null);
 	const [templates, setTemplates] = React.useState<ProviderTemplate[]>([]);
 
+	const [keyVerification, setKeyVerification] = React.useState(false);
 	const [step, setStep] = React.useState(0);
 	const [template, choose] = React.useState<ProviderTemplate>();
 	const [query, search] = React.useState('');
@@ -107,7 +125,9 @@ export function ProviderWizard({
 	const modelInput = React.useRef<HTMLInputElement>(null);
 	const [found, setFound] = React.useState<string[] | null>(null);
 	const [busy, setBusy] = React.useState(false);
-	const [error, setError] = React.useState('');
+	const [error, setError] = React.useState<string | {key: string}>('');
+	const keyError = typeof error === 'object' ? error.key : '';
+	const keyErrorId = React.useId();
 	const [saved, setSaved] = React.useState('');
 	const {projectId} = controls;
 	const sessionKey = !!answers.apiKey && !env;
@@ -145,12 +165,14 @@ export function ProviderWizard({
 					failed();
 					return;
 				}
-				if (dialog.current?.isConnected)
+				if (dialog.current?.isConnected) {
+					setKeyVerification(!!result.value.keyVerification);
 					setTemplates(
 						[...result.value.templates].sort(
 							(a, b) => Number(b.id === 'custom') - Number(a.id === 'custom'),
 						),
 					);
+				}
 			})
 			.catch(failed);
 	}, [projectId]);
@@ -166,6 +188,16 @@ export function ProviderWizard({
 					: '.setup-body input';
 		dialog.current?.querySelector<HTMLElement>(selector)?.focus();
 	}, [step, templates, saved, preset]);
+	React.useEffect(() => {
+		if (!error || busy) return;
+		const el = dialog.current;
+		if (keyError) {
+			el?.querySelector<HTMLInputElement>('input[type="password"]')?.select();
+			if (env)
+				el?.querySelector<HTMLInputElement>('.setup-check input')?.focus();
+		}
+		el?.querySelector('[role="alert"]')?.scrollIntoView({block: 'nearest'});
+	}, [error, busy, keyError, env]);
 	function move(next: number) {
 		setStep(next);
 		search('');
@@ -206,6 +238,12 @@ export function ProviderWizard({
 	}
 	async function request(action: Input['action']) {
 		if (!template || busy) return;
+		if (action === 'save' && (sessionKey || envKey) && !keyVerification) {
+			setError(
+				'Update Nanocoder to a version that can verify API keys, then reopen the project.',
+			);
+			return;
+		}
 		setError('');
 		setBusy(true);
 		try {
@@ -229,7 +267,22 @@ export function ProviderWizard({
 				return;
 			}
 			const reply = result.value;
-			if (!reply || !('models' in reply)) return;
+			if (!reply) return;
+			if ('verificationError' in reply) {
+				const reason = reply.verificationError;
+				if (reason === 'credentials' || reason === 'permission') move(1);
+				if (reason === 'credentials') {
+					setError({
+						key: env
+							? 'The environment key failed. Uncheck Use ' +
+								template.environment +
+								' to try another key.'
+							: verificationMessages.credentials,
+					});
+				} else setError(verificationMessages[reason]);
+				return;
+			}
+			if (!('models' in reply)) return;
 			if (action === 'discover') {
 				setFound(reply.models);
 				search('');
@@ -272,6 +325,10 @@ export function ProviderWizard({
 	function advance(editModels = false) {
 		if (busy || !template) return;
 		if (step === 1) {
+			if (sessionKey && !answers.apiKey?.trim()) {
+				setError({key: 'Enter a valid API key.'});
+				return;
+			}
 			if (!/^[\p{L}\p{N}][\p{L}\p{N} _./():+@-]{0,79}$/u.test(name)) {
 				setError('Enter a provider name starting with a letter or number.');
 				return;
@@ -385,7 +442,7 @@ export function ProviderWizard({
 						))}
 					</ol>
 				)}
-				<div className="setup-body" key={step}>
+				<div className="setup-body" key={step} inert={busy && finalStep}>
 					{saved ? (
 						<p role="status">
 							<Check size={16} aria-hidden />
@@ -454,6 +511,8 @@ export function ProviderWizard({
 								<label className="setup-check">
 									<input
 										type="checkbox"
+										aria-invalid={keyError ? true : undefined}
+										aria-describedby={keyError ? keyErrorId : undefined}
 										checked={env}
 										onChange={e => {
 											setEnv(e.target.checked);
@@ -463,7 +522,19 @@ export function ProviderWizard({
 									Use {template.environment}
 								</label>
 							)}
-							{key && !env && renderField(key)}
+							{key && !env && (
+								<Field
+									field={key}
+									answers={answers}
+									change={change}
+									errorId={keyError ? keyErrorId : undefined}
+								/>
+							)}
+							{keyError && (
+								<p role="alert" id={keyErrorId}>
+									{keyError}
+								</p>
+							)}
 							{sessionKey && (
 								<p>This key stays in memory until Nanocoder stops.</p>
 							)}
@@ -683,7 +754,7 @@ export function ProviderWizard({
 							</p>
 						</>
 					)}
-					{error && <p role="alert">{error}</p>}
+					{typeof error === 'string' && error && <p role="alert">{error}</p>}
 				</div>
 				<footer>
 					{step > 0 && !saved && (
@@ -702,7 +773,9 @@ export function ProviderWizard({
 						<Button type="submit" disabled={busy}>
 							{finalStep
 								? busy
-									? 'Adding…'
+									? sessionKey || envKey
+										? 'Checking…'
+										: 'Adding…'
 									: 'Add provider'
 								: step === 2
 									? 'Review'

@@ -821,11 +821,18 @@ export function registerIpcHandlers(
 							? 'only until Nanocoder stops'
 							: 'in your user settings for all projects';
 				const endpoint = request?.answers.baseUrl || request?.template;
+				const check =
+					request?.action === 'save' && request.answers.apiKey
+						? 'Test the API key with a short request to ' +
+							models?.split(',')[0] +
+							' before saving. This may count towards usage. '
+						: '';
 				const detail = discover
 					? 'Request available models from ' +
 						endpoint +
 						' using the supplied credentials.'
-					: 'Save ' +
+					: check +
+						'Save ' +
 						models +
 						' ' +
 						scope +

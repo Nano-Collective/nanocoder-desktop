@@ -152,6 +152,7 @@ createInterface({input: process.stdin}).on('line', line => {
 			send({
 				id,
 				result: {
+					keyVerification: true,
 					templates: [
 						{
 							id: 'openai',
@@ -192,7 +193,15 @@ createInterface({input: process.stdin}).on('line', line => {
 				},
 			});
 		} else {
-			const {model, providerName} = params.answers;
+			const {model, providerName, apiKey} = params.answers;
+			if (!!apiKey !== (params.verifyKey === true)) {
+				send({id, error: {code: -32602, message: 'Invalid verification mode'}});
+				return;
+			}
+			if (apiKey === 'invalid-sample-password') {
+				send({id, result: {verificationError: 'credentials'}});
+				return;
+			}
 			const models = model.split(',');
 			added.set(providerName, models);
 			send({id, result: {added: providerName, models}});

@@ -248,6 +248,24 @@ test('CHAT-10 a graphical setup can start a turn using the second model without 
 		'templates' in templates &&
 			templates.templates.some(item => item.id === 'custom'),
 	);
+	const verify = 'templates' in templates && templates.keyVerification;
+	if (verify) {
+		const failure = await connection.providerSetup({
+			action: 'save',
+			scope: 'session',
+			template: 'custom',
+			answers: {
+				providerName: 'Fixture session',
+				baseUrl: provider.baseUrl,
+				model: 'alpha,bravo',
+				apiKey: 'rejected-fixture-key',
+			},
+		});
+		t.deepEqual(failure, {verificationError: 'credentials'});
+		t.false(
+			(await connection.listModels?.())?.providers.includes('Fixture session'),
+		);
+	}
 	for (const scope of ['user', 'session', 'project'] as const) {
 		const name = 'Fixture ' + scope;
 		const result = await connection.providerSetup({
@@ -258,10 +276,17 @@ test('CHAT-10 a graphical setup can start a turn using the second model without 
 				providerName: name,
 				baseUrl: provider.baseUrl,
 				model: 'alpha,bravo',
-				...(scope === 'session' ? {apiKey: 'synthetic-key'} : {}),
+				...(scope === 'session' && verify ? {apiKey: 'synthetic-key'} : {}),
 			},
 		});
 		t.deepEqual(result, {added: name, models: ['alpha', 'bravo']});
+		if (scope === 'session' && verify) {
+			const probe = provider.requests.at(-1);
+			t.is(probe?.model, 'alpha');
+			t.is(probe?.stream, false);
+			t.deepEqual(probe?.messages, [{role: 'user', content: 'Reply OK'}]);
+			t.falsy(probe?.tools);
+		}
 		t.deepEqual((await connection.listModels?.(name))?.models, [
 			'alpha',
 			'bravo',

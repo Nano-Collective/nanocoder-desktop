@@ -1064,12 +1064,16 @@ export async function connectNanocoder(
 		...(agent.capabilities.providerSetup
 			? {
 					providerSetup: async (request: ProviderSetupRequest) => {
+						const verify =
+							request.action === 'save' && !!request.answers.apiKey;
 						const result = providerSetupResult.parse(
 							await connection.agent.request('_nanocoder/providers/setup', {
 								...request,
+								...(verify ? {verifyKey: true} : {}),
 								cwd: options.root,
 							}),
 						);
+						if (verify && 'verificationError' in result) return result;
 						if (
 							request.action === 'templates'
 								? 'templates' in result

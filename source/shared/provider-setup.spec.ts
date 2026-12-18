@@ -43,3 +43,24 @@ test('CHAT-10 discovery results must contain only model IDs and expected metadat
 	])
 		t.false(providerSetupResult.safeParse(reply).success);
 });
+
+test('CHAT-10 only known verification failures can reach the wizard', t => {
+	t.true(
+		providerSetupResult.safeParse({verificationError: 'credentials'}).success,
+	);
+	for (const reply of [
+		{verificationError: 'raw upstream message'},
+		{verificationError: 'credentials', details: 'secret'},
+		{verificationError: 'credentials', added: 'test', models: ['test']},
+	])
+		t.false(providerSetupResult.safeParse(reply).success);
+	t.false(
+		providerSetupRequest.safeParse({
+			action: 'save',
+			template: 'custom',
+			scope: 'session',
+			answers: {apiKey: 'test'},
+			verifyKey: true,
+		}).success,
+	);
+});

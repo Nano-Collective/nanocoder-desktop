@@ -76,7 +76,20 @@ export const providerSetupRequest = z.discriminatedUnion('action', [
 ]);
 export const modelId = /^[a-zA-Z0-9][a-zA-Z0-9._:+/@-]{0,199}$/;
 export const providerSetupResult = z.union([
-	z.strictObject({templates: z.array(template).max(100)}),
+	z.strictObject({
+		templates: z.array(template).max(100),
+		keyVerification: z.literal(true).optional(),
+	}),
+	z.strictObject({
+		verificationError: z.enum([
+			'credentials',
+			'permission',
+			'quota',
+			'model',
+			'connection',
+			'response',
+		]),
+	}),
 	z.strictObject({
 		models: z.array(z.string().regex(modelId)).max(2000),
 		added: text.optional(),
