@@ -4,6 +4,7 @@ import {
 	type AttachmentStore,
 	addAttachment,
 	chips,
+	clearSentAttachments,
 	MAX_ATTACHMENTS,
 	type PendingAttachment,
 	promptAttachments,
@@ -149,10 +150,11 @@ export function SideChat({
 			}
 			if (!input.current) return;
 
+			const sent = attached;
 			setDraft(current => (current === draft ? '' : current));
 			const result = await controls
 				.send(
-					attached.length ? promptAttachments(attached) : undefined,
+					sent.length ? promptAttachments(sent) : undefined,
 					draft,
 					undefined,
 					start.controls ? start.startFor(draftKey) : undefined,
@@ -160,7 +162,8 @@ export function SideChat({
 				.catch(() => null);
 			if (result?.ok) {
 				start.forget(draftKey);
-				setAttachments({});
+				if (sent.length)
+					setAttachments(store => clearSentAttachments(store, draftKey, sent));
 			} else {
 				setDraft(current => current || draft);
 				setError(result?.error.message ?? 'Could not send the message.');

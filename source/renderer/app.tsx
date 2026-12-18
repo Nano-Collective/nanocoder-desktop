@@ -17,6 +17,7 @@ import {
 	attachmentKey,
 	chips,
 	clearAttachments,
+	clearSentAttachments,
 	forgetProjectAttachments,
 	labelFor,
 	MAX_ATTACHMENTS,
@@ -921,9 +922,10 @@ export function App() {
 		) {
 			if (startModels.loading) return;
 			const key = attachKey;
+			const sent = attached;
 			void controls
 				.send(
-					attached.length ? promptAttachments(attached) : undefined,
+					sent.length ? promptAttachments(sent) : undefined,
 					undefined,
 					undefined,
 					startModels.controls && workspace.activeThreadId
@@ -933,9 +935,8 @@ export function App() {
 				.then(result => {
 					if (result?.ok && workspace.activeThreadId)
 						startModels.forget(workspace.activeThreadId);
-					// Attached context goes with one message only, then it is forgotten.
-					if (result?.ok && key)
-						setAttachments(current => clearAttachments(current, key));
+					if (result?.ok && key && sent.length)
+						setAttachments(current => clearSentAttachments(current, key, sent));
 				});
 		}
 	};

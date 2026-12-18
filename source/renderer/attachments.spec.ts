@@ -4,6 +4,7 @@ import {
 	attachmentKey,
 	chips,
 	clearAttachments,
+	clearSentAttachments,
 	forgetProjectAttachments,
 	labelFor,
 	MAX_ATTACHMENTS,
@@ -148,4 +149,33 @@ test('CHAT-16 editing replaces one image in its own draft even at capacity', t =
 	t.is(store.a[0], original);
 	t.is(replaceImage(next, 'a', original, edited), next);
 	t.is(replaceImage(next, 'missing', edited, edited), next);
+});
+
+test('CHAT-16 clearing sent attachments keeps files added during a running turn', t => {
+	const one = attachmentKey('p', 'a');
+	const two = attachmentKey('p', 'b');
+	const first = file('a.ts');
+	const added = file('notes.txt');
+	let store = addAttachment({}, one, first);
+	store = addAttachment(store, two, file('other.ts'));
+
+	const afterTextTurn = addAttachment({}, one, added);
+	t.is(clearSentAttachments(afterTextTurn, one, []), afterTextTurn);
+
+	const duringTurn = addAttachment(store, one, added);
+	const afterTurn = clearSentAttachments(duringTurn, one, [first]);
+	t.deepEqual(afterTurn[one], [added]);
+	t.deepEqual(afterTurn[two], [file('other.ts')]);
+
+	const reattached = addAttachment(
+		removeAttachment(store, one, chips(store[one])[0].id),
+		one,
+		file('a.ts'),
+	);
+	t.is(clearSentAttachments(reattached, one, [first]), reattached);
+
+	const finished = clearSentAttachments(afterTurn, one, [added]);
+	t.false(one in finished);
+	t.deepEqual(finished[two], [file('other.ts')]);
+	t.is(clearSentAttachments(finished, one, [added]), finished);
 });

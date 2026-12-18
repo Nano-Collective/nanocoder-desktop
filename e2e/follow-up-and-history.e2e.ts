@@ -794,3 +794,129 @@ test('CHAT-08 CHAT-16 Linux basic storage preserves replay and live recall witho
 		{edits: [savePrompts, replayPrompts], linuxPasswordStore: 'basic'},
 	);
 });
+const holdFilesTurn: FixtureEdit = {
+	from: 'async function filesFixture(id, params) {\n\tconst {sessionId} = params;',
+	to: `async function filesFixture(id, params) {
+	const {sessionId} = params;
+	if (existsSync('.fake-hold-turn')) {
+		say(sessionId, 'Working on fixture turn.\\n');
+		let cancelled = false;
+		await new Promise(resolve => {
+			let done = false;
+			let watcher;
+			const finish = () => {
+				if (done) return;
+				done = true;
+				watcher?.close();
+				cancellations.delete(sessionId);
+				resolve();
+			};
+			cancellations.set(sessionId, () => {
+				cancelled = true;
+				finish();
+			});
+			watcher = watch('.', {persistent: false}, () => {
+				if (existsSync('.fake-release-turn')) finish();
+			});
+			if (existsSync('.fake-release-turn')) finish();
+		});
+		if (cancelled) {
+			send({id, result: {stopReason: 'cancelled'}});
+			return;
+		}
+	}`,
+};
+
+test('CHAT-16 CHAT-17 attachments added during a turn survive completion and cancellation and stay off queued follow-ups', async () => {
+	await withProject(
+		'files',
+		async ({page}, folder) => {
+			writeFileSync(
+				path.join(folder, 'notes.txt'),
+				'draft attachment fixture\n',
+			);
+			writeFileSync(path.join(folder, 'extra.txt'), 'second draft file\n');
+			const hold = path.join(folder, '.fake-hold-turn');
+			const release = path.join(folder, '.fake-release-turn');
+			const conversation = page.getByRole('list', {
+				name: 'conversation',
+				exact: true,
+			});
+			const attachments = () =>
+				page.getByRole('list', {
+					name: 'attached to your next message',
+					exact: true,
+				});
+			const fileItem = (name: string) =>
+				page.getByRole('tree', {name: 'project files'}).getByRole('treeitem', {
+					name: new RegExp(`^${name.replace('.', '\\.')}`),
+				});
+
+			await openWorkbenchTab(page, 'files');
+			await expect(fileItem('notes.txt')).toBeVisible();
+
+			writeFileSync(hold, '1');
+			await enter(page, 'First text turn');
+			await expect(cancel(page)).toBeEnabled();
+			await fileItem('notes.txt').focus();
+			await page.keyboard.press('Shift+Enter');
+			await expect(attachments().getByText('notes.txt')).toBeVisible();
+
+			writeFileSync(release, '1');
+			await expect(conversation.getByText('files fixture done')).toHaveCount(1);
+			await expect(cancel(page)).toHaveCount(0);
+			await expect(attachments().getByText('notes.txt')).toBeVisible();
+			await expect(conversation.getByText(/read notes\.txt:/)).toHaveCount(0);
+
+			rmSync(release, {force: true});
+			await enter(page, 'Send notes once');
+			await expect(cancel(page)).toBeEnabled();
+			await fileItem('extra.txt').focus();
+			await page.keyboard.press('Shift+Enter');
+			await expect(attachments().getByText('extra.txt')).toBeVisible();
+			await enter(page, 'Queued follow-up stays text-only');
+			await armed(page, 'Queued follow-up stays text-only');
+
+			rmSync(hold, {force: true});
+			writeFileSync(release, '1');
+			await expect(
+				conversation.getByText('read notes.txt: draft attachment fixture'),
+			).toHaveCount(1);
+			await expect(
+				userMessages(page, 'Queued follow-up stays text-only'),
+			).toHaveCount(1);
+			await expect(conversation.getByText('files fixture done')).toHaveCount(3);
+			await expect(cancel(page)).toHaveCount(0);
+			const followUpRow = page
+				.locator('.gate-message-user')
+				.filter({hasText: 'Queued follow-up stays text-only'});
+			await expect(
+				followUpRow.getByRole('list', {name: 'Attachments', exact: true}),
+			).toHaveCount(0);
+			await expect(conversation.getByText(/read extra\.txt:/)).toHaveCount(0);
+			await expect(attachments().getByText('notes.txt')).toHaveCount(0);
+			await expect(attachments().getByText('extra.txt')).toBeVisible();
+
+			await enter(page, 'Send extra once');
+			await expect(
+				conversation.getByText('read extra.txt: second draft file'),
+			).toHaveCount(1);
+			await expect(attachments()).toHaveCount(0);
+
+			rmSync(release, {force: true});
+			writeFileSync(hold, '1');
+			await page.getByRole('button', {name: 'new thread', exact: true}).click();
+			await expect(message(page)).toBeFocused();
+			await enter(page, 'Turn to cancel');
+			await expect(cancel(page)).toBeEnabled();
+			await fileItem('notes.txt').focus();
+			await page.keyboard.press('Shift+Enter');
+			await expect(attachments().getByText('notes.txt')).toBeVisible();
+			await cancel(page).click();
+			await expect(turnCancelled(page)).toBeVisible();
+			await expect(attachments().getByText('notes.txt')).toBeVisible();
+			await expect(conversation.getByText(/read notes\.txt:/)).toHaveCount(0);
+		},
+		{edits: [holdFilesTurn]},
+	);
+});

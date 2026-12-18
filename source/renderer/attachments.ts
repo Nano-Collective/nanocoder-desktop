@@ -136,6 +136,20 @@ export function clearAttachments(
 	return rest;
 }
 
+export function clearSentAttachments(
+	store: AttachmentStore,
+	key: string,
+	sent: readonly PendingAttachment[],
+): AttachmentStore {
+	const current = store[key];
+	if (!current || !sent.length) return store;
+	const gone = new Set(sent);
+	const kept = current.filter(item => !gone.has(item));
+	if (kept.length === current.length) return store;
+	const {[key]: _removed, ...rest} = store;
+	return kept.length ? {...rest, [key]: kept} : rest;
+}
+
 // Forgets every thread of a project that has left the desktop, and no other.
 export function forgetProjectAttachments(
 	store: AttachmentStore,
