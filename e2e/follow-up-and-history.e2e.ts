@@ -848,9 +848,9 @@ test('CHAT-16 CHAT-17 attachments added during a turn survive completion and can
 					exact: true,
 				});
 			const fileItem = (name: string) =>
-				page.getByRole('tree', {name: 'project files'}).getByRole('treeitem', {
-					name: new RegExp(`^${name.replace('.', '\\.')}`),
-				});
+				page
+					.getByRole('tree', {name: 'project files'})
+					.getByRole('treeitem', {name});
 
 			await openWorkbenchTab(page, 'files');
 			await expect(fileItem('notes.txt')).toBeVisible();
