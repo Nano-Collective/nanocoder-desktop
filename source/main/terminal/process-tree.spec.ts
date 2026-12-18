@@ -487,7 +487,9 @@ test('SEC-05 psCandidates builds fixed FHS and Nix paths without PATH lookup', t
 });
 
 test('SEC-05 systemPs resolves fallback order, refuses unsafe candidates, and reports missing executables', async t => {
-	const root = mkdtempSync(path.join(tmpdir(), 'nanocoder-ps-'));
+	const root = await canonicalPath(
+		mkdtempSync(path.join(tmpdir(), 'nanocoder-ps-')),
+	);
 	t.teardown(() => rmSync(root, {recursive: true, force: true}));
 	const subDir = path.join(root, 'dir');
 	const nonExec = path.join(root, 'non-exec');
