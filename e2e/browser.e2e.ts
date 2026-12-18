@@ -837,6 +837,23 @@ test('BRW-02 a second address supersedes a slow load and loads without being rep
 	});
 });
 
+test('BRW-02 an address typed in the panel while a page is loading replaces that load', async () => {
+	await openBrowserTab();
+	const address = page.getByRole('textbox', {name: 'address'});
+	await address.fill(`${origin}/slow`);
+	await page.getByRole('button', {name: 'go', exact: true}).click();
+	await expect.poll(loadingStatus).toBe('loading');
+	await address.fill(`${origin}/b`);
+	await address.press('Enter');
+	await expect
+		.poll(async () => {
+			const current = await call('get', {projectId});
+			return current.ok && [current.value.status, current.value.url];
+		})
+		.toEqual(['ready', `${origin}/b`]);
+	await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('BRW-03 a refused address entered again after staying on localhost asks again', async () => {
 	await openBrowserTab();
 	const address = page.getByRole('textbox', {name: 'address'});
@@ -1428,8 +1445,22 @@ test('BRW-04 New tab keeps browser pages, history and icons independent', async 
 	await search.press('Enter');
 	await expect(pages).toHaveCount(3);
 	await expect(address).toHaveValue(origin + '/branded?third');
+	await first.evaluate(tab => {
+		const strip = tab.closest('[role="tablist"]');
+		if (!strip) throw new Error('Missing tab list');
+		const observer = new MutationObserver(() => {
+			if (strip.querySelectorAll('[role="tab"]').length !== 2) return;
+			observer.disconnect();
+			tab.focus();
+		});
+		observer.observe(strip, {childList: true});
+	});
 	await pages.nth(2).press('Delete');
 	await expect(pages).toHaveCount(2);
+	await page.evaluate(
+		() => new Promise<void>(resolve => requestAnimationFrame(() => resolve())),
+	);
+	await expect(first).toBeFocused();
 	await expect(address).toHaveValue(origin + '/find');
 	await first.press('Delete');
 	await expect(pages).toHaveCount(1);
