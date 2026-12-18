@@ -69,6 +69,7 @@ const api: DesktopApi = {
 	},
 	browser: {
 		get: request => ipcRenderer.invoke(BROWSER_CHANNELS.get, request),
+		tab: request => ipcRenderer.invoke(BROWSER_CHANNELS.tab, request),
 		open: request => ipcRenderer.invoke(BROWSER_CHANNELS.open, request),
 		navigate: request => ipcRenderer.invoke(BROWSER_CHANNELS.navigate, request),
 		setBounds: request =>

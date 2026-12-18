@@ -1374,3 +1374,58 @@ test('BRW-04 the tab follows the page title and favicon across navigation', asyn
 	await expect(tab.locator('img')).toHaveCount(0);
 	await expect(tab.locator('svg')).toHaveCount(1);
 });
+
+test('BRW-04 New tab keeps browser pages, history and icons independent', async () => {
+	await openBrowserTab();
+	await call('open', {projectId, url: origin + '/branded'});
+	const first = page.getByRole('tab', {name: 'Example search'});
+	await expect(first.locator('img')).toHaveCount(1);
+	const add = page.getByRole('button', {name: 'New tab', exact: true});
+	await add.click();
+	await page
+		.locator('.launch-actions')
+		.getByRole('button', {name: 'Page', exact: true})
+		.click();
+	const pages = page.locator('.workbench-tab[id^="workbench-tab-browser"]');
+	await expect(pages).toHaveCount(2);
+	const address = page.getByRole('textbox', {name: 'address'});
+	await expect(address).toHaveValue('');
+	await address.fill(origin + '/find');
+	await address.press('Enter');
+	const second = page.getByRole('tab', {name: 'Find fixture'});
+	await expect(second).toHaveAttribute('aria-selected', 'true');
+	await first.click();
+	await expect(address).toHaveValue(origin + '/branded');
+	await expect(first.locator('img')).toHaveCount(1);
+	await second.click();
+	await expect(address).toHaveValue(origin + '/find');
+	await expect
+		.poll(async () => {
+			const snapshot = await call('get', {projectId});
+			return snapshot.ok && snapshot.value.canGoBack;
+		})
+		.toBe(false);
+	await add.click();
+	const search = page.locator('.tab-launcher input');
+	await search.fill(origin + '/branded?third');
+	await search.press('Enter');
+	await expect(pages).toHaveCount(3);
+	await expect(address).toHaveValue(origin + '/branded?third');
+	await pages.nth(2).press('Delete');
+	await expect(pages).toHaveCount(2);
+	await expect(address).toHaveValue(origin + '/find');
+	await first.press('Delete');
+	await expect(pages).toHaveCount(1);
+	await expect(address).toHaveValue(origin + '/find');
+	await expect
+		.poll(() =>
+			app.evaluate(
+				({webContents}, host) =>
+					webContents
+						.getAllWebContents()
+						.filter(w => w.getURL().startsWith(host)).length,
+				origin,
+			),
+		)
+		.toBe(1);
+});

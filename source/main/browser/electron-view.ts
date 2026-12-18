@@ -20,6 +20,7 @@ import {denyBrowserPermissions} from '@/main/browser/profile';
 import {fromView} from '@/main/browser/request-owner';
 import {BROWSER_CHANNELS, type BrowserRegionFocus} from '@/shared/browser';
 
+const requestOwners = new WeakMap<Session, Map<number, BrowserViewHooks>>();
 const browserSessions = new WeakSet<Session>();
 const ERR_ABORTED = -3;
 // A world of its own, so page scripts cannot see or replace the broker's helpers (SEC-13).
@@ -204,20 +205,33 @@ export function createElectronViewFactory(
 			});
 		};
 		partition.on('will-download', onDownload);
-		partition.webRequest.onBeforeRequest((details, callback) => {
-			if (!fromView(details.webContentsId, contents.id)) {
-				callback({});
-				return;
-			}
-			if (FRAME_TYPES.has(details.resourceType) && !hooks.frame(details.url)) {
-				callback({cancel: true});
-				return;
-			}
-			// An agent action may hold a request until the user answers.
-			Promise.resolve(hooks.request(details.method, details.url))
-				.catch(() => false)
-				.then(allowed => callback({cancel: !allowed}));
-		});
+		const viewId = contents.id;
+		const owners =
+			requestOwners.get(partition) ?? new Map<number, BrowserViewHooks>();
+		if (!owners.size) {
+			requestOwners.set(partition, owners);
+			partition.webRequest.onBeforeRequest((details, callback) => {
+				const targets = [...owners]
+					.filter(([id]) => fromView(details.webContentsId, id))
+					.map(([, owner]) => owner);
+				if (
+					FRAME_TYPES.has(details.resourceType) &&
+					targets.some(owner => !owner.frame(details.url))
+				) {
+					callback({cancel: true});
+					return;
+				}
+				void Promise.all(
+					targets.map(async owner =>
+						owner.request(details.method, details.url),
+					),
+				).then(
+					allowed => callback({cancel: allowed.includes(false)}),
+					() => callback({cancel: true}),
+				);
+			});
+		}
+		owners.set(viewId, hooks);
 		let retire: (() => void) | undefined;
 		view.setVisible(false);
 		view.setBorderRadius(0);
@@ -325,7 +339,11 @@ export function createElectronViewFactory(
 				},
 			},
 			destroy: () => {
-				partition.webRequest.onBeforeRequest(null);
+				owners.delete(viewId);
+				if (!owners.size) {
+					partition.webRequest.onBeforeRequest(null);
+					requestOwners.delete(partition);
+				}
 				partition.removeListener('will-download', onDownload);
 				if (!window.isDestroyed()) window.contentView.removeChildView(view);
 				if (!contents.isDestroyed()) contents.close();

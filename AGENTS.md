@@ -44,7 +44,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/main/files/` | `safe-path.ts` is the one relative-path validator and `limits.ts` every bound; lazy listings, search, previews, watching, editor handoff, `fs/read_text_file` answers and prompt attachments |
 | `source/main/git/` | `run.ts` is the only place Git starts (read-only background commands and separate confirmed local actions in `actions.ts`, hardened flags, scrubbed environment); status, diffs, review, turn tracking and the agent changes view |
 | `source/main/terminal/` | PTY in an isolated utility process with bounded memory-only output; `agent-command.ts` is a passive display of the agent's last command |
-| `source/main/browser/` | The browser view: a sandboxed `WebContentsView` per project partition with no preload; `origin.ts` is the one origin policy, `external.ts` the only door to `shell.openExternal`, `agent-policy.ts` and `site-access.ts` the agent's rules |
+| `source/main/browser/` | The browser view: a sandboxed `WebContentsView` per browser tab in the project profile partition with no preload; `origin.ts` is the one origin policy, `external.ts` the only door to `shell.openExternal`, `agent-policy.ts` and `site-access.ts` the agent's rules |
 | `source/main/browser-control/` | The browser tool server for Nanocoder sessions on `127.0.0.1` with a per-session secret (`DEC-47`), and the broker that runs fixed page scripts and real input |
 | `source/main/exit-guard.ts`, `exit-prompt.ts`, `activity-notifier.ts` | The question before quitting with an unfinished turn, and the generic operating system notification |
 | `source/preload/index.ts` | The `window.desktop` bridge |

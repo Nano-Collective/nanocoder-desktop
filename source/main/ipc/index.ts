@@ -15,7 +15,7 @@ import {
 import {z} from 'zod';
 import {createActivityNotifier} from '@/main/activity-notifier';
 import {createAgentPolicy} from '@/main/browser/agent-policy';
-import {BrowserService} from '@/main/browser/browser-service';
+import {BrowserTabs} from '@/main/browser/browser-tabs';
 import {
 	clearBrowserPartition,
 	createElectronViewFactory,
@@ -115,7 +115,7 @@ let appOrigins: readonly string[] = [];
 let workspaceServices: WorkspaceServices = {};
 let unsubscribeProjectEvents: (() => void) | undefined;
 let terminal: TerminalService | undefined;
-let browser: BrowserService | undefined;
+let browser: BrowserTabs | undefined;
 let browserServer: BrowserMcpServer | undefined;
 let activity: ProjectActivityTracker | undefined;
 let composerState: ComposerStateService | undefined;
@@ -421,7 +421,7 @@ export function registerIpcHandlers(
 			createHost: createUtilityPtyHost,
 			emit: sendTerminalEvent,
 		});
-		browser = new BrowserService({
+		browser = new BrowserTabs({
 			project: id => store.projects.get(id),
 			emit: sendBrowserEvent,
 			publicSites: () => store.getSettings().publicBrowsingEnabled,

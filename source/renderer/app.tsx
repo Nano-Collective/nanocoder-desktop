@@ -139,7 +139,9 @@ import {WelcomePage} from '@/renderer/welcome-page';
 import {Workbench} from '@/renderer/workbench';
 import {
 	closeTab,
+	isBrowserTab,
 	isTool,
+	nextBrowserTab,
 	openTab,
 	type TabState,
 	type WorkbenchTab,
@@ -368,7 +370,7 @@ export function App() {
 		lastWorkbenchTab.current = active ?? 'new';
 		setTabs({tabs: active ? [active] : [], active});
 	}
-	const browserTabOpen = inspector === 'browser' && projectId !== null;
+	const browserTabOpen = isBrowserTab(inspector) && projectId !== null;
 	const filesTabOpen =
 		(inspector === 'files' || inspector === 'review') &&
 		projectId !== null &&
@@ -416,6 +418,13 @@ export function App() {
 		settings: workspaceSettings.settings,
 		updateSettings: workspaceSettings.update,
 	});
+	useLayoutEffect(() => {
+		if (
+			isBrowserTab(inspector) &&
+			browser.controller?.getState().projectId === projectId
+		)
+			browser.controller.selectTab(inspector);
+	}, [inspector, browser.controller, projectId]);
 	const modalOpen = useModalOpen();
 	const onRegionFocus = useRegionFocus({projectId, modalOpen});
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
@@ -588,7 +597,7 @@ export function App() {
 		if (route === 'browser')
 			return (
 				inspectorOpen &&
-				inspector === 'browser' &&
+				isBrowserTab(inspector) &&
 				(browser.controller?.openFind(projectId) ?? false)
 			);
 		if (route === 'diff') reviewPanelRef.current?.openFind(focusedElement());
@@ -990,14 +999,22 @@ export function App() {
 	const projectTrusted = currentProject?.trusted === true;
 	const openInBrowser = useCallback(
 		(url: string) => {
-			if (!showPanel('browser')) return;
+			const state = currentTabs.current;
+			const target =
+				state.active === 'new'
+					? nextBrowserTab(state.tabs)
+					: isBrowserTab(state.active)
+						? state.active
+						: (state.tabs.find(isBrowserTab) ?? 'browser');
+			if (!showPanel(target)) return;
+			browser.controller?.selectTab(target);
 			browserOpen.consumeNextOpen();
 			requestAnimationFrame(() =>
 				document.querySelector<HTMLInputElement>('.browser-address')?.focus(),
 			);
 			void openBrowserAddress(url);
 		},
-		[browserOpen, openBrowserAddress, showPanel],
+		[browserOpen, browser.controller, openBrowserAddress, showPanel],
 	);
 	const openProjectFile = useCallback(
 		(location: ProjectFileLocation) => {
@@ -1082,6 +1099,10 @@ export function App() {
 		setPanelFull(false);
 	};
 	const togglePanel = (tab: WorkbenchTab) => {
+		if (tab === 'browser')
+			tab = isBrowserTab(inspector)
+				? inspector
+				: (tabs.tabs.find(isBrowserTab) ?? tab);
 		if (inspectorOpen && inspector === tab) hidePanel();
 		else showPanel(tab);
 	};
@@ -1107,8 +1128,9 @@ export function App() {
 				void window.desktop
 					.updateUiState({
 						patch: {
-							inspector:
-								value === 'files' || value === 'review' || value === 'browser'
+							inspector: isBrowserTab(value)
+								? 'browser'
+								: value === 'files' || value === 'review'
 									? value
 									: null,
 						},
@@ -2005,7 +2027,7 @@ export function App() {
 								hidden: !inspectorOpen,
 								title: terminalOpen
 									? 'terminal'
-									: inspector === 'browser'
+									: isBrowserTab(inspector)
 										? 'browser'
 										: 'files and review',
 								terminal: terminalOpen,
@@ -2037,6 +2059,7 @@ export function App() {
 										onCloseTab={id => {
 											if (id === 'files' && !files.closePreview()) return;
 											const next = closeTab(tabs, id);
+											if (isBrowserTab(id)) browser.controller?.closeTab(id);
 											if (!next.active) {
 												lastWorkbenchTab.current = 'new';
 												hidePanel();
@@ -2095,13 +2118,18 @@ export function App() {
 										browserController={browser.controller}
 										browser={
 											<ConnectedBrowserPanel
+												key={
+													isBrowserTab(inspector)
+														? inspector
+														: searchReturn?.panel
+												}
 												onAnnotate={reviewPicture}
 												projectId={projectId}
 												browser={browser}
 												projectName={
 													currentProject?.displayName ?? 'selected project'
 												}
-												suspended={modalOpen || inspector !== 'browser'}
+												suspended={modalOpen || !isBrowserTab(inspector)}
 												onProfile={onBrowserSetProfile}
 												onDeleteProfile={onBrowserDeleteProfile}
 												onClearData={onBrowserClearData}

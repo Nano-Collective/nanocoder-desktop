@@ -24,7 +24,13 @@ import {Button, Loading} from '@/renderer/ui';
 import {useBrowserView} from '@/renderer/use-browser';
 import {type useFiles, useFilesView} from '@/renderer/use-files';
 import {type useReview, useReviewView} from '@/renderer/use-review';
-import {isTool, tabLimit, type WorkbenchTab} from '@/renderer/workbench-tabs';
+import {
+	isBrowserTab,
+	isTool,
+	nextBrowserTab,
+	tabLimit,
+	type WorkbenchTab,
+} from '@/renderer/workbench-tabs';
 import type {PromptAttachment} from '@/shared/ipc';
 import {
 	ariaKeyboardChord,
@@ -34,13 +40,16 @@ import {
 import {reviewedPageTitle} from '@/shared/page-title';
 
 function BrowserTab({
+	id,
 	controller,
 	projectId,
 }: {
+	id: string;
 	controller: BrowserController | null;
 	projectId: string | null;
 }) {
-	const {snapshot} = useBrowserView(controller, projectId);
+	const {pages} = useBrowserView(controller, projectId);
+	const snapshot = pages?.get(id);
 	const current =
 		snapshot?.projectId === projectId && snapshot.status !== 'failed'
 			? snapshot
@@ -67,6 +76,7 @@ function BrowserTab({
 function describeTab(id: WorkbenchTab) {
 	const tool = TABS.find(item => item.id === id);
 	if (tool) return tool;
+	if (isBrowserTab(id)) return {id, label: 'browser', icon: Globe};
 	if (id === 'new') return {id, label: 'New tab', icon: Plus};
 	if (id.startsWith('chat:'))
 		return {id, label: 'Side chat ' + id.slice(5), icon: MessageSquarePlus};
@@ -308,11 +318,11 @@ export function Workbench({
 								role="tab"
 								id={`workbench-tab-${encodeURIComponent(item.id)}`}
 								aria-selected={tab === item.id}
-								aria-controls={`workbench-panel-${encodeURIComponent(item.id)}`}
+								aria-controls={`workbench-panel-${isBrowserTab(item.id) ? 'browser' : encodeURIComponent(item.id)}`}
 								tabIndex={tab === item.id ? 0 : -1}
 								data-region-focus-target={tab === item.id ? '' : undefined}
 								className="workbench-tab"
-								aria-label={item.id === 'browser' ? undefined : item.label}
+								aria-label={isBrowserTab(item.id) ? undefined : item.label}
 								data-file-path={
 									item.id.startsWith('file:') ? item.id.slice(5) : undefined
 								}
@@ -334,8 +344,9 @@ export function Workbench({
 								onClick={() => onTab(item.id)}
 								onKeyDown={event => moveTab(event, item.id)}
 							>
-								{item.id === 'browser' ? (
+								{isBrowserTab(item.id) ? (
 									<BrowserTab
+										id={item.id}
 										controller={browserController}
 										projectId={searchProjectId}
 									/>
@@ -382,7 +393,9 @@ export function Workbench({
 				>
 					<TabLauncher
 						projectId={searchProjectId}
-						onTab={onTab}
+						onTab={id =>
+							onTab(id === 'browser' ? nextBrowserTab(openTabs) : id)
+						}
 						onOpenUrl={onOpenUrl}
 						chatNumber={
 							1 +
@@ -557,10 +570,10 @@ export function Workbench({
 				role="tabpanel"
 				id="workbench-panel-browser"
 				aria-label="browser"
-				hidden={tab !== 'browser'}
+				hidden={!isBrowserTab(tab)}
 				className="workbench-panel workbench-panel--browser"
 			>
-				{(tab === 'browser' || searchOrigin === 'browser') && browser}
+				{(isBrowserTab(tab) || isBrowserTab(searchOrigin)) && browser}
 			</div>
 			<div
 				role="tabpanel"

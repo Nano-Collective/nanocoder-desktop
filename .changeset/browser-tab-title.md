@@ -2,4 +2,4 @@
 "@nanocollective/nanocoder-desktop": patch
 ---
 
-Show the current page title and site icon on the browser tab and refresh them on navigation.
+Open multiple browser tabs with independent history, page titles and site icons.
