@@ -10,6 +10,11 @@ import {
 	uiPatch,
 } from '@/main/store/validation';
 import {
+	MAX_CITATION_COMMENT_LENGTH,
+	MAX_CITATION_QUOTE_LENGTH,
+	MAX_CITATIONS,
+} from '@/shared/composer';
+import {
 	CHANNELS,
 	MAX_IMAGE_DATA,
 	MAX_PROMPT_LENGTH,
@@ -42,6 +47,11 @@ const attachmentSchema = z.discriminatedUnion('kind', [
 		mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
 		data: z.string().min(1).max(MAX_IMAGE_DATA),
 		note: z.string().trim().min(1).max(2000).optional(),
+	}),
+	z.strictObject({
+		kind: z.literal('citation'),
+		quote: z.string().min(1).max(MAX_CITATION_QUOTE_LENGTH),
+		comment: z.string().max(MAX_CITATION_COMMENT_LENGTH),
 	}),
 	z.strictObject({
 		kind: z.literal('browser-page'),
@@ -140,7 +150,17 @@ const workspaceSchemas: {
 				requireConfirmation: z.literal(true).optional(),
 			})
 			.optional(),
-		attachments: z.array(attachmentSchema).max(20).optional(),
+		// Cited passages have their own limit on top of the 20 other attachments.
+		attachments: z
+			.array(attachmentSchema)
+			.max(20 + MAX_CITATIONS)
+			.refine(
+				list =>
+					list.filter(item => item.kind === 'citation').length <=
+						MAX_CITATIONS &&
+					list.filter(item => item.kind !== 'citation').length <= 20,
+			)
+			.optional(),
 		followUpClaim: z
 			.strictObject({
 				token: z.uuid(),

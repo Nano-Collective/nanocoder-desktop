@@ -461,3 +461,31 @@ test('CHAT-16 refuse spoofed, excessive and untrusted images', async t => {
 		),
 	);
 });
+
+test('CHAT-16 a cited passage is quoted with its comment, and the saved summary leaves the text out', async t => {
+	const f = fixture(t);
+	const result = await resolveAttachments(
+		f.files,
+		f.project,
+		[
+			{
+				kind: 'citation',
+				quote: 'first line\nsecond line',
+				comment: 'is this right?',
+			},
+			{kind: 'citation', quote: 'no comment here', comment: ''},
+		],
+		true,
+	);
+	t.deepEqual(result.blocks, [
+		{
+			type: 'text',
+			text: 'Passage cited from an earlier reply:\n> first line\n> second line\n\nis this right?',
+		},
+		{
+			type: 'text',
+			text: 'Passage cited from an earlier reply:\n> no comment here',
+		},
+	]);
+	t.deepEqual(result.summary, ['cited passage', 'cited passage']);
+});

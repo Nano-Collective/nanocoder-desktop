@@ -116,6 +116,7 @@ test('the preload bridge exposes typed methods only', async () => {
 		'get',
 		'holdFollowUp',
 		'queueFollowUp',
+		'setCitations',
 		'setDraftPresence',
 		'stashDraft',
 	]);

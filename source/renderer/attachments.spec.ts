@@ -3,6 +3,9 @@ import {
 	addAttachment,
 	attachmentKey,
 	chips,
+	citationAttachments,
+	citationsAfterSend,
+	citeRefusal,
 	clearAttachments,
 	forgetProjectAttachments,
 	labelFor,
@@ -11,6 +14,7 @@ import {
 	removeAttachment,
 	replaceImage,
 } from '@/renderer/attachments';
+import {MAX_CITATION_QUOTE_LENGTH, MAX_CITATIONS} from '@/shared/composer';
 import type {PromptAttachment} from '@/shared/ipc';
 
 const file = (path: string): PromptAttachment => ({kind: 'file', path});
@@ -148,4 +152,43 @@ test('CHAT-16 editing replaces one image in its own draft even at capacity', t =
 	t.is(store.a[0], original);
 	t.is(replaceImage(next, 'a', original, edited), next);
 	t.is(replaceImage(next, 'missing', edited, edited), next);
+});
+
+test('#73 a cited passage is sent as one citation attachment with its comment, in order', t => {
+	t.deepEqual(
+		citationAttachments([
+			{id: 'a', quote: 'first', comment: 'why'},
+			{id: 'b', quote: 'second', comment: ''},
+		]),
+		[
+			{kind: 'citation', quote: 'first', comment: 'why'},
+			{kind: 'citation', quote: 'second', comment: ''},
+		],
+	);
+	t.deepEqual(citationAttachments([]), []);
+});
+
+test('#73 a passage over the limit or a sixth citation is refused with a reason, never cut down', t => {
+	const one = {id: 'a', quote: 'q', comment: ''};
+	t.is(citeRefusal([], 'x'.repeat(MAX_CITATION_QUOTE_LENGTH)), null);
+	t.regex(
+		citeRefusal([], 'x'.repeat(MAX_CITATION_QUOTE_LENGTH + 1)) ?? '',
+		/select less to cite.*2000 characters/,
+	);
+	t.is(citeRefusal(Array(MAX_CITATIONS - 1).fill(one), 'q'), null);
+	t.regex(
+		citeRefusal(Array(MAX_CITATIONS).fill(one), 'q') ?? '',
+		/up to 5 passages/,
+	);
+});
+
+test('#73 a send drops only the passages it carried, so one cited while it was in flight stays', t => {
+	const sent = [
+		{id: 'a', quote: 'first', comment: 'one'},
+		{id: 'b', quote: 'second', comment: ''},
+	];
+	const late = {id: 'c', quote: 'cited during the send', comment: ''};
+	t.deepEqual(citationsAfterSend([...sent, late], sent), [late]);
+	t.deepEqual(citationsAfterSend(sent, sent), []);
+	t.deepEqual(citationsAfterSend([], sent), []);
 });

@@ -203,16 +203,36 @@ function toolGroup(items: readonly TranscriptItem[], index: number) {
 	return first ? (last ? 'only' : 'first') : last ? 'last' : 'middle';
 }
 
-function CopyMessage({text, at}: {text: string; at?: number}) {
+function CopyMessage({
+	text,
+	at,
+	onCite,
+}: {
+	text: string;
+	at?: number;
+	onCite?: () => void;
+}) {
 	const copy = React.useContext(CopyContext);
 	const canCopy = copy !== undefined && text.length > 0;
-	if (!canCopy && at === undefined) return null;
+	if (!canCopy && at === undefined && !onCite) return null;
 	return (
 		<div className="stream-message-actions">
 			{at !== undefined && (
 				<time className="stream-time" dateTime={timeStamp(at)}>
 					{clockTime(at)}
 				</time>
+			)}
+			{onCite && (
+				<button
+					type="button"
+					className="stream-cite"
+					aria-label="cite selected text"
+					// Keeps the selection while the button takes the click.
+					onMouseDown={event => event.preventDefault()}
+					onClick={onCite}
+				>
+					cite
+				</button>
 			)}
 			{canCopy && (
 				<button
@@ -228,6 +248,36 @@ function CopyMessage({text, at}: {text: string; at?: number}) {
 	);
 }
 
+interface CitableSelection {
+	rowKey: string;
+	quote: string;
+}
+
+// The selected text and its row, only when the selection lies wholly inside
+// one assistant message.
+function citableSelection(list: HTMLElement | null): CitableSelection | null {
+	const selection = document.getSelection();
+	if (!list || !selection || selection.isCollapsed || !selection.rangeCount)
+		return null;
+	const range = selection.getRangeAt(0);
+	const body = (node: Node) =>
+		(node instanceof Element ? node : node.parentElement)?.closest(
+			'[data-cite-body]',
+		) ?? null;
+	const start = body(range.startContainer);
+	const quote = selection.toString().trim();
+	const rowKey = start?.closest('li')?.getAttribute('data-row-key');
+	if (
+		!start ||
+		start !== body(range.endContainer) ||
+		!list.contains(start) ||
+		!rowKey ||
+		!quote
+	)
+		return null;
+	return {rowKey, quote};
+}
+
 const StreamRow = React.memo(function StreamRow({
 	rowKey,
 	item,
@@ -241,6 +291,7 @@ const StreamRow = React.memo(function StreamRow({
 	group,
 	notice,
 	findOpen,
+	onCite,
 }: {
 	rowKey: string;
 	item: TranscriptItem;
@@ -254,6 +305,7 @@ const StreamRow = React.memo(function StreamRow({
 	group?: string;
 	notice?: React.ReactNode;
 	findOpen: boolean;
+	onCite?: () => void;
 }) {
 	const openFile = React.useContext(ProjectFileContext);
 	let content: React.ReactNode;
@@ -289,11 +341,14 @@ const StreamRow = React.memo(function StreamRow({
 					<ReportedMetadata metadata={item.metadata} />
 					<div
 						className={streaming ? 'stream-cursor' : undefined}
+						data-cite-body=""
 						data-find-id={transcriptFieldId(rowKey, 'agent')}
 					>
 						<AgentMarkdown text={item.text} streaming={streaming} />
 					</div>
-					{!streaming && <CopyMessage text={item.text} at={item.at} />}
+					{!streaming && (
+						<CopyMessage text={item.text} at={item.at} onCite={onCite} />
+					)}
 				</>
 			);
 			break;
@@ -548,6 +603,7 @@ export function ConversationStream({
 	onOpenLocalUrl,
 	onOpenFile,
 	onCopy,
+	onCite,
 	find,
 	showTokenUsage = false,
 	now = Date.now,
@@ -564,6 +620,7 @@ export function ConversationStream({
 	onOpenLocalUrl?: (url: string) => void;
 	onOpenFile?: (location: ProjectFileLocation) => void;
 	onCopy?: (text: string) => void;
+	onCite?: (quote: string) => void;
 	find?: StreamFind;
 	showTokenUsage?: boolean;
 	now?: () => number;
@@ -597,6 +654,25 @@ export function ConversationStream({
 		[transcript.items],
 	);
 	const list = React.useRef<HTMLOListElement>(null);
+	const [citable, setCitable] = React.useState<CitableSelection | null>(null);
+	React.useEffect(() => {
+		if (!onCite) return;
+		// Dragging a selection fires this on every move; keep the same value when nothing changed.
+		const read = () =>
+			setCitable(previous => {
+				const next = citableSelection(list.current);
+				return previous?.rowKey === next?.rowKey &&
+					previous?.quote === next?.quote
+					? previous
+					: next;
+			});
+		document.addEventListener('selectionchange', read);
+		return () => document.removeEventListener('selectionchange', read);
+	}, [onCite]);
+	const citeSelection = React.useCallback(() => {
+		if (citable) onCite?.(citable.quote);
+		document.getSelection()?.removeAllRanges();
+	}, [citable, onCite]);
 	const findQuery = find?.query ?? '';
 	const findActiveId = find?.activeId ?? null;
 	const findRow = find?.activeTarget?.rowKey ?? null;
@@ -767,6 +843,11 @@ export function ConversationStream({
 											outcome={index > stream.turnStart ? outcome : undefined}
 											stopping={stopping || localStopping}
 											onStopTurn={onStopTurn ? stopTurn : undefined}
+											onCite={
+												onCite && citable?.rowKey === key
+													? citeSelection
+													: undefined
+											}
 											group={stream.groups[index]}
 											notice={
 												index === stream.lastFailure ? failureNotice : undefined

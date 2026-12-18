@@ -1,12 +1,16 @@
 import {randomUUID} from 'node:crypto';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
+	type Citation,
 	type ClaimFollowUpResult,
 	type ClaimStashResult,
 	type ComposerRequests,
 	type ComposerThreadState,
 	type DraftStash,
 	type FollowUpClaimToken,
+	MAX_CITATION_COMMENT_LENGTH,
+	MAX_CITATION_QUOTE_LENGTH,
+	MAX_CITATIONS,
 	MAX_COMPOSER_BYTES,
 	MAX_COMPOSER_THREADS,
 	MAX_FOLLOW_UP_LENGTH,
@@ -45,6 +49,7 @@ export interface ComposerStateService {
 	stashDraft(request: ComposerRequests['stashDraft']): ComposerThreadState;
 	claimStash(request: ComposerRequests['claimStash']): ClaimStashResult;
 	consumeStash(request: ComposerRequests['consumeStash']): ComposerThreadState;
+	setCitations(request: ComposerRequests['setCitations']): ComposerThreadState;
 	canConsumeClaim(
 		projectId: string,
 		threadId: string,
@@ -101,6 +106,8 @@ interface ThreadEntry {
 	followUp: FollowUpEntry | null;
 	reservedFollowUp: {token: string; entry: FollowUpEntry} | null;
 	stashes: StashEntry[];
+	citations: Citation[];
+	citationBytes: number;
 	bytes: number;
 }
 
@@ -113,6 +120,7 @@ function viewOf(entry: ThreadEntry | undefined): ComposerThreadState {
 	return {
 		followUp: followUp ? {text: followUp.text, status: followUp.status} : null,
 		stashes: (entry?.stashes ?? []).map(({id, preview}) => ({id, preview})),
+		citations: entry?.citations ?? [],
 	};
 }
 
@@ -145,7 +153,8 @@ export function createComposerStateService(
 			entry &&
 			entry.followUp === null &&
 			entry.reservedFollowUp === null &&
-			entry.stashes.length === 0
+			entry.stashes.length === 0 &&
+			entry.citations.length === 0
 		) {
 			storedBytes -= entry.bytes;
 			entries.delete(key);
@@ -176,6 +185,8 @@ export function createComposerStateService(
 				followUp: null,
 				reservedFollowUp: null,
 				stashes: [],
+				citations: [],
+				citationBytes: 0,
 				bytes: 0,
 			};
 			entries.set(key, entry);
@@ -265,7 +276,7 @@ export function createComposerStateService(
 			let followUps = false;
 			if (quitting) {
 				for (const entry of entries.values()) {
-					drafts ||= entry.stashes.length > 0;
+					drafts ||= entry.stashes.length > 0 || entry.citations.length > 0;
 					followUps ||= entry.followUp !== null;
 				}
 			}
@@ -428,6 +439,50 @@ export function createComposerStateService(
 					storedBytes -= removed.bytes;
 					pruneIfEmpty(key);
 				}
+			}
+			return viewOf(entries.get(key));
+		},
+		setCitations({projectId, threadId, citations}) {
+			requireMutableThread(projectId, threadId);
+			// Too much is refused, never cut down.
+			if (
+				citations.length > MAX_CITATIONS ||
+				new Set(citations.map(item => item.id)).size !== citations.length ||
+				citations.some(
+					item =>
+						item.quote.length === 0 ||
+						item.quote.length > MAX_CITATION_QUOTE_LENGTH ||
+						item.comment.length > MAX_CITATION_COMMENT_LENGTH,
+				)
+			)
+				throw new IpcFailure('LIMIT', 'These citations are over the limits');
+			const key = keyOf(projectId, threadId);
+			const existing = entries.get(key);
+			const bytes = citations.reduce(
+				(sum, item) =>
+					sum + Buffer.byteLength(item.quote) + Buffer.byteLength(item.comment),
+				0,
+			);
+			const delta = bytes - (existing?.citationBytes ?? 0);
+			if (citations.length > 0)
+				ensureCapacity(
+					key,
+					delta,
+					'Too many threads hold composer text',
+					'Too much composer text is held in memory',
+				);
+			const entry =
+				citations.length > 0 ? getOrCreate(key, projectId) : existing;
+			if (entry) {
+				entry.citations = citations.map(({id, quote, comment}) => ({
+					id,
+					quote,
+					comment,
+				}));
+				entry.citationBytes = bytes;
+				entry.bytes += delta;
+				storedBytes += delta;
+				pruneIfEmpty(key);
 			}
 			return viewOf(entries.get(key));
 		},

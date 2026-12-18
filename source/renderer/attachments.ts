@@ -1,4 +1,9 @@
 import {
+	type Citation,
+	MAX_CITATION_QUOTE_LENGTH,
+	MAX_CITATIONS,
+} from '@/shared/composer';
+import {
 	MAX_PROMPT_IMAGES,
 	type PromptAttachment,
 	type PromptImage,
@@ -18,7 +23,7 @@ export interface AttachmentChip {
 // Attachments belong to one thread and live only in memory until the next
 // prompt carries them (CHAT-16): nothing here is written anywhere.
 export type PendingAttachment =
-	| PromptAttachment
+	| Exclude<PromptAttachment, {kind: 'citation'}>
 	| {
 			kind: 'browser-page';
 			url: string;
@@ -36,6 +41,33 @@ export function promptAttachments(
 			? {kind: 'browser-page', url: item.url, expectedTitle: item.displayTitle}
 			: item,
 	);
+}
+
+// Cited passages wait in main (not here) and go with the next message only.
+export const citationAttachments = (
+	citations: readonly Citation[],
+): PromptAttachment[] =>
+	citations.map(({quote, comment}) => ({kind: 'citation', quote, comment}));
+
+// A send drops only the passages it carried; any cited since stay for the next one.
+export const citationsAfterSend = (
+	held: readonly Citation[],
+	sent: readonly Citation[],
+): Citation[] => {
+	const gone = new Set(sent.map(item => item.id));
+	return held.filter(item => !gone.has(item.id));
+};
+
+// Why a passage cannot be cited, or null. Too much is refused, never cut down.
+export function citeRefusal(
+	citations: readonly Citation[],
+	quote: string,
+): string | null {
+	if (quote.length > MAX_CITATION_QUOTE_LENGTH)
+		return `select less to cite: a passage can have up to ${MAX_CITATION_QUOTE_LENGTH} characters`;
+	if (citations.length >= MAX_CITATIONS)
+		return `you can cite up to ${MAX_CITATIONS} passages in one message`;
+	return null;
 }
 
 export const attachmentKey = (projectId: string, threadId: string): string =>
