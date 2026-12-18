@@ -1,9 +1,13 @@
-import {ChevronLeft, ChevronRight} from 'lucide-react';
 import * as React from 'react';
+import {Icon} from '@/renderer/icons';
 import {clampSize, ResizeHandle, usePanelSizes} from '@/renderer/resize-handle';
 
 const paneGutter = 5;
 const railMin = 260;
+const chatMin = 420;
+const workbenchMin = 440;
+const workbenchDefaultMax = 720;
+const narrowViewportMax = 840;
 
 const readViewport = () => ({
 	width: globalThis.innerWidth ?? 1280,
@@ -20,14 +24,86 @@ function useViewport() {
 	return size;
 }
 
+export function workbenchSplitLayout({
+	viewportWidth,
+	railWidth,
+	railHidden,
+	paneGutter: gutter,
+	savedWorkbench,
+}: {
+	viewportWidth: number;
+	railWidth: number;
+	railHidden: boolean;
+	paneGutter: number;
+	savedWorkbench?: number;
+}) {
+	const splitWidth = railHidden
+		? viewportWidth
+		: viewportWidth - gutter - railWidth;
+	const workbenchDefault = Math.min(
+		workbenchDefaultMax,
+		Math.round(splitWidth * 0.45),
+	);
+	const workbenchMax = splitWidth - chatMin;
+	const narrow =
+		viewportWidth <= narrowViewportMax || workbenchMax < workbenchMin;
+	const workbenchSize = clampSize(
+		savedWorkbench ?? workbenchDefault,
+		workbenchMin,
+		workbenchMax,
+	);
+	return {
+		splitWidth,
+		workbenchMin,
+		workbenchMax,
+		workbenchSize,
+		narrow,
+	};
+}
+
 export function useShellLayout() {
 	const [sizes, setSize] = usePanelSizes();
 	const viewport = useViewport();
+	const [railHidden, setRailHidden] = React.useState(false);
 	// A saved size is kept between the limits the handles use, so a stored 1 cannot hide a panel.
 	const canvasWidth = viewport.width - paneGutter;
-	const railMax = Math.max(railMin, Math.min(420, canvasWidth - 420));
+	const railMax = Math.max(railMin, Math.min(420, canvasWidth - chatMin));
 	const rail = clampSize(sizes.rail ?? railMin, railMin, railMax);
-	return {sizes, setSize, viewport, canvasWidth, railMax, rail, paneGutter};
+	return {
+		sizes,
+		setSize,
+		viewport,
+		canvasWidth,
+		railMax,
+		rail,
+		paneGutter,
+		railHidden,
+		setRailHidden,
+	};
+}
+
+export function SidebarToggle({
+	layout,
+}: {
+	layout: Pick<
+		ReturnType<typeof useShellLayout>,
+		'railHidden' | 'setRailHidden'
+	>;
+}) {
+	const {railHidden, setRailHidden} = layout;
+	const label = railHidden ? 'show sidebar' : 'hide sidebar';
+	return (
+		<button
+			type="button"
+			className="shell-rail-toggle"
+			aria-label={label}
+			title={label}
+			aria-expanded={!railHidden}
+			onClick={() => setRailHidden(hidden => !hidden)}
+		>
+			<Icon name="sidebar" />
+		</button>
+	);
 }
 
 export function ShellFrame({
@@ -49,27 +125,11 @@ export function ShellFrame({
 	style?: React.CSSProperties;
 	onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
-	const {rail, railMax, setSize} = layout;
-	const [railHidden, setRailHidden] = React.useState(false);
-
-	const [railReveal, setRailReveal] = React.useState(false);
-	const revealTimer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
-	React.useEffect(() => () => clearTimeout(revealTimer.current), []);
-	const revealHandlers = {
-		onPointerEnter: () => {
-			clearTimeout(revealTimer.current);
-			setRailReveal(true);
-		},
-		onPointerLeave: () => {
-			clearTimeout(revealTimer.current);
-			revealTimer.current = setTimeout(() => setRailReveal(false), 300);
-		},
-	};
+	const {rail, railMax, railHidden, setSize} = layout;
 	return (
 		<div
 			className={settings ? 'app-shell dialog-shell--settings' : 'app-shell'}
 			data-rail-hidden={railHidden}
-			data-rail-reveal={railReveal}
 			style={
 				{
 					...style,
@@ -83,7 +143,6 @@ export function ShellFrame({
 				className="shell-project-rail"
 				aria-label={settings ? 'settings navigation' : 'project rail'}
 				data-focus-region={settings ? undefined : 'rail'}
-				{...revealHandlers}
 			>
 				<ResizeHandle
 					label="resize sidebar"
@@ -102,28 +161,6 @@ export function ShellFrame({
 				</h1>
 				{sidebar}
 			</aside>
-			{railHidden && (
-				<div
-					className="shell-rail-edge"
-					aria-hidden="true"
-					{...revealHandlers}
-				/>
-			)}
-			<button
-				type="button"
-				className="shell-rail-toggle"
-				aria-label={railHidden ? 'show sidebar' : 'hide sidebar'}
-				title={railHidden ? 'show sidebar' : 'hide sidebar'}
-				aria-expanded={!railHidden}
-				{...revealHandlers}
-				onClick={() => setRailHidden(!railHidden)}
-			>
-				{railHidden ? (
-					<ChevronRight size={16} aria-hidden="true" />
-				) : (
-					<ChevronLeft size={16} aria-hidden="true" />
-				)}
-			</button>
 			{children}
 		</div>
 	);

@@ -104,16 +104,6 @@
 	border-radius: 0;
 }
 
-.browser-still {
-	position: fixed;
-	border-radius: 0;
-	pointer-events: none;
-}
-
-.browser-still[hidden] {
-	display: none;
-}
-
 .browser-empty {
 	max-width: 28ch;
 	margin: 0;

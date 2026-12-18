@@ -295,6 +295,7 @@ pre,
 @media (prefers-reduced-motion: no-preference) {
 	:where(
 		.shell-menu-button,
+		.shell-rail-toggle,
 		.shell-header-actions .ui-button,
 		.shell-workbench-header-actions .ui-button,
 		.workbench-refresh,

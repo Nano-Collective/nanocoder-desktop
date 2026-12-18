@@ -25,6 +25,7 @@ import {expectRuntimeProcess, openRuntimeSettings} from './qa/runtime-settings';
 import type {mountShellFixture} from './qa/shell-harness';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab} from './qa/workbench';
 
 const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-shell-')));
 const cli = path.join(work, 'nanocoder/dist/cli.js');
@@ -387,24 +388,94 @@ test('the compact shell exposes real controls and omits unused later surfaces', 
 	await page.keyboard.press('Escape');
 	await expect(projects).toBeHidden();
 });
-test('the open sidebar reveals its toggle across the whole rail', async () => {
-	await open(project('sidebar-hover'));
-	const toggle = page.locator('.shell-rail-toggle');
-	await page.locator('.project-switch-name').first().hover();
-	await expect(toggle).toHaveCSS('opacity', '1');
-	await page.locator('.shell-brand').hover();
-	await expect(toggle).toHaveCSS('opacity', '1');
+test('the header sidebar toggle stays visible and hiding the sidebar restores split view when panes fit', async () => {
+	await open(project('sidebar-split'));
+	await page.setViewportSize({width: 1380, height: 820});
 	await page.mouse.move(600, 300);
-	await expect(toggle).toHaveCSS('opacity', '0');
-	await page.locator('.shell-brand').hover();
-	await toggle.click();
-	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-	await page.mouse.move(600, 300);
-	await expect(toggle).toHaveCSS('opacity', '0');
-	await page.mouse.move(1, 300);
+	const toggle = page.locator('.shell-title-bar .shell-rail-toggle');
+	await expect(toggle).toBeVisible();
 	await expect(toggle).toHaveCSS('opacity', '1');
-	await toggle.click();
+	await expect(toggle).toHaveAttribute('aria-label', 'hide sidebar');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+	const message = page.getByRole('textbox', {name: 'message', exact: true});
+	await openWorkbenchTab(page, 'files');
+	await expect(page.locator('.shell-main-area')).toHaveAttribute(
+		'data-split',
+		'true',
+	);
+	await expect(message).toBeVisible();
+
+	await page.setViewportSize({width: 1040, height: 720});
+	await page.mouse.move(520, 360);
+	await expect(page.locator('.shell-canvas')).toHaveAttribute(
+		'data-takeover',
+		'true',
+	);
+	await expect(message).toBeHidden();
+	await expect(page.locator('.shell-workbench-resize')).toBeHidden();
+	await expect(toggle).toBeVisible();
+
+	await toggle.click();
+	await page.mouse.move(520, 360);
+	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-rail-hidden',
+		'true',
+	);
+	await expect(toggle).toBeVisible();
+	await expect(toggle).toHaveCSS('opacity', '1');
+	await expect(toggle).toHaveAttribute('aria-label', 'show sidebar');
+	await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+	await expect(page.locator('.shell-main-area')).toHaveAttribute(
+		'data-split',
+		'true',
+	);
+	await expect(page.locator('.shell-canvas')).toHaveAttribute(
+		'data-takeover',
+		'false',
+	);
+	await expect(message).toBeVisible();
+	await expect(page.locator('.shell-workbench-resize')).toBeVisible();
+
+	await page.setViewportSize({width: 859, height: 720});
+	await expect(page.locator('.shell-canvas')).toHaveAttribute(
+		'data-takeover',
+		'true',
+	);
+	await expect(message).toBeHidden();
+
+	await page.setViewportSize({width: 1040, height: 720});
+	await expect(page.locator('.shell-main-area')).toHaveAttribute(
+		'data-split',
+		'true',
+	);
+	await toggle.click();
+	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-rail-hidden',
+		'false',
+	);
+	await expect(page.locator('.shell-canvas')).toHaveAttribute(
+		'data-takeover',
+		'true',
+	);
+	await page.getByRole('button', {name: 'full screen panel'}).click();
+	const expandedToggle = page.locator(
+		'.shell-workbench-header .shell-rail-toggle',
+	);
+	await expect(expandedToggle).toBeVisible();
+	await expandedToggle.click();
+	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-rail-hidden',
+		'true',
+	);
+	await expandedToggle.click();
+	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-rail-hidden',
+		'false',
+	);
+	await page.getByRole('button', {name: 'exit full screen'}).click();
+	await page.getByRole('button', {name: 'Toggle workbench'}).click();
+	await page.setViewportSize({width: 1240, height: 900});
 });
 
 test('project actions support arrow keys, scoped commands and focus return', async () => {

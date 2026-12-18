@@ -9,7 +9,11 @@ import {
 	type RuntimeDialogProps,
 } from '@/renderer/runtime-dialog';
 import {validateBrowserDefaultInput} from '@/renderer/settings-controller';
-import {ShellFrame, useShellLayout} from '@/renderer/shell-frame';
+import {
+	ShellFrame,
+	SidebarToggle,
+	useShellLayout,
+} from '@/renderer/shell-frame';
 import {readShortcutCapture} from '@/renderer/shortcut-capture';
 import {ShortcutsList} from '@/renderer/shortcuts-list';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
@@ -895,6 +899,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 			<div className="shell-main-area">
 				<header className="shell-title-bar">
 					<div className="shell-identity">
+						<SidebarToggle layout={layout} />
 						<h2>{section}</h2>
 					</div>
 				</header>

@@ -94,7 +94,6 @@ function useViewportBounds(
 	node: React.RefObject<HTMLDivElement | null>,
 	active: boolean,
 	onBounds: (bounds: BrowserBounds | null) => void,
-	still?: () => Promise<string | null>,
 ): void {
 	React.useEffect(() => {
 		const element = node.current;
@@ -103,32 +102,6 @@ function useViewportBounds(
 			return;
 		}
 		let frame = 0;
-		let disposed = false;
-		let wanted = false;
-		let asking = false;
-		let frozen = false;
-		let thaw: ReturnType<typeof setTimeout> | undefined;
-		// The native page draws above the app, so a still image stands in for it while the sidebar tab covers it.
-		const image = document.createElement('img');
-		image.className = 'browser-still';
-		image.alt = '';
-		image.hidden = true;
-		element.append(image);
-		const freeze = () => {
-			if (asking || !still) return;
-			asking = true;
-			void still()
-				.catch(() => null)
-				.then(source => {
-					asking = false;
-					if (disposed || !wanted || !source) return;
-					clearTimeout(thaw);
-					image.src = source;
-					image.hidden = false;
-					frozen = true;
-					schedule();
-				});
-		};
 		const pane = element.closest('.shell-workbench');
 		const report = () => {
 			frame = 0;
@@ -144,30 +117,11 @@ function useViewportBounds(
 				Math.floor(
 					Math.min(window.innerHeight, rect.bottom, clip?.bottom ?? Infinity),
 				) - y;
-			const tab = document.querySelector<HTMLElement>(
-				'.app-shell[data-rail-reveal="true"] > .shell-rail-toggle',
-			);
 			const shown =
 				width >= 1 &&
 				height >= 1 &&
 				!pane?.querySelector('.dropdown[data-open]');
-			wanted = shown && tab !== null && tab.offsetLeft + tab.offsetWidth > left;
-			if (wanted && !frozen) freeze();
-			if (!wanted && frozen) {
-				frozen = false;
-				clearTimeout(thaw);
-				thaw = setTimeout(() => {
-					image.hidden = true;
-					image.removeAttribute('src');
-				}, 200);
-			}
-			Object.assign(image.style, {
-				left: `${left}px`,
-				top: `${y}px`,
-				width: `${width}px`,
-				height: `${height}px`,
-			});
-			onBounds(shown && !frozen ? {x: left, y, width, height} : null);
+			onBounds(shown ? {x: left, y, width, height} : null);
 		};
 		const schedule = () => {
 			if (frame === 0) frame = requestAnimationFrame(report);
@@ -187,12 +141,6 @@ function useViewportBounds(
 			watchSiblings();
 			schedule();
 		});
-		const shell = element.closest('.app-shell');
-		if (shell)
-			mutations.observe(shell, {
-				attributes: true,
-				attributeFilter: ['data-rail-reveal'],
-			});
 		if (parent)
 			mutations.observe(parent, {
 				childList: true,
@@ -204,9 +152,6 @@ function useViewportBounds(
 		window.addEventListener('resize', schedule);
 		schedule();
 		return () => {
-			disposed = true;
-			clearTimeout(thaw);
-			image.remove();
 			if (frame !== 0) cancelAnimationFrame(frame);
 			document.removeEventListener('scroll', schedule, true);
 			observer.disconnect();
@@ -214,7 +159,7 @@ function useViewportBounds(
 			window.removeEventListener('resize', schedule);
 			onBounds(null);
 		};
-	}, [node, active, onBounds, still]);
+	}, [node, active, onBounds]);
 }
 
 function BrowserPanel({
@@ -273,7 +218,7 @@ function BrowserPanel({
 	const [newName, setNewName] = React.useState('');
 	const current = profiles?.current ?? 'project';
 	const named = profiles?.profiles.some(entry => entry.id === current) ?? false;
-	useViewportBounds(viewport, !suspended, onBounds, onStill);
+	useViewportBounds(viewport, !suspended, onBounds);
 	const shownUrl = snapshot?.url ?? null;
 	React.useEffect(() => {
 		if (shownUrl !== undefined && document.activeElement !== address.current)

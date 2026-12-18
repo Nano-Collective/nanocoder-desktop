@@ -2,6 +2,7 @@ import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {AppShell} from '@/renderer/app-shell';
+import {workbenchSplitLayout} from '@/renderer/shell-frame';
 
 test('shell slots preserve plain child components without extra controls', t => {
 	const html = renderToStaticMarkup(
@@ -216,4 +217,103 @@ test('CHAT-08 restoring replaces the previous transcript and keeps the draft mou
 	t.true(html.includes('Loading conversation…'));
 	t.false(html.includes('previous chat'));
 	t.true(html.includes('draft fixture'));
+});
+
+test('workbenchSplitLayout computes split eligibility from the visible canvas', t => {
+	const hiddenAt1040 = workbenchSplitLayout({
+		viewportWidth: 1040,
+		railWidth: 260,
+		railHidden: true,
+		paneGutter: 5,
+	});
+	t.false(hiddenAt1040.narrow);
+	t.is(hiddenAt1040.splitWidth, 1040);
+	t.is(hiddenAt1040.workbenchMax, 620);
+	t.is(hiddenAt1040.workbenchSize, 468);
+
+	const visibleAt1040 = workbenchSplitLayout({
+		viewportWidth: 1040,
+		railWidth: 260,
+		railHidden: false,
+		paneGutter: 5,
+	});
+	t.true(visibleAt1040.narrow);
+	t.is(visibleAt1040.splitWidth, 775);
+
+	const exactMinimaHidden = workbenchSplitLayout({
+		viewportWidth: 860,
+		railWidth: 260,
+		railHidden: true,
+		paneGutter: 5,
+	});
+	t.false(exactMinimaHidden.narrow);
+	t.is(exactMinimaHidden.workbenchSize, 440);
+
+	const belowMinimaHidden = workbenchSplitLayout({
+		viewportWidth: 859,
+		railWidth: 260,
+		railHidden: true,
+		paneGutter: 5,
+	});
+	t.true(belowMinimaHidden.narrow);
+
+	const narrowViewportHidden = workbenchSplitLayout({
+		viewportWidth: 840,
+		railWidth: 260,
+		railHidden: true,
+		paneGutter: 5,
+	});
+	t.true(narrowViewportHidden.narrow);
+
+	const wideRailVisible = workbenchSplitLayout({
+		viewportWidth: 1200,
+		railWidth: 400,
+		railHidden: false,
+		paneGutter: 5,
+	});
+	t.true(wideRailVisible.narrow);
+
+	const wideRailHidden = workbenchSplitLayout({
+		viewportWidth: 1200,
+		railWidth: 400,
+		railHidden: true,
+		paneGutter: 5,
+	});
+	t.false(wideRailHidden.narrow);
+});
+
+test('sidebar toggle renders inside the visible header in normal and expanded views', t => {
+	const normal = renderToStaticMarkup(
+		createElement(AppShell, {
+			title: 'Nanocoder',
+			threadTitle: 'fixture thread',
+			children: null,
+		}),
+	);
+	t.regex(
+		normal,
+		/<header class="shell-title-bar">[\s\S]*class="shell-rail-toggle"[^>]*aria-label="hide sidebar"[\s\S]*<\/header>/,
+	);
+	t.is(normal.split('class="shell-rail-toggle"').length - 1, 1);
+
+	const expanded = renderToStaticMarkup(
+		createElement(AppShell, {
+			title: 'Nanocoder',
+			threadTitle: 'fixture thread',
+			children: 'chat',
+			workbench: {
+				title: 'files',
+				children: 'panel',
+				expanded: true,
+				onClose() {},
+				onToggleFullscreen() {},
+			},
+		}),
+	);
+	t.false(expanded.includes('class="shell-title-bar"'));
+	t.regex(
+		expanded,
+		/<header class="shell-workbench-header">[\s\S]*class="shell-rail-toggle"[^>]*aria-label="hide sidebar"[\s\S]*<\/header>/,
+	);
+	t.is(expanded.split('class="shell-rail-toggle"').length - 1, 1);
 });

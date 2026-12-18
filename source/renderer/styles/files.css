@@ -996,8 +996,20 @@
 	padding: 0;
 }
 
+.shell-workbench[data-expanded="true"]:has(.workbench)
+	> .shell-workbench-header {
+	inset: calc((var(--workspace-header-height) - 32px) / 2) 6px auto 8px;
+	pointer-events: none;
+}
+
+.shell-workbench[data-expanded="true"]:has(.workbench)
+	> .shell-workbench-header
+	> * {
+	pointer-events: auto;
+}
+
 .shell-workbench[data-expanded="true"] .workbench-bar {
-	padding-inline: 8px 84px;
+	padding-inline: 42px 84px;
 }
 
 .shell-workbench[data-expanded="true"]
@@ -1009,7 +1021,7 @@
 .shell-workbench[data-expanded="true"]
 	.workbench:has(> .workbench-panel--browser:not([hidden]))
 	.workbench-bar {
-	padding-inline: 0 76px;
+	padding-inline: 34px 76px;
 }
 
 .shell-workbench[data-expanded="true"] .files-layout[data-preview="true"] {

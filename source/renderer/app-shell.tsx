@@ -2,8 +2,13 @@ import {Maximize2, Minimize2} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {WorkspaceNotifications} from '@/renderer/overlays';
-import {clampSize, ResizeHandle} from '@/renderer/resize-handle';
-import {ShellFrame, useShellLayout} from '@/renderer/shell-frame';
+import {ResizeHandle} from '@/renderer/resize-handle';
+import {
+	ShellFrame,
+	SidebarToggle,
+	useShellLayout,
+	workbenchSplitLayout,
+} from '@/renderer/shell-frame';
 import {initialFollowState, reduceFollow} from '@/renderer/transcript-follow';
 import {Button, Loading} from '@/renderer/ui';
 
@@ -167,23 +172,21 @@ export function AppShell({
 		follow.key === followKey &&
 		(!follow.following || latestFocused);
 	const layout = useShellLayout();
-	const {sizes, setSize, viewport, canvasWidth, rail} = layout;
-	const splitWidth = canvasWidth - rail;
-	const workbenchDefault = Math.min(720, Math.round(splitWidth * 0.45));
-	const workbenchMax = splitWidth - 420;
-	const workbenchMin = 440;
-	const narrow = viewport.width <= 840 || workbenchMax < workbenchMin;
+	const {sizes, setSize, viewport, rail, railHidden, paneGutter} = layout;
+	const {workbenchMin, workbenchMax, workbenchSize, narrow} =
+		workbenchSplitLayout({
+			viewportWidth: viewport.width,
+			railWidth: rail,
+			railHidden,
+			paneGutter,
+			savedWorkbench: sizes.workbench,
+		});
 	const workbenchVisible = Boolean(workbench && !workbench.hidden);
 	const expanded = Boolean(workbench?.expanded);
 	const takeover = narrow || expanded;
 	React.useLayoutEffect(() => {
 		onTakeoverChange?.(narrow);
 	}, [onTakeoverChange, narrow]);
-	const workbenchSize = clampSize(
-		sizes.workbench ?? workbenchDefault,
-		workbenchMin,
-		workbenchMax,
-	);
 	const lastFocus = React.useRef<HTMLElement | null>(null);
 	const previousNarrow = React.useRef(narrow);
 	React.useLayoutEffect(() => {
@@ -231,6 +234,7 @@ export function AppShell({
 				{!(workbenchVisible && expanded) && (
 					<header className="shell-title-bar">
 						<div className="shell-identity">
+							<SidebarToggle layout={layout} />
 							<h2 title={inThread ? threadTitle : undefined}>
 								{inThread ? threadTitle : 'your projects'}
 							</h2>
@@ -417,6 +421,9 @@ export function AppShell({
 								onReset={() => setSize('workbench', undefined)}
 							/>
 							<header className="shell-workbench-header">
+								{workbenchVisible && expanded && (
+									<SidebarToggle layout={layout} />
+								)}
 								<h2>{workbench.title}</h2>
 								<div className="shell-workbench-header-actions">
 									{workbench.onToggleFullscreen && (

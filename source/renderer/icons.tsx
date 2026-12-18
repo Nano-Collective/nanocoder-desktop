@@ -22,6 +22,7 @@ import {
 	Keyboard,
 	MessageCircle,
 	Minus,
+	PanelLeft,
 	PanelRight,
 	Pencil,
 	Pin,
@@ -72,6 +73,7 @@ export const icons = {
 	settings: Settings,
 	thread: MessageCircle,
 	terminal: SquareTerminal,
+	sidebar: PanelLeft,
 	workbench: PanelRight,
 	sun: Sun,
 } satisfies Record<string, LucideIcon>;
