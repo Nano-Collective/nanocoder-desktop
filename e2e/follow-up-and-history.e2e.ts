@@ -857,6 +857,10 @@ test('CHAT-16 CHAT-17 attachments added during a turn survive completion and can
 
 			writeFileSync(hold, '1');
 			await enter(page, 'First text turn');
+			await expect(userMessages(page, 'First text turn')).toHaveCount(1);
+			await expect(
+				conversation.getByText('Working on fixture turn.'),
+			).toHaveCount(1);
 			await expect(cancel(page)).toBeEnabled();
 			await fileItem('notes.txt').focus();
 			await page.keyboard.press('Shift+Enter');
@@ -870,6 +874,10 @@ test('CHAT-16 CHAT-17 attachments added during a turn survive completion and can
 
 			rmSync(release, {force: true});
 			await enter(page, 'Send notes once');
+			await expect(userMessages(page, 'Send notes once')).toHaveCount(1);
+			await expect(
+				conversation.getByText('Working on fixture turn.'),
+			).toHaveCount(2);
 			await expect(cancel(page)).toBeEnabled();
 			await fileItem('extra.txt').focus();
 			await page.keyboard.press('Shift+Enter');
@@ -908,6 +916,10 @@ test('CHAT-16 CHAT-17 attachments added during a turn survive completion and can
 			await page.getByRole('button', {name: 'new thread', exact: true}).click();
 			await expect(message(page)).toBeFocused();
 			await enter(page, 'Turn to cancel');
+			await expect(userMessages(page, 'Turn to cancel')).toHaveCount(1);
+			await expect(
+				conversation.getByText('Working on fixture turn.'),
+			).toHaveCount(1);
 			await expect(cancel(page)).toBeEnabled();
 			await fileItem('notes.txt').focus();
 			await page.keyboard.press('Shift+Enter');
