@@ -807,20 +807,45 @@ export function registerIpcHandlers(
 			publishControls: controls => ownedSupervisor.publishControls(controls),
 			publishThread: thread => ownedSupervisor.publishThread(thread),
 			publishProject: project => ownedSupervisor.announceProject(project),
-			confirmProvider: async ({preset, model}) =>
-				(
-					await dialog.showMessageBox({
-						type: 'question',
-						message: 'Add ' + preset + ' to Nanocoder?',
-						detail:
-							'Save ' +
-							model +
-							' in your user settings for all projects. Existing conversations keep their current provider.',
-						buttons: ['Cancel', 'Add provider'],
-						cancelId: 0,
-						defaultId: 0,
-					})
-				).response === 1,
+			confirmProvider: async input => {
+				const request = 'request' in input ? input.request : null;
+				if (request?.action === 'templates') return false;
+				const discover = request?.action === 'discover';
+				const name =
+					'preset' in input ? input.preset : request?.answers.providerName;
+				const models = 'model' in input ? input.model : request?.answers.model;
+				const scope =
+					request?.scope === 'project'
+						? 'in this project'
+						: request?.scope === 'session'
+							? 'only until Nanocoder stops'
+							: 'in your user settings for all projects';
+				const endpoint = request?.answers.baseUrl || request?.template;
+				const detail = discover
+					? 'Request available models from ' +
+						endpoint +
+						' using the supplied credentials.'
+					: 'Save ' +
+						models +
+						' ' +
+						scope +
+						(endpoint ? ' (' + endpoint + ')' : '') +
+						'. Existing conversations keep their current provider.';
+				return (
+					(
+						await dialog.showMessageBox({
+							type: 'question',
+							message: discover
+								? 'Find models for ' + name + '?'
+								: 'Add ' + name + ' to Nanocoder?',
+							detail,
+							buttons: ['Cancel', discover ? 'Find models' : 'Add provider'],
+							cancelId: 0,
+							defaultId: 0,
+						})
+					).response === 1
+				);
+			},
 			confirmYolo: snapshot =>
 				confirmYolo({
 					...snapshot,

@@ -13,6 +13,7 @@ import type {
 	BrowserViewLaunch,
 } from '@/main/browser/browser-service';
 import {createExternalOpener} from '@/main/browser/external';
+import {iconCandidate, iconScript} from '@/main/browser/favicon';
 import {nativeBrowserRegionDirection} from '@/main/browser/keyboard';
 import {nativeBrowserShortcut} from '@/main/browser/native-shortcuts';
 import {denyBrowserPermissions} from '@/main/browser/profile';
@@ -94,20 +95,59 @@ export function createElectronViewFactory(
 		};
 		contents.on('will-navigate', guard);
 		contents.on('will-redirect', guard);
+		let favicon: string | null = null;
+		let iconRevision = 0;
 		const page = (kind?: 'document' | 'in-page') =>
 			hooks.navigated(
 				{
 					url: contents.getURL(),
 					title: contents.getTitle(),
+					favicon,
 					canGoBack: contents.navigationHistory.canGoBack(),
 					canGoForward: contents.navigationHistory.canGoForward(),
 				},
 				kind,
 			);
 		contents.on('did-start-navigation', ({isMainFrame, isSameDocument}) => {
-			if (isMainFrame && !isSameDocument) hooks.navigationStarted();
+			if (isMainFrame && !isSameDocument) {
+				iconRevision++;
+				hooks.navigationStarted();
+			}
 		});
-		contents.on('did-navigate', () => page('document'));
+		contents.on('did-navigate', () => {
+			iconRevision++;
+			favicon = null;
+			page('document');
+		});
+		contents.on('page-favicon-updated', (_event, icons) => {
+			const revision = ++iconRevision;
+			const url = contents.getURL();
+			const icon = icons
+				.slice(0, 8)
+				.find(candidate => iconCandidate(url, candidate));
+			if (favicon) {
+				favicon = null;
+				page();
+			}
+			if (!icon) return;
+			void contents
+				.executeJavaScriptInIsolatedWorld(AGENT_WORLD, [
+					{code: iconScript(icon)},
+				])
+				.then((value: unknown) => {
+					if (
+						revision !== iconRevision ||
+						contents.isDestroyed() ||
+						typeof value !== 'string' ||
+						value.length > 8192 ||
+						!/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(value)
+					)
+						return;
+					favicon = value;
+					page();
+				})
+				.catch(() => {});
+		});
 		contents.on('did-navigate-in-page', (_event, _url, isMainFrame) => {
 			if (isMainFrame) page('in-page');
 		});

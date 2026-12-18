@@ -23,6 +23,7 @@ import {
 	type PendingAttachment,
 	promptAttachments,
 	removeAttachment,
+	replaceImage,
 } from '@/renderer/attachments';
 import {BackgroundProjects} from '@/renderer/background-projects';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
@@ -50,7 +51,7 @@ import {
 	transcriptScopeLabel,
 } from '@/renderer/find-model';
 import {Icon} from '@/renderer/icons';
-import {ImageMarkup} from '@/renderer/image-markup';
+import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
 import {inspectorPersistence} from '@/renderer/inspector-persistence';
 
 import {
@@ -423,7 +424,7 @@ export function App() {
 	const attached: PendingAttachment[] = attachKey
 		? (attachments[attachKey] ?? [])
 		: [];
-	const attachReason = !currentProject?.trusted
+	const editReason = !currentProject?.trusted
 		? 'open a trusted project first'
 		: !thread
 			? 'open or create a thread first'
@@ -431,12 +432,15 @@ export function App() {
 				? 'this thread is archived'
 				: thread.runState === 'view-only'
 					? 'this thread is view-only'
-					: attached.length >= MAX_ATTACHMENTS
-						? 'remove an attachment before adding another (20 maximum)'
-						: null;
+					: null;
+	const attachReason =
+		editReason ??
+		(attached.length >= MAX_ATTACHMENTS
+			? 'remove an attachment before adding another (20 maximum)'
+			: null);
 	const [picture, setPicture] = useState<{
 		key: string;
-		source: File | string;
+		source: ImageSource;
 	} | null>(null);
 	useEffect(() => {
 		if (picture && picture.key !== attachKey) setPicture(null);
@@ -2088,6 +2092,7 @@ export function App() {
 										onComment={attach}
 										onOpenEditor={openInEditor}
 										onReveal={reveal}
+										browserController={browser.controller}
 										browser={
 											<ConnectedBrowserPanel
 												onAnnotate={reviewPicture}
@@ -2273,6 +2278,7 @@ export function App() {
 					<>
 						<TrustFeedback
 							feedback={projectControls.feedback}
+							announceReadyOnly={!centredComposer || !readingChat}
 							onDismiss={projectControls.clearFeedback}
 						/>
 						{processState?.status !== 'ready' &&
@@ -2349,6 +2355,11 @@ export function App() {
 						<ConnectedComposer
 							startupStatus={startingAtInput ? recoveryTools : undefined}
 							loadingConversation={loadingConversation}
+							onEditImage={
+								attachKey && !editReason && !sending
+									? source => setPicture({key: attachKey, source})
+									: undefined
+							}
 							onPicture={!attachReason && !sending ? reviewPicture : undefined}
 							emptyThread={centredComposer}
 							onOpenFiles={() => showPanel('files')}
@@ -2563,12 +2574,17 @@ export function App() {
 					</Card>
 				)}
 			</AppShell>
-			{picture && picture.key === attachKey && !attachReason && (
+			{picture && picture.key === attachKey && !editReason && (
 				<ImageMarkup
 					source={picture.source}
+					projectId={projectId}
 					onCancel={() => setPicture(null)}
-					onConfirm={item => {
-						attach(item);
+					onConfirm={(item, original) => {
+						if (original)
+							setAttachments(current =>
+								replaceImage(current, picture.key, original, item),
+							);
+						else attach(item);
 						setPicture(null);
 						revealChat();
 						setPageAttachmentFocus(request => request + 1);

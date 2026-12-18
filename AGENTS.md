@@ -54,7 +54,8 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/renderer/use-local-tasks.ts`, `task-centre.tsx` | Session-only plan scheduling, notes and project activity inbox (`DEC-58`) |
 | `source/renderer/turn-rail.tsx`, `turn-activity.tsx` | Prompt navigation, session bookmarks and live progress from transcript events |
 | `source/renderer/compare-runs.tsx` | Explicit normal-mode runs across two trusted worktrees |
-| `source/renderer/image-markup.tsx` | Local image and browser capture review before attachment |
+| `source/renderer/image-markup.tsx`, `image-edits.ts`, `image-canvas.ts` | Draft image editing, pixel operations and local export for both chats and browser captures |
+| `source/renderer/provider-wizard.tsx`, `source/shared/provider-setup.ts` | Provider setup from Nanocoder templates with typed requests, confirmed discovery and saving |
 | `source/renderer/transcript.ts`, `stream-batcher.ts` | Ordered immutable transcript patches and 16ms render batching |
 | `source/renderer/code-editor.ts`, `terminal-styles.ts` | CodeMirror in a shadow root, and xterm styles as adopted sheets, so both work under the strict style policy |
 | `source/renderer/styles/` | Stylesheets; `tokens.css` is generated from `DESIGN.md` by `scripts/generate-design-tokens.mjs`, never edited |

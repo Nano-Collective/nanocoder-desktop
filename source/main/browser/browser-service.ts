@@ -58,6 +58,7 @@ function safeFileName(raw: string): string {
 }
 
 export interface BrowserPage {
+	favicon?: string | null;
 	url: string;
 	title: string;
 	canGoBack: boolean;
@@ -519,6 +520,8 @@ export class BrowserService {
 		this.state = {
 			...this.state,
 			status: 'loading',
+			title: null,
+			favicon: null,
 			url: request.url,
 			blocked: null,
 			reason: null,
@@ -582,6 +585,7 @@ export class BrowserService {
 				...this.state,
 				url: page.url,
 				title: page.title,
+				favicon: page.favicon,
 				canGoBack: page.canGoBack,
 				canGoForward: page.canGoForward,
 				status:

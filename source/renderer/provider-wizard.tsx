@@ -1,0 +1,636 @@
+import {
+	Check,
+	ChevronRight,
+	Cloud,
+	KeyRound,
+	Monitor,
+	Plug,
+	Search,
+} from 'lucide-react';
+import * as React from 'react';
+import {Button, Loading} from '@/renderer/ui';
+import type {ProjectControls} from '@/shared/ipc';
+import {
+	modelId,
+	type ProviderSetupRequest,
+	type ProviderTemplate,
+	validEndpoint,
+} from '@/shared/provider-setup';
+
+type Input = Exclude<ProviderSetupRequest, {action: 'templates'}>;
+type Answers = Input['answers'];
+const sections = ['Provider', 'Connection', 'Models', 'Review'];
+const scopes = {
+	user: 'All projects',
+	project: 'This project',
+	session: 'Until Nanocoder stops',
+};
+const choices = {
+	serviceTier: ['flex', 'priority'],
+	reasoningEffort: ['xhigh', 'high', 'medium', 'low', 'minimal', 'none'],
+	sortBy: ['price', 'throughput', 'latency'],
+};
+
+function Field({
+	field,
+	answers,
+	change,
+}: {
+	field: ProviderTemplate['fields'][number];
+	answers: Answers;
+	change: (key: keyof Answers, value: string) => void;
+}) {
+	const {name, prompt, required} = field;
+	const values =
+		field.type === 'boolean'
+			? ['true', 'false']
+			: choices[name as keyof typeof choices];
+	const value = answers[name] ?? '';
+	return (
+		<label>
+			{name === 'apiKey' ? 'API key' + (required ? '' : ' (optional)') : prompt}
+			{values ? (
+				<select value={value} onChange={e => change(name, e.target.value)}>
+					<option value="">Default</option>
+					{values.map(v => (
+						<option value={v} key={v}>
+							{v === 'true' ? 'Yes' : v === 'false' ? 'No' : v}
+						</option>
+					))}
+				</select>
+			) : (
+				<input
+					type={
+						name === 'apiKey' ? 'password' : name === 'baseUrl' ? 'url' : 'text'
+					}
+					required={required || name === 'providerName' || name === 'baseUrl'}
+					maxLength={name === 'providerName' ? 80 : 4096}
+					autoComplete="off"
+					spellCheck={false}
+					value={value}
+					onChange={e => change(name, e.target.value)}
+				/>
+			)}
+		</label>
+	);
+}
+
+function split(value: string) {
+	return [
+		...new Set(
+			value
+				.split(',')
+				.map(v => v.trim())
+				.filter(Boolean),
+		),
+	];
+}
+
+export function ProviderWizard({
+	controls,
+	onClose,
+	onAdded,
+}: {
+	controls: ProjectControls;
+	onClose(): void;
+	onAdded?(name: string, model?: string): Promise<string | null>;
+}) {
+	const dialog = React.useRef<HTMLDialogElement>(null);
+	const [templates, setTemplates] = React.useState<ProviderTemplate[]>([]);
+
+	const [step, setStep] = React.useState(0);
+	const [template, choose] = React.useState<ProviderTemplate>();
+	const [query, search] = React.useState('');
+	const [answers, setAnswers] = React.useState<Answers>({});
+	const [env, setEnv] = React.useState(false);
+	const [scope, setScope] = React.useState<Input['scope']>('user');
+	const [found, setFound] = React.useState<string[] | null>(null);
+	const [busy, setBusy] = React.useState(false);
+	const [error, setError] = React.useState('');
+	const [saved, setSaved] = React.useState('');
+	const {projectId} = controls;
+	const sessionKey = !!answers.apiKey && !env;
+	const actualScope = sessionKey ? 'session' : scope;
+	const models = split(answers.model ?? '');
+	const preset = !!template && template.id !== 'custom';
+	const quick = step === 1 && preset && models.length > 0;
+	const finalStep = step === 3 || quick;
+	const name = answers.providerName?.trim() ?? '';
+	const envKey =
+		env && template?.environment ? '$' + template.environment : undefined;
+	const endpoint = answers.baseUrl?.trim() || template?.endpoint;
+	React.useEffect(() => {
+		const el = dialog.current;
+		el?.showModal();
+		return () => el?.close();
+	}, []);
+	const loadTemplates = React.useCallback(() => {
+		const failed = () => {
+			if (dialog.current?.isConnected)
+				setError(
+					'Could not load provider templates. Check the project connection and try again.',
+				);
+		};
+		setError('');
+		void window.desktop
+			.providerSetup({projectId, request: {action: 'templates'}})
+			.then(result => {
+				if (
+					!result.ok ||
+					!result.value ||
+					!('templates' in result.value) ||
+					!result.value.templates.length
+				) {
+					failed();
+					return;
+				}
+				if (dialog.current?.isConnected)
+					setTemplates(
+						[...result.value.templates].sort(
+							(a, b) => Number(b.id === 'custom') - Number(a.id === 'custom'),
+						),
+					);
+			})
+			.catch(failed);
+	}, [projectId]);
+	React.useEffect(loadTemplates, [loadTemplates]);
+	React.useEffect(() => {
+		if (step === 0 && !templates.length) return;
+		const selector = saved
+			? 'footer button'
+			: step === 3
+				? 'select,footer button[type="submit"]'
+				: step === 1 && preset
+					? '.setup-body input:not(details input), .setup-body select:not(details select),footer button[type="submit"]'
+					: '.setup-body input';
+		dialog.current?.querySelector<HTMLElement>(selector)?.focus();
+	}, [step, templates, saved, preset]);
+	function move(next: number) {
+		setStep(next);
+		search('');
+		setError('');
+		if (!next) {
+			setAnswers({});
+			choose(undefined);
+			setFound(null);
+			setEnv(false);
+		}
+	}
+	function change(key: keyof Answers, value: string) {
+		setAnswers(previous => ({...previous, [key]: value}));
+		if (key !== 'model') setFound(null);
+		setError('');
+	}
+	function select(item: ProviderTemplate) {
+		choose(item);
+		const defaults: Answers = Object.fromEntries(
+			item.fields.map(f => [f.name, f.initial]),
+		);
+		if (item.id === 'custom') defaults.sdkProvider = 'openai-compatible';
+		else if (defaults.providerName) {
+			const existing =
+				controls.configOptions
+					.find(c => c.id === 'provider')
+					?.options.map(o => o.value.toLowerCase()) ?? [];
+			const base = defaults.providerName;
+			let suffix = 2;
+			while (existing.includes(defaults.providerName.toLowerCase()))
+				defaults.providerName = base + ' ' + suffix++;
+		}
+		setAnswers(defaults);
+		setEnv(!!item.available);
+		setScope('user');
+		move(1);
+	}
+	async function request(action: Input['action']) {
+		if (!template || busy) return;
+		setError('');
+		setBusy(true);
+		try {
+			const result = await window.desktop.providerSetup({
+				projectId,
+				request: {
+					action,
+					scope: actualScope,
+					template: template.id,
+					answers: {
+						...answers,
+						providerName: name,
+						model: models.join(','),
+						...(envKey ? {apiKey: envKey} : {}),
+					},
+				},
+			});
+			if (!dialog.current?.isConnected) return;
+			if (!result.ok) {
+				setError(result.error.message);
+				return;
+			}
+			const reply = result.value;
+			if (!reply || !('models' in reply)) return;
+			if (action === 'discover') {
+				setFound(reply.models);
+				search('');
+				return;
+			}
+			if (!reply.added) return;
+			const selected =
+				!controls.revision && (await onAdded?.(reply.added, reply.models[0]));
+			setAnswers({});
+			setSaved(
+				selected
+					? reply.added + ' is ready with ' + selected + '.'
+					: reply.added +
+							' added. ' +
+							(controls.revision
+								? 'Choose it on a new thread.'
+								: actualScope === 'project'
+									? 'Reopen this project and review folder trust before sending.'
+									: 'Check your provider settings before sending.'),
+			);
+		} catch {
+			setError(
+				'Could not confirm the result. Check your provider settings before retrying.',
+			);
+		} finally {
+			setBusy(false);
+		}
+	}
+	function advance(editModels = false) {
+		if (busy || !template) return;
+		if (step === 1) {
+			if (!/^[\p{L}\p{N}][\p{L}\p{N} _./():+@-]{0,79}$/u.test(name)) {
+				setError('Enter a provider name starting with a letter or number.');
+				return;
+			}
+			if (
+				controls.configOptions
+					.find(c => c.id === 'provider')
+					?.options.some(o => o.value.toLowerCase() === name.toLowerCase())
+			) {
+				setError('This provider already exists. Choose another name.');
+				return;
+			}
+			if (!endpoint || !validEndpoint(endpoint)) {
+				setError(
+					'Use HTTPS or a local HTTP address without credentials, a query or a fragment.',
+				);
+				return;
+			}
+			if (
+				answers.requestTimeout &&
+				(!Number.isInteger(Number(answers.requestTimeout)) ||
+					Number(answers.requestTimeout) <= 0 ||
+					Number(answers.requestTimeout) > 3600000)
+			) {
+				setError('Use a timeout between 1 and 3600000 ms.');
+				return;
+			}
+		}
+		if (
+			(step === 2 || (quick && !editModels)) &&
+			(!models.length ||
+				models.length > 100 ||
+				models.some(id => !modelId.test(id)))
+		) {
+			setError('Enter 1 to 100 valid model IDs separated by commas.');
+			return;
+		}
+		if (finalStep && !editModels) void request('save');
+		else move(step + 1);
+	}
+	const matches = (item: string) =>
+		item.toLowerCase().includes(query.trim().toLowerCase());
+	const fields = template?.fields ?? [];
+	const basic = fields.filter(
+		f => f.name === 'providerName' || f.name === 'baseUrl',
+	);
+	const key = fields.find(f => f.name === 'apiKey');
+	const advanced = fields.filter(
+		f => !basic.includes(f) && f !== key && f.name !== 'model',
+	);
+	const renderField = (field: ProviderTemplate['fields'][number]) => (
+		<Field key={field.name} field={field} answers={answers} change={change} />
+	);
+	const visible = templates.filter(
+		item => matches(item.name) || matches(item.id),
+	);
+	const results = found?.filter(matches);
+	const availability = (
+		<>
+			<label>
+				Availability
+				<select
+					value={scope}
+					onChange={e => setScope(e.target.value as Input['scope'])}
+				>
+					{Object.entries(scopes).map(([value, label]) => (
+						<option value={value} key={value}>
+							{label}
+						</option>
+					))}
+				</select>
+			</label>
+			{scope === 'project' && (
+				<p>
+					You may need to confirm folder trust again after adding a project
+					endpoint.
+				</p>
+			)}
+		</>
+	);
+	return (
+		<dialog
+			aria-label="Add provider"
+			className="provider-dialog setup-dialog"
+			ref={dialog}
+			onCancel={event => {
+				event.preventDefault();
+				if (!busy || step === 2) onClose();
+			}}
+		>
+			<form
+				onSubmit={event => {
+					event.preventDefault();
+					advance();
+				}}
+			>
+				<header>
+					<strong>{saved ? 'Provider added' : 'Add provider'}</strong>
+					{template && !saved && <span>{template.name}</span>}
+				</header>
+				{!saved && !quick && step !== 0 && (
+					<ol>
+						{sections.map((label, i) => (
+							<li key={label} aria-current={step === i ? 'step' : undefined}>
+								{i > 0 && <ChevronRight size={13} aria-hidden />}
+								{label}
+							</li>
+						))}
+					</ol>
+				)}
+				<div className="setup-body" key={step}>
+					{saved ? (
+						<p role="status">
+							<Check size={16} aria-hidden />
+							{saved}
+						</p>
+					) : step === 0 ? (
+						templates.length ? (
+							<>
+								<label className="setup-filter">
+									<Search size={15} aria-hidden />
+									<input
+										aria-label="Search providers"
+										placeholder="Search providers"
+										type="search"
+										value={query}
+										onChange={e => search(e.target.value)}
+									/>
+								</label>
+								<div className="setup-list">
+									{visible.map(item => {
+										const Icon =
+											item.id === 'custom'
+												? Plug
+												: item.fields.some(f => f.name === 'baseUrl')
+													? Monitor
+													: item.login
+														? KeyRound
+														: Cloud;
+										return (
+											<Button key={item.id} onClick={() => select(item)}>
+												<Icon size={15} aria-hidden />
+												{item.name}
+											</Button>
+										);
+									})}
+									{!visible.length && <p>No matching providers</p>}
+								</div>
+							</>
+						) : error ? (
+							<Button onClick={loadTemplates}>Try again</Button>
+						) : (
+							<Loading>Loading providers</Loading>
+						)
+					) : step === 1 ? (
+						<>
+							{!preset && (
+								<>
+									{basic.map(renderField)}
+									<label>
+										API type
+										<select
+											value={answers.sdkProvider}
+											onChange={e => change('sdkProvider', e.target.value)}
+										>
+											<option value="openai-compatible">
+												OpenAI compatible
+											</option>
+											<option value="anthropic">Anthropic</option>
+											<option value="google">Google Gemini</option>
+										</select>
+									</label>
+								</>
+							)}
+							{template?.login && (
+								<p>
+									Uses your existing Nanocoder sign-in. Sign in through the CLI
+									first if needed.
+								</p>
+							)}
+							{key && template?.available && (
+								<label className="setup-check">
+									<input
+										type="checkbox"
+										checked={env}
+										onChange={e => {
+											setEnv(e.target.checked);
+											change('apiKey', '');
+										}}
+									/>
+									Use {template.environment}
+								</label>
+							)}
+							{key && !env && renderField(key)}
+							{sessionKey && (
+								<p>This key stays in memory until Nanocoder stops.</p>
+							)}
+							{quick && (
+								<div className="setup-find setup-default">
+									<div>
+										<p>First model</p>
+										<strong>{models[0]}</strong>
+									</div>
+									<Button
+										disabled={busy}
+										onClick={e => {
+											if (e.currentTarget.form?.reportValidity()) advance(true);
+										}}
+									>
+										Choose models
+									</Button>
+								</div>
+							)}
+							{!preset && !sessionKey && availability}
+							{(preset || advanced.length > 0) && (
+								<details>
+									<summary>Advanced settings</summary>
+									{preset && (
+										<>
+											{basic.map(renderField)}
+											{!basic.some(f => f.name === 'baseUrl') && (
+												<p>{endpoint}</p>
+											)}
+											{!sessionKey && availability}
+										</>
+									)}
+									{advanced.map(renderField)}
+								</details>
+							)}
+						</>
+					) : step === 2 ? (
+						<>
+							<label>
+								Model IDs
+								<input
+									value={answers.model ?? ''}
+									disabled={busy}
+									maxLength={20100}
+									placeholder="Enter one or more IDs, separated by commas"
+									onChange={e => change('model', e.target.value)}
+									spellCheck={false}
+								/>
+							</label>
+							{!template?.login && (
+								<div className="setup-find">
+									<p>{models.length} selected</p>
+									<Button
+										disabled={busy}
+										onClick={() => void request('discover')}
+									>
+										{busy ? 'Finding models…' : 'Find models'}
+									</Button>
+								</div>
+							)}
+							{found?.length ? (
+								<>
+									{found.length > 6 && (
+										<input
+											type="search"
+											aria-label="Filter models"
+											placeholder="Filter models"
+											value={query}
+											onChange={e => search(e.target.value)}
+										/>
+									)}
+									<div className="setup-list setup-results">
+										{results?.map(id => (
+											<label className="setup-check" key={id}>
+												<input
+													type="checkbox"
+													checked={models.includes(id)}
+													disabled={busy}
+													onChange={e =>
+														change(
+															'model',
+															(e.target.checked
+																? [...models, id]
+																: models.filter(m => m !== id)
+															).join(', '),
+														)
+													}
+												/>
+												{id}
+											</label>
+										))}
+										{!results?.length && <p>No matching models</p>}
+									</div>
+								</>
+							) : (
+								found && (
+									<p role="status">
+										No models returned. Check the connection or enter IDs
+										manually.
+									</p>
+								)
+							)}
+						</>
+					) : (
+						<>
+							<dl>
+								<dt>Provider</dt>
+								<dd>{name}</dd>
+								<dt>Endpoint</dt>
+								<dd>{endpoint}</dd>
+								<dt>Availability</dt>
+								<dd>{scopes[actualScope]}</dd>
+								{(sessionKey || envKey) && (
+									<>
+										<dt>Credential</dt>
+										<dd>{envKey ?? 'In memory'}</dd>
+									</>
+								)}
+								<dt>Models</dt>
+								<dd>{models.join(', ')}</dd>
+							</dl>
+							{models.length > 1 && (
+								<label>
+									First model
+									<select
+										value={models[0]}
+										disabled={busy}
+										onChange={e =>
+											change(
+												'model',
+												[
+													e.target.value,
+													...models.filter(id => id !== e.target.value),
+												].join(', '),
+											)
+										}
+									>
+										{models.map(id => (
+											<option key={id}>{id}</option>
+										))}
+									</select>
+								</label>
+							)}
+							<p>
+								{controls.revision
+									? 'This conversation keeps its current model. Choose the new provider on a new thread.'
+									: 'The first model will be selected for this draft.'}
+							</p>
+						</>
+					)}
+					{error && <p role="alert">{error}</p>}
+				</div>
+				<footer>
+					{step > 0 && !saved && (
+						<Button
+							className="setup-back"
+							disabled={busy}
+							onClick={() => move(step - 1)}
+						>
+							Back
+						</Button>
+					)}
+					<Button disabled={busy && finalStep} onClick={onClose}>
+						{saved ? 'Done' : 'Cancel'}
+					</Button>
+					{!!step && !saved && (
+						<Button type="submit" disabled={busy}>
+							{finalStep
+								? busy
+									? 'Adding…'
+									: 'Add provider'
+								: step === 2
+									? 'Review'
+									: 'Continue'}
+						</Button>
+					)}
+				</footer>
+			</form>
+		</dialog>
+	);
+}

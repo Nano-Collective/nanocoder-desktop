@@ -10,6 +10,7 @@ import {
 	X,
 } from 'lucide-react';
 import * as React from 'react';
+import type {BrowserController} from '@/renderer/browser-controller';
 import {EditorTab} from '@/renderer/editor-tab';
 import {useFileMenu} from '@/renderer/file-menu';
 import {FilePreview, FilePreviewHeader} from '@/renderer/file-preview';
@@ -20,6 +21,7 @@ import {ReviewPanel, type ReviewPanelHandle} from '@/renderer/review-panel';
 import {type ChatSettings, SideChat} from '@/renderer/side-chat';
 import {TabLauncher} from '@/renderer/tab-launcher';
 import {Button, Loading} from '@/renderer/ui';
+import {useBrowserView} from '@/renderer/use-browser';
 import {type useFiles, useFilesView} from '@/renderer/use-files';
 import {type useReview, useReviewView} from '@/renderer/use-review';
 import {isTool, tabLimit, type WorkbenchTab} from '@/renderer/workbench-tabs';
@@ -29,7 +31,39 @@ import {
 	formatKeyboardChord,
 	type KeyboardBindings,
 } from '@/shared/keyboard';
+import {reviewedPageTitle} from '@/shared/page-title';
 
+function BrowserTab({
+	controller,
+	projectId,
+}: {
+	controller: BrowserController | null;
+	projectId: string | null;
+}) {
+	const {snapshot} = useBrowserView(controller, projectId);
+	const current =
+		snapshot?.projectId === projectId && snapshot.status !== 'failed'
+			? snapshot
+			: null;
+	const host = URL.parse(current?.url ?? '')?.hostname;
+	const title = reviewedPageTitle(current?.title ?? '').replace(
+		/[\u202a-\u202e\u2066-\u2069]/g,
+		'',
+	);
+	const label = (title === current?.url ? '' : title) || host || 'browser';
+	return (
+		<>
+			{current?.favicon ? (
+				<img src={current.favicon} width={15} height={15} alt="" />
+			) : (
+				<Globe size={15} aria-hidden />
+			)}
+			<span title={label} dir="auto">
+				{label}
+			</span>
+		</>
+	);
+}
 function describeTab(id: WorkbenchTab) {
 	const tool = TABS.find(item => item.id === id);
 	if (tool) return tool;
@@ -84,6 +118,7 @@ export interface WorkbenchProps {
 	onReveal(path: string): Promise<string | null>;
 	// Lets the host search the open diff.
 	reviewRef?: React.Ref<ReviewPanelHandle>;
+	browserController: BrowserController | null;
 	browser: React.ReactNode;
 	terminal: React.ReactNode;
 }
@@ -116,6 +151,7 @@ export function Workbench({
 	onReveal,
 	reviewRef,
 	terminal,
+	browserController,
 	browser,
 }: WorkbenchProps): React.ReactElement {
 	const {state: filesState, rows} = useFilesView(files.controller);
@@ -162,6 +198,7 @@ export function Workbench({
 		revealTab();
 		const observer = new ResizeObserver(revealTab);
 		observer.observe(strip);
+		observer.observe(selected);
 		return () => observer.disconnect();
 	}, [tab]);
 	React.useEffect(() => {
@@ -275,7 +312,7 @@ export function Workbench({
 								tabIndex={tab === item.id ? 0 : -1}
 								data-region-focus-target={tab === item.id ? '' : undefined}
 								className="workbench-tab"
-								aria-label={item.label}
+								aria-label={item.id === 'browser' ? undefined : item.label}
 								data-file-path={
 									item.id.startsWith('file:') ? item.id.slice(5) : undefined
 								}
@@ -297,8 +334,17 @@ export function Workbench({
 								onClick={() => onTab(item.id)}
 								onKeyDown={event => moveTab(event, item.id)}
 							>
-								<item.icon size={15} aria-hidden="true" />
-								<span>{item.label}</span>
+								{item.id === 'browser' ? (
+									<BrowserTab
+										controller={browserController}
+										projectId={searchProjectId}
+									/>
+								) : (
+									<>
+										<item.icon size={15} aria-hidden="true" />
+										<span>{item.label}</span>
+									</>
+								)}
 							</button>
 							<button
 								type="button"
@@ -510,7 +556,7 @@ export function Workbench({
 			<div
 				role="tabpanel"
 				id="workbench-panel-browser"
-				aria-labelledby="workbench-tab-browser"
+				aria-label="browser"
 				hidden={tab !== 'browser'}
 				className="workbench-panel workbench-panel--browser"
 			>

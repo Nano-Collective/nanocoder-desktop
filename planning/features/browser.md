@@ -17,7 +17,7 @@ A user-visible preview for a running application or a reference page. The user c
 | BRW-01 | A dedicated `WebContentsView` with a persistent partition for each profile (`DEC-49`), sandboxed, with no Node, preload or desktop IPC. | Decided ([whitepaper][wp-browser-sec]) |
 | BRW-02 | Open from a clicked chat or terminal URL or an address bar; back, forward, reload, stop. | Decided ([whitepaper][wp-browser]) |
 | BRW-03 | Localhost by default; public HTTP(S) only after the user enables it in settings. | Decided ([whitepaper][wp-browser]) |
-| BRW-04 | Expose the current origin and loading and security state. | Decided ([whitepaper][wp-browser]) |
+| BRW-04 | Expose the current origin and loading and security state. Show the page title and a small raster site icon on the tab, with hostname and globe fallbacks. | Decided ([whitepaper][wp-browser]) |
 | BRW-05 | Browser profiles separate from the user's normal browser: a persistent Default, named profiles and an in-memory Incognito, with each project starting on its own persistent profile. | Decided ([whitepaper][wp-browser]); profile model in `DEC-49` |
 | BRW-06 | Visible downloads with destination confirmation. | Decided ([whitepaper][wp-browser]) |
 | BRW-07 | Default-deny browser permissions, popups, external protocols and file uploads (`SEC-10`). | Decided ([whitepaper][wp-browser]) |

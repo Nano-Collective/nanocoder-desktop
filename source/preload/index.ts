@@ -120,6 +120,7 @@ const api: DesktopApi = {
 		ipcRenderer.invoke(CHANNELS.setProjectDefaultMode, request),
 	getProjectControls: request =>
 		ipcRenderer.invoke(CHANNELS.getProjectControls, request),
+	providerSetup: request => ipcRenderer.invoke(CHANNELS.providerSetup, request),
 	addProvider: request => ipcRenderer.invoke(CHANNELS.addProvider, request),
 	listStartModels: request =>
 		ipcRenderer.invoke(CHANNELS.listStartModels, request),

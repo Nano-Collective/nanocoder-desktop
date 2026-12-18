@@ -67,6 +67,18 @@ test.beforeEach(async () => {
 	served = [];
 	server = createServer((request, response) => {
 		served.push(`${request.headers.host?.split(':')[0]} ${request.url}`);
+		if (request.url === '/branded') {
+			response.writeHead(200, {'Content-Type': 'text/html'});
+			response.end(
+				'<!doctype html><title>Example search</title><link rel="icon" href="/site.png">',
+			);
+			return;
+		}
+		if (request.url === '/site.png') {
+			response.writeHead(200, {'Content-Type': 'image/png'});
+			response.end(readFileSync('build/icon.png'));
+			return;
+		}
 		if (request.url === '/slow') return;
 		if (request.url === '/find' || request.url === '/find-slow') {
 			response.writeHead(200, {'Content-Type': 'text/html'});
@@ -1337,4 +1349,28 @@ test('BRW-06 a finished download shows in the panel list with its state', async 
 	const list = page.getByRole('list', {name: 'downloads'});
 	await expect(list).toContainText('report.txt');
 	await expect(list).toContainText('saved');
+});
+
+test('BRW-04 the tab follows the page title and favicon across navigation', async () => {
+	await openBrowserTab();
+	const tab = page.locator('#workbench-tab-browser');
+	await expect(tab).toHaveText('browser');
+	await call('open', {projectId, url: origin + '/branded'});
+	await expect(tab).toHaveText('Example search');
+	await expect(tab.locator('img')).toHaveAttribute(
+		'src',
+		/^data:image\/png;base64,/,
+	);
+	await app.evaluate(async ({webContents}, address) => {
+		const view = webContents
+			.getAllWebContents()
+			.find(w => w.getURL() === address);
+		await view?.executeJavaScript("document.title='New results'");
+	}, origin + '/branded');
+	await expect(tab).toHaveText('New results');
+	await expect(tab.locator('img')).toHaveCount(1);
+	await call('open', {projectId, url: origin + '/find'});
+	await expect(tab).toHaveText('Find fixture');
+	await expect(tab.locator('img')).toHaveCount(0);
+	await expect(tab.locator('svg')).toHaveCount(1);
 });

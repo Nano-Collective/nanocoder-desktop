@@ -42,6 +42,7 @@ export interface BrowserSnapshot {
 	findTarget: number | null;
 	url: string | null;
 	title: string | null;
+	favicon?: string | null;
 	origin: string | null;
 	security: 'local' | 'secure' | 'insecure' | null;
 	canGoBack: boolean;
