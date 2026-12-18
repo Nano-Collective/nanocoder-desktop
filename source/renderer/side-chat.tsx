@@ -8,14 +8,15 @@ import {
 	type PendingAttachment,
 	promptAttachments,
 	removeAttachment,
+	replaceImage,
 } from '@/renderer/attachments';
 import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
 import {FileSearch} from '@/renderer/file-search';
-import {ImageMarkup} from '@/renderer/image-markup';
+import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useStartModels} from '@/renderer/use-start-models';
-import {useThreads} from '@/renderer/use-threads';
+import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
 import type {DefaultMode, NanocoderMode} from '@/shared/ipc';
 import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 export interface ChatSettings {
@@ -23,6 +24,7 @@ export interface ChatSettings {
 	onDefault(mode: DefaultMode): void;
 	defaultMode: DefaultMode;
 	locked: boolean;
+	projectTurnRunning: boolean;
 	start: boolean;
 }
 export function SideChat({
@@ -51,6 +53,12 @@ export function SideChat({
 	const [sending, setSending] = React.useState(false);
 	const [error, setError] = React.useState('');
 	const input = React.useRef<HTMLTextAreaElement>(null);
+	const hasDraft = draft !== '';
+	React.useLayoutEffect(() => {
+		if (!hasDraft) return;
+		reportDraftPresence(input, true);
+		return () => reportDraftPresence(input, false);
+	}, [hasDraft]);
 	const stream = React.useRef<HTMLDivElement>(null);
 	const id = workspace.activeThreadId;
 	const thread = workspace.threads.find(item => item.id === id);
@@ -78,9 +86,12 @@ export function SideChat({
 		settings.locked ||
 		live.pending ||
 		start.loading;
+	const waitReason = settings.projectTurnRunning
+		? 'Another turn is running in this project. You can send when it ends.'
+		: 'Waiting for Nanocoder…';
 	const [attachments, setAttachments] = React.useState<AttachmentStore>({});
 	const attached = attachments[draftKey] ?? [];
-	const [picture, setPicture] = React.useState<File | null>(null);
+	const [picture, setPicture] = React.useState<ImageSource | null>(null);
 	const [picking, setPicking] = React.useState(false);
 	const search = React.useRef<HTMLInputElement>(null);
 	React.useLayoutEffect(() => {
@@ -204,7 +215,18 @@ export function SideChat({
 				</div>
 			)}
 			{active && picture && (
-				<ImageMarkup source={picture} onCancel={finish} onConfirm={attach} />
+				<ImageMarkup
+					source={picture}
+					projectId={projectId}
+					onCancel={finish}
+					onConfirm={(item, original) => {
+						if (!original) return attach(item);
+						setAttachments(store =>
+							replaceImage(store, draftKey, original, item),
+						);
+						finish();
+					}}
+				/>
 			)}
 			<Composer
 				sideChat
@@ -215,7 +237,7 @@ export function SideChat({
 				draft={draft}
 				onDraft={setDraft}
 				editable={!workspace.loading}
-				sendReason={!running && locked ? 'Waiting for Nanocoder…' : null}
+				sendReason={!running && locked ? waitReason : null}
 				mode={thread?.mode ?? settings.defaultMode}
 				modePending={preparing}
 				defaultMode={settings.defaultMode}
@@ -249,6 +271,7 @@ export function SideChat({
 							? 'Attachment limit reached'
 							: undefined
 				}
+				onEditImage={sending ? undefined : setPicture}
 				onPicture={file => {
 					if (sending) return;
 					if (

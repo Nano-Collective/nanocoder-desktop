@@ -23,6 +23,7 @@ import {
 	type PendingAttachment,
 	promptAttachments,
 	removeAttachment,
+	replaceImage,
 } from '@/renderer/attachments';
 import {BackgroundProjects} from '@/renderer/background-projects';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
@@ -50,7 +51,7 @@ import {
 	transcriptScopeLabel,
 } from '@/renderer/find-model';
 import {Icon} from '@/renderer/icons';
-import {ImageMarkup} from '@/renderer/image-markup';
+import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
 import {inspectorPersistence} from '@/renderer/inspector-persistence';
 
 import {
@@ -138,7 +139,9 @@ import {WelcomePage} from '@/renderer/welcome-page';
 import {Workbench} from '@/renderer/workbench';
 import {
 	closeTab,
+	isBrowserTab,
 	isTool,
+	nextBrowserTab,
 	openTab,
 	type TabState,
 	type WorkbenchTab,
@@ -367,7 +370,7 @@ export function App() {
 		lastWorkbenchTab.current = active ?? 'new';
 		setTabs({tabs: active ? [active] : [], active});
 	}
-	const browserTabOpen = inspector === 'browser' && projectId !== null;
+	const browserTabOpen = isBrowserTab(inspector) && projectId !== null;
 	const filesTabOpen =
 		(inspector === 'files' || inspector === 'review') &&
 		projectId !== null &&
@@ -415,6 +418,13 @@ export function App() {
 		settings: workspaceSettings.settings,
 		updateSettings: workspaceSettings.update,
 	});
+	useLayoutEffect(() => {
+		if (
+			isBrowserTab(inspector) &&
+			browser.controller?.getState().projectId === projectId
+		)
+			browser.controller.selectTab(inspector);
+	}, [inspector, browser.controller, projectId]);
 	const modalOpen = useModalOpen();
 	const onRegionFocus = useRegionFocus({projectId, modalOpen});
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
@@ -432,7 +442,7 @@ export function App() {
 			!attached.includes(reviewComment))
 	)
 		setReviewComment(undefined);
-	const attachReason = !currentProject?.trusted
+	const editReason = !currentProject?.trusted
 		? 'open a trusted project first'
 		: !thread
 			? 'open or create a thread first'
@@ -440,12 +450,15 @@ export function App() {
 				? 'this thread is archived'
 				: thread.runState === 'view-only'
 					? 'this thread is view-only'
-					: attached.length >= MAX_ATTACHMENTS
-						? 'remove an attachment before adding another (20 maximum)'
-						: null;
+					: null;
+	const attachReason =
+		editReason ??
+		(attached.length >= MAX_ATTACHMENTS
+			? 'remove an attachment before adding another (20 maximum)'
+			: null);
 	const [picture, setPicture] = useState<{
 		key: string;
-		source: File | string;
+		source: ImageSource;
 	} | null>(null);
 	useEffect(() => {
 		if (picture && picture.key !== attachKey) setPicture(null);
@@ -593,7 +606,7 @@ export function App() {
 		if (route === 'browser')
 			return (
 				inspectorOpen &&
-				inspector === 'browser' &&
+				isBrowserTab(inspector) &&
 				(browser.controller?.openFind(projectId) ?? false)
 			);
 		if (route === 'diff') reviewPanelRef.current?.openFind(focusedElement());
@@ -999,14 +1012,22 @@ export function App() {
 	const projectTrusted = currentProject?.trusted === true;
 	const openInBrowser = useCallback(
 		(url: string) => {
-			if (!showPanel('browser')) return;
+			const state = currentTabs.current;
+			const target =
+				state.active === 'new'
+					? nextBrowserTab(state.tabs)
+					: isBrowserTab(state.active)
+						? state.active
+						: (state.tabs.find(isBrowserTab) ?? 'browser');
+			if (!showPanel(target)) return;
+			browser.controller?.selectTab(target);
 			browserOpen.consumeNextOpen();
 			requestAnimationFrame(() =>
 				document.querySelector<HTMLInputElement>('.browser-address')?.focus(),
 			);
 			void openBrowserAddress(url);
 		},
-		[browserOpen, openBrowserAddress, showPanel],
+		[browserOpen, browser.controller, openBrowserAddress, showPanel],
 	);
 	const openProjectFile = useCallback(
 		(location: ProjectFileLocation) => {
@@ -1102,6 +1123,10 @@ export function App() {
 		setPanelFull(false);
 	};
 	const togglePanel = (tab: WorkbenchTab) => {
+		if (tab === 'browser')
+			tab = isBrowserTab(inspector)
+				? inspector
+				: (tabs.tabs.find(isBrowserTab) ?? tab);
 		if (inspectorOpen && inspector === tab) hidePanel();
 		else showPanel(tab);
 	};
@@ -1127,8 +1152,9 @@ export function App() {
 				void window.desktop
 					.updateUiState({
 						patch: {
-							inspector:
-								value === 'files' || value === 'review' || value === 'browser'
+							inspector: isBrowserTab(value)
+								? 'browser'
+								: value === 'files' || value === 'review'
 									? value
 									: null,
 						},
@@ -2025,7 +2051,7 @@ export function App() {
 								hidden: !inspectorOpen,
 								title: terminalOpen
 									? 'terminal'
-									: inspector === 'browser'
+									: isBrowserTab(inspector)
 										? 'browser'
 										: 'files and review',
 								terminal: terminalOpen,
@@ -2048,6 +2074,7 @@ export function App() {
 											},
 											defaultMode: currentProject?.defaultMode ?? 'normal',
 											locked: !!rootControlReason,
+											projectTurnRunning: rootBusy,
 											start:
 												processState?.gates?.features.startModels.enabled ===
 												true,
@@ -2057,6 +2084,7 @@ export function App() {
 										onCloseTab={id => {
 											if (id === 'files' && !files.closePreview()) return;
 											const next = closeTab(tabs, id);
+											if (isBrowserTab(id)) browser.controller?.closeTab(id);
 											if (!next.active) {
 												lastWorkbenchTab.current = 'new';
 												hidePanel();
@@ -2114,15 +2142,21 @@ export function App() {
 										onGoToDraft={goToDraft}
 										onOpenEditor={openInEditor}
 										onReveal={reveal}
+										browserController={browser.controller}
 										browser={
 											<ConnectedBrowserPanel
+												key={
+													isBrowserTab(inspector)
+														? inspector
+														: searchReturn?.panel
+												}
 												onAnnotate={reviewPicture}
 												projectId={projectId}
 												browser={browser}
 												projectName={
 													currentProject?.displayName ?? 'selected project'
 												}
-												suspended={modalOpen || inspector !== 'browser'}
+												suspended={modalOpen || !isBrowserTab(inspector)}
 												onProfile={onBrowserSetProfile}
 												onDeleteProfile={onBrowserDeleteProfile}
 												onClearData={onBrowserClearData}
@@ -2299,6 +2333,7 @@ export function App() {
 					<>
 						<TrustFeedback
 							feedback={projectControls.feedback}
+							announceReadyOnly={!centredComposer || !readingChat}
 							onDismiss={projectControls.clearFeedback}
 						/>
 						{processState?.status !== 'ready' &&
@@ -2375,6 +2410,11 @@ export function App() {
 						<ConnectedComposer
 							startupStatus={startingAtInput ? recoveryTools : undefined}
 							loadingConversation={loadingConversation}
+							onEditImage={
+								attachKey && !editReason && !sending
+									? source => setPicture({key: attachKey, source})
+									: undefined
+							}
 							onPicture={!attachReason && !sending ? reviewPicture : undefined}
 							emptyThread={centredComposer}
 							onOpenFiles={() => showPanel('files')}
@@ -2589,12 +2629,17 @@ export function App() {
 					</Card>
 				)}
 			</AppShell>
-			{picture && picture.key === attachKey && !attachReason && (
+			{picture && picture.key === attachKey && !editReason && (
 				<ImageMarkup
 					source={picture.source}
+					projectId={projectId}
 					onCancel={() => setPicture(null)}
-					onConfirm={item => {
-						attach(item);
+					onConfirm={(item, original) => {
+						if (original)
+							setAttachments(current =>
+								replaceImage(current, picture.key, original, item),
+							);
+						else attach(item);
 						setPicture(null);
 						revealChat();
 						setAttachmentFocus(request => request + 1);

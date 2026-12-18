@@ -16,6 +16,8 @@ import {TERMINAL_CHANNELS, type TerminalEvent} from '@/shared/terminal';
 const api: DesktopApi = {
 	gitAction: request => ipcRenderer.invoke(GIT_ACTION_CHANNEL, request),
 	composer: {
+		setDraftPresence: request =>
+			ipcRenderer.invoke(COMPOSER_CHANNELS.setDraftPresence, request),
 		get: request => ipcRenderer.invoke(COMPOSER_CHANNELS.get, request),
 		queueFollowUp: request =>
 			ipcRenderer.invoke(COMPOSER_CHANNELS.queueFollowUp, request),
@@ -69,6 +71,7 @@ const api: DesktopApi = {
 	},
 	browser: {
 		get: request => ipcRenderer.invoke(BROWSER_CHANNELS.get, request),
+		tab: request => ipcRenderer.invoke(BROWSER_CHANNELS.tab, request),
 		open: request => ipcRenderer.invoke(BROWSER_CHANNELS.open, request),
 		navigate: request => ipcRenderer.invoke(BROWSER_CHANNELS.navigate, request),
 		setBounds: request =>
@@ -120,6 +123,7 @@ const api: DesktopApi = {
 		ipcRenderer.invoke(CHANNELS.setProjectDefaultMode, request),
 	getProjectControls: request =>
 		ipcRenderer.invoke(CHANNELS.getProjectControls, request),
+	providerSetup: request => ipcRenderer.invoke(CHANNELS.providerSetup, request),
 	addProvider: request => ipcRenderer.invoke(CHANNELS.addProvider, request),
 	listStartModels: request =>
 		ipcRenderer.invoke(CHANNELS.listStartModels, request),

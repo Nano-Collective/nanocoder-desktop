@@ -65,6 +65,7 @@ test('the preload bridge exposes typed methods only', async () => {
 			'find',
 			'setBounds',
 			'still',
+			'tab',
 			'close',
 			'profiles',
 			'setProfile',
@@ -115,6 +116,7 @@ test('the preload bridge exposes typed methods only', async () => {
 		'get',
 		'holdFollowUp',
 		'queueFollowUp',
+		'setDraftPresence',
 		'stashDraft',
 	]);
 	expect(nested.files).toEqual(
