@@ -22,7 +22,7 @@ Choose a provider beside the model in either chat. If the model supports reasoni
 
 Choose **+ Add provider** from the provider list, or directly from the composer when no providers are configured. Search for a preset, enter its API key and confirm **Add provider**. Presets use the same defaults as the CLI. **Choose models** lets you change the defaults.
 
-For **Custom Provider**, enter a name, an HTTPS or local HTTP address and the API type. If the template has no default model, or you want a different one, use **Find models** or enter model IDs separated by commas. Discovery asks for confirmation before connecting. Choose the first model at **Review**, then confirm. A new draft switches to that model once Nanocoder confirms it. Existing conversations keep their model.
+For **Custom Provider**, enter a name, an HTTPS or local HTTP address and the API type. If the template has no default model, or you want a different one, use **Find models** or type an ID and press **Enter**. Paste several IDs separated by commas or line breaks. Select the cross on a tag to remove it. Discovery asks for confirmation before connecting. Choose the first model at **Review**, then confirm. A new draft switches to that model once Nanocoder confirms it. Existing conversations keep their model.
 
 Save settings for all projects or just this project. A project endpoint changes the folder fingerprint, so you may need to confirm trust again. A pasted key stays in memory and the provider lasts until Nanocoder stops. For a persistent connection, use a supported environment key available to Nanocoder. Sign in through the CLI first for providers that use account login. Older versions may offer presets or terminal instructions.
 

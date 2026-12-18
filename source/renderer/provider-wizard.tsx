@@ -1,13 +1,7 @@
-import {
-	Check,
-	ChevronRight,
-	Cloud,
-	KeyRound,
-	Monitor,
-	Plug,
-	Search,
-} from 'lucide-react';
+import {Check, ChevronRight, Plus, Search, X} from 'lucide-react';
 import * as React from 'react';
+import {Dropdown} from '@/renderer/dropdown';
+import {ProviderLogo} from '@/renderer/provider-logo';
 import {Button, Loading} from '@/renderer/ui';
 import type {ProjectControls} from '@/shared/ipc';
 import {
@@ -46,18 +40,23 @@ function Field({
 			? ['true', 'false']
 			: choices[name as keyof typeof choices];
 	const value = answers[name] ?? '';
+	const Container = values ? 'div' : 'label';
 	return (
-		<label>
+		<Container className="setup-field">
 			{name === 'apiKey' ? 'API key' + (required ? '' : ' (optional)') : prompt}
 			{values ? (
-				<select value={value} onChange={e => change(name, e.target.value)}>
-					<option value="">Default</option>
-					{values.map(v => (
-						<option value={v} key={v}>
-							{v === 'true' ? 'Yes' : v === 'false' ? 'No' : v}
-						</option>
-					))}
-				</select>
+				<Dropdown
+					aria-label={prompt}
+					value={value}
+					onChange={v => change(name, v)}
+					options={[
+						{value: '', label: 'Default'},
+						...values.map(v => ({
+							value: v,
+							label: v === 'true' ? 'Yes' : v === 'false' ? 'No' : v,
+						})),
+					]}
+				/>
 			) : (
 				<input
 					type={
@@ -71,7 +70,7 @@ function Field({
 					onChange={e => change(name, e.target.value)}
 				/>
 			)}
-		</label>
+		</Container>
 	);
 }
 
@@ -104,6 +103,8 @@ export function ProviderWizard({
 	const [answers, setAnswers] = React.useState<Answers>({});
 	const [env, setEnv] = React.useState(false);
 	const [scope, setScope] = React.useState<Input['scope']>('user');
+	const [modelDraft, setModelDraft] = React.useState('');
+	const modelInput = React.useRef<HTMLInputElement>(null);
 	const [found, setFound] = React.useState<string[] | null>(null);
 	const [busy, setBusy] = React.useState(false);
 	const [error, setError] = React.useState('');
@@ -159,9 +160,9 @@ export function ProviderWizard({
 		const selector = saved
 			? 'footer button'
 			: step === 3
-				? 'select,footer button[type="submit"]'
+				? '[role="combobox"],footer button[type="submit"]'
 				: step === 1 && preset
-					? '.setup-body input:not(details input), .setup-body select:not(details select),footer button[type="submit"]'
+					? '.setup-body input:not(details input), .setup-body [role="combobox"]:not(details [role="combobox"]),footer button[type="submit"]'
 					: '.setup-body input';
 		dialog.current?.querySelector<HTMLElement>(selector)?.focus();
 	}, [step, templates, saved, preset]);
@@ -171,6 +172,7 @@ export function ProviderWizard({
 		setError('');
 		if (!next) {
 			setAnswers({});
+			setModelDraft('');
 			choose(undefined);
 			setFound(null);
 			setEnv(false);
@@ -256,6 +258,17 @@ export function ProviderWizard({
 			setBusy(false);
 		}
 	}
+	function addModels(value: string) {
+		const next = split([...models, value].join(','));
+		if (next.length > 100 || next.some(id => !modelId.test(id))) {
+			setError('Enter up to 100 valid model IDs.');
+			setModelDraft(value);
+			return false;
+		}
+		change('model', next.join(','));
+		setModelDraft('');
+		return true;
+	}
 	function advance(editModels = false) {
 		if (busy || !template) return;
 		if (step === 1) {
@@ -287,13 +300,17 @@ export function ProviderWizard({
 				return;
 			}
 		}
+		if (step === 2 && modelDraft.trim()) {
+			if (addModels(modelDraft)) move(3);
+			return;
+		}
 		if (
 			(step === 2 || (quick && !editModels)) &&
 			(!models.length ||
 				models.length > 100 ||
 				models.some(id => !modelId.test(id)))
 		) {
-			setError('Enter 1 to 100 valid model IDs separated by commas.');
+			setError('Add between 1 and 100 valid model IDs.');
 			return;
 		}
 		if (finalStep && !editModels) void request('save');
@@ -318,19 +335,18 @@ export function ProviderWizard({
 	const results = found?.filter(matches);
 	const availability = (
 		<>
-			<label>
-				Availability
-				<select
+			<div className="setup-field">
+				<span>Availability</span>
+				<Dropdown
+					aria-label="Availability"
 					value={scope}
-					onChange={e => setScope(e.target.value as Input['scope'])}
-				>
-					{Object.entries(scopes).map(([value, label]) => (
-						<option value={value} key={value}>
-							{label}
-						</option>
-					))}
-				</select>
-			</label>
+					options={Object.entries(scopes).map(([value, label]) => ({
+						value,
+						label,
+					}))}
+					onChange={v => setScope(v as Input['scope'])}
+				/>
+			</div>
 			{scope === 'project' && (
 				<p>
 					You may need to confirm folder trust again after adding a project
@@ -390,17 +406,9 @@ export function ProviderWizard({
 								</label>
 								<div className="setup-list">
 									{visible.map(item => {
-										const Icon =
-											item.id === 'custom'
-												? Plug
-												: item.fields.some(f => f.name === 'baseUrl')
-													? Monitor
-													: item.login
-														? KeyRound
-														: Cloud;
 										return (
 											<Button key={item.id} onClick={() => select(item)}>
-												<Icon size={15} aria-hidden />
+												<ProviderLogo id={item.id} />
 												{item.name}
 											</Button>
 										);
@@ -418,19 +426,22 @@ export function ProviderWizard({
 							{!preset && (
 								<>
 									{basic.map(renderField)}
-									<label>
-										API type
-										<select
-											value={answers.sdkProvider}
-											onChange={e => change('sdkProvider', e.target.value)}
-										>
-											<option value="openai-compatible">
-												OpenAI compatible
-											</option>
-											<option value="anthropic">Anthropic</option>
-											<option value="google">Google Gemini</option>
-										</select>
-									</label>
+									<div className="setup-field">
+										<span>API type</span>
+										<Dropdown
+											aria-label="API type"
+											value={answers.sdkProvider ?? 'openai-compatible'}
+											options={[
+												{
+													value: 'openai-compatible',
+													label: 'OpenAI compatible',
+												},
+												{value: 'anthropic', label: 'Anthropic'},
+												{value: 'google', label: 'Google Gemini'},
+											]}
+											onChange={v => change('sdkProvider', v)}
+										/>
+									</div>
 								</>
 							)}
 							{template?.login && (
@@ -491,17 +502,91 @@ export function ProviderWizard({
 						</>
 					) : step === 2 ? (
 						<>
-							<label>
-								Model IDs
-								<input
-									value={answers.model ?? ''}
-									disabled={busy}
-									maxLength={20100}
-									placeholder="Enter one or more IDs, separated by commas"
-									onChange={e => change('model', e.target.value)}
-									spellCheck={false}
-								/>
-							</label>
+							<div className="model-editor">
+								<label htmlFor="setup-models">Model IDs</label>
+								<div className="model-tags">
+									{models.map(id => (
+										<button
+											type="button"
+											className="model-tag"
+											key={id}
+											disabled={busy}
+											aria-label={'Remove ' + id}
+											title={id}
+											onClick={() => {
+												change('model', models.filter(m => m !== id).join(','));
+												modelInput.current?.focus();
+											}}
+										>
+											<span>{id}</span>
+											<X size={12} aria-hidden />
+										</button>
+									))}
+									<div className="model-entry">
+										<input
+											id="setup-models"
+											ref={modelInput}
+											value={modelDraft}
+											disabled={busy}
+											maxLength={20100}
+											placeholder="Add a model ID"
+											autoComplete="off"
+											spellCheck={false}
+											onKeyDown={event => {
+												if (event.nativeEvent.isComposing) return;
+												if (
+													event.key === 'Enter' ||
+													event.key === ',' ||
+													event.key === ' '
+												) {
+													event.preventDefault();
+													addModels(modelDraft);
+												} else if (
+													event.key === 'Backspace' &&
+													!modelDraft &&
+													models.length
+												) {
+													change('model', models.slice(0, -1).join(','));
+												}
+											}}
+											onChange={event => {
+												const value = event.target.value;
+												if (/[,\s]/.test(value))
+													addModels(value.replace(/[\s,]+/g, ','));
+												else {
+													setModelDraft(value);
+													setError('');
+												}
+											}}
+											onPaste={event => {
+												const text = event.clipboardData.getData('text');
+												if (!/[\s,]/.test(text)) return;
+												event.preventDefault();
+												const {selectionStart, selectionEnd} =
+													event.currentTarget;
+												const pasted =
+													modelDraft.slice(
+														0,
+														selectionStart ?? modelDraft.length,
+													) +
+													text +
+													modelDraft.slice(selectionEnd ?? modelDraft.length);
+												addModels(pasted.replace(/[\s,]+/g, ','));
+											}}
+										/>
+										<Button
+											aria-label="Add model ID"
+											disabled={busy || !modelDraft.trim()}
+											onClick={() => {
+												addModels(modelDraft);
+												modelInput.current?.focus();
+											}}
+										>
+											<Plus size={14} aria-hidden />
+										</Button>
+									</div>
+								</div>
+							</div>
 							{!template?.login && (
 								<div className="setup-find">
 									<p>{models.length} selected</p>
@@ -575,26 +660,21 @@ export function ProviderWizard({
 								<dd>{models.join(', ')}</dd>
 							</dl>
 							{models.length > 1 && (
-								<label>
-									First model
-									<select
+								<div className="setup-field">
+									<span>First model</span>
+									<Dropdown
+										aria-label="First model"
 										value={models[0]}
 										disabled={busy}
-										onChange={e =>
+										options={models.map(value => ({value, label: value}))}
+										onChange={id =>
 											change(
 												'model',
-												[
-													e.target.value,
-													...models.filter(id => id !== e.target.value),
-												].join(', '),
+												[id, ...models.filter(m => m !== id)].join(','),
 											)
 										}
-									>
-										{models.map(id => (
-											<option key={id}>{id}</option>
-										))}
-									</select>
-								</label>
+									/>
+								</div>
 							)}
 							<p>
 								{controls.revision

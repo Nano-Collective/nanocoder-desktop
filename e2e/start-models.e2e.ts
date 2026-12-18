@@ -170,14 +170,14 @@ test('CHAT-10 graphical provider setup discovers models and selects the requeste
 	await button('Continue').click();
 	await expect(setup.getByRole('alert')).toContainText('HTTPS');
 	await setup.getByLabel('Base URL').fill('http://localhost:8080/v1');
-	await setup.getByLabel('Availability').selectOption('project');
+	await choose(setup.getByRole('combobox', {name: 'Availability'}), 'project');
 	await expect(setup.getByText(/confirm folder trust again/)).toBeVisible();
 	await button('Continue').click();
 	await button('Find models').click();
 	await setup.getByLabel('one', {exact: true}).check();
 	await setup.getByLabel('two', {exact: true}).check();
 	await button('Review').click();
-	await setup.getByLabel('First model').selectOption('two');
+	await choose(setup.getByRole('combobox', {name: 'First model'}), 'two');
 	await expect(setup.getByText('This project', {exact: true})).toBeVisible();
 	await button('Add provider').click();
 	await expect(setup.getByRole('status')).toContainText('ready with two');
@@ -221,7 +221,28 @@ test('CHAT-10 graphical provider setup allows manual entry after empty discovery
 	await button('Continue').click();
 	await button('Find models').click();
 	await expect(setup.getByRole('status')).toContainText('No models returned');
-	await setup.getByLabel('Model IDs').fill('manual, manual, second');
+	const ids = setup.getByRole('textbox', {name: 'Model IDs'});
+	await ids.fill('temporary');
+	await ids.press('Enter');
+	await button('Remove temporary').click();
+	await expect(button('Remove temporary')).toHaveCount(0);
+	await ids.fill('manual');
+	await ids.press(',');
+	await ids.press('Backspace');
+	await expect(button('Remove manual')).toHaveCount(0);
+	await ids.evaluate(el => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData('text', 'manual, manual\nsecond');
+		el.dispatchEvent(
+			new ClipboardEvent('paste', {
+				clipboardData,
+				bubbles: true,
+				cancelable: true,
+			}),
+		);
+	});
+	await expect(button('Remove second')).toHaveCount(1);
+	await expect(button('Remove manual')).toHaveCount(1);
 	await button('Review').click();
 	await expect(setup.getByText('manual, second')).toBeVisible();
 	await expect(setup.getByText('Until Nanocoder stops')).toBeVisible();
@@ -247,6 +268,10 @@ test('CHAT-10 a graphical provider preset needs only the API key', async () => {
 	await provider.click();
 	await page.getByRole('option', {name: '+ Add provider'}).click();
 	const setup = page.getByRole('dialog', {name: 'Add provider'});
+	const logo = setup.getByRole('button', {name: 'OpenAI'}).locator('img');
+	await expect
+		.poll(() => logo.evaluate(img => (img as HTMLImageElement).naturalWidth))
+		.toBeGreaterThan(0);
 	await setup.getByRole('button', {name: 'OpenAI'}).click();
 	const key = setup.getByLabel('API key');
 	await expect(key).toBeFocused();
