@@ -137,6 +137,7 @@ test('SEC-02 requests with extra fields, bad ids or oversized paths are refused 
 		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a', sessionId: 's'}],
 		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a', checkpointId: 'c'}],
 		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a'.repeat(4_097)}],
+		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a', mode: 'invalid'}],
 	] as const) {
 		const result = await f.call(channel, payload);
 		t.false(result.ok, JSON.stringify(payload));
@@ -193,12 +194,18 @@ test('FILE-09 reads and review route to their services', async t => {
 		staged: false,
 	});
 	await f.call(REVIEW_CHANNELS.agentDiff, {projectId, path: 'src/a.ts'});
+	await f.call(REVIEW_CHANNELS.agentDiff, {
+		projectId,
+		path: 'src/a.ts',
+		mode: 'live',
+	});
 	t.deepEqual(f.calls, [
 		'list',
 		'search',
 		'preview',
 		'status',
 		'diff',
+		'agentDiff',
 		'agentDiff',
 	]);
 });

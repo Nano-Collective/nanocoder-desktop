@@ -77,19 +77,23 @@ function fixture() {
 	let current: IpcResult<ReviewStatus> = ok(status([]));
 	let diff: (path: string, staged: boolean) => Promise<IpcResult<ReviewDiff>> =
 		async (path, staged) => ok(textDiff(path, staged));
-	let agent: (path: string) => Promise<IpcResult<AgentDiff>> = async path =>
+	let agent: (
+		path: string,
+		mode?: 'agent' | 'live',
+	) => Promise<IpcResult<AgentDiff>> = async path =>
 		ok({
 			path,
 			kind: 'text',
 			diff: '@@ -2 +2 @@\n-x\n+y\n',
 			added: 1,
 			removed: 1,
+			changedSinceTurn: false,
 		});
 	const controller = new ReviewController(
 		{
-			agentDiff: async ({path}) => {
-				calls.push(`agent:${path}`);
-				return agent(path);
+			agentDiff: async ({path, mode}) => {
+				calls.push(mode === 'live' ? `agent:${path}:live` : `agent:${path}`);
+				return agent(path, mode);
 			},
 			status: async ({includeLineCounts}) => {
 				countedStatusReads.push(includeLineCounts === true);
@@ -498,6 +502,47 @@ test('GIT-09 a file the last turn did not touch never asks for agent lines', asy
 	f.calls.length = 0;
 	await f.controller.show('b.ts', false);
 	t.deepEqual(f.calls, ['diff:b.ts:false']);
+	t.is(f.controller.getState().diff?.note, null);
+});
+
+test('GIT-09 post-turn disk edits show a note under agent changes and offer live comparison as since-snapshot', async t => {
+	const f = fixture();
+	f.set(ok(status([touchedFile('a.ts'), touchedFile('b.ts')], on)));
+	f.setAgent(async (path, mode) =>
+		ok({
+			path,
+			kind: 'text',
+			diff:
+				mode === 'live'
+					? '@@ -1 +1,2 @@\n+agent\n+human\n'
+					: '@@ -1 +1 @@\n+agent\n',
+			added: mode === 'live' ? 2 : 1,
+			removed: 0,
+			changedSinceTurn: path === 'a.ts',
+		}),
+	);
+	f.controller.select('p');
+	await f.flush();
+	await f.controller.show('a.ts', false);
+	let diff = f.controller.getState().diff;
+	t.is(diff?.source, 'agent');
+	t.true(diff?.changedSinceTurn);
+	t.regex(diff?.note ?? '', /changed on disk after the last turn ended/i);
+
+	f.calls.length = 0;
+	f.controller.setView('since-snapshot');
+	await f.flush();
+	t.deepEqual(f.calls, ['agent:a.ts:live']);
+	diff = f.controller.getState().diff;
+	t.is(diff?.source, 'since-snapshot');
+	t.true(diff?.changedSinceTurn);
+	t.regex(diff?.note ?? '', /pre-turn snapshot with the file on disk/i);
+
+	// Switching to a file that did not change since turn end returns cleanly to agent view.
+	await f.controller.show('b.ts', false);
+	t.is(f.controller.getState().view, 'agent');
+	t.is(f.controller.getState().diff?.source, 'agent');
+	t.false(f.controller.getState().diff?.changedSinceTurn);
 	t.is(f.controller.getState().diff?.note, null);
 });
 

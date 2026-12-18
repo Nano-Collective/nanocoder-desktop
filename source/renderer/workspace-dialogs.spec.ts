@@ -136,7 +136,7 @@ test('capability rows list only real gates in mockup order', t => {
 		[
 			'session resume',
 			'model + mode offers',
-			'exact agent changes',
+			'agent changes',
 			'child run tree',
 			'session close',
 			'session delete',

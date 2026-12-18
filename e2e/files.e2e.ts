@@ -849,6 +849,68 @@ test('GIT-09 GIT-10 a touched file shows only the agent lines when Nanocoder off
 	await expect(agent).toBeVisible();
 });
 
+test('GIT-09 manual edits made after a turn stay out of agent changes and offer since the turn snapshot', async () => {
+	await start({fake: 'files-timeline'});
+	await openWorkbenchTab(page, 'review');
+	await send('please edit src/a.ts now');
+	const list = page.getByRole('list', {name: 'changed files'});
+	await list.getByRole('button', {name: /src\/a\.ts/}).click();
+	const agent = page.getByRole('listbox', {
+		name: /agent changes in src\/a\.ts/,
+	});
+	await expect(
+		agent.getByRole('option', {name: /added line 2: agent edit/}),
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', {name: 'since the turn snapshot', exact: true}),
+	).toHaveCount(0);
+
+	// Edit the same file on disk after the turn finished.
+	writeFileSync(
+		path.join(project, 'src/a.ts'),
+		'export const a = 1;\nagent edit\nHuman note from terminal\n',
+	);
+	await page.getByRole('button', {name: 'refresh', exact: true}).click();
+
+	await expect(
+		page.getByText(/This file changed on disk after the last turn ended/i),
+	).toBeVisible();
+	const liveButton = page.getByRole('button', {
+		name: 'since the turn snapshot',
+		exact: true,
+	});
+	await expect(liveButton).toBeVisible();
+	await expect(
+		agent.getByRole('option', {name: /added line 2: agent edit/}),
+	).toBeVisible();
+	await expect(
+		agent.getByRole('option', {name: /Human note from terminal/}),
+	).toHaveCount(0);
+
+	await liveButton.click();
+	const live = page.getByRole('listbox', {
+		name: /changes since the turn snapshot in src\/a\.ts/,
+	});
+	await expect(
+		live.getByRole('option', {name: /added line 2: agent edit/}),
+	).toBeVisible();
+	await expect(
+		live.getByRole('option', {name: /added line 3: Human note from terminal/}),
+	).toBeVisible();
+	await expect(
+		page.getByText(/Comparing the pre-turn snapshot with the file on disk/i),
+	).toBeVisible();
+
+	// Reverting the manual edit restores the clean agent changes view.
+	writeFileSync(
+		path.join(project, 'src/a.ts'),
+		'export const a = 1;\nagent edit\n',
+	);
+	await page.getByRole('button', {name: 'refresh', exact: true}).click();
+	await expect(agent).toBeVisible();
+	await expect(liveButton).toHaveCount(0);
+});
+
 test('GIT-16 keyboard selection stages and unstages only the chosen Git lines', async () => {
 	await start({fake: 'files-timeline'});
 	put('src/a.ts', 'export const a = 1;\nuser edit\n');

@@ -38,7 +38,7 @@ export function capabilityRows(
 				reason: 'not reported for this project yet',
 			},
 		},
-		feature('agentChanges', 'exact agent changes'),
+		feature('agentChanges', 'agent changes'),
 		feature('subagentTree', 'child run tree'),
 		feature('close', 'session close'),
 		feature('delete', 'session delete'),

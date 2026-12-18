@@ -291,3 +291,55 @@ test('GIT-05 a pre-dispatch refusal after an optimistic user echo preserves the 
 	await f.tracker.end('p', 'two', false, true);
 	t.deepEqual(f.tracker.latest('p'), previous);
 });
+
+test('GIT-09 turn end captures in-memory snapshots, restores them on refused turns and clears on forget', async t => {
+	const captured: string[][] = [];
+	const tracker = new TurnTracker({
+		head: async () => null,
+		commits: async () => [],
+		relative: (_project, reported) => reported,
+		capture: async (_project, paths) => {
+			captured.push([...paths]);
+			return new Map(
+				paths.map(p => [
+					p,
+					{kind: 'text' as const, content: `end:${p}`, bytes: 8},
+				]),
+			);
+		},
+		changed: () => undefined,
+	});
+	await tracker.begin('p', 'one');
+	tracker.observe({
+		type: 'turn',
+		projectId: 'p',
+		threadId: 'one',
+		sequence: 1,
+		events: [
+			{
+				type: 'tool',
+				id: 'c1',
+				toolKind: 'edit',
+				details: {locations: [{path: 'banner.txt'}]},
+			},
+		],
+	});
+	await tracker.end('p', 'one', true);
+	t.deepEqual(captured, [['banner.txt']]);
+	t.deepEqual(await tracker.snapshot('p', 'banner.txt'), {
+		kind: 'text',
+		content: 'end:banner.txt',
+		bytes: 8,
+	});
+	// A refused next turn keeps the earlier turn's snapshots intact.
+	await tracker.begin('p', 'two');
+	await tracker.end('p', 'two', false, true);
+	t.deepEqual(await tracker.snapshot('p', 'banner.txt'), {
+		kind: 'text',
+		content: 'end:banner.txt',
+		bytes: 8,
+	});
+	// Forget and clear release in-memory snapshots.
+	tracker.forget('p');
+	t.is(await tracker.snapshot('p', 'banner.txt'), undefined);
+});

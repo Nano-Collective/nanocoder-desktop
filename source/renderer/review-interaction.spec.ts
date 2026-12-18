@@ -36,7 +36,15 @@ test('GIT-07 comment drafts and ranges are isolated by canonical path, side and 
 		emptyInteraction,
 	);
 	t.not(interactionKey(first), interactionKey(staged));
+	const live = {
+		projectId: 'p',
+		path: 'src/a.ts',
+		staged: false,
+		agent: 'since-snapshot' as const,
+	};
+	t.deepEqual(interactionFor(drafts, live), emptyInteraction);
 	t.not(interactionKey(first), interactionKey(agent));
+	t.not(interactionKey(agent), interactionKey(live));
 });
 
 test('GIT-07 oversized comments are refused before attaching', t => {

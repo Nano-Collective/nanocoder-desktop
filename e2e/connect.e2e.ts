@@ -150,7 +150,7 @@ const minimumReasons: Record<string, string> = {
 		'Nanocoder did not confirm the renameSession extension with a safe probe.',
 	'tool timeline':
 		'Nanocoder did not confirm the timeline/list extension with a safe probe; tool locations remain available.',
-	'exact agent changes':
+	'agent changes':
 		'Nanocoder did not confirm the timeline/read extension with a safe probe; the review shows every change in a file.',
 	'child run tree':
 		'Nanocoder does not yet offer a verified child-event projection; subagents remain tool cards.',

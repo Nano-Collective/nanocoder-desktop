@@ -13,7 +13,7 @@ export interface ReviewInteractionIdentity {
 	projectId: string | null;
 	path: string;
 	staged: boolean;
-	agent: boolean;
+	agent: boolean | 'since-snapshot';
 }
 
 export interface ReviewInteraction {

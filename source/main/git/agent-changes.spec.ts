@@ -1,8 +1,9 @@
 import test from 'ava';
 import {AgentChangesService} from '@/main/git/agent-changes';
+import type {TurnFileSnapshot} from '@/main/git/turn-snapshots';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {TimelineEntry, TimelineRead} from '@/main/nanocoder/timeline';
-import type {ReviewDiff, TurnReview} from '@/shared/review';
+import type {AgentDiffMode, ReviewDiff, TurnReview} from '@/shared/review';
 
 const entry = (over: Partial<TimelineEntry>): TimelineEntry => ({
 	id: 'c1',
@@ -13,14 +14,23 @@ const entry = (over: Partial<TimelineEntry>): TimelineEntry => ({
 	...over,
 });
 
-const textDiff = (path: string): ReviewDiff => ({
+const textDiff = (
+	path: string,
+	diff = '@@ -1 +1 @@\n-x\n+y\n',
+): ReviewDiff => ({
 	path,
 	staged: false,
 	kind: 'text',
-	diff: '@@ -1 +1 @@\n-x\n+y\n',
+	diff,
 	added: 1,
 	removed: 1,
 });
+
+const defaultSnapshot: TurnFileSnapshot = {
+	kind: 'text',
+	content: 'after\n',
+	bytes: 6,
+};
 
 function setup(
 	over: {
@@ -28,11 +38,20 @@ function setup(
 		enabled?: boolean;
 		entries?: TimelineEntry[] | Error;
 		reads?: Record<string, TimelineRead | Error>;
+		snapshot?: TurnFileSnapshot | undefined;
+		hasSnapshot?: boolean;
 		compared?: ReviewDiff;
+		comparedText?: ReviewDiff;
+		changedSinceTurn?: boolean;
 		session?: boolean;
 	} = {},
 ) {
-	const calls: Array<{before: string | null; path: string}> = [];
+	const liveCalls: Array<{before: string | null; path: string}> = [];
+	const textCalls: Array<{
+		before: string | null;
+		after: string | null;
+		path: string;
+	}> = [];
 	const reads: Array<{checkpointId: string; path: string}> = [];
 	const turn: TurnReview | null =
 		over.turn === null
@@ -46,8 +65,13 @@ function setup(
 					commits: [],
 					...over.turn,
 				};
+	const snap =
+		over.hasSnapshot === false ? undefined : (over.snapshot ?? defaultSnapshot);
 	const service = new AgentChangesService({
-		tracker: {latest: () => turn},
+		tracker: {
+			latest: () => turn,
+			snapshot: () => snap,
+		},
 		gate: () =>
 			over.enabled === false
 				? {enabled: false, reason: 'not offered'}
@@ -72,39 +96,81 @@ function setup(
 						},
 					},
 		compare: async (_projectId, path, before) => {
-			calls.push({before, path});
-			return over.compared ?? textDiff(path);
+			liveCalls.push({before, path});
+			return over.compared ?? textDiff(path, '@@ -1 +1,2 @@\n-x\n+y\n+human\n');
 		},
+		compareText: async (_projectId, path, before, after) => {
+			textCalls.push({before, after, path});
+			return over.comparedText ?? over.compared ?? textDiff(path);
+		},
+		changedSinceTurn: async () => over.changedSinceTurn ?? false,
 	});
-	return {service, calls, reads};
+	return {service, liveCalls, textCalls, reads};
 }
 
-const ask = (service: AgentChangesService, path = 'a.txt') =>
-	service.diff({projectId: 'p', path});
+const ask = (
+	service: AgentChangesService,
+	path = 'a.txt',
+	mode?: AgentDiffMode,
+) => service.diff({projectId: 'p', path, ...(mode ? {mode} : {})});
 
-test('GIT-09 only the agent lines are shown, compared with the earliest before-image of the turn', async t => {
-	const {service, calls, reads} = setup({
+test('GIT-09 agent mode compares before-image with the in-memory end-of-turn copy, not the live file', async t => {
+	const {service, liveCalls, textCalls, reads} = setup({
 		entries: [
 			entry({id: 'c2', seq: 2}),
 			entry({id: 'c1', seq: 1}),
 			entry({id: 'old', seq: 0, truncateToMessageIndex: 0}),
 		],
+		snapshot: {kind: 'text', content: 'agent end\n', bytes: 10},
+		changedSinceTurn: true,
 	});
-	t.like(await ask(service), {kind: 'text', path: 'a.txt', added: 1});
+	const result = await ask(service);
+	t.like(result, {
+		kind: 'text',
+		path: 'a.txt',
+		added: 1,
+		changedSinceTurn: true,
+	});
 	t.deepEqual(reads, [{checkpointId: 'c1', path: 'a.txt'}]);
-	t.deepEqual(calls, [{before: 'before\n', path: 'a.txt'}]);
+	t.deepEqual(textCalls, [
+		{before: 'before\n', after: 'agent end\n', path: 'a.txt'},
+	]);
+	t.deepEqual(liveCalls, []);
 });
 
-test('GIT-09 a file the turn created is shown as all added', async t => {
-	const {service, calls, reads} = setup({
-		entries: [entry({filesChanged: ['a.txt'], createdFiles: ['a.txt']})],
+test('GIT-09 live mode compares before-image against the live file on disk', async t => {
+	const {service, liveCalls, textCalls} = setup({
+		changedSinceTurn: true,
 	});
-	t.like(await ask(service), {kind: 'text'});
-	t.deepEqual(calls, [{before: null, path: 'a.txt'}]);
-	t.deepEqual(reads, []);
+	const result = await ask(service, 'a.txt', 'live');
+	t.like(result, {kind: 'text', path: 'a.txt', changedSinceTurn: true});
+	if (result.kind === 'text') t.true(result.diff.includes('+human'));
+	t.deepEqual(liveCalls, [{before: 'before\n', path: 'a.txt'}]);
+	t.deepEqual(textCalls, []);
 });
 
-test('GIT-10 every missing snapshot falls back with its own reason and the label stays', async t => {
+test('GIT-09 a file the turn created or deleted diffs against null cleanly', async t => {
+	const created = setup({
+		entries: [entry({filesChanged: ['a.txt'], createdFiles: ['a.txt']})],
+		snapshot: {kind: 'text', content: 'fresh\n', bytes: 6},
+	});
+	t.like(await ask(created.service), {kind: 'text', changedSinceTurn: false});
+	t.deepEqual(created.textCalls, [
+		{before: null, after: 'fresh\n', path: 'a.txt'},
+	]);
+	t.deepEqual(created.reads, []);
+
+	const deleted = setup({
+		snapshot: {kind: 'missing'},
+		changedSinceTurn: true,
+	});
+	t.like(await ask(deleted.service), {kind: 'text', changedSinceTurn: true});
+	t.deepEqual(deleted.textCalls, [
+		{before: 'before\n', after: null, path: 'a.txt'},
+	]);
+});
+
+test('GIT-10 every missing snapshot falls back with its own reason and never misattributes live edits', async t => {
 	const cases: Array<[string, ReturnType<typeof setup>, RegExp]> = [
 		['gate off', setup({enabled: false}), /not offered/],
 		['no turn', setup({turn: null}), /no turn/i],
@@ -125,10 +191,41 @@ test('GIT-10 every missing snapshot falls back with its own reason and the label
 			setup({reads: {'a.txt': new Error('x')}}),
 			/could not read/i,
 		],
+		['no end-of-turn copy', setup({hasSnapshot: false}), /end-of-turn copy/i],
 		[
-			'binary now',
+			'turn snapshot budget',
 			setup({
-				compared: {
+				snapshot: {
+					kind: 'budget',
+					reason: 'turn snapshot limit was reached',
+				},
+			}),
+			/snapshot limit/,
+		],
+		[
+			'binary at turn end',
+			setup({
+				snapshot: {
+					kind: 'binary',
+					reason: 'This is a binary file, so there is no text diff.',
+				},
+			}),
+			/binary/,
+		],
+		[
+			'too large at turn end',
+			setup({
+				snapshot: {
+					kind: 'too-large',
+					reason: 'larger than 1 MiB',
+				},
+			}),
+			/larger than 1 MiB/,
+		],
+		[
+			'binary diff',
+			setup({
+				comparedText: {
 					path: 'a.txt',
 					staged: false,
 					kind: 'binary',
@@ -138,9 +235,9 @@ test('GIT-10 every missing snapshot falls back with its own reason and the label
 			/binary/,
 		],
 		[
-			'too large',
+			'too large diff',
 			setup({
-				compared: {
+				comparedText: {
 					path: 'a.txt',
 					staged: false,
 					kind: 'too-large',
@@ -157,18 +254,22 @@ test('GIT-10 every missing snapshot falls back with its own reason and the label
 	}
 });
 
-test('GIT-09 a file the agent left as it was reports no change', async t => {
+test('GIT-09 a file the agent left as it was reports no change and still flags later disk edits', async t => {
 	const {service} = setup({
-		compared: {path: 'a.txt', staged: false, kind: 'none', reason: 'same'},
+		comparedText: {path: 'a.txt', staged: false, kind: 'none', reason: 'same'},
+		changedSinceTurn: true,
 	});
-	t.like(await ask(service), {kind: 'none'});
+	t.like(await ask(service), {kind: 'none', changedSinceTurn: true});
 });
 
 test('SEC-03 a path that is not a plain relative path is refused before Nanocoder or Git are asked', async t => {
-	const {service, calls, reads} = setup({turn: {touched: ['../x']}});
+	const {service, liveCalls, textCalls, reads} = setup({
+		turn: {touched: ['../x']},
+	});
 	for (const path of ['../x', '/etc/passwd', '', 'a/../../b'])
 		await t.throwsAsync(ask(service, path), {instanceOf: IpcFailure});
-	t.deepEqual(calls, []);
+	t.deepEqual(liveCalls, []);
+	t.deepEqual(textCalls, []);
 	t.deepEqual(reads, []);
 });
 

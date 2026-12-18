@@ -49,7 +49,11 @@ const reviewSchemas: {
 		refresh: z.boolean().optional(),
 	}),
 	diff: z.strictObject({...project, path: path.min(1), staged: z.boolean()}),
-	agentDiff: z.strictObject({...project, path: path.min(1)}),
+	agentDiff: z.strictObject({
+		...project,
+		path: path.min(1),
+		mode: z.enum(['agent', 'live']).optional(),
+	}),
 };
 
 export function registerFilesHandlers(

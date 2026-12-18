@@ -1,11 +1,17 @@
 import {relativeSegments} from '@/main/files/safe-path';
+import type {TurnFileSnapshot} from '@/main/git/turn-snapshots';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	baselineFor,
 	type TimelineEntry,
 	type TimelineRead,
 } from '@/main/nanocoder/timeline';
-import type {AgentDiff, ReviewDiff, TurnReview} from '@/shared/review';
+import type {
+	AgentDiff,
+	AgentDiffMode,
+	ReviewDiff,
+	TurnReview,
+} from '@/shared/review';
 
 export interface AgentSnapshots {
 	list(): Promise<TimelineEntry[]>;
@@ -13,7 +19,13 @@ export interface AgentSnapshots {
 }
 
 export interface AgentChangesOptions {
-	tracker: {latest(projectId: string): TurnReview | null};
+	tracker: {
+		latest(projectId: string): TurnReview | null;
+		snapshot(
+			projectId: string,
+			path: string,
+		): Promise<TurnFileSnapshot | undefined> | TurnFileSnapshot | undefined;
+	};
 	gate(projectId: string): {enabled: boolean; reason: string | null};
 	// The live Nanocoder session of the thread that ran the turn, when there is one.
 	snapshots(projectId: string, threadId: string): AgentSnapshots | undefined;
@@ -22,11 +34,22 @@ export interface AgentChangesOptions {
 		path: string,
 		before: string | null,
 	): Promise<ReviewDiff>;
+	compareText(
+		projectId: string,
+		path: string,
+		before: string | null,
+		after: string | null,
+	): Promise<ReviewDiff>;
+	changedSinceTurn(
+		projectId: string,
+		path: string,
+		snapshot: TurnFileSnapshot,
+	): Promise<boolean>;
 }
 
-// Shows only what the agent changed in a file, by comparing it with the copy Nanocoder took
-// before its first edit of the turn (GIT-09). It reads snapshots and never writes one; whenever
-// they cannot answer it says why and leaves Git's full diff to the caller (GIT-10).
+// Shows only what the agent changed in a file by comparing Nanocoder's pre-edit
+// snapshot with the in-memory end-of-turn copy (GIT-09), or against the live file
+// on disk when explicitly requested. Falls back to Git's full diff with a reason (GIT-10).
 export class AgentChangesService {
 	constructor(private readonly options: AgentChangesOptions) {}
 
@@ -34,8 +57,12 @@ export class AgentChangesService {
 		return this.options.gate(projectId);
 	}
 
-	async diff(request: {projectId: string; path: string}): Promise<AgentDiff> {
-		const {projectId, path} = request;
+	async diff(request: {
+		projectId: string;
+		path: string;
+		mode?: AgentDiffMode;
+	}): Promise<AgentDiff> {
+		const {projectId, path, mode = 'agent'} = request;
 		if (relativeSegments(path).length === 0)
 			throw new IpcFailure('VALIDATION', 'Choose a file to compare');
 		const fallback = (reason: string): AgentDiff => ({
@@ -86,7 +113,55 @@ export class AgentChangesService {
 				);
 			before = read.kind === 'text' ? read.content : null;
 		}
-		const compared = await this.options.compare(projectId, path, before);
+		const after = await this.options.tracker.snapshot(projectId, path);
+		const hasAuthoritativeAfter =
+			after?.kind === 'text' || after?.kind === 'missing';
+
+		if (mode === 'live') {
+			const [compared, changedSinceTurn] = await Promise.all([
+				this.options.compare(projectId, path, before),
+				hasAuthoritativeAfter
+					? this.options.changedSinceTurn(projectId, path, after)
+					: Promise.resolve(true),
+			]);
+			switch (compared.kind) {
+				case 'text':
+					return {
+						path,
+						kind: 'text',
+						diff: compared.diff,
+						added: compared.added,
+						removed: compared.removed,
+						changedSinceTurn,
+					};
+				case 'none':
+					return {
+						path,
+						kind: 'none',
+						reason: 'There are no net changes since the pre-turn snapshot.',
+						changedSinceTurn,
+					};
+				default:
+					return fallback(compared.reason);
+			}
+		}
+
+		if (!after)
+			return fallback(
+				'An end-of-turn copy of this file is unavailable, so every change is shown.',
+			);
+		if (after.kind !== 'text' && after.kind !== 'missing')
+			return fallback(after.reason);
+
+		const [compared, changedSinceTurn] = await Promise.all([
+			this.options.compareText(
+				projectId,
+				path,
+				before,
+				after.kind === 'text' ? after.content : null,
+			),
+			this.options.changedSinceTurn(projectId, path, after),
+		]);
 		switch (compared.kind) {
 			case 'text':
 				return {
@@ -95,9 +170,15 @@ export class AgentChangesService {
 					diff: compared.diff,
 					added: compared.added,
 					removed: compared.removed,
+					changedSinceTurn,
 				};
 			case 'none':
-				return {path, kind: 'none', reason: compared.reason};
+				return {
+					path,
+					kind: 'none',
+					reason: compared.reason,
+					changedSinceTurn,
+				};
 			default:
 				return fallback(compared.reason);
 		}

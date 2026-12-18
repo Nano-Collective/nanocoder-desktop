@@ -22,7 +22,7 @@ Review must represent the repository, not only what the agent says it changed ([
 | GIT-06 | Refresh from the real work tree and index on file changes, turn completion and manual refresh. | Decided ([whitepaper][wp-git]) |
 | GIT-07 | Select a line range, add a comment, and insert both transiently into the composer. | Decided ([whitepaper][wp-git]) |
 | GIT-08 | Open the file in the external editor. | Decided ([whitepaper][wp-git]) |
-| GIT-09 | "Agent changes" view: diff each touched file against Nanocoder's pre-edit snapshot. | Built in phase 2.9 behind a probe; `DEC-14` Proposed (awaiting @will-lamerton) ([#109][i109], `DEC-44`) |
+| GIT-09 | "Agent changes" view: diff each touched file's pre-edit snapshot against its in-memory end-of-turn copy, and offer a live comparison when the file changes after the turn. | Built in phase 2.9 behind a probe; `DEC-14` Proposed (awaiting @will-lamerton) ([#109][i109], `DEC-44`) |
 | GIT-10 | Where no snapshot exists, fall back to the touched-files label and say why. | Built in phase 2.9 ([#109][i109]) |
 | GIT-11 | Every Git call uses an argument array, no pager, no external diff, no text conversion, and repository execution hooks off (`SEC-06`). | Decided in part ([whitepaper][wp-git]) |
 | GIT-12 | Record `HEAD` before and after each turn; if it moved (for example Nanocoder's `autoCommit`), show the commits made during the turn. | Suggestion (not discussed) |
@@ -77,10 +77,11 @@ Proposed in [#109][i109-c]: Nanocoder already saves a copy of each file before t
 How it works:
 
 - The view is offered only when safe probes confirm `timeline/list` and `_nanocoder/timeline/read` (`agentChanges` gate). Otherwise the review shows every change, with the reason.
-- "Agent changes" means the last turn. For a file that turn touched, the desktop lists the session's checkpoints, takes the earliest one of the turn's latest group that names the file, reads its before-image, and runs `git diff --no-index` between that text (on stdin) and the file. Nothing is written to disk and no snapshot is ever created or changed.
-- A file the agent created shows every line as added. A file with no net change says so.
+- "Agent changes" means the last turn. When a turn finishes, the desktop captures an in-memory end-of-turn copy of each touched file (up to 1 MiB per file and 8 MiB per turn, discarded on replacement or project close; nothing is written to disk and no Nanocoder snapshot is created or changed). For a file that turn touched, the desktop lists the session's checkpoints, takes the earliest one of the turn's latest group that names the file, reads its before-image, and diffs that text against the in-memory end-of-turn copy so later manual edits stay out of "agent changes".
+- If the file on disk differs from the end-of-turn copy, the review panel notes that the file changed after the turn ended and offers "since the turn snapshot" beside "agent changes" and "every change". Choosing "since the turn snapshot" runs `git diff --no-index` between the pre-edit snapshot (on stdin) and the live file on disk.
+- A file the agent created shows every line as added. A file with no net change says so, and still notes if the file later changed on disk.
 - The review panel opens a touched file on "agent changes" and offers "every change" beside it, which is Git's full diff.
-- It falls back to the full diff, with the reason in the panel (`GIT-10`), when: the turn is still running, the file was not edited through a tool call, Nanocoder no longer has the chat open, the checkpoint was pruned or never taken, the file is binary or over the preview limit, or Nanocoder cannot answer.
+- It falls back to the full diff, with the reason in the panel (`GIT-10`), when: the turn is still running, the file was not edited through a tool call, Nanocoder no longer has the chat open, the checkpoint was pruned or never taken, no end-of-turn copy was kept (for example when the turn snapshot memory limit was reached), the file is binary or over the preview limit, or Nanocoder cannot answer.
 - Nanocoder takes the snapshot before it validates an edit, so an edit it refused shows no net change rather than a diff.
 
 Limits found in source at `8a5f4d4`, which the fallback (`GIT-10`) must cover:
@@ -100,7 +101,7 @@ Destructive Git actions, in-app GitHub comments, network writes, merge and hando
 
 ## Edge cases and failure modes
 
-- User and agent edits in the same file: the full diff shows both; the agent changes view (`GIT-09`) separates them when snapshots are available.
+- User and agent edits in the same file: the full diff shows both; the agent changes view (`GIT-09`) compares Nanocoder's pre-edit snapshot against the in-memory end-of-turn copy so edits made before or after the turn stay separate, and offers "since the turn snapshot" when the file changes after the turn ends.
 - `nanocoder.autoCommit` on ([docs][nc-autocommit]): agent edits become commits, so the work-tree diff is empty (`GIT-12`).
 - Nanocoder creating `.nanocoder/.gitignore` shows as a new untracked file the first time.
 - Very large diffs, generated files, line-ending-only changes, submodules, a repository in the middle of a merge or rebase, a detached `HEAD`, an index lock held by another Git process.

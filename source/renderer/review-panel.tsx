@@ -45,6 +45,7 @@ import {keyHint} from '@/renderer/overlay-model';
 import {
 	defaultSide,
 	describeEntry,
+	type ReviewDiffSource,
 	type ReviewFilter,
 	type ReviewState,
 	type ReviewView,
@@ -123,7 +124,7 @@ function DiffView({
 	projectId,
 	running,
 	loading,
-	agent,
+	diffSource,
 	commentReason,
 	scrollPositions,
 	scrollKey,
@@ -138,7 +139,7 @@ function DiffView({
 	projectId: string | null;
 	running: boolean;
 	loading: boolean;
-	agent: boolean;
+	diffSource: ReviewDiffSource;
 	commentReason: string | null;
 	scrollPositions: ReviewScrollPositions;
 	scrollKey: string;
@@ -319,8 +320,19 @@ function DiffView({
 	const first = shown.findIndex(row => row.selectable);
 	const tabbable = activeCursor?.cursor ?? focusedIndex ?? first;
 	const side = diff.staged ? 'staged' : 'unstaged';
-	const label = agent ? 'agent changes' : side;
-	const described = agent ? 'agent changes' : `${side} changes`;
+	const snapshotView = diffSource !== 'git';
+	const label =
+		diffSource === 'agent'
+			? 'agent changes'
+			: diffSource === 'since-snapshot'
+				? 'since the turn snapshot'
+				: side;
+	const described =
+		diffSource === 'agent'
+			? 'agent changes'
+			: diffSource === 'since-snapshot'
+				? 'changes since the turn snapshot'
+				: `${side} changes`;
 	const scrollToRow = React.useCallback(
 		(index: number, alignment: 'nearest' | 'center' = 'nearest') => {
 			const element = scroller.current;
@@ -776,7 +788,7 @@ function DiffView({
 							{selectionReason}
 						</p>
 					)}
-					{changedLines && agent && (
+					{changedLines && snapshotView && (
 						<p className="files-hint">
 							Choose <strong>every change</strong> to stage lines from the Git
 							diff.
@@ -799,7 +811,7 @@ function DiffView({
 							add to next message
 						</Button>
 						{projectId &&
-							!agent &&
+							!snapshotView &&
 							diff.selectionId &&
 							changedLines &&
 							!multipleHunks && (
@@ -911,22 +923,29 @@ export function ReviewPanel({
 	const current: ReviewEntry | undefined = selected
 		? visibleEntries(value, 'all').find(entry => entry.path === selected.path)
 		: undefined;
-	const agentView = state.diff?.source === 'agent';
+	const diffSource: ReviewDiffSource = state.diff?.source ?? 'git';
+	const snapshotView = diffSource !== 'git';
 	const interactionIdentity =
 		state.diff?.value?.kind === 'text'
 			? {
 					projectId: state.projectId,
 					path: state.diff.value.path,
 					staged: state.diff.value.staged,
-					agent: agentView,
+					agent:
+						diffSource === 'since-snapshot'
+							? ('since-snapshot' as const)
+							: diffSource === 'agent',
 				}
 			: null;
 	const offerView =
 		!selected?.staged &&
 		current?.touched === true &&
 		value.agentChanges.enabled;
+	const offerLive =
+		offerView &&
+		(state.diff?.changedSinceTurn === true || state.view === 'since-snapshot');
 	const both =
-		!agentView &&
+		!snapshotView &&
 		state.filter !== 'staged' &&
 		state.filter !== 'unstaged' &&
 		current !== undefined &&
@@ -947,6 +966,14 @@ export function ReviewPanel({
 					>
 						agent changes
 					</Button>
+					{offerLive && (
+						<Button
+							aria-pressed={state.view === 'since-snapshot'}
+							onClick={() => onView('since-snapshot')}
+						>
+							since the turn snapshot
+						</Button>
+					)}
 					<Button
 						aria-pressed={state.view === 'all'}
 						onClick={() => onView('all')}
@@ -955,7 +982,7 @@ export function ReviewPanel({
 					</Button>
 				</div>
 			)}
-			{state.view === 'agent' && state.diff?.note && (
+			{state.view !== 'all' && state.diff?.note && (
 				<p className="files-hint" role="status">
 					{state.diff.note}
 				</p>
@@ -994,7 +1021,7 @@ export function ReviewPanel({
 					findRef={diffFind}
 					diff={state.diff.value}
 					loading={state.diff.status === 'loading'}
-					agent={agentView}
+					diffSource={diffSource}
 					commentReason={commentReason}
 					interaction={interactionFor(
 						interactions,

@@ -1,5 +1,6 @@
 import {EditorLauncher} from '@/main/files/editor';
-import {FileService} from '@/main/files/file-service';
+import {FileService, refuseGitFolder} from '@/main/files/file-service';
+import {authorisedRoot} from '@/main/files/project-access';
 import {relativeFromAbsolute, relativeSegments} from '@/main/files/safe-path';
 import {WatchManager} from '@/main/files/watcher';
 import {
@@ -8,7 +9,13 @@ import {
 } from '@/main/git/agent-changes';
 import {GitService} from '@/main/git/git-service';
 import {ReviewService} from '@/main/git/review-service';
+import {unifiedDiff} from '@/main/git/text-diff';
+import {
+	captureTurnSnapshots,
+	differsFromSnapshot,
+} from '@/main/git/turn-snapshots';
 import {TurnTracker} from '@/main/git/turn-tracker';
+import {IpcFailure} from '@/main/ipc/handle-request';
 import type {FilesEvent} from '@/shared/files';
 import type {DesktopSettings, ProjectInfo} from '@/shared/ipc';
 
@@ -84,6 +91,11 @@ export function createFilesRuntime(options: FilesRuntimeOptions) {
 				}
 			}
 		},
+		capture: (projectId, paths) => {
+			if (!options.agentChanges?.gate(projectId).enabled)
+				return Promise.resolve(new Map());
+			return captureTurnSnapshots(options.project(projectId), paths);
+		},
 		changed: projectId => {
 			git.invalidate(projectId);
 			options.send({type: 'review-changed', projectId});
@@ -99,6 +111,17 @@ export function createFilesRuntime(options: FilesRuntimeOptions) {
 		snapshots: (projectId, threadId) =>
 			options.agentChanges?.snapshots(projectId, threadId),
 		compare: (projectId, path, before) => git.compare(projectId, path, before),
+		compareText: async (projectId, input, before, after) => {
+			await authorisedRoot(options.project(projectId));
+			const segments = relativeSegments(input);
+			if (segments.length === 0)
+				throw new IpcFailure('VALIDATION', 'Choose a file to compare');
+			refuseGitFolder(segments);
+			const result = unifiedDiff(segments.join('/'), before, after);
+			return {...result, path: input, staged: false};
+		},
+		changedSinceTurn: (projectId, input, snapshot) =>
+			differsFromSnapshot(options.project(projectId), input, snapshot),
 	});
 	const editor = new EditorLauncher({
 		editor: options.editor,
@@ -121,6 +144,7 @@ export function createFilesRuntime(options: FilesRuntimeOptions) {
 		},
 		dispose() {
 			watchers.close();
+			tracker.clear();
 		},
 	};
 }
