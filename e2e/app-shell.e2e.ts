@@ -25,6 +25,7 @@ import {expectRuntimeProcess, openRuntimeSettings} from './qa/runtime-settings';
 import type {mountShellFixture} from './qa/shell-harness';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab} from './qa/workbench';
 
 const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-shell-')));
 const cli = path.join(work, 'nanocoder/dist/cli.js');
@@ -844,4 +845,70 @@ test('task controls use the workspace menus and require a date when scheduled', 
 	await repeat.press('Escape');
 	await expect(dialog).toBeVisible();
 	await dialog.getByRole('button', {name: 'Close tasks'}).click();
+});
+
+test('UI-12 switching projects remembers each project built-in workbench tabs without carrying side chats across projects', async () => {
+	const kite = project('kite');
+	const tide = project('tide');
+	writeFileSync(path.join(tide, 'README.md'), '# tide\n');
+	writeFileSync(path.join(kite, 'README.md'), '# kite\n');
+	await page.setViewportSize({width: 1280, height: 800});
+	await open(kite);
+	await open(tide);
+
+	const switchProject = async (name: string) => {
+		const row = page.locator('.project-navigation-row', {hasText: name});
+		await row.hover();
+		await row.locator('button.project-actions').click();
+		await page
+			.getByRole('menuitem', {name: 'Open project', exact: true})
+			.click();
+		await expect(
+			page.locator('button.project-switch', {hasText: name}),
+		).toBeVisible();
+	};
+
+	const tabIds = () =>
+		page
+			.locator('.workbench-tab[role="tab"]')
+			.evaluateAll(elements => elements.map(element => element.id));
+
+	await openWorkbenchTab(page, 'files');
+	await openWorkbenchTab(page, 'review');
+	await openWorkbenchTab(page, 'terminal');
+	await page.getByRole('button', {name: 'New tab', exact: true}).click();
+	await page.locator('.launch-actions').getByText('Side chat').click();
+	await expect(page.locator('.side-chat')).toBeVisible();
+	await page.getByRole('tab', {name: 'files', exact: true}).click();
+	await expect
+		.poll(tabIds)
+		.toEqual([
+			'workbench-tab-files',
+			'workbench-tab-review',
+			'workbench-tab-terminal',
+			'workbench-tab-chat%3A1',
+		]);
+
+	await switchProject('kite');
+	await expect.poll(tabIds).toEqual([]);
+	await openWorkbenchTab(page, 'browser');
+	await expect.poll(tabIds).toEqual(['workbench-tab-browser']);
+
+	await switchProject('tide');
+	await expect
+		.poll(tabIds)
+		.toEqual([
+			'workbench-tab-files',
+			'workbench-tab-review',
+			'workbench-tab-terminal',
+		]);
+	await expect(
+		page.getByRole('tab', {name: 'files', exact: true}),
+	).toHaveAttribute('aria-selected', 'true');
+
+	await switchProject('kite');
+	await expect.poll(tabIds).toEqual(['workbench-tab-browser']);
+	await expect(
+		page.locator('.workbench-tab[id^="workbench-tab-browser"]').first(),
+	).toHaveAttribute('aria-selected', 'true');
 });

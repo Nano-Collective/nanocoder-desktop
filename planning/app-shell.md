@@ -21,7 +21,7 @@ At 1240, 1020 and 840 CSS pixels the default sidebar measures 260, 232 and 212 p
 
 Runtime in Settings derives ACP ready/exited from the selected project's current supervisor state, not its historical connect result or prompt error. Only ready with an agent produces ready. A stopped/failed process with a reported exit produces exited, showing the actual numeric code when present. Signal-only exits do not invent a code. Other states show no ACP claim. A real ready event after reconnect restores ready. A failed provider turn does not itself imply that the process exited.
 
-Thread details groups information for the selected conversation in the header. Terminal toggles its own drawer. The workbench button reopens its last selected tab within the window, with Files as the initial trusted-project tab and Browser available before trust. Files, Review and Browser share the workbench tab strip.
+Thread details groups information for the selected conversation in the header. Terminal toggles its own drawer. The workbench button reopens its last selected tab within the window, with Files as the initial trusted-project tab and Browser available before trust. Files, Review, Browser and Terminal share the workbench tab strip. Each project remembers its open built-in workbench tabs and active tab in memory for the current app run and restores them when returning to that project, without carrying file tabs, side chats, terminal output or browser state across projects.
 
 The header shows turn status during work, approvals, failures, interruptions and view-only history. An idle conversation leaves this space empty. Settings → Runtime shows the independent process status.
 

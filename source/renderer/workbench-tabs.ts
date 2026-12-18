@@ -45,3 +45,53 @@ export function closeTab(state: TabState, tab: WorkbenchTab): TabState {
 		state.active === tab ? (tabs[index] ?? tabs.at(-1) ?? null) : state.active;
 	return {tabs, active};
 }
+export const projectTabMemoryLimit = 64;
+export type ProjectTabMemory = ReadonlyMap<string, TabState>;
+
+function builtInTabState(state: TabState): TabState {
+	const tabs: WorkbenchTab[] = [];
+	for (const tab of state.tabs) {
+		if (isTool(tab) && !tabs.includes(tab)) tabs.push(tab);
+	}
+	const active = state.active && isTool(state.active) ? state.active : null;
+	if (active && !tabs.includes(active)) tabs.push(active);
+	return {tabs, active};
+}
+
+export function switchProjectTabs(
+	remembered: ProjectTabMemory,
+	fromProjectId: string | null,
+	toProjectId: string | null,
+	current: TabState,
+): {state: TabState; remembered: Map<string, TabState>} {
+	const nextMemory = new Map(remembered);
+	if (fromProjectId === toProjectId)
+		return {state: current, remembered: nextMemory};
+	if (fromProjectId !== null) {
+		nextMemory.delete(fromProjectId);
+		nextMemory.set(fromProjectId, builtInTabState(current));
+		while (nextMemory.size > projectTabMemoryLimit) {
+			const oldest = nextMemory.keys().next().value;
+			if (oldest === undefined) break;
+			nextMemory.delete(oldest);
+		}
+	}
+	if (toProjectId === null) {
+		return {state: {tabs: [], active: null}, remembered: nextMemory};
+	}
+	const restored = nextMemory.get(toProjectId);
+	if (restored) {
+		nextMemory.delete(toProjectId);
+		nextMemory.set(toProjectId, restored);
+		return {
+			state: {tabs: [...restored.tabs], active: restored.active},
+			remembered: nextMemory,
+		};
+	}
+	const active =
+		current.active && isTool(current.active) ? current.active : null;
+	return {
+		state: {tabs: active ? [active] : [], active},
+		remembered: nextMemory,
+	};
+}

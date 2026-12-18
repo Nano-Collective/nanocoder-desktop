@@ -143,6 +143,8 @@ import {
 	isTool,
 	nextBrowserTab,
 	openTab,
+	type ProjectTabMemory,
+	switchProjectTabs,
 	type TabState,
 	type WorkbenchTab,
 } from '@/renderer/workbench-tabs';
@@ -358,6 +360,7 @@ export function App() {
 		return true;
 	}, []);
 	const previousProject = useRef(projectId);
+	const projectTabs = useRef<ProjectTabMemory>(new Map());
 	const inspectorSaved = useRef<ReturnType<
 		typeof inspectorPersistence<WorkbenchTab>
 	> | null>(null);
@@ -365,10 +368,18 @@ export function App() {
 	const workbenchTrigger = useRef<HTMLButtonElement>(null);
 	const lastWorkbenchTab = useRef<WorkbenchTab>('new');
 	if (previousProject.current !== projectId) {
+		const from = previousProject.current;
 		previousProject.current = projectId;
-		const active = inspector && isTool(inspector) ? inspector : null;
-		lastWorkbenchTab.current = active ?? 'new';
-		setTabs({tabs: active ? [active] : [], active});
+		const switched = switchProjectTabs(
+			projectTabs.current,
+			from,
+			projectId,
+			tabs,
+		);
+		projectTabs.current = switched.remembered;
+		lastWorkbenchTab.current =
+			switched.state.active ?? switched.state.tabs.at(-1) ?? 'new';
+		setTabs(switched.state);
 	}
 	const browserTabOpen = isBrowserTab(inspector) && projectId !== null;
 	const filesTabOpen =
