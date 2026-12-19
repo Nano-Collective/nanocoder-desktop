@@ -319,6 +319,7 @@ test('the body font list stays inside a narrow window after choosing Inter (#207
 		const {dialog} = await openSettingsFromFooter();
 		const body = dialog.getByRole('combobox', {name: 'Body font'});
 		await choose(body, 'Inter');
+		await expectValue(body, 'Inter');
 		await body.click();
 		const list = body.locator('xpath=..').getByRole('listbox');
 		const option = list.getByRole('option', {name: /^platform default · /});
