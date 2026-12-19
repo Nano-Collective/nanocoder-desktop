@@ -19,7 +19,7 @@ import {ShortcutsList} from '@/renderer/shortcuts-list';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
 import {Button, Loading} from '@/renderer/ui';
 import type {BrowserProfileList, BrowserSnapshot} from '@/shared/browser';
-import {bodyFonts, codeFonts} from '@/shared/fonts';
+import {bodyFontLabel, bodyFonts, codeFonts} from '@/shared/fonts';
 import type {
 	CapabilityGates,
 	DesktopSettings,
@@ -179,9 +179,10 @@ function Appearance({
 	effectiveTheme,
 	onChangeTheme,
 	onUpdateSettings,
+	mac,
 }: Pick<
 	SettingsDialogProps,
-	'settings' | 'effectiveTheme' | 'onChangeTheme' | 'onUpdateSettings'
+	'settings' | 'effectiveTheme' | 'onChangeTheme' | 'onUpdateSettings' | 'mac'
 >) {
 	const {theme} = settings;
 	const themeLabel = React.useId();
@@ -232,7 +233,10 @@ function Appearance({
 						<Dropdown
 							aria-label="Body font"
 							value={settings.bodyFont}
-							options={bodyFonts.map(font => ({value: font, label: font}))}
+							options={bodyFonts.map(font => ({
+								value: font,
+								label: bodyFontLabel(font, mac),
+							}))}
 							placement="down"
 							onChange={value =>
 								void onUpdateSettings({
@@ -923,6 +927,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 							effectiveTheme={props.effectiveTheme}
 							onChangeTheme={props.onChangeTheme}
 							onUpdateSettings={onUpdateSettings}
+							mac={props.mac}
 						/>
 					)}
 					{section === 'browser' && (
