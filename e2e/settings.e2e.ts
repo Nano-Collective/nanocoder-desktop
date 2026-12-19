@@ -272,6 +272,40 @@ test('appearance persists body and code choices independently', async () => {
 	await page.keyboard.press('Escape');
 });
 
+test('appearance names the default body font after the font it renders (#207)', async () => {
+	const {dialog} = await openSettingsFromFooter();
+	const body = dialog.getByRole('combobox', {name: 'Body font'});
+	await choose(body, 'SF Pro');
+	await expectValue(body, 'SF Pro');
+	const mac = process.platform === 'darwin';
+	await expect(body).toHaveText(
+		mac ? 'platform default · SF Pro' : 'platform default · Inter',
+	);
+	// macOS reports its system font under a private name, so only the bundled fallback is checked.
+	if (!mac) {
+		const session = await page.context().newCDPSession(page);
+		try {
+			await session.send('DOM.enable');
+			await session.send('CSS.enable');
+			const sampleFonts = async () => {
+				const {root} = await session.send('DOM.getDocument');
+				const {nodeId} = await session.send('DOM.querySelector', {
+					nodeId: root.nodeId,
+					selector: '.font-choice .font-sample',
+				});
+				const {fonts} = await session.send('CSS.getPlatformFontsForNode', {
+					nodeId,
+				});
+				return fonts.map(font => font.familyName);
+			};
+			await expect.poll(sampleFonts).toEqual(['Inter']);
+		} finally {
+			await session.detach();
+		}
+	}
+	await page.keyboard.press('Escape');
+});
+
 test('appearance supports dark, light and live system theme in sync with the palette', async () => {
 	await page.emulateMedia({colorScheme: 'dark'});
 	const {dialog} = await openSettingsFromFooter();
