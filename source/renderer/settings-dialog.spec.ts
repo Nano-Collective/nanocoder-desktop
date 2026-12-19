@@ -543,6 +543,43 @@ test('sessions counts the unpinned threads nearing retention', t => {
 	);
 });
 
+const bodyFont = (html: string) => {
+	const trigger = html.match(
+		/aria-label="Body font"[^>]*><span class="dropdown-value">([^<]*)<\/span>/,
+	)?.[1];
+	const list =
+		html.match(
+			/role="listbox" class="dropdown-list" aria-label="Body font"[^>]*>(.*?)<\/ul>/,
+		)?.[1] ?? '';
+	const options = [
+		...list.matchAll(/data-value="([^"]*)"[^>]*>([^<]*)<\/li>/g),
+	].map(([, value, label]) => ({value, label}));
+	return {trigger, options};
+};
+
+test('appearance names the default body font after the font this platform renders (#207)', t => {
+	const other = bodyFont(render('appearance', {mac: false}));
+	t.is(other.trigger, 'platform default · Inter');
+	t.deepEqual(other.options, [
+		{value: 'SF Pro', label: 'platform default · Inter'},
+		{value: 'Geist', label: 'Geist'},
+		{value: 'Montserrat', label: 'Montserrat'},
+		{value: 'Inter', label: 'Inter'},
+		{value: 'Roboto', label: 'Roboto'},
+		{value: 'Source Sans 3', label: 'Source Sans 3'},
+	]);
+	const mac = bodyFont(render('appearance', {mac: true}));
+	t.is(mac.trigger, 'platform default · SF Pro');
+	t.deepEqual(mac.options[0], {
+		value: 'SF Pro',
+		label: 'platform default · SF Pro',
+	});
+	const chosen = bodyFont(
+		render('appearance', {...withSettings({bodyFont: 'Geist'}), mac: false}),
+	);
+	t.is(chosen.trigger, 'Geist');
+});
+
 test('appearance shows token usage below responses off by default and checked when enabled', t => {
 	const label = 'show token usage, cost and duration below responses';
 	const off = render('appearance');
