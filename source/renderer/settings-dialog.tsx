@@ -238,6 +238,7 @@ function Appearance({
 								label: bodyFontLabel(font, mac),
 							}))}
 							placement="down"
+							align="end"
 							onChange={value =>
 								void onUpdateSettings({
 									bodyFont: value as (typeof bodyFonts)[number],
