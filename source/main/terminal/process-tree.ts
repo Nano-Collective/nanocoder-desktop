@@ -1,11 +1,14 @@
 import {execFile} from 'node:child_process';
+import {constants} from 'node:fs';
+import {access, stat} from 'node:fs/promises';
+import {homedir} from 'node:os';
 import path from 'node:path';
 import {
 	setTimeout as delay,
 	setImmediate as yieldTurn,
 } from 'node:timers/promises';
 import {promisify} from 'node:util';
-import {canonicalPath, isInside} from '@/main/paths';
+import {canonicalPath, isInside, nixLinuxCandidates} from '@/main/paths';
 
 const run = promisify(execFile);
 const columns = 'pid=,ppid=,pgid=,stat=,tty=,lstart=';
@@ -302,10 +305,39 @@ function systemOperations(executable: string): ProcessOperations {
 		now: () => performance.now(),
 	};
 }
-async function systemPs(roots: readonly string[]): Promise<string> {
-	const executable = await canonicalPath('/bin/ps');
-	if (isInside(executable, roots)) throw new Error('Unsafe system executable');
-	return executable;
+// Known install locations only; never resolved via PATH (SEC-05).
+export function psCandidates(
+	env: NodeJS.ProcessEnv = process.env,
+	home: string = homedir(),
+): string[] {
+	return ['/bin/ps', '/usr/bin/ps', ...nixLinuxCandidates(['ps'], env, home)];
+}
+
+async function resolveExecutable(
+	candidate: string,
+): Promise<string | undefined> {
+	try {
+		const executable = await canonicalPath(candidate);
+		if (!(await stat(executable)).isFile()) return undefined;
+		await access(executable, constants.X_OK);
+		return executable;
+	} catch {
+		return undefined;
+	}
+}
+
+export async function systemPs(
+	roots: readonly string[],
+	candidates: readonly string[] = psCandidates(),
+): Promise<string> {
+	for (const candidate of candidates) {
+		const executable = await resolveExecutable(candidate);
+		if (!executable) continue;
+		if (isInside(executable, roots))
+			throw new Error('Unsafe system executable');
+		return executable;
+	}
+	throw new Error('System ps executable not found');
 }
 
 export async function captureTerminalProcesses(
