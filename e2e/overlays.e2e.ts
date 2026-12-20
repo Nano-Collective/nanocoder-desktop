@@ -614,6 +614,65 @@ test('keyboard selection stays visible when recent projects overflow the palette
 	await page.keyboard.press('Escape');
 });
 
+test('the projects dialog scrolls its list and keeps add project folder in a 1020 × 720 window', async () => {
+	const projectsApp = await launchApp();
+	try {
+		const page = await projectsApp.firstWindow();
+		const picker = async (folder: string) => {
+			mkdirSync(folder);
+			await projectsApp.evaluate(({dialog}, folder) => {
+				dialog.showOpenDialog = (async () => ({
+					canceled: false,
+					filePaths: [folder],
+				})) as typeof dialog.showOpenDialog;
+			}, folder);
+		};
+		for (let index = 1; index <= 9; index++) {
+			await picker(path.join(work, `dialog-project-${index}`));
+			await page.evaluate(() =>
+				(window as unknown as {desktop: DesktopApi}).desktop.addProject({}),
+			);
+		}
+		await page.reload();
+		await page.setViewportSize({width: 1020, height: 720});
+		await page
+			.getByRole('button', {name: 'Manage projects', exact: true})
+			.click();
+		const projects = page.getByRole('dialog', {name: 'your projects'});
+		const recent = projects.getByRole('region', {name: 'recent projects'});
+		await expect(recent.getByRole('listitem')).toHaveCount(9);
+		await expect(
+			projects.getByRole('heading', {name: 'your projects'}),
+		).toBeInViewport({ratio: 1});
+		await expect(
+			projects.getByRole('button', {name: 'dismiss dialog'}),
+		).toBeInViewport({ratio: 1});
+		const add = projects.getByRole('button', {name: /add project folder/});
+		await expect(add).toBeInViewport({ratio: 1});
+		const shell = await projects.locator('.dialog-shell').boundingBox();
+		expect((shell?.y ?? 0) + (shell?.height ?? 0)).toBeLessThanOrEqual(
+			720 - 24,
+		);
+		const oldest = recent.getByRole('button', {name: 'open dialog-project-1'});
+		await recent.hover();
+		await page.mouse.wheel(0, 2000);
+		await expect(oldest).toBeInViewport({ratio: 1});
+		const row = await oldest.boundingBox();
+		const foot = await projects.locator('.dialog-foot').boundingBox();
+		expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual(
+			foot?.y ?? 0,
+		);
+		await picker(path.join(work, 'dialog-project-10'));
+		await add.click();
+		await expect(projects).toBeHidden();
+		await expect(
+			page.locator('.project-switch-name', {hasText: 'dialog-project-10'}),
+		).toBeVisible();
+	} finally {
+		await projectsApp.close();
+	}
+});
+
 test('composing Escape cancels neither the palette nor its search focus', async () => {
 	const page = await app.firstWindow();
 	for (const composing of [{isComposing: true}, {keyCode: 229}]) {
