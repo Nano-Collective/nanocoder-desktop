@@ -2411,9 +2411,7 @@ export function App() {
 							}}
 							onImport={openImportPage}
 							onOpen={opener => openDialog('projects', opener)}
-							onAddFolder={() => {
-								void connect();
-							}}
+							onAddFolder={projectControls.onAdd}
 							addFolderReason={openFolderReason}
 						>
 							<ThreadRail

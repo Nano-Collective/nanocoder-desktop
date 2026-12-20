@@ -63,9 +63,31 @@ function toControls(
 	};
 }
 
+type PeerListener = (projectId: string) => Promise<unknown>;
+
+/** Lets the drafts in one window hear that a project gained a provider, since they all list the same ones. */
+export function createProviderPeers() {
+	const listeners = new Set<PeerListener>();
+	return {
+		join(listener: PeerListener) {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		announce: (projectId: string, from: PeerListener) =>
+			Promise.all(
+				[...listeners]
+					.filter(listener => listener !== from)
+					.map(listener => listener(projectId)),
+			),
+	};
+}
+
 export function createStartModelsController(options: {
 	bridge: Bridge;
 	onChange(state: StartModelsState): void;
+	peers?: ReturnType<typeof createProviderPeers>;
 }) {
 	let state: StartModelsState = {
 		projectId: null,
@@ -133,6 +155,16 @@ export function createStartModelsController(options: {
 			if (!disposed && scope === generation) update({loading: false});
 		}
 	};
+	const hear: PeerListener = async projectId => {
+		const {threadId} = state;
+		if (disposed || state.projectId !== projectId || !threadId) return;
+		await load(
+			projectId,
+			threadId,
+			held.get(key(projectId, threadId))?.provider,
+		);
+	};
+	const leave = options.peers?.join(hear);
 	return {
 		getState: () => structuredClone(state),
 		select: async (projectId: string | null, threadId: string | null) => {
@@ -166,6 +198,8 @@ export function createStartModelsController(options: {
 				added ?? held.get(at)?.provider,
 				model,
 			);
+			if (result && added !== undefined)
+				await options.peers?.announce(projectId, hear);
 			return result ? (held.get(at)?.model ?? result.model) : null;
 		},
 		setConfig: async (
@@ -208,6 +242,7 @@ export function createStartModelsController(options: {
 			disposed = true;
 			generation++;
 			held.clear();
+			leave?.();
 		},
 	};
 }

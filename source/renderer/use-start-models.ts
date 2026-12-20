@@ -1,9 +1,12 @@
 import {useEffect, useRef, useState} from 'react';
 import {
+	createProviderPeers,
 	createStartModelsController,
 	type StartModelsState,
 } from '@/renderer/start-models';
 import type {ProjectConfigSelect} from '@/shared/ipc';
+
+const peers = createProviderPeers();
 
 export function useStartModels(
 	projectId: string | null,
@@ -18,6 +21,7 @@ export function useStartModels(
 		const current = createStartModelsController({
 			bridge: window.desktop,
 			onChange: setState,
+			peers,
 		});
 		model.current = current;
 		setState(current.getState());

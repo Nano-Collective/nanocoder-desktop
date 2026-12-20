@@ -26,6 +26,7 @@ let page: Page;
 const message = () => page.getByRole('textbox', {name: 'message', exact: true});
 const strip = () =>
 	page.getByRole('button', {name: 'Connect a provider', exact: true});
+const findKey = process.platform === 'darwin' ? 'Meta+f' : 'Control+f';
 
 test.beforeEach(async ({}, testInfo) => {
 	work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-arrival-')));
@@ -115,7 +116,13 @@ test('an empty thread centres its draft under one question over a still halftone
 	await expect(strip()).toHaveCount(0);
 	await expect.poll(layout).toEqual({offCentre: 0, clear: true});
 
+	await expect(
+		page.getByRole('combobox', {name: /^provider for/}),
+	).toBeVisible();
 	await message().fill('first request');
+	await expect(
+		page.getByRole('button', {name: 'send', exact: true}),
+	).toBeEnabled();
 	await message().press('Enter');
 	await expect(
 		page.getByRole('heading', {name: 'first request', exact: true}),
@@ -144,6 +151,7 @@ test('with no provider yet, the strip opens provider setup and hands focus to th
 	).toBeVisible();
 	await expect.poll(layout).toEqual({offCentre: 0, clear: true});
 	await resize(640, 560);
+	await expect(strip()).toBeInViewport({ratio: 1});
 	await expect.poll(layout).toMatchObject({clear: true});
 	await resize(1240, 900);
 
@@ -173,6 +181,26 @@ test('with no provider yet, the strip opens provider setup and hands focus to th
 	await expect(page.locator('canvas.arrival-halftone')).toHaveCount(1);
 });
 
+test('with no provider yet, a short window scrolls the strip into view below the find bar and a long draft', async () => {
+	await expect(strip()).toBeVisible();
+	await resize(640, 440);
+	await message().fill(
+		Array.from({length: 12}, (_, line) => `line ${line + 1}`).join('\n'),
+	);
+	await message().press(findKey);
+	await expect(
+		page.getByRole('searchbox', {name: 'find in conversation'}),
+	).toBeFocused();
+	await expect(message()).toBeInViewport();
+	const stage = await page.locator('.shell-stage').boundingBox();
+	if (!stage) throw new Error('the stage is not laid out');
+	await page.mouse.move(stage.x + 8, stage.y + 8);
+	await page.mouse.wheel(0, 600);
+	await expect(strip()).toBeInViewport({ratio: 1});
+	await expect.poll(layout).toMatchObject({clear: true});
+	await strip().click();
+	await expect(page.getByRole('dialog', {name: 'Add provider'})).toBeVisible();
+});
 test('the profile row opens settings at the profile and shows the saved name', async () => {
 	const row = page.getByRole('button', {name: /profile settings$/});
 	await expect(row).toHaveAccessibleName('your profile, profile settings');
@@ -197,19 +225,23 @@ test('the profile row opens settings at the profile and shows the saved name', a
 	);
 });
 
-test('the projects heading adds another folder straight from the folder picker', async () => {
-	const second = path.join(work, 'second');
-	mkdirSync(second);
-	writeFileSync(path.join(second, '.fake-nanocoder'), 'start-models');
+async function addFolder(folder: string) {
 	await app.evaluate(({dialog}, folder) => {
 		dialog.showOpenDialog = (async () => ({
 			canceled: false,
 			filePaths: [folder],
 		})) as typeof dialog.showOpenDialog;
-	}, second);
+	}, folder);
 	await page
 		.getByRole('button', {name: 'Add a project folder', exact: true})
 		.click();
+}
+
+test('the projects heading adds a folder straight from the folder picker, including one removed from the sidebar', async () => {
+	const second = path.join(work, 'second');
+	mkdirSync(second);
+	writeFileSync(path.join(second, '.fake-nanocoder'), 'start-models');
+	await addFolder(second);
 	await expect(
 		page.getByRole('button', {name: /project threads for second$/}),
 	).toBeVisible();
@@ -217,6 +249,20 @@ test('the projects heading adds another folder straight from the folder picker',
 	await expect(message()).toBeEnabled();
 	await expect(
 		page.getByRole('heading', {name: 'What should we work on?', exact: true}),
+	).toBeVisible();
+
+	await page
+		.getByRole('button', {name: 'Actions for project', exact: true})
+		.click();
+	await page.getByRole('menuitem', {name: 'Remove from sidebar'}).click();
+	const removed = page.getByRole('button', {name: 'Expand project chats'});
+	await expect(removed).toHaveCount(0);
+	await addFolder(path.join(work, 'project'));
+	await expect(
+		page.getByRole('button', {name: /project threads for project$/}),
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', {name: 'Expand second chats', exact: true}),
 	).toBeVisible();
 });
 

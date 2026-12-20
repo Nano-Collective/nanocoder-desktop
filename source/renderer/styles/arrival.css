@@ -2,6 +2,9 @@
 .shell-stream[data-stage] {
 	position: relative;
 	isolation: isolate;
+	/* Centring would push a short window's overflow above the top, out of reach. */
+	justify-content: flex-start;
+	overflow-y: auto;
 }
 
 .shell-stream[data-stage]::before {
