@@ -1,4 +1,5 @@
 import * as React from 'react';
+import type {RuntimeSetup} from '@/renderer/runtime-setup';
 import {Button, Card, Loading, LoadingMark} from '@/renderer/ui';
 import type {IpcResult, SupervisorState} from '@/shared/ipc';
 
@@ -11,6 +12,11 @@ interface RecoveryProps {
 	diagnosticsMessage: string;
 	onNew?(): void;
 	newPending?: boolean;
+	// While the runtime is missing, its setup step replaces retrying.
+	setup?: RuntimeSetup | null;
+	onSetup?(): void;
+	onChooseFolder?(): void;
+	folderPending?: boolean;
 }
 
 export const FAILED_STATUSES = ['failed', 'untrusted', 'unsupported'];
@@ -35,27 +41,131 @@ export function TurnFailureNotice({reason}: {reason: string}) {
 	);
 }
 
+function SetupNeeded({
+	setup,
+	failed,
+	turnFailure,
+	onSetup,
+}: {
+	setup: RuntimeSetup;
+	failed: boolean;
+	turnFailure: string | null;
+	onSetup?(): void;
+}) {
+	return (
+		<Card className="nc-recovery" aria-label="Nanocoder setup">
+			{failed && turnFailure ? (
+				<div role="alert" className="nc-turn-stopped">
+					<TurnStopped reason={turnFailure} />
+				</div>
+			) : (
+				<p role="status">
+					<span aria-hidden="true">○</span> Nanocoder is not set up
+				</p>
+			)}
+			<p>{setup.reason}</p>
+			<div className="nc-recovery-actions">
+				<Button onClick={onSetup}>{setup.label}</Button>
+			</div>
+		</Card>
+	);
+}
+
+// Declining Nanocoder's trust prompt is the user's choice, not a failure.
+function NotTrusted({
+	state,
+	busy,
+	folderPending,
+	turnFailure,
+	onRetry,
+	onChooseFolder,
+}: {
+	state: SupervisorState;
+	busy: boolean;
+	folderPending: boolean;
+	turnFailure: string | null;
+	onRetry(): void;
+	onChooseFolder?(): void;
+}) {
+	return (
+		<Card className="nc-recovery" aria-label="project trust">
+			{turnFailure ? (
+				<div role="alert" className="nc-turn-stopped">
+					<TurnStopped reason={turnFailure} />
+				</div>
+			) : (
+				<p role="status">
+					<span aria-hidden="true">○</span> folder not trusted
+				</p>
+			)}
+			{state.reason && state.reason !== turnFailure && (
+				<p role="status">{state.reason}</p>
+			)}
+			<div className="nc-recovery-actions">
+				{state.retry !== false && (
+					<Button onClick={onRetry} disabled={busy}>
+						review trust again
+					</Button>
+				)}
+				{onChooseFolder && (
+					<Button onClick={onChooseFolder} disabled={busy || folderPending}>
+						choose another folder
+					</Button>
+				)}
+			</div>
+		</Card>
+	);
+}
+
 function ProcessRecovery({
 	state,
 	busy,
 	newPending,
+	folderPending,
 	turnFailure,
+	setup,
 	onRetry,
 	onDiagnostics,
 	onNew,
+	onSetup,
+	onChooseFolder,
 }: {
 	state: SupervisorState;
 	busy: boolean;
 	newPending: boolean;
+	folderPending: boolean;
 	turnFailure: string | null;
+	setup: RuntimeSetup | null;
 	onRetry(): void;
 	onDiagnostics(): void;
 	onNew?(): void;
+	onSetup?(): void;
+	onChooseFolder?(): void;
 }) {
 	const failed = FAILED_STATUSES.includes(state.status);
 	if (state.status === 'starting')
 		return <Loading className="nc-starting">Starting Nanocoder…</Loading>;
 	const preparing = state.status === 'stopping';
+	if (setup && state.status !== 'ready' && !preparing)
+		return (
+			<SetupNeeded
+				setup={setup}
+				failed={failed}
+				turnFailure={turnFailure}
+				onSetup={onSetup}
+			/>
+		);
+	if (state.status === 'untrusted')
+		return (
+			<NotTrusted
+				state={state}
+				busy={busy}
+				folderPending={folderPending}
+				turnFailure={turnFailure}
+				onRetry={onRetry}
+				onChooseFolder={onChooseFolder}
+			/>
+		);
 	return (
 		<Card
 			className={`nc-recovery${state.status === 'ready' ? ' nc-recovery--ready' : ''}${failed ? ' nc-failure-notice' : ''}`}
@@ -134,6 +244,10 @@ export function RecoveryTools({
 	diagnosticsMessage,
 	onNew,
 	newPending = false,
+	setup = null,
+	onSetup,
+	onChooseFolder,
+	folderPending = false,
 }: RecoveryProps) {
 	const [busy, setBusy] = React.useState(false);
 	const [message, setMessage] = React.useState('');
@@ -179,12 +293,16 @@ export function RecoveryTools({
 				state={state}
 				busy={busy || diagnosticsBusy}
 				newPending={newPending}
+				folderPending={folderPending}
 				turnFailure={turnFailure}
+				setup={setup}
 				onRetry={() => {
 					void retry();
 				}}
 				onDiagnostics={onDiagnostics}
 				onNew={onNew}
+				onSetup={onSetup}
+				onChooseFolder={onChooseFolder}
 			/>
 			{shown && <p role="status">{shown}</p>}
 		</>

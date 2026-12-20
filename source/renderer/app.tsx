@@ -83,6 +83,7 @@ import {
 import {stepRetryFocus} from '@/renderer/retry-focus';
 import {defaultSide, visibleEntries} from '@/renderer/review-controller';
 import {type ReviewPanelHandle} from '@/renderer/review-panel';
+import {runtimeSetup} from '@/renderer/runtime-setup';
 import {SessionImportList} from '@/renderer/session-import-list';
 import {shouldOpenBrowserDefault} from '@/renderer/settings-controller';
 import {SidebarFooter} from '@/renderer/sidebar-footer';
@@ -265,6 +266,7 @@ export function App() {
 		[controls.subscribeTranscript, controls.getTranscript],
 	);
 	const agent = agents[projectId ?? ''];
+	const setup = runtimeSetup(runtime, info);
 	const outcome =
 		opened?.ok && opened.value.status !== 'cancelled'
 			? opened.value
@@ -1732,6 +1734,12 @@ export function App() {
 			diagnosticsMessage={overlayOpen ? '' : review.message}
 			onNew={onNew}
 			newPending={workspace.pending}
+			setup={setup}
+			onSetup={() => openDialog('runtime')}
+			onChooseFolder={() => {
+				void connect();
+			}}
+			folderPending={connecting || projectControls.pending}
 		/>
 	);
 
@@ -1770,6 +1778,8 @@ export function App() {
 			projects: projectControls.projects,
 			activeProjectId: projectId,
 			pending: connecting || projectControls.pending,
+			setup,
+			onSetup: () => openDialog('runtime'),
 			onAdd: () => {
 				overlays.current?.closeIf('projects');
 				projectControls.onAdd();
@@ -2008,9 +2018,11 @@ export function App() {
 					disabledReason:
 						connecting || projectControls.pending
 							? 'another project request or native dialog is pending'
-							: !runtime?.ok
-								? 'Nanocoder runtime is not available'
-								: undefined,
+							: setup
+								? `${setup.label} first`
+								: !runtime?.ok
+									? 'Nanocoder runtime is not available'
+									: undefined,
 					run: () => {
 						void connect();
 					},
@@ -2044,10 +2056,8 @@ export function App() {
 				}
 				sidebarFooter={
 					<SidebarFooter
-						runtimeError={
-							runtime && !runtime.ok ? runtime.error.message : undefined
-						}
-						onCheckRuntime={checkRuntime}
+						runtimeSetup={setup}
+						onRuntimeSetup={() => openDialog('runtime')}
 						onOpenUsage={opener => openDialog('usage', opener)}
 						onOpenSettings={opener => openDialog('settings', opener)}
 					/>
@@ -2434,6 +2444,7 @@ export function App() {
 								busy={connecting || projectControls.pending}
 								connecting={connecting}
 								runtime={runtime}
+								setup={setup}
 								recoveredFrom={info?.recoveredDatabase}
 								onConnect={() => {
 									void connect();
@@ -2705,11 +2716,12 @@ export function App() {
 						onRemove={() => onRemove(thread.id)}
 					/>
 				)}
-				{outcome?.status === 'untrusted' && (
-					<Card variant="failure" role="alert">
-						<span>not opened. {outcome.message}</span>
-					</Card>
-				)}
+				{outcome?.status === 'untrusted' &&
+					processState?.status !== 'untrusted' && (
+						<Card role="status">
+							<span>not opened. {outcome.message}</span>
+						</Card>
+					)}
 				{opened && !opened.ok && (
 					<Card variant="failure" role="alert">
 						<span>{opened.error.message}</span>

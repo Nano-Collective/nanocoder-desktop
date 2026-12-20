@@ -118,6 +118,8 @@ export function WorkspaceDialogs({
 					footer={
 						<ProjectsDialogFooter
 							pending={projects.pending}
+							setup={projects.setup}
+							onSetup={projects.onSetup}
 							onAdd={projects.onAdd}
 						/>
 					}

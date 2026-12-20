@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {RuntimeSetupSteps, runtimeSetup} from '@/renderer/runtime-setup';
 import type {AcpBadge} from '@/renderer/supervisor-state';
 import {Button} from '@/renderer/ui';
 import type {
@@ -61,6 +62,7 @@ export function RuntimeDialogBody({
 	onCheckAgain,
 }: RuntimeDialogProps): React.ReactElement {
 	const reason = gates?.versionPolicy.reason;
+	const setup = runtimeSetup(runtime, desktopBuild);
 	return (
 		<>
 			{reason && <p role="status">{reason}</p>}
@@ -105,6 +107,12 @@ export function RuntimeDialogBody({
 			{runtime && !runtime.ok && (
 				<>
 					<p role="alert">{runtime.error.message}</p>
+					{setup && (
+						<>
+							<h4>{setup.label}</h4>
+							<RuntimeSetupSteps packaged={setup.packaged} />
+						</>
+					)}
 					<div>
 						<Button onClick={onCheckAgain}>check again</Button>
 					</div>

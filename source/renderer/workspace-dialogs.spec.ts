@@ -324,7 +324,7 @@ test('runtime details give the setup step for a missing runtime (CHAT-15)', t =>
 		}),
 	);
 	t.true(source.includes('Nanocoder is not installed or not on PATH'));
-	t.regex(source, /<h3[^>]*>set up Nanocoder<\/h3>/);
+	t.regex(source, /<h4[^>]*>set up Nanocoder<\/h4>/);
 	t.true(source.includes('npm install -g @nanocollective/nanocoder'));
 	t.true(source.includes('>check again</button>'));
 	const packaged = renderToStaticMarkup(
@@ -334,7 +334,7 @@ test('runtime details give the setup step for a missing runtime (CHAT-15)', t =>
 			runtime: missing,
 		}),
 	);
-	t.regex(packaged, /<h3[^>]*>repair bundled runtime<\/h3>/);
+	t.regex(packaged, /<h4[^>]*>repair bundled runtime<\/h4>/);
 	t.true(packaged.includes('reinstall Nanocoder Desktop'));
 	t.false(packaged.includes('npm install'));
 });

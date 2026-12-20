@@ -34,8 +34,7 @@ export function TrustFeedback({
 				{feedback.message}
 			</span>
 		);
-	const failed =
-		feedback.status === 'failed' || feedback.status === 'untrusted';
+	const failed = feedback.status === 'failed';
 	return (
 		<Card
 			className="project-trust-feedback"

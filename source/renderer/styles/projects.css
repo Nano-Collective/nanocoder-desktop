@@ -27,6 +27,9 @@
 	font-size: 14px;
 	line-height: 1.9;
 }
+.welcome-setup-reason {
+	overflow-wrap: anywhere;
+}
 .welcome-open {
 	min-height: 38px;
 	gap: 8px;

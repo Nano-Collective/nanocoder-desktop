@@ -24,6 +24,15 @@
 	overflow-wrap: anywhere;
 }
 
+.runtime-setup-steps {
+	display: grid;
+	gap: var(--spacing-md);
+	margin: 0;
+	padding-inline-start: var(--spacing-xl);
+	font-size: var(--typography-body-sm-font-size);
+	overflow-wrap: anywhere;
+}
+
 .capability-agent {
 	display: grid;
 	gap: var(--spacing-md);

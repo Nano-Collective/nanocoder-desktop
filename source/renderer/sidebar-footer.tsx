@@ -1,17 +1,18 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
+import type {RuntimeSetup} from '@/renderer/runtime-setup';
 import {Button} from '@/renderer/ui';
 
 interface SidebarFooterProps {
-	runtimeError?: string;
-	onCheckRuntime?(): void;
+	runtimeSetup?: RuntimeSetup | null;
+	onRuntimeSetup?(): void;
 	onOpenUsage?(opener: HTMLElement): void;
 	onOpenSettings?(opener: HTMLElement): void;
 }
 
 export function SidebarFooter({
-	runtimeError,
-	onCheckRuntime,
+	runtimeSetup,
+	onRuntimeSetup,
 	onOpenUsage,
 	onOpenSettings,
 }: SidebarFooterProps): React.ReactElement {
@@ -41,12 +42,16 @@ export function SidebarFooter({
 					</Button>
 				)}
 			</div>
-			{runtimeError && (
+			{runtimeSetup && (
 				<div className="footer-alert">
-					<p role="alert">{runtimeError}</p>
-					{onCheckRuntime && (
-						<Button className="footer-text-button" onClick={onCheckRuntime}>
-							check again
+					<p role="alert">{runtimeSetup.reason}</p>
+					{onRuntimeSetup && (
+						<Button
+							className="footer-text-button"
+							aria-haspopup="dialog"
+							onClick={onRuntimeSetup}
+						>
+							{runtimeSetup.label}
 						</Button>
 					)}
 				</div>
