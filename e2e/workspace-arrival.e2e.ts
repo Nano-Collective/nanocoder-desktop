@@ -181,7 +181,7 @@ test('with no provider yet, the strip opens provider setup and hands focus to th
 	await expect(page.locator('canvas.arrival-halftone')).toHaveCount(1);
 });
 
-test('with no provider yet, a short window scrolls the strip into view below the find bar and a long draft', async () => {
+test('with no provider yet, a short window keeps project notices and the strip in reach below the find bar and a long draft', async () => {
 	await expect(strip()).toBeVisible();
 	await resize(640, 440);
 	await message().fill(
@@ -192,6 +192,20 @@ test('with no provider yet, a short window scrolls the strip into view below the
 		page.getByRole('searchbox', {name: 'find in conversation'}),
 	).toBeFocused();
 	await expect(message()).toBeInViewport();
+	await app.evaluate(({dialog}) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: true,
+			filePaths: [],
+		})) as typeof dialog.showOpenDialog;
+	});
+	await page
+		.getByRole('button', {name: 'Add a project folder', exact: true})
+		.click();
+	const notice = page.getByRole('status', {name: 'project trust feedback'});
+	await expect(notice).toContainText('no folder selected');
+	await expect(notice).toBeInViewport({ratio: 1});
+	await notice.getByRole('button', {name: 'dismiss notice'}).click();
+	await expect(notice).toHaveCount(0);
 	const stage = await page.locator('.shell-stage').boundingBox();
 	if (!stage) throw new Error('the stage is not laid out');
 	await page.mouse.move(stage.x + 8, stage.y + 8);

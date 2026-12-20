@@ -7,6 +7,11 @@
 	overflow-y: auto;
 }
 
+/* The stream scrolls as a whole here, so notices above the draft keep their height. */
+.shell-stream[data-stage] .shell-stream-scroll {
+	flex: none;
+}
+
 .shell-stream[data-stage]::before {
 	flex: 1 1 0;
 	content: "";

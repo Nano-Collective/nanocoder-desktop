@@ -336,7 +336,7 @@
 
 .footer-profile-name {
 	overflow: hidden;
-	font-size: 13px;
+	font-size: var(--typography-body-sm-font-size);
 	line-height: 18px;
 	text-overflow: ellipsis;
 	white-space: nowrap;
