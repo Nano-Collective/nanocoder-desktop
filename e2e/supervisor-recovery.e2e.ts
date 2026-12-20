@@ -543,7 +543,8 @@ test('recovery remains bound to the failed attempted project when another projec
 		})) as typeof dialog.showMessageBox;
 	}, other);
 	await openFolderFromPalette(page, other, 'refused');
-	await expect(page.getByRole('alert')).toContainText('not opened');
+	const state = page.getByRole('region', {name: 'project trust', exact: true});
+	await expect(state).toContainText('failed-project');
 	await page.evaluate(async firstId => {
 		const api = (window as unknown as {desktop: DesktopApi}).desktop;
 		await api.stopProject({projectId: firstId});
@@ -552,9 +553,10 @@ test('recovery remains bound to the failed attempted project when another projec
 			throw new Error('Expected the other project to be ready');
 	}, firstId);
 	await expect(
-		page.getByRole('button', {name: 'retry Nanocoder', exact: true}),
+		state.getByRole('button', {name: 'review trust again', exact: true}),
 	).toBeVisible();
-	await page
+	await openRuntimeSettings(page);
+	await runtimePanel(page)
 		.getByRole('button', {name: 'review diagnostics', exact: true})
 		.click();
 	const review = page.getByRole('dialog', {

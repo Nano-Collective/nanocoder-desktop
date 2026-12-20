@@ -307,6 +307,37 @@ test('runtime details name the runtime source and report a failure', t => {
 	t.true(failed.includes('× ACP exited (3)'));
 });
 
+test('runtime details give the setup step for a missing runtime (CHAT-15)', t => {
+	const missing = {
+		ok: false as const,
+		error: {
+			code: 'NOT_FOUND' as const,
+			message: 'Nanocoder is not installed or not on PATH',
+			retryable: false,
+		},
+	};
+	const source = renderToStaticMarkup(
+		createElement(RuntimeDialogBody, {
+			...runtimeProps,
+			desktopBuild: {isPackaged: false, version: '0.0.0'},
+			runtime: missing,
+		}),
+	);
+	t.true(source.includes('Nanocoder is not installed or not on PATH'));
+	t.regex(source, /<h3[^>]*>set up Nanocoder<\/h3>/);
+	t.true(source.includes('npm install -g @nanocollective/nanocoder'));
+	t.true(source.includes('>check again</button>'));
+	const packaged = renderToStaticMarkup(
+		createElement(RuntimeDialogBody, {
+			...runtimeProps,
+			desktopBuild: {isPackaged: true, version: '1.2.3'},
+			runtime: missing,
+		}),
+	);
+	t.regex(packaged, /<h3[^>]*>repair bundled runtime<\/h3>/);
+	t.true(packaged.includes('reinstall Nanocoder Desktop'));
+	t.false(packaged.includes('npm install'));
+});
 test('diagnostics review shows the captured lines escaped and says nothing is sent', t => {
 	const snapshot: DiagnosticsSnapshot = {
 		id: '44444444-4444-4444-8444-444444444444',

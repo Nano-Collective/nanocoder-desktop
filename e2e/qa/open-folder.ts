@@ -36,7 +36,7 @@ export async function startFolderFromPalette(page: Page): Promise<void> {
 }
 
 // Wait for the selected folder's ready process or a visible retry for that folder.
-// A refused folder shows the refusal that names it. A policy refusal passes the alert text it must show.
+// A refused folder shows the not trusted state that names it. A policy refusal passes the alert text it must show.
 // Other alerts and badges on the page never count.
 export async function openFolderFromPalette(
 	page: Page,
@@ -51,10 +51,8 @@ export async function openFolderFromPalette(
 	} else if (result === 'refused') {
 		await expect(
 			page
-				.getByRole('alert')
-				.filter({hasText: 'not opened'})
-				.filter({hasText: path.basename(folder)})
-				.first(),
+				.getByRole('region', {name: 'project trust', exact: true})
+				.filter({hasText: path.basename(folder)}),
 		).toBeVisible();
 	} else {
 		await expect(

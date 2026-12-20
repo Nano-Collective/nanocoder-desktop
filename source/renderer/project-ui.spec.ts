@@ -1,7 +1,10 @@
 import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {ProjectsDialogBody} from '@/renderer/projects-dialog';
+import {
+	ProjectsDialogBody,
+	ProjectsDialogFooter,
+} from '@/renderer/projects-dialog';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {TrustFeedback} from '@/renderer/trust-feedback';
 import type {ProjectInfo} from '@/shared/ipc';
@@ -136,11 +139,7 @@ test('trust feedback escapes messages and never offers a renderer trust-grant ac
 		);
 		t.notRegex(html, /<script\b/i);
 		t.false(html.includes('<button'));
-		t.true(
-			html.includes(
-				`role="${status === 'untrusted' || status === 'failed' ? 'alert' : 'status'}"`,
-			),
-		);
+		t.true(html.includes(`role="${status === 'failed' ? 'alert' : 'status'}"`));
 	}
 	t.is(
 		renderToStaticMarkup(createElement(TrustFeedback, {feedback: null})),
@@ -159,4 +158,44 @@ test('trust feedback offers a dismiss button only when it can be dismissed', t =
 			'dismiss notice',
 		),
 	);
+});
+
+test('declined trust feedback is neutral, not a failure (ACP-20)', t => {
+	const html = renderToStaticMarkup(
+		createElement(TrustFeedback, {
+			feedback: {
+				status: 'untrusted',
+				message: 'not opened. Directory ~/tide is not trusted.',
+			},
+		}),
+	);
+	t.false(html.includes('ui-card--failure'));
+	t.false(html.includes('✕'));
+	t.true(html.includes('○'));
+});
+
+test('while the runtime is missing, the projects dialog offers its setup step instead of adding a folder (CHAT-15)', t => {
+	const setup = {
+		label: 'set up Nanocoder',
+		reason: 'Nanocoder is not installed or not on PATH',
+		packaged: false,
+	};
+	const add = renderToStaticMarkup(
+		createElement(ProjectsDialogFooter, {pending: false, onAdd() {}}),
+	);
+	t.true(add.includes('add project folder'));
+	const footer = renderToStaticMarkup(
+		createElement(ProjectsDialogFooter, {
+			pending: false,
+			onAdd() {},
+			setup,
+			onSetup() {},
+		}),
+	);
+	t.false(footer.includes('add project folder'));
+	t.true(footer.includes('>set up Nanocoder</button>'));
+	const body = renderToStaticMarkup(
+		createElement(ProjectsDialogBody, {...props, setup}),
+	);
+	t.true(body.includes(`<p role="status">${setup.reason}</p>`));
 });

@@ -69,6 +69,9 @@ async function openFolder(
 	await openFolderFromPalette(page, folder, result);
 }
 
+const notTrusted = () =>
+	page.getByRole('region', {name: 'project trust', exact: true});
+
 const trustPrompts = () =>
 	app.evaluate(
 		() => (globalThis as {trustPrompts?: Prompt[]}).trustPrompts ?? [],
@@ -268,7 +271,7 @@ test('initialises a trusted folder without eagerly creating a session or asking'
 	expect(await trustPrompts()).toEqual([]);
 });
 
-test("asks with Nanocoder's reason, and shows its message when the user says no", async () => {
+test("asks with Nanocoder's reason, and shows it as not trusted when the user says no", async () => {
 	const root = project('refused', 'untrusted');
 	await openFolder(root, 1, 'refused');
 	const [prompt] = await trustPrompts();
@@ -278,12 +281,46 @@ test("asks with Nanocoder's reason, and shows its message when the user says no"
 	expect(prompt.message).toContain(
 		`${path.sep}${path.basename(root)} is not trusted.`,
 	);
-	const alert = page.getByRole('alert');
-	await expect(alert).toContainText('not opened. Directory');
-	await expect(alert).toContainText('is not trusted.');
-	await expect(alert).not.toContainText('--trust-directory');
-	await expect(alert).not.toContainText('NANOCODER_TRUST_DIRECTORY');
+	const state = notTrusted();
+	await expect(state).toContainText('Directory');
+	await expect(state).toContainText('is not trusted.');
+	await expect(state).not.toContainText('--trust-directory');
+	await expect(state).not.toContainText('NANOCODER_TRUST_DIRECTORY');
 	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+});
+
+test('declining trust is a neutral state that can ask again or choose another folder', async () => {
+	const root = project('declined', 'untrusted');
+	await openFolder(root, 1, 'refused');
+	const state = notTrusted();
+	await expect(state.getByRole('status').first()).toHaveText(/not trusted$/);
+	await expect(state).toContainText(`${path.basename(root)} is not trusted.`);
+	await expect(
+		page.getByRole('alert').filter({hasText: 'is not trusted'}),
+	).toHaveCount(0);
+	await expect(
+		page.getByRole('button', {name: 'retry Nanocoder', exact: true}),
+	).toHaveCount(0);
+
+	await state
+		.getByRole('button', {name: 'review trust again', exact: true})
+		.click();
+	await expect.poll(async () => (await trustPrompts()).length).toBe(2);
+	await expect(state).toContainText(`${path.basename(root)} is not trusted.`);
+	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+
+	const other = project('chosen-instead');
+	await app.evaluate(({dialog}, picked) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [picked],
+		})) as typeof dialog.showOpenDialog;
+	}, other);
+	await state
+		.getByRole('button', {name: 'choose another folder', exact: true})
+		.click();
+	await expectConnectedAgent(other);
+	await expect(state).toBeHidden();
 });
 
 test('trusts the folder through Nanocoder when the user agrees, then opens it', async () => {
@@ -298,9 +335,9 @@ test('trusts the folder through Nanocoder when the user agrees, then opens it', 
 test('reports a second refusal without asking again', async () => {
 	await openFolder(project('stubborn', 'refuse'), 0, 'refused');
 	expect(await trustPrompts()).toHaveLength(1);
-	const alert = page.getByRole('alert');
-	await expect(alert).toContainText('is not trusted');
-	await expect(alert).not.toContainText('unrelated warning');
+	const state = notTrusted();
+	await expect(state).toContainText('is not trusted');
+	await expect(state).not.toContainText('unrelated warning');
 });
 
 async function sendMessage(): Promise<void> {

@@ -133,3 +133,69 @@ test('startup shows a single status without a recovery card or actions', t => {
 	t.false(html.includes('ui-card'));
 	t.false(html.includes('<button'));
 });
+
+const setup = {
+	label: 'set up Nanocoder',
+	reason: 'Nanocoder is not installed or not on PATH',
+	packaged: false,
+};
+
+function renderState(
+	state: SupervisorState,
+	patch: Partial<Parameters<typeof RecoveryTools>[0]> = {},
+) {
+	return renderToStaticMarkup(
+		createElement(RecoveryTools, {
+			state,
+			onRetry: unused,
+			onDiagnostics() {},
+			diagnosticsBusy: false,
+			diagnosticsMessage: '',
+			onNew() {},
+			onChooseFolder() {},
+			...patch,
+		}),
+	);
+}
+
+test('a declined trust prompt is a neutral not trusted state with its next steps (ACP-20)', t => {
+	const html = renderState({
+		...supervisor('untrusted'),
+		reason: 'Directory ~/tide is not trusted.',
+	});
+	t.regex(html, /<p role="status"[^>]*>.*not trusted<\/p>/);
+	t.true(html.includes('Directory ~/tide is not trusted.'));
+	t.true(html.includes('>review trust again</button>'));
+	t.true(html.includes('>choose another folder</button>'));
+	for (const failure of [
+		'role="alert"',
+		'nc-failure-notice',
+		'✕',
+		'Nanocoder is not ready',
+		'retry Nanocoder',
+		'start a new thread',
+		'review diagnostics',
+	])
+		t.false(html.includes(failure), failure);
+});
+
+test('a project that cannot start without a runtime offers the setup step, not a retry (CHAT-15)', t => {
+	for (const status of ['failed', 'stopped', 'unsupported'] as const) {
+		const html = renderState(supervisor(status), {setup, onSetup() {}});
+		t.regex(html, /<p role="status"[^>]*>.*Nanocoder is not set up<\/p>/);
+		t.true(html.includes(setup.reason));
+		t.true(html.includes('>set up Nanocoder</button>'));
+		for (const failure of [
+			'role="alert"',
+			'retry Nanocoder',
+			'start a new thread',
+			'Nanocoder is not ready',
+		])
+			t.false(html.includes(failure), `${status}: ${failure}`);
+	}
+	t.false(
+		renderState(supervisor('ready'), {setup, onSetup() {}}).includes(
+			'set up Nanocoder',
+		),
+	);
+});

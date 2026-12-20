@@ -14,17 +14,18 @@ test('footer renders one root element for the shell footer slot (A-28)', t => {
 	t.is(html.match(/<div class="sidebar-footer"/g)?.length, 1);
 });
 
-test('a runtime error shows its message and a check-again button in the footer', t => {
+test('a missing runtime shows its reason and setup step in the footer (CHAT-15)', t => {
 	t.false(render().includes('role="alert"'));
-	const html = render({
-		runtimeError: 'Nanocoder was not found',
-		onCheckRuntime: () => {},
-	});
+	const runtimeSetup = {
+		label: 'set up Nanocoder',
+		reason: 'Nanocoder was not found',
+		packaged: false,
+	};
+	const html = render({runtimeSetup, onRuntimeSetup: () => {}});
 	t.true(html.includes('<p role="alert">Nanocoder was not found</p>'));
-	t.regex(html, /footer-text-button"[^>]*>check again<\/button>/);
-	t.false(
-		render({runtimeError: 'Nanocoder was not found'}).includes('check again'),
-	);
+	t.regex(html, /footer-text-button"[^>]*>set up Nanocoder<\/button>/);
+	t.false(html.includes('check again'));
+	t.false(render({runtimeSetup}).includes('<button'));
 });
 
 test('usage and settings buttons render only when their owner passes a callback (A-29)', t => {
