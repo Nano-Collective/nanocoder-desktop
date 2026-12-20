@@ -23,7 +23,7 @@ const FAILED_STATUSES = ['failed', 'untrusted', 'unsupported'];
 const SETTLED_STATUSES = ['ready', 'starting', 'stopping', 'untrusted'];
 
 // Only a project that never resolved a runtime is blocked on installing one.
-export function needsRuntimeSetup(
+function needsRuntimeSetup(
 	state: SupervisorState,
 	setup: RuntimeSetup | null,
 ): setup is RuntimeSetup & {steps: 'source' | 'packaged'} {

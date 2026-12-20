@@ -323,7 +323,7 @@ test('declining trust is a neutral state that can ask again or choose another fo
 	await expect(state).toBeHidden();
 });
 
-test('choosing another folder after declining from the projects dialog leaves no notice for the declined one', async () => {
+test('opening another folder after declining from the projects dialog leaves no notice for the declined one', async () => {
 	const declined = project('declined-in-dialog', 'untrusted');
 	await app.evaluate(({dialog}, picked) => {
 		dialog.showOpenDialog = (async () => ({
@@ -360,6 +360,31 @@ test('choosing another folder after declining from the projects dialog leaves no
 	await expect(page.getByText(/declined-in-dialog is not trusted/)).toHaveCount(
 		0,
 	);
+
+	const again = project('declined-before-palette', 'untrusted');
+	await app.evaluate(({dialog}, picked) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [picked],
+		})) as typeof dialog.showOpenDialog;
+		dialog.showMessageBox = (async () => ({
+			response: 1,
+			checkboxChecked: false,
+		})) as typeof dialog.showMessageBox;
+	}, again);
+	await page
+		.getByRole('button', {name: 'Manage projects', exact: true})
+		.click();
+	await page
+		.getByRole('dialog', {name: 'your projects'})
+		.getByRole('button', {name: /add project folder/})
+		.click();
+	await expect(state).toContainText('declined-before-palette is not trusted.');
+	const viaPalette = project('opened-from-palette');
+	await openFolder(viaPalette);
+	await expect(
+		page.getByText(/declined-before-palette is not trusted/),
+	).toHaveCount(0);
 });
 
 test('trusts the folder through Nanocoder when the user agrees, then opens it', async () => {

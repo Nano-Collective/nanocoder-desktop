@@ -921,6 +921,7 @@ export function App() {
 	const connect = async () => {
 		setConnecting(true);
 		setOpened(null);
+		projectControls.clearFeedback();
 		try {
 			const result = await window.desktop.connectNanocoder();
 			if (!result.ok || result.value.status !== 'cancelled') setOpened(result);
@@ -1737,7 +1738,6 @@ export function App() {
 			setup={setup}
 			onSetup={() => openDialog('runtime')}
 			onChooseFolder={() => {
-				projectControls.clearFeedback();
 				void connect();
 			}}
 			folderPending={connecting || projectControls.pending}
