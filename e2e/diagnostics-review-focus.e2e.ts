@@ -98,6 +98,30 @@ async function holdExportSave(): Promise<void> {
 	});
 }
 
+test('#204 closing diagnostics opened from runtime returns to the runtime section and its review button', async () => {
+	await openDiagnostics();
+	const review = page.getByRole('dialog', {
+		name: 'review captured diagnostics',
+	});
+	await review
+		.getByRole('button', {name: 'dismiss dialog', exact: true})
+		.click();
+	await expect(review).toBeHidden();
+	const panel = runtimePanel(page);
+	await expect(panel).toBeVisible();
+	await expect(
+		panel.getByRole('button', {name: 'review diagnostics', exact: true}),
+	).toBeFocused();
+	await expect(
+		page.getByRole('region', {name: 'captured diagnostics'}),
+	).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(panel).toBeHidden();
+	await expect(
+		page.getByRole('button', {name: 'settings', exact: true}),
+	).toBeFocused();
+});
+
 test('Escape closes an idle diagnostics review and removes its captured lines', async () => {
 	await openDiagnostics();
 	await page.keyboard.press('Escape');

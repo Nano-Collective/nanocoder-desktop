@@ -562,6 +562,22 @@ test('terminal auto-start is on by default and unchecked when turned off', t => 
 	t.false(checkbox(off, label)?.includes('checked'));
 });
 
+test('#206 reset shortcuts is unavailable while every binding matches the defaults', t => {
+	const reset = (html: string) =>
+		html.match(/<button[^>]*>reset shortcuts to defaults<\/button>/)?.[0];
+	t.true(reset(render('shortcuts'))?.includes('aria-disabled="true"'));
+	const custom = reset(
+		render(
+			'shortcuts',
+			withSettings({
+				keyboardBindings: {...defaultKeyboardBindings, palette: 'Mod+Shift+Y'},
+			}),
+		),
+	);
+	t.truthy(custom);
+	t.false(custom?.includes('aria-disabled'));
+});
+
 test('shortcuts exposes a capture control for each editable binding and offers reset', t => {
 	const html = render('shortcuts');
 	t.is(count(html, 'aria-label="change shortcut for '), 6);

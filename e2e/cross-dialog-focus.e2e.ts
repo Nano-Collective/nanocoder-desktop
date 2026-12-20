@@ -80,17 +80,20 @@ test('the palette replaces settings and Escape returns focus to the settings but
 	await expect(opener).toBeFocused();
 });
 
-test('capabilities opened from runtime details returns focus to the settings button on Escape', async () => {
+test('#204 closing capabilities opened from runtime returns to the runtime section and its button, then Escape returns to the settings button', async () => {
 	const page = await app.firstWindow();
 	const opener = settingsButton(page);
 	await opener.focus();
 	await page.keyboard.press('Enter');
 	const runtime = settingsDialog(page);
-	await runtime.getByRole('tab', {name: 'runtime', exact: true}).click();
+	const runtimeTab = runtime.getByRole('tab', {name: 'runtime', exact: true});
+	await runtimeTab.click();
 	await expect(runtime).toBeVisible();
-	await runtime
-		.getByRole('button', {name: 'capabilities', exact: true})
-		.click();
+	const inspect = runtime.getByRole('button', {
+		name: 'capabilities',
+		exact: true,
+	});
+	await inspect.click();
 	const capabilities = page.getByRole('dialog', {
 		name: 'capabilities, with reasons',
 		exact: true,
@@ -99,6 +102,18 @@ test('capabilities opened from runtime details returns focus to the settings but
 	await expect(runtime).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(capabilities).toBeHidden();
+	await expect(runtimeTab).toHaveAttribute('aria-selected', 'true');
+	await expect(inspect).toBeFocused();
+
+	await page.keyboard.press('Enter');
+	await expect(capabilities).toBeVisible();
+	await capabilities.getByRole('button', {name: 'close', exact: true}).click();
+	await expect(capabilities).toBeHidden();
+	await expect(runtimeTab).toHaveAttribute('aria-selected', 'true');
+	await expect(inspect).toBeFocused();
+
+	await page.keyboard.press('Escape');
+	await expect(runtime).toBeHidden();
 	await expect(opener).toBeFocused();
 });
 

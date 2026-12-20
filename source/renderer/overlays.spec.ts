@@ -106,6 +106,55 @@ test('closeIf closes the named request without asking canClose', t => {
 	t.deepEqual(calls, ['hide', 'closed:diagnostics']);
 });
 
+test('#204 a dialog opened over another returns to it when it closes', t => {
+	const {controller, calls} = rules();
+	t.true(controller.open('runtime'));
+	t.true(controller.open('capabilities', 'runtime'));
+	t.is(controller.current(), 'capabilities');
+	t.is(controller.returnTo(), 'runtime');
+	t.true(controller.close());
+	t.is(controller.current(), 'runtime');
+	t.is(controller.returnTo(), null);
+	t.deepEqual(calls, ['closed:runtime', 'closed:capabilities']);
+	t.true(controller.close());
+	t.is(controller.current(), null);
+	t.deepEqual(calls, [
+		'closed:runtime',
+		'closed:capabilities',
+		'hide',
+		'closed:runtime',
+	]);
+});
+
+test('#204 a busy dialog opened over another refuses close, and closeIf still returns to the one underneath', t => {
+	const {controller, calls} = rules(['diagnostics']);
+	t.true(controller.open('settings'));
+	t.true(controller.open('diagnostics', 'settings'));
+	t.false(controller.close());
+	t.is(controller.current(), 'diagnostics');
+	t.true(controller.closeIf('diagnostics'));
+	t.is(controller.current(), 'settings');
+	t.is(controller.returnTo(), null);
+	t.deepEqual(calls, ['closed:settings', 'closed:diagnostics']);
+});
+
+test('#204 a return target that is no longer open, or a later replacement, leaves a plain close', t => {
+	const stale = rules();
+	t.true(stale.controller.open('palette'));
+	t.true(stale.controller.open('diagnostics', 'settings'));
+	t.is(stale.controller.returnTo(), null);
+	t.true(stale.controller.close());
+	t.is(stale.controller.current(), null);
+
+	const replaced = rules();
+	t.true(replaced.controller.open('settings'));
+	t.true(replaced.controller.open('capabilities', 'settings'));
+	t.true(replaced.controller.open('palette'));
+	t.is(replaced.controller.returnTo(), null);
+	t.true(replaced.controller.close());
+	t.is(replaced.controller.current(), null);
+});
+
 test('undo notice is visible, keyboard reachable, and reports failure without taking focus', t => {
 	const item: UndoToast = {
 		id: 1,

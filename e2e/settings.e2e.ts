@@ -626,3 +626,96 @@ test('settings dialog passes contrast and responsive layout checks in dark and l
 	await page.keyboard.press('Escape');
 	await page.emulateMedia({reducedMotion: 'no-preference'});
 });
+
+test('#205 an unsaved default address survives section switches and a capabilities visit, and shows as unsaved', async () => {
+	const {dialog} = await openSettingsFromFooter();
+	const browserTab = dialog.getByRole('tab', {name: 'browser', exact: true});
+	await browserTab.click();
+	const input = dialog.getByRole('textbox', {
+		name: 'default browser address',
+		exact: true,
+	});
+	const save = dialog.getByRole('button', {name: 'save', exact: true});
+	const unsaved = dialog.getByText('unsaved changes', {exact: true});
+	await input.fill('localhost:5173');
+	await save.click();
+	await expect(input).toHaveValue('http://localhost:5173');
+	await expect(unsaved).toHaveCount(0);
+
+	await input.fill('localhost:4321');
+	await expect(unsaved).toBeVisible();
+	await expect(input).toHaveAccessibleDescription(/unsaved changes/);
+	await dialog.getByRole('tab', {name: 'appearance', exact: true}).click();
+	await expect(browserTab).toHaveAccessibleDescription('unsaved changes');
+	await browserTab.click();
+	await expect(input).toHaveValue('localhost:4321');
+	await expect(unsaved).toBeVisible();
+
+	await dialog.getByRole('tab', {name: 'runtime', exact: true}).click();
+	await dialog.getByRole('button', {name: 'capabilities', exact: true}).click();
+	const capabilities = page.getByRole('dialog', {
+		name: 'capabilities, with reasons',
+		exact: true,
+	});
+	await expect(capabilities).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(capabilities).toBeHidden();
+	await browserTab.click();
+	await expect(input).toHaveValue('localhost:4321');
+
+	await save.click();
+	await expect(input).toHaveValue('http://localhost:4321');
+	await expect(unsaved).toHaveCount(0);
+	await expect(browserTab).toHaveAccessibleDescription('');
+	await dialog
+		.getByRole('button', {name: 'clear default browser address', exact: true})
+		.click();
+	await expect(input).toHaveValue('');
+	await page.keyboard.press('Escape');
+});
+
+test('#206 reset shortcuts is unavailable at the defaults and offers a short-lived undo', async () => {
+	const mac = process.platform === 'darwin';
+	const {dialog} = await openSettingsFromFooter();
+	await dialog.getByRole('tab', {name: 'shortcuts', exact: true}).click();
+	const reset = dialog.getByRole('button', {
+		name: 'reset shortcuts to defaults',
+		exact: true,
+	});
+	const change = dialog.getByRole('button', {
+		name: 'change shortcut for command palette',
+		exact: true,
+	});
+	const undo = dialog.getByRole('button', {
+		name: 'undo: shortcuts reset to defaults',
+		exact: true,
+	});
+	await expect(reset).toBeDisabled();
+	await expect(change.locator('kbd')).toHaveText(mac ? '⌘K' : 'Ctrl+K');
+
+	await change.press('Enter');
+	await page.keyboard.press(mac ? 'Meta+Shift+Y' : 'Control+Shift+Y');
+	await expect(change.locator('kbd')).toHaveText(mac ? '⌘⇧Y' : 'Ctrl+Shift+Y');
+	await expect(reset).toBeEnabled();
+
+	await reset.click();
+	await expect(change.locator('kbd')).toHaveText(mac ? '⌘K' : 'Ctrl+K');
+	await expect(reset).toBeDisabled();
+	await expect(reset).toBeFocused();
+	await expect(dialog.getByRole('status')).toContainText(
+		'shortcuts reset to defaults.',
+	);
+	await undo.click();
+	await expect(change.locator('kbd')).toHaveText(mac ? '⌘⇧Y' : 'Ctrl+Shift+Y');
+	await expect(undo).toBeHidden();
+	await expect(reset).toBeEnabled();
+	await expect(reset).toBeFocused();
+
+	await reset.click();
+	await expect(undo).toBeVisible();
+	// The offer lapses on its own after a few seconds.
+	await expect(undo).toBeHidden({timeout: 15_000});
+	await expect(change.locator('kbd')).toHaveText(mac ? '⌘K' : 'Ctrl+K');
+	await expect(reset).toBeFocused();
+	await page.keyboard.press('Escape');
+});
