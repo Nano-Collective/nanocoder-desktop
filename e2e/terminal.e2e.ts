@@ -91,6 +91,10 @@ test.beforeEach(async () => {
 	);
 	if (!manual.ok) throw new Error('Auto-start was not turned off');
 	await page.reload();
+	// The workspace mounts after the first-run check, and only then hears project events.
+	await expect(
+		page.getByRole('button', {name: 'open a project folder', exact: true}),
+	).toBeVisible();
 	await app.evaluate(
 		({dialog}, root) => {
 			dialog.showOpenDialog = (async () => ({

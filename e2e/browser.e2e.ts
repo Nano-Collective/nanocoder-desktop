@@ -174,6 +174,10 @@ test.beforeEach(async () => {
 		}),
 	});
 	page = await app.firstWindow();
+	// The workspace mounts after the first-run check, and only then hears project events.
+	await expect(
+		page.getByRole('button', {name: 'open a project folder', exact: true}),
+	).toBeVisible();
 	await app.evaluate(
 		({dialog}, root) => {
 			dialog.showOpenDialog = (async () => ({
