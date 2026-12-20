@@ -536,6 +536,26 @@ test('adding a symlinked non-Git folder saves its canonical root and equal sessi
 	t.deepEqual(calls, []);
 });
 
+test('a new project starts in the default mode from preferences, and an added one keeps its own (DEC-31)', async t => {
+	const {root, choose, service, store} = await fixture(t);
+	store.updateSettings({defaultMode: 'plan'});
+	const folder = path.join(root, 'project');
+	mkdirSync(folder);
+	choose(folder);
+	const added = await service.addProject({});
+	t.is(added.status, 'selected');
+	if (added.status !== 'selected') return;
+	t.is(added.project.defaultMode, 'plan');
+	t.is(store.projects.get(added.project.id)?.defaultMode, 'plan');
+	store.updateSettings({defaultMode: 'architect'});
+	choose(folder);
+	const again = await service.addProject({});
+	t.is(again.status, 'selected');
+	if (again.status !== 'selected') return;
+	t.is(again.project.id, added.project.id);
+	t.is(again.project.defaultMode, 'plan');
+});
+
 for (const kind of ['missing', 'file', 'relative'] as const) {
 	test(`adding a ${kind} picker result is refused without saving or launching (SEC-03)`, async t => {
 		const {root, choose, service, store, calls} = await fixture(t);
