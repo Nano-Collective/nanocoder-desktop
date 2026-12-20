@@ -3,7 +3,7 @@
 Implementation notes for U.2 from [work list #17](https://github.com/Nano-Collective/nanocoder-desktop/issues/17).
 
 - Status: Draft
-- Last updated: 2026-11-04
+- Last updated: 2026-12-20
 
 Visual decisions remain in [`DESIGN.md`](../DESIGN.md). The M1 workspace follows the user-approved revision-4 overhaul (`DEC-40`).
 

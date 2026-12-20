@@ -25,10 +25,13 @@ test.beforeEach(() => {
 });
 test.afterEach(() => rmSync(profile, {recursive: true, force: true}));
 
-const launch = () =>
-	electron.launch({
-		args: ['.', `--user-data-dir=${profile}`],
-	});
+const launch = (firstRun = false) =>
+	electron.launch(
+		{
+			args: ['.', `--user-data-dir=${profile}`],
+		},
+		{firstRun},
+	);
 
 test('a second instance exits and respects the profile owner window presentation policy', async () => {
 	const app = await launch();
@@ -287,7 +290,8 @@ test('the built main process persists settings and UI state under userData', asy
 test('the built app quarantines a corrupt store and keeps starting (DATA-08)', async () => {
 	const corrupt = Buffer.from('fixture corrupt SQLite database');
 	writeFileSync(path.join(profile, 'desktop.sqlite'), corrupt);
-	const app = await launch();
+	// A first run, so the recovered store is not marked as onboarded before the renderer looks.
+	const app = await launch(true);
 	try {
 		const page = await app.firstWindow();
 		await expect(page.getByRole('heading', {level: 1})).toHaveText(

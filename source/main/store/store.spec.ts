@@ -2133,7 +2133,7 @@ test('the token usage setting is off by default, upgrades existing settings and 
 	t.is(schemaVersion(upgraded), 18);
 });
 
-for (const saved of ['project', 'setting'] as const) {
+for (const saved of ['project', 'setting', 'profile'] as const) {
 	test(`the first-run flag is set when a version seventeen database already has a ${saved}`, async t => {
 		const f = fixture(t);
 		const previous = f.driver.open(f.filename);
@@ -2163,10 +2163,11 @@ for (const saved of ['project', 'setting'] as const) {
 						'2026-12-20T12:00:00.000Z',
 						'2026-12-20T12:00:00.000Z',
 					);
-			else
+			else if (saved === 'setting')
 				previous
 					.prepare('INSERT INTO setting VALUES (?, ?)')
 					.run('theme', '"light"');
+			else previous.exec("UPDATE local_profile SET name = 'Sam' WHERE id = 1");
 		} finally {
 			previous.close();
 		}

@@ -203,14 +203,30 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 	await expect(avatar).toHaveAttribute('src', generated ?? '');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 
+	// The picker stays open until released, so the step can be checked while an upload is pending.
 	await app.evaluate(({dialog}, file) => {
-		dialog.showOpenDialog = (async () => ({
-			canceled: false,
-			filePaths: [file],
-		})) as typeof dialog.showOpenDialog;
+		const held = globalThis as {releasePicker?: () => void};
+		dialog.showOpenDialog = (() =>
+			new Promise(resolve => {
+				held.releasePicker = () =>
+					resolve({canceled: false, filePaths: [file]});
+			})) as typeof dialog.showOpenDialog;
 	}, LOGO);
 	await page.getByRole('button', {name: 'upload image'}).click();
+	for (const control of [
+		page.getByRole('button', {name: 'upload image'}),
+		page.getByRole('button', {name: 'randomise'}),
+		page.getByRole('radio', {name: 'designer'}),
+		page.getByRole('button', {name: 'enter workspace'}),
+	])
+		await expect(control).toBeDisabled();
+	await app.evaluate(() =>
+		(globalThis as {releasePicker?: () => void}).releasePicker?.(),
+	);
 	await expect(avatar).toHaveAttribute('data-kind', 'image');
+	await expect(
+		page.getByRole('button', {name: 'enter workspace'}),
+	).toBeEnabled();
 	await page.getByRole('button', {name: 'randomise'}).click();
 	await expect(avatar).toHaveAttribute('data-kind', 'generated');
 
@@ -223,10 +239,12 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 	await expectReadableInBothThemes(page);
 	await name.fill('Sam Example');
 	await expect(page.getByRole('alert')).toHaveCount(0);
-	await page
-		.getByRole('radiogroup', {name: 'role'})
-		.getByRole('radio', {name: 'designer'})
-		.click();
+	const roles = page.getByRole('radiogroup', {name: 'role'});
+	await roles.getByRole('radio', {name: 'researcher'}).click();
+	await page.getByRole('button', {name: 'clear role'}).click();
+	await expect(roles.getByRole('radio', {checked: true})).toHaveCount(0);
+	await expect(roles.getByRole('radio', {name: 'engineer'})).toBeFocused();
+	await roles.getByRole('radio', {name: 'designer'}).click();
 	await name.press('Enter');
 
 	await expect(workspace(page)).toBeVisible();
@@ -309,16 +327,19 @@ test('the halftone glows, and holds still under reduced motion', async () => {
 	await page.emulateMedia({reducedMotion: 'no-preference'});
 	const canvas = page.locator('canvas.onboarding-halftone');
 	await expect(canvas).toHaveAttribute('data-motion', 'live');
-	const painted = await canvas.evaluate((element: HTMLCanvasElement) => {
-		const pixels = element
-			.getContext('2d')
-			?.getImageData(0, 0, element.width, element.height).data;
-		let lit = 0;
-		for (let index = 3; index < (pixels?.length ?? 0); index += 4)
-			if (pixels?.[index]) lit++;
-		return lit;
-	});
-	expect(painted).toBeGreaterThan(0);
+	await expect
+		.poll(() =>
+			canvas.evaluate((element: HTMLCanvasElement) => {
+				const pixels = element
+					.getContext('2d')
+					?.getImageData(0, 0, element.width, element.height).data;
+				let lit = 0;
+				for (let index = 3; index < (pixels?.length ?? 0); index += 4)
+					if (pixels?.[index]) lit++;
+				return lit;
+			}),
+		)
+		.toBeGreaterThan(0);
 
 	// Counts animation frames rather than time, and reports whether the picture changed.
 	const changesWithin = (frames: number) =>

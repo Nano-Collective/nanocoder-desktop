@@ -51,7 +51,12 @@ export function FirstRun({children}: {children: React.ReactNode}) {
 			const settings = await window.desktop.getSettings({});
 			// Returning users skip the project scan, which can be slow on an unavailable volume.
 			if (!settings.ok || settings.value.onboardingCompleted) return false;
-			const projects = await window.desktop.listProjects({});
+			const [projects, info] = await Promise.all([
+				window.desktop.listProjects({}),
+				window.desktop.getAppInfo(),
+			]);
+			// A store set aside after a failed read looks new, but the workspace must say so once.
+			if (!info.ok || info.value.recoveredDatabase) return false;
 			return (
 				projects.ok && needsOnboarding(settings.value, projects.value.length)
 			);
@@ -536,7 +541,9 @@ function ProfileStep({
 	const id = React.useId();
 	const nameInput = React.useRef<HTMLInputElement>(null);
 	const [saving, setSaving] = React.useState(false);
-	const locked = busy || saving;
+	const roles = React.useRef<HTMLDivElement>(null);
+	// An upload still being read would otherwise be superseded by a later change.
+	const locked = busy || saving || state.choosing;
 	const avatar = state.profile?.avatar;
 	const name = state.draftName ?? state.profile?.name ?? '';
 	return (
@@ -581,7 +588,7 @@ function ProfileStep({
 							<span className="onboarding-avatar" aria-hidden="true" />
 						)}
 						<Button
-							disabled={locked || state.choosing}
+							disabled={locked}
 							onClick={() => void controller.chooseImage()}
 						>
 							<Icon name="upload" size={14} />
@@ -634,13 +641,32 @@ function ProfileStep({
 					<span className="onboarding-label" id={`${id}-role`}>
 						role
 					</span>
-					<Segmented
-						labelledBy={`${id}-role`}
-						options={PROFILE_ROLES}
-						value={state.profile?.role ?? null}
-						disabled={locked}
-						onChange={role => void controller.setRole(role)}
-					/>
+					<div className="onboarding-avatar-row" ref={roles}>
+						<Segmented
+							labelledBy={`${id}-role`}
+							options={PROFILE_ROLES}
+							value={state.profile?.role ?? null}
+							disabled={locked}
+							onChange={role => void controller.setRole(role)}
+						/>
+						{state.profile?.role && (
+							<button
+								type="button"
+								className="onboarding-quiet"
+								aria-label="clear role"
+								disabled={locked}
+								onClick={async () => {
+									// The clear button goes with the role, so focus moves to the first role.
+									if (await controller.setRole(null))
+										roles.current
+											?.querySelector<HTMLElement>('[role="radio"]')
+											?.focus();
+								}}
+							>
+								clear
+							</button>
+						)}
+					</div>
 				</div>
 			</div>
 			{state.error && (
