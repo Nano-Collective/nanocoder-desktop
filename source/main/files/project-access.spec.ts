@@ -2,7 +2,7 @@ import {mkdtemp, realpath, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'ava';
-import {authorisedRoot} from '@/main/files/project-access';
+import {authorisedRoot, refuseStandalone} from '@/main/files/project-access';
 import type {ProjectInfo} from '@/shared/ipc';
 
 async function project(
@@ -40,10 +40,16 @@ test('SEC-03 unknown and untrusted projects get no root', async t => {
 	});
 });
 
-test('DEC-61 standalone threads never reach files, Git or snapshots, even when trusted', async t => {
+test('DEC-62 standalone threads never reach files, Git or snapshots, even when trusted', async t => {
 	const standalone = await project(t, 'standalone');
 	await t.throwsAsync(authorisedRoot(standalone), {
 		code: 'DENIED',
 		message: 'Standalone threads have no project files',
 	});
+	t.throws(() => refuseStandalone(standalone), {
+		code: 'DENIED',
+		message: 'Standalone threads have no project files',
+	});
+	t.notThrows(() => refuseStandalone(undefined));
+	t.notThrows(() => refuseStandalone({...standalone, scope: 'project'}));
 });

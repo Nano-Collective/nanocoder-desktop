@@ -357,7 +357,7 @@ test('explicit non-yolo default saves only the project, never an existing thread
 	t.is(f.projectWrites.length, 1);
 });
 
-test('DEC-61 standalone threads take their default mode from Preferences, never a project default', async t => {
+test('DEC-62 standalone threads take their default mode from Preferences, never a project default', async t => {
 	const f = fixture();
 	const stored = f.projects.get('project');
 	if (!stored) throw new Error('fixture project missing');

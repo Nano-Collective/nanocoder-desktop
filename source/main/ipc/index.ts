@@ -38,6 +38,7 @@ import {createWorkspaceControls} from '@/main/controls/workspace-controls';
 import {confirmYolo} from '@/main/controls/yolo-consent';
 import {resolveAttachments} from '@/main/files/attachments';
 import {checkpointFiles, resolveCheckpoint} from '@/main/files/checkpoints';
+import {refuseStandalone} from '@/main/files/project-access';
 import {createFilesRuntime, type FilesRuntime} from '@/main/files/runtime';
 import {registerBrowserHandlers} from '@/main/ipc/browser';
 import {clipboardWriteSchema, writeClipboard} from '@/main/ipc/clipboard';
@@ -519,6 +520,7 @@ export function registerIpcHandlers(
 				confirmTrust: standalone
 					? standalone.confirmTrust(confirmTrust)
 					: confirmTrust,
+				verifyLaunch: standalone?.verifyLaunch,
 				mcpServers: projectId =>
 					folderProject(services.store?.projects.get(projectId))
 						? browserServer?.forProject(projectId)
@@ -970,6 +972,7 @@ export function registerIpcHandlers(
 		checkpointSchema,
 		async (request): Promise<CheckpointResult> => {
 			const {projectId, threadId} = request;
+			refuseStandalone(store?.projects.get(projectId));
 			const files = filesRuntime?.files;
 			const operations = threads?.projectOperations;
 			const thread = store?.threads.get(projectId, threadId);
@@ -1070,8 +1073,11 @@ export function registerIpcHandlers(
 		projectId => sendFilesEvent({type: 'review-changed', projectId}),
 		root => {
 			if (store)
-				registerProject(store, root, id =>
-					ownedSupervisor?.publishProjectsChanged(id),
+				registerProject(
+					store,
+					root,
+					id => ownedSupervisor?.publishProjectsChanged(id),
+					standalone?.reserves,
 				);
 		},
 		(projectId, work) => {
@@ -1095,6 +1101,7 @@ export function registerIpcHandlers(
 				{signal: rendererAttachment.signal},
 			);
 		},
+		standalone?.reserves,
 	);
 	registerTerminalHandlers(registerHandler, allowedOrigins, terminal);
 	registerBrowserHandlers(registerHandler, allowedOrigins, browser);

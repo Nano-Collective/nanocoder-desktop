@@ -49,7 +49,7 @@ test.afterEach(async () => {
 	if (work) rmSync(work, {recursive: true, force: true});
 });
 
-test('DEC-61 an empty standalone folder opens without the trust question and its thread gets no files, Git or terminal', async () => {
+test('DEC-62 an empty standalone folder opens without the trust question and its thread gets no files, Git or terminal', async () => {
 	work = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-standalone-e2e-')),
 	);
@@ -140,6 +140,9 @@ test('DEC-61 an empty standalone folder opens without the trust question and its
 			prompted: prompted.ok,
 			files: code(await desktop.files.list({projectId, path: ''})),
 			git: code(await desktop.review.status({projectId})),
+			checkpoints: code(
+				await desktop.checkpoint({projectId, threadId, action: 'list'}),
+			),
 			terminal: code(await desktop.terminal.start({projectId})),
 			browser: code(await desktop.browser.get({projectId})),
 			defaultMode: code(
@@ -173,6 +176,9 @@ test('DEC-61 an empty standalone folder opens without the trust question and its
 	expect(result.prompted).toBe(true);
 	expect(result.files).toBe('DENIED: Standalone threads have no project files');
 	expect(result.git).toBe('DENIED: Standalone threads have no project files');
+	expect(result.checkpoints).toBe(
+		'DENIED: Standalone threads have no project files',
+	);
 	expect(result.terminal).toBe('DENIED: Standalone threads have no terminal');
 	expect(result.browser).toMatch(/^NOT_FOUND|^DENIED/);
 	expect(result.defaultMode).toBe(

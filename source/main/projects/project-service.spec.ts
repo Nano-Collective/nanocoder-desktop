@@ -716,7 +716,7 @@ test('unsupported or failed probes refuse opening without trust; later actions s
 		await t.throwsAsync(action(), {code: 'UNAVAILABLE'});
 });
 
-test('DEC-61 the standalone folder is never added or located as a project', async t => {
+test('DEC-62 the standalone folder is never added or located as a project', async t => {
 	const {root, choose, service, store, changes} = await fixture(t);
 	const workspace = await service.getStandaloneProject({});
 	t.is(workspace.scope, 'standalone');
@@ -752,7 +752,35 @@ test('DEC-61 the standalone folder is never added or located as a project', asyn
 	);
 });
 
-test('DEC-61 opening the standalone workspace takes the same trust probe and re-checks its folder (DEC-30)', async t => {
+test('DEC-62 the standalone path is refused as a project before its workspace exists', async t => {
+	const {root, choose, service, store} = await fixture(t);
+	const folder = path.join(root, 'standalone');
+	const inside = path.join(folder, 'inside');
+	mkdirSync(inside, {recursive: true});
+	for (const chosen of [folder, inside]) {
+		choose(chosen);
+		await t.throwsAsync(service.addProject({}), {
+			code: 'DENIED',
+			message: /kept for standalone threads/,
+		});
+	}
+	t.deepEqual(store.projects.list(), []);
+	const project = path.join(root, 'project');
+	mkdirSync(project);
+	choose(project);
+	const added = await service.addProject({});
+	if (added.status !== 'selected') return t.fail();
+	choose(inside);
+	await t.throwsAsync(service.locateProject({projectId: added.project.id}), {
+		code: 'DENIED',
+		message: /kept for standalone threads/,
+	});
+	t.deepEqual(
+		store.projects.list().map(item => item.canonicalRoot),
+		[project],
+	);
+});
+test('DEC-62 opening the standalone workspace takes the same trust probe and re-checks its folder (DEC-30)', async t => {
 	const {root, service, store, calls, outcome} = await fixture(t);
 	const workspace = await service.getStandaloneProject({});
 	t.deepEqual(await service.openProject({projectId: workspace.id}), {
@@ -776,7 +804,7 @@ test('DEC-61 opening the standalone workspace takes the same trust probe and re-
 	t.deepEqual(calls, ['probe', 'probe']);
 });
 
-test('DEC-61 without an app data folder there is no standalone workspace', async t => {
+test('DEC-62 without an app data folder there is no standalone workspace', async t => {
 	const {store} = await fixture(t);
 	const service = createProjectService({
 		store,

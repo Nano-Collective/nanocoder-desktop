@@ -550,7 +550,9 @@ export function createThreadService(
 		} catch {
 			throw new IpcFailure(
 				'DENIED',
-				'The project root changed; locate and trust the folder again',
+				project.scope === 'standalone'
+					? 'This thread ran in an earlier standalone folder; start a new standalone thread'
+					: 'The project root changed; locate and trust the folder again',
 			);
 		}
 		return project;
@@ -896,7 +898,7 @@ export function createThreadService(
 		},
 		createThread: async ({projectId, reuseDraftId, backgroundRoot}) => {
 			const project = getProject(projectId);
-			// Standalone threads follow the default mode chosen in settings (DEC-61).
+			// Standalone threads follow the default mode chosen in settings (DEC-62).
 			const startMode =
 				project.scope === 'standalone'
 					? options.store.getSettings().defaultMode

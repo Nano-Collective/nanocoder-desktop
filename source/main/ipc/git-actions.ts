@@ -15,6 +15,7 @@ export function registerGitActions(
 	changed: (projectId: string) => void,
 	addWorktree: (root: string) => void,
 	withLease: GitLease,
+	reserved?: (root: string) => boolean,
 ) {
 	const actions =
 		runtime &&
@@ -22,6 +23,7 @@ export function registerGitActions(
 			withLease,
 			project,
 			addWorktree,
+			reserved,
 			copy: async text => clipboard.writeText(text),
 			git: runtime.git,
 			files: runtime.files,

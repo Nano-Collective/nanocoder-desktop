@@ -367,7 +367,7 @@ export interface UiState {
 
 export type UiStatePatch = Partial<UiState>;
 
-// A standalone workspace is the app's own empty folder, never a user folder (DEC-61).
+// A standalone workspace is the app's own empty folder, never a user folder (DEC-62).
 export type ProjectScope = 'project' | 'standalone';
 
 export interface ProjectInfo {

@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
@@ -339,4 +340,44 @@ test('GIT-15 explicit consent gates isolated worktrees and local writes without 
 	await act({projectId, action: 'copyPush'});
 	t.is(copied, 'git push origin HEAD:refs/heads/feature/test');
 	t.is(readFileSync(path.join(other.path, 'file.txt'), 'utf8'), 'edit');
+});
+
+test('DEC-62 a worktree is never created in the standalone folder', async t => {
+	const {base, git, project, service} = fixture(t);
+	const standalone = path.join(base, 'standalone');
+	let asked = 0;
+	let reserve = (directory: string) => directory.startsWith(standalone);
+	let parent = standalone;
+	const registered: string[] = [];
+	const act = createGitActions({
+		withLease: async (_id, work) => work(() => {}),
+		project: id => (id === projectId ? project() : undefined),
+		git: service,
+		files: new FileService({project}),
+		confirm: async () => {
+			asked++;
+			reserve = () => true;
+			return true;
+		},
+		addWorktree: directory => registered.push(directory),
+		reserved: directory => reserve(directory),
+		copy: async () => {},
+		chooseParent: async () => parent,
+		external: async () => true,
+	});
+	mkdirSync(standalone);
+	await t.throwsAsync(act({projectId, action: 'worktree', branch: 'one'}), {
+		code: 'DENIED',
+		message: 'Choose a folder outside the standalone workspace.',
+	});
+	t.is(asked, 0);
+	parent = base;
+	await t.throwsAsync(act({projectId, action: 'worktree', branch: 'two'}), {
+		code: 'DENIED',
+		message: 'The destination changed.',
+	});
+	t.is(asked, 1);
+	t.deepEqual(registered, []);
+	t.is(git('branch', '--list', 'one', 'two'), '');
+	t.is(git('worktree', 'list').split('\n').length, 1);
 });

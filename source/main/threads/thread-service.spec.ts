@@ -7431,7 +7431,7 @@ test('CHAT-10 a locked first message cannot fall through to an existing session'
 	);
 });
 
-test('DEC-61 standalone threads start in the default mode from settings while project threads keep their project default', async t => {
+test('DEC-62 standalone threads start in the default mode from settings while project threads keep their project default', async t => {
 	const f = await fixture(t);
 	const workspace = await createStandaloneWorkspace({
 		store: f.store,
@@ -7463,7 +7463,42 @@ test('DEC-61 standalone threads start in the default mode from settings while pr
 	t.deepEqual(f.calls, []);
 });
 
-test('DEC-61 standalone threads cannot schedule background tasks, discover or import saved sessions', async t => {
+test('DEC-62 a standalone thread from an earlier app data folder asks for a new standalone thread', async t => {
+	const f = await fixture(t);
+	const workspace = await createStandaloneWorkspace({
+		store: f.store,
+		userData: f.root,
+	}).project();
+	const thread = await f.service.createThread({projectId: workspace.id});
+	const moved = realpathSync.native(
+		mkdtempSync(path.join(tmpdir(), 'nd-threads-moved-')),
+	);
+	t.teardown(() => rmSync(moved, {recursive: true, force: true}));
+	const next = await createStandaloneWorkspace({
+		store: f.store,
+		userData: moved,
+	}).project();
+	t.is(next.id, workspace.id);
+	f.store.projects.save({...next, trusted: true});
+	await t.throwsAsync(
+		f.service.openThread({
+			projectId: workspace.id,
+			threadId: thread.id,
+			prepareModels: true,
+		}),
+		{code: 'DENIED', message: /earlier standalone folder/},
+	);
+	await t.throwsAsync(
+		f.service.promptThread({
+			projectId: workspace.id,
+			threadId: thread.id,
+			text: 'hello',
+		}),
+		{code: 'DENIED'},
+	);
+	t.deepEqual(f.calls, []);
+});
+test('DEC-62 standalone threads cannot schedule background tasks, discover or import saved sessions', async t => {
 	const f = await fixture(t, true);
 	const workspace = await createStandaloneWorkspace({
 		store: f.store,

@@ -1092,6 +1092,49 @@ symlinkTest(
 	},
 );
 
+test('DEC-62 the launch check runs before every start and before trust is saved', async t => {
+	const refused = project('untrusted');
+	const checked: string[] = [];
+	let refuse = false;
+	const supervisor = make({
+		verifyLaunch: async candidate => {
+			checked.push(candidate.id);
+			if (refuse)
+				throw new IpcFailure(
+					'DENIED',
+					'The standalone workspace changed; open it again',
+				);
+		},
+		confirmTrust: async () => {
+			refuse = true;
+			return true;
+		},
+	});
+	t.teardown(() => supervisor.close());
+	const state = await supervisor.probeProject(refused);
+	t.is(state.status, 'failed');
+	t.regex(state.reason ?? '', /standalone workspace changed/);
+	t.false(existsSync(`${refused.canonicalRoot}/.fake-trusted`));
+	t.true(checked.length > 1);
+	t.true(checked.every(id => id === refused.id));
+	const blocked = project();
+	let launches = 0;
+	const stopped = make({
+		verifyLaunch: async () => {
+			throw new IpcFailure(
+				'DENIED',
+				'This folder is kept for standalone threads',
+			);
+		},
+		connect: async options => {
+			launches++;
+			return connectProject(options);
+		},
+	});
+	t.teardown(() => stopped.close());
+	t.is((await stopped.ensureProcess(blocked)).status, 'failed');
+	t.is(launches, 0);
+});
 test('a cleanup failure waits for all other project cleanup before rejecting', async t => {
 	const supervisor = make();
 	const a = project();

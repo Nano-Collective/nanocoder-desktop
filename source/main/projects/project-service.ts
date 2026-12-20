@@ -11,6 +11,7 @@ import type {
 import {canonicalPath} from '@/main/paths';
 import {
 	insideStandalone,
+	reservedFolder,
 	type StandaloneWorkspace,
 } from '@/main/projects/standalone';
 import type {DesktopStore} from '@/main/store/contracts';
@@ -38,12 +39,6 @@ type AsyncProjectService = {
 		...args: Parameters<ProjectService[K]>
 	) => Promise<Awaited<ReturnType<ProjectService[K]>>>;
 };
-
-const reserved = () =>
-	new IpcFailure(
-		'DENIED',
-		'This folder is kept for standalone threads; choose another folder',
-	);
 
 async function directory(chosen: string): Promise<string> {
 	try {
@@ -115,6 +110,7 @@ export function createProjectService(
 						options.store,
 						root,
 						options.projectsChanged,
+						options.standalone?.reserves,
 					),
 				};
 			}),
@@ -230,8 +226,11 @@ export function createProjectService(
 				if (!chosen) return {status: 'cancelled'};
 				const root = await untilAborted(directory(chosen), signal);
 				signal.throwIfAborted();
-				if (insideStandalone(root, options.store.projects.list()))
-					throw reserved();
+				if (
+					options.standalone?.reserves(root) ??
+					insideStandalone(root, options.store.projects.list())
+				)
+					throw reservedFolder();
 				if (root === project.canonicalRoot)
 					return {status: 'selected', project};
 				if (
@@ -269,9 +268,11 @@ export function registerProject(
 	store: DesktopStore,
 	root: string,
 	changed?: (id: string) => void,
+	reserved?: (root: string) => boolean,
 ): ProjectInfo {
 	const projects = store.projects.list();
-	if (insideStandalone(root, projects)) throw reserved();
+	if (reserved?.(root) ?? insideStandalone(root, projects))
+		throw reservedFolder();
 	const existing = projects.find(project => project.canonicalRoot === root);
 	if (existing) return existing;
 	const now = new Date().toISOString();

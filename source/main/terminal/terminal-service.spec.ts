@@ -134,7 +134,7 @@ test('TERM-07 switching projects and quit await teardown and reject stale input'
 	await t.throwsAsync(f.service.start(request), {code: 'DENIED'});
 });
 
-test('DEC-61 a standalone thread never gets a terminal, even when trusted', async t => {
+test('DEC-62 a standalone thread never gets a terminal, even when trusted', async t => {
 	const f = await fixture(t);
 	const request = {projectId: f.project.id};
 	f.project.scope = 'standalone';

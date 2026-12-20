@@ -6,6 +6,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
+	renameSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -67,7 +68,7 @@ function userProject(root: string): ProjectInfo {
 }
 
 posix(
-	'DEC-61 the standalone folder is created in the app data folder with owner-only access',
+	'DEC-62 the standalone folder is created in the app data folder with owner-only access',
 	async t => {
 		const f = await fixture(t);
 		t.false(existsSync(f.folder));
@@ -82,7 +83,7 @@ posix(
 );
 
 posix(
-	'DEC-61 loose permissions on an existing standalone folder are tightened',
+	'DEC-62 loose permissions on an existing standalone folder are tightened',
 	async t => {
 		const f = await fixture(t);
 		mkdirSync(f.folder);
@@ -93,7 +94,7 @@ posix(
 );
 
 posix(
-	'DEC-61 a standalone path that is a link or a file is refused and left alone',
+	'DEC-62 a standalone path that is a link or a file is refused and left alone',
 	async t => {
 		const f = await fixture(t);
 		const elsewhere = temp(t, 'nd-standalone-elsewhere-');
@@ -111,7 +112,7 @@ posix(
 	},
 );
 
-test('DEC-61 one hidden standalone project starts in the default mode from settings', async t => {
+test('DEC-62 one hidden standalone project starts in the default mode from settings', async t => {
 	const f = await fixture(t);
 	f.store.updateSettings({defaultMode: 'auto-accept'});
 	const [first, second] = await Promise.all([
@@ -129,7 +130,7 @@ test('DEC-61 one hidden standalone project starts in the default mode from setti
 	t.is((await f.workspace.project()).id, first.id);
 });
 
-test('DEC-61 the store keeps one standalone project and never changes a scope', async t => {
+test('DEC-62 the store keeps one standalone project and never changes a scope', async t => {
 	const f = await fixture(t);
 	const standalone = await f.workspace.project();
 	const project = userProject(temp(t, 'nd-standalone-project-'));
@@ -151,7 +152,7 @@ test('DEC-61 the store keeps one standalone project and never changes a scope', 
 	);
 });
 
-test('DEC-61 a moved app data folder moves the standalone project and drops its trust', async t => {
+test('DEC-62 a moved app data folder moves the standalone project and drops its trust', async t => {
 	const f = await fixture(t);
 	const first = await f.workspace.project();
 	f.store.projects.save({...first, trusted: true});
@@ -168,7 +169,7 @@ test('DEC-61 a moved app data folder moves the standalone project and drops its 
 });
 
 posix(
-	'DEC-61 opening re-checks the standalone folder and refuses a swapped link',
+	'DEC-62 opening re-checks the standalone folder and refuses a swapped link',
 	async t => {
 		const f = await fixture(t);
 		const project = await f.workspace.project();
@@ -179,7 +180,7 @@ posix(
 	},
 );
 
-test('DEC-61 verify refuses a user project and a stale standalone record', async t => {
+test('DEC-62 verify refuses a user project and a stale standalone record', async t => {
 	const f = await fixture(t);
 	const project = await f.workspace.project();
 	const user = userProject(temp(t, 'nd-standalone-user-'));
@@ -246,7 +247,7 @@ function refusal(
 	};
 }
 
-test('DEC-61 the empty standalone folder is trusted without asking; anything else still asks (DEC-30)', async t => {
+test('DEC-62 the empty standalone folder is trusted without asking; anything else still asks (DEC-30)', async t => {
 	const f = await fixture(t);
 	const project = await f.workspace.project();
 	const asked: string[] = [];
@@ -273,7 +274,7 @@ test('DEC-61 the empty standalone folder is trusted without asking; anything els
 	]);
 });
 
-test('DEC-61 the answer to the native question is kept for folders that ask', async t => {
+test('DEC-62 the answer to the native question is kept for folders that ask', async t => {
 	const f = await fixture(t);
 	const user = temp(t, 'nd-standalone-user-');
 	const confirm = f.workspace.confirmTrust(async () => true);
@@ -283,7 +284,7 @@ test('DEC-61 the answer to the native question is kept for folders that ask', as
 });
 
 posix(
-	'DEC-61 a standalone folder swapped for a link is never trusted without asking',
+	'DEC-62 a standalone folder swapped for a link is never trusted without asking',
 	async t => {
 		const f = await fixture(t);
 		const project = await f.workspace.project();
@@ -299,9 +300,64 @@ posix(
 	},
 );
 
-test('DEC-61 only folder projects reach the browser and its agent server', t => {
+test('DEC-62 only folder projects reach the browser and its agent server', t => {
 	const chosen = userProject('/somewhere');
 	t.is(folderProject(chosen), chosen);
 	t.is(folderProject({...chosen, scope: 'standalone'}), undefined);
 	t.is(folderProject(undefined), undefined);
 });
+
+test('DEC-62 the standalone path is kept for standalone threads before its project exists', async t => {
+	const f = await fixture(t);
+	const inside = path.join(f.folder, 'inside');
+	t.true(f.workspace.reserves(f.folder));
+	t.true(f.workspace.reserves(inside));
+	t.false(f.workspace.reserves(f.userData));
+	t.false(f.workspace.reserves(temp(t, 'nd-standalone-other-')));
+	t.deepEqual(f.store.projects.list(), []);
+});
+
+posix(
+	'DEC-62 a project already in the standalone path stops the standalone workspace and is left alone',
+	async t => {
+		const f = await fixture(t);
+		mkdirSync(f.folder, {mode: 0o755});
+		chmodSync(f.folder, 0o755);
+		const user = userProject(f.folder);
+		f.store.projects.save(user);
+		await t.throwsAsync(f.workspace.project(), {
+			code: 'DENIED',
+			message: 'A project already uses the standalone workspace folder',
+		});
+		t.is(statSync(f.folder).mode & 0o777, 0o755);
+		t.deepEqual(
+			f.store.projects.list().map(project => project.id),
+			[user.id],
+		);
+		await t.throwsAsync(f.workspace.verifyLaunch(user), {code: 'DENIED'});
+		const elsewhere = userProject(temp(t, 'nd-standalone-elsewhere-'));
+		await t.notThrowsAsync(f.workspace.verifyLaunch(elsewhere));
+	},
+);
+
+posix(
+	'DEC-62 trust given without asking is checked again just before it is saved',
+	async t => {
+		const f = await fixture(t);
+		const project = await f.workspace.project();
+		const confirm = f.workspace.confirmTrust(async () => false);
+		t.true(await confirm(refusal('not-trusted'), project.canonicalRoot));
+		writeFileSync(path.join(f.folder, '.env'), 'A=1\n');
+		await t.throwsAsync(f.workspace.verifyLaunch(project), {code: 'DENIED'});
+		rmSync(path.join(f.folder, '.env'));
+		t.true(await confirm(refusal('not-trusted'), project.canonicalRoot));
+		renameSync(f.folder, `${f.folder}-previous`);
+		mkdirSync(f.folder, {mode: 0o700});
+		await t.throwsAsync(f.workspace.verifyLaunch(project), {code: 'DENIED'});
+		t.true(await confirm(refusal('not-trusted'), project.canonicalRoot));
+		await t.notThrowsAsync(f.workspace.verifyLaunch(project));
+		// The check is used once: later launches see the files Nanocoder wrote.
+		writeFileSync(path.join(f.folder, 'notes.md'), 'draft\n');
+		await t.notThrowsAsync(f.workspace.verifyLaunch(project));
+	},
+);

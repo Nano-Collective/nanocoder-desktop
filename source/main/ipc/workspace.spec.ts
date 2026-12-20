@@ -301,7 +301,7 @@ test('typed project control handlers return the service snapshot unchanged (CHAT
 	t.deepEqual(seen, [project, payloads.setProjectConfigOption]);
 });
 
-test('DEC-61 the project list hides the standalone project, which has its own request', async t => {
+test('DEC-62 the project list hides the standalone project, which has its own request', async t => {
 	const folder: ProjectInfo = {
 		id: projectId,
 		canonicalRoot: '/projects/app',

@@ -41,7 +41,7 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | | `default_mode` | text: `normal`, `auto-accept`, `plan`, `architect` | Added: the mode new threads start in, taken from the app's default mode when the project is added and changed only on purpose. Never `yolo` (`DEC-31`). |
 | | `last_opened_at` | text (ISO 8601) | Indexed for the recent list. |
 | | `created_at` | text | Added. |
-| | `scope` | text: `project`, `standalone` | Added: `standalone` marks the one hidden project behind standalone threads (`DEC-61`). A partial unique index allows one. Set when the row is created and never changed. |
+| | `scope` | text: `project`, `standalone` | Added: `standalone` marks the one hidden project behind standalone threads (`DEC-62`). A partial unique index allows one. Set when the row is created and never changed. |
 | `thread` | `id` | text, primary key | |
 | | `project_id` | text, foreign key to `project.id`, `ON DELETE CASCADE` | Indexed. |
 | | `nanocoder_session_id` | text, unique | Durable join key (`DEC-34`). |

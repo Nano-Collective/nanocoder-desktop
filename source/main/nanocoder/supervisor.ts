@@ -87,6 +87,8 @@ interface SupervisorOptions {
 	resolveRuntime(root: string, signal: AbortSignal): Promise<Resolution>;
 	clientInfo: ConnectOptions['clientInfo'];
 	confirmTrust(refusal: TrustRefusal, canonicalRoot: string): Promise<boolean>;
+	// Checked before every launch of Nanocoder, including the one that saves trust.
+	verifyLaunch?(project: ProjectInfo): Promise<void>;
 	env?: NodeJS.ProcessEnv;
 	homeDir?: string;
 	connect?: typeof connectProject;
@@ -589,6 +591,8 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					'The canonical project root changed; locate and trust the folder again',
 				);
 			}
+			if (this.options.verifyLaunch)
+				await untilAborted(this.options.verifyLaunch(project), signal);
 			return root;
 		};
 		try {
