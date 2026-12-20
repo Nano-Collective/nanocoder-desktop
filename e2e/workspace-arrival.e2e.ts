@@ -197,6 +197,29 @@ test('the profile row opens settings at the profile and shows the saved name', a
 	);
 });
 
+test('the projects heading adds another folder straight from the folder picker', async () => {
+	const second = path.join(work, 'second');
+	mkdirSync(second);
+	writeFileSync(path.join(second, '.fake-nanocoder'), 'start-models');
+	await app.evaluate(({dialog}, folder) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [folder],
+		})) as typeof dialog.showOpenDialog;
+	}, second);
+	await page
+		.getByRole('button', {name: 'Add a project folder', exact: true})
+		.click();
+	await expect(
+		page.getByRole('button', {name: /project threads for second$/}),
+	).toBeVisible();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await expect(message()).toBeEnabled();
+	await expect(
+		page.getByRole('heading', {name: 'What should we work on?', exact: true}),
+	).toBeVisible();
+});
+
 test('runtime settings say where Nanocoder keeps providers and how to add one', async () => {
 	const panel = await openRuntimeSettings(page);
 	await expect(

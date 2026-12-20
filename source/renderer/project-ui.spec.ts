@@ -69,6 +69,50 @@ test('the active folder and name share one session toggle with escaped text', t 
 	);
 });
 
+test('the projects heading adds a folder directly and says why when it cannot', t => {
+	const base = {
+		selected: undefined,
+		expanded: false,
+		pending: false,
+		importReady: false,
+		shortcut: '⌘N',
+		onToggle() {},
+		onNew() {},
+		onFiles() {},
+		onImport() {},
+		onArchives() {},
+		onOpen() {},
+		onAddFolder() {},
+	};
+	const heading = (html: string) =>
+		html.match(/<div class="projects-heading">.*?<\/div>/)?.[0] ?? '';
+	const ready = heading(
+		renderToStaticMarkup(createElement(ProjectSwitch, base)),
+	);
+	t.regex(
+		ready,
+		/<button type="button" class="projects-add" aria-label="Add a project folder" title="Add a project folder">.*?<\/button><button[^>]*aria-label="Manage projects"/,
+	);
+	const blocked = heading(
+		renderToStaticMarkup(
+			createElement(ProjectSwitch, {
+				...base,
+				addFolderReason: 'Nanocoder runtime is not available',
+			}),
+		),
+	);
+	t.regex(
+		blocked,
+		/class="projects-add" aria-label="Add a project folder" title="Nanocoder runtime is not available" disabled=""/,
+	);
+	const without = heading(
+		renderToStaticMarkup(
+			createElement(ProjectSwitch, {...base, onAddFolder: undefined}),
+		),
+	);
+	t.false(without.includes('projects-add'));
+});
+
 test('recent projects escape names and paths and explain why missing roots cannot open', t => {
 	const html = renderToStaticMarkup(createElement(ProjectsDialogBody, props));
 	t.notRegex(html, /<script\b/i);

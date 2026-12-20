@@ -25,6 +25,8 @@ interface ProjectSwitchProps {
 	onImport(opener: HTMLElement): void;
 	onArchives(opener: HTMLElement): void;
 	onOpen(opener: HTMLElement): void;
+	onAddFolder?(): void;
+	addFolderReason?: string;
 }
 
 export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
@@ -58,6 +60,18 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 			<div className="projects-heading">
 				<h2>Projects</h2>
 				{props.tasks}
+				{props.onAddFolder && (
+					<button
+						type="button"
+						className="projects-add"
+						aria-label="Add a project folder"
+						title={props.addFolderReason ?? 'Add a project folder'}
+						disabled={props.addFolderReason !== undefined}
+						onClick={props.onAddFolder}
+					>
+						<Icon name="plus" />
+					</button>
+				)}
 				<button
 					type="button"
 					aria-label="Manage projects"

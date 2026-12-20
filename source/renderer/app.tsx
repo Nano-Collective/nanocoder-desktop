@@ -1884,6 +1884,14 @@ export function App() {
 		!composerControlReason && needsProviderSetup(composerControls)
 			? (composerControls?.projectId ?? null)
 			: null;
+	const openFolderReason =
+		connecting || projectControls.pending
+			? 'another project request or native dialog is pending'
+			: setup?.steps
+				? `${setup.label} first`
+				: !runtime?.ok
+					? 'Nanocoder runtime is not available'
+					: undefined;
 
 	return (
 		<OverlayProvider
@@ -2053,14 +2061,7 @@ export function App() {
 					label: 'open a project folder',
 					icon: 'folder',
 					keywords: 'add directory',
-					disabledReason:
-						connecting || projectControls.pending
-							? 'another project request or native dialog is pending'
-							: setup?.steps
-								? `${setup.label} first`
-								: !runtime?.ok
-									? 'Nanocoder runtime is not available'
-									: undefined,
+					disabledReason: openFolderReason,
 					run: () => {
 						void connect();
 					},
@@ -2410,6 +2411,10 @@ export function App() {
 							}}
 							onImport={openImportPage}
 							onOpen={opener => openDialog('projects', opener)}
+							onAddFolder={() => {
+								void connect();
+							}}
+							addFolderReason={openFolderReason}
 						>
 							<ThreadRail
 								parents={branches.parents}

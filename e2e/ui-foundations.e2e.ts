@@ -241,11 +241,13 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 	const focusOrder = [
 		page.getByRole('button', {name: 'new thread', exact: true}),
 		page.getByRole('button', {name: 'Tasks and activity', exact: true}),
+		page.getByRole('button', {name: 'Add a project folder', exact: true}),
 		page.getByRole('button', {name: 'Manage projects', exact: true}),
 		page.getByRole('button', {name: 'Collapse project threads'}),
 		page.getByRole('button', {name: 'Project actions'}),
 		page.locator('.project-compose'),
 
+		page.getByRole('button', {name: /profile settings$/}),
 		page.getByRole('button', {name: 'usage and stats', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
 		page.getByRole('button', {name: 'hide sidebar', exact: true}),
@@ -309,12 +311,14 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	const focusOrder = [
 		page.getByRole('button', {name: 'new thread', exact: true}),
 		page.getByRole('button', {name: 'Tasks and activity', exact: true}),
+		page.getByRole('button', {name: 'Add a project folder', exact: true}),
 		page.getByRole('button', {name: 'Manage projects', exact: true}),
 		page.getByRole('button', {name: 'Collapse project threads'}),
 		page.getByRole('button', {name: 'Project actions'}),
 		page.locator('.project-compose'),
 		rail.locator('.thread-open'),
 
+		page.getByRole('button', {name: /profile settings$/}),
 		page.getByRole('button', {name: 'usage and stats', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
 		page.getByRole('button', {name: 'hide sidebar', exact: true}),
