@@ -75,14 +75,17 @@ test('blurring keeps the total and spreads a point evenly', t => {
 	t.is(blurred[0], 0);
 });
 
-test('the glow is full on the strokes and fades to nothing far from them', t => {
+test('the glow is strongest on the strokes and fades to nothing far from them', t => {
 	const cols = 200;
 	const rows = 120;
 	const field = glowField(cols, rows);
 	const {block, left, top} = placeGlyph(cols, rows);
-	const inside =
-		(top + Math.floor(block / 2)) * cols + left + Math.floor(block / 2);
-	t.true(field[inside] > 0.95);
+	const row = top + Math.floor(block / 2);
+	const stroke = field[row * cols + left + Math.floor(block / 2)];
+	// A block to the left of the mark, outside every stroke.
+	const beside = field[row * cols + left - block];
+	t.true(stroke > 0.75);
+	t.true(beside < stroke / 2);
 	t.is(field[0], 0);
 	t.true(field.every(value => value >= 0 && value <= 1));
 });
@@ -164,8 +167,10 @@ test('the dark palette ends on a pale core and the light one on primary', t => {
 		dark.levels[3],
 		mixColour(tokens.primary, tokens.onSurface, 0.45),
 	);
+	t.deepEqual(dark.levels[1], tokens.primarySoft);
 	const light = halftonePalette(tokens, true);
-	t.is(light.levels.length, 3);
-	t.deepEqual(light.levels[2], tokens.primary);
+	t.is(light.levels.length, 4);
+	t.deepEqual(light.levels[1], tokens.primarySoft);
+	t.deepEqual(light.levels[3], tokens.primary);
 	t.deepEqual(light.texture, [30, 30, 30]);
 });

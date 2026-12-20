@@ -6,12 +6,7 @@ export const HALFTONE_STILL_TIME = 1500;
 // The most of the glow kept behind the step content, low enough to stay on the two darkest levels.
 export const QUIET_FLOOR = 0.16;
 
-export const NC_GLYPH = [
-	'#..#.###',
-	'##.#.#..',
-	'#.##.#..',
-	'#..#.###',
-] as const;
+const NC_GLYPH = ['#..#.###', '##.#.#..', '#.##.#..', '#..#.###'] as const;
 
 const BAYER_4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
@@ -129,12 +124,12 @@ export function glowField(cols: number, rows: number): Float32Array {
 		mask,
 		cols,
 		rows,
-		Math.max(2, Math.round(placement.block * 0.5)),
+		Math.max(2, Math.round(placement.block * 0.7)),
 		3,
 	);
 	const field = new Float32Array(mask.length);
 	for (let index = 0; index < field.length; index++)
-		field[index] = Math.min(1, core[index] * 0.8 + halo[index] * 0.7);
+		field[index] = Math.min(1, core[index] * 0.62 + halo[index] * 0.72);
 	return field;
 }
 
@@ -254,13 +249,24 @@ export interface HalftoneTokens {
 	onSurface: Rgb;
 }
 
-/** Dark climbs from primary soft through primary to a pale core; light stops at primary. */
+/** Dark climbs from primary soft through primary to a pale core; light climbs to full primary. */
 export function halftonePalette(
 	tokens: HalftoneTokens,
 	light: boolean,
 ): HalftonePalette {
-	const levels: Rgb[] = [tokens.surface, tokens.primarySoft, tokens.primary];
-	if (!light) levels.push(mixColour(tokens.primary, tokens.onSurface, 0.45));
+	const levels: Rgb[] = light
+		? [
+				tokens.surface,
+				tokens.primarySoft,
+				mixColour(tokens.primarySoft, tokens.primary, 0.45),
+				tokens.primary,
+			]
+		: [
+				tokens.surface,
+				tokens.primarySoft,
+				tokens.primary,
+				mixColour(tokens.primary, tokens.onSurface, 0.45),
+			];
 	return {
 		levels,
 		texture: mixColour(tokens.surface, tokens.surfaceElevated, 0.5),

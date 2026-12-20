@@ -33,6 +33,7 @@ import {bodyFontLabel, bodyFonts} from '@/shared/fonts';
 import type {DefaultMode} from '@/shared/ipc';
 import {
 	type LocalProfile,
+	MAX_PROFILE_NAME_LENGTH,
 	PROFILE_ROLES,
 	type ProfileRole,
 	profileNameProblem,
@@ -657,6 +658,7 @@ function ProfileStep({
 							type="text"
 							autoComplete="name"
 							spellCheck={false}
+							maxLength={MAX_PROFILE_NAME_LENGTH}
 							placeholder="your name"
 							aria-invalid={nameError !== null}
 							aria-describedby={nameError ? `${id}-name-error` : undefined}

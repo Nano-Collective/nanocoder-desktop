@@ -59,6 +59,9 @@ The shortest path that proves the app is alive. Run on every build.
 
 - [ ] The app starts with `pnpm dev` (or the packaged app) and a window appears within 3 seconds (`PERF-01`).
 - [ ] No error dialog, blank window or crash on first run.
+- [ ] A fresh profile opens on the first-run steps (welcome, preferences, profile). Skip on any step, or enter workspace on the last, opens the workspace, and the steps do not show again.
+- [ ] A profile that already has a project or a saved setting opens straight on the workspace.
+- [ ] With reduced motion on, the first-run background holds still.
 - [ ] The window title, menu and Dock/taskbar entry show the correct app name.
 - [ ] The title bar shows an ACP status badge and the pre-v0.1 wording.
 - [ ] No console errors in the renderer on start-up (check with DevTools in dev builds only).

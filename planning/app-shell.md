@@ -15,6 +15,10 @@ The compact project switcher retains recent-root, add and locate actions. While 
 
 At 1240, 1020 and 840 CSS pixels the default sidebar measures 260, 232 and 212 pixels. The rail background extends into a 5px gutter around the rounded conversation pane and between the two panes in split view. When the space inside those gutters has room for a 280px panel and a 420px conversation, the workbench occupies a full-height column alongside the chat header, notices, conversation and terminal. At 840px and below the panel occupies the conversation canvas. The same takeover applies above 840px when the sidebar leaves too little room. The terminal shares the chat column and fits the available height. Navigation commands reveal the requested destination in either layout.
 
+## First run
+
+`source/renderer/onboarding.tsx` shows three skippable steps in place of the workspace while `onboardingCompleted` is false and no project exists: welcome, preferences (theme, body font and default mode, saved as they change) and profile (avatar, name and optional role through the local profile). Finishing or skipping saves the flag, and migration 018 sets it for a profile that already has a project or a saved setting. Enter takes each step's main action unless focus is on a control. The background is the NC mark as an ordered-dither glow on a canvas (`halftone.ts`), dimmed behind the step content so text there only ever sits on the surface or primary soft. It holds still under reduced motion.
+
 ## ACP status
 
 `supervisor-state.ts` consumes existing project-scoped supervisor events. The state index retains canonical-root identity when an exit clears the agent, rejects old/duplicate sequences and inconsistent project IDs, and tombstones removed projects against stale replay. Root lookup ignores those tombstones, so adding the same folder under a new project ID uses the new project's state. Sequences remain scoped to each project, not compared across project IDs.

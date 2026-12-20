@@ -250,10 +250,6 @@
 	object-fit: cover;
 }
 
-.onboarding-avatar[data-kind="generated"] {
-	image-rendering: pixelated;
-}
-
 .onboarding-field {
 	display: grid;
 	gap: var(--spacing-xs);
@@ -345,11 +341,8 @@
 }
 
 .onboarding .onboarding-primary.ui-button:hover:not(:disabled) {
-	background: color-mix(
-		in srgb,
-		var(--colors-on-surface) 88%,
-		var(--colors-surface)
-	);
+	border-color: var(--colors-on-surface-muted);
+	background: var(--colors-on-surface-muted);
 }
 
 .onboarding .onboarding-primary.ui-button:disabled {
@@ -358,12 +351,9 @@
 }
 
 .onboarding-primary .ui-key-hint {
-	color: color-mix(
-		in srgb,
-		var(--colors-surface) 65%,
-		var(--colors-on-surface)
-	);
+	color: inherit;
 	font-size: var(--typography-meta-font-size);
+	opacity: 0.75;
 }
 
 @media (max-width: 560px) {
