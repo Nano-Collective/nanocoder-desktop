@@ -69,16 +69,27 @@ const onSignal = () => {
 process.once('SIGINT', onSignal);
 process.once('SIGTERM', onSignal);
 try {
-	await app.evaluate(({dialog}, folder) => {
-		dialog.showOpenDialog = (async () => ({
-			canceled: false,
-			filePaths: [folder],
-		})) as typeof dialog.showOpenDialog;
-		dialog.showMessageBox = (async () => ({
-			response: 0,
-			checkboxChecked: false,
-		})) as typeof dialog.showMessageBox;
-	}, project);
+	await app.evaluate(
+		({dialog}, {folder, image}) => {
+			dialog.showOpenDialog = (async (...args: unknown[]) => {
+				const options = args.at(-1) as {properties?: string[]} | undefined;
+				// The avatar picker asks for a file; every other picker here chooses the project.
+				const file = options?.properties?.includes('openFile');
+				return {canceled: false, filePaths: [file ? image : folder]};
+			}) as typeof dialog.showOpenDialog;
+			dialog.showMessageBox = (async () => ({
+				response: 0,
+				checkboxChecked: false,
+			})) as typeof dialog.showMessageBox;
+		},
+		{
+			folder: project,
+			image: path.join(
+				root,
+				'source/renderer/assets/nano-collective-avatar.png',
+			),
+		},
+	);
 	await app.firstWindow();
 	console.info('QA ready: agent-browser connect 9333 (fake Nanocoder only)');
 	console.info(

@@ -542,6 +542,18 @@ function ProfileStep({
 	const nameInput = React.useRef<HTMLInputElement>(null);
 	const [saving, setSaving] = React.useState(false);
 	const roles = React.useRef<HTMLDivElement>(null);
+	const upload = React.useRef<HTMLButtonElement>(null);
+	const wasChoosing = React.useRef(false);
+	// Disabling the upload button while the picker is open drops its focus, so it comes back after.
+	React.useEffect(() => {
+		if (
+			wasChoosing.current &&
+			!state.choosing &&
+			document.activeElement === document.body
+		)
+			upload.current?.focus();
+		wasChoosing.current = state.choosing;
+	}, [state.choosing]);
 	// An upload still being read would otherwise be superseded by a later change.
 	const locked = busy || saving || state.choosing;
 	const avatar = state.profile?.avatar;
@@ -588,6 +600,7 @@ function ProfileStep({
 							<span className="onboarding-avatar" aria-hidden="true" />
 						)}
 						<Button
+							ref={upload}
 							disabled={locked}
 							onClick={() => void controller.chooseImage()}
 						>

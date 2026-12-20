@@ -227,6 +227,7 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 	await expect(
 		page.getByRole('button', {name: 'enter workspace'}),
 	).toBeEnabled();
+	await expect(page.getByRole('button', {name: 'upload image'})).toBeFocused();
 	await page.getByRole('button', {name: 'randomise'}).click();
 	await expect(avatar).toHaveAttribute('data-kind', 'generated');
 

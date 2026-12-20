@@ -60,7 +60,8 @@ The shortest path that proves the app is alive. Run on every build.
 - [ ] The app starts with `pnpm dev` (or the packaged app) and a window appears within 3 seconds (`PERF-01`).
 - [ ] No error dialog, blank window or crash on first run.
 - [ ] A fresh profile opens on the first-run steps (welcome, preferences, profile). Skip on any step, or enter workspace on the last, opens the workspace, and the steps do not show again.
-- [ ] A profile that already has a project or a saved setting opens straight on the workspace.
+- [ ] A profile that already has a project, a saved setting or a filled-in local profile opens straight on the workspace.
+- [ ] After a corrupt store is set aside, the app opens on the workspace with the recovery notice, not on the first-run steps.
 - [ ] With reduced motion on, the first-run background holds still.
 - [ ] A default mode chosen in the first-run preferences is the mode of the first thread in a project added afterwards.
 - [ ] A name typed on the profile step and then skipped is not saved and does not appear in settings.
