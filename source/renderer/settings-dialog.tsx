@@ -1086,6 +1086,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
 							<div className="settings-row">
 								<RuntimeDialogFooter {...props.runtime} onClose={onClose} />
 							</div>
+							<h4>Providers and models</h4>
+							<p className="settings-note">
+								Nanocoder keeps your providers, models and keys. The desktop
+								never stores a key. To add a provider, choose{' '}
+								<strong>+ Add provider</strong> in the message box of a thread,
+								or run <code>nanocoder</code> in a terminal and enter{' '}
+								<code>/settings providers</code>.
+							</p>
 						</>
 					)}
 					{section === 'shortcuts' && (

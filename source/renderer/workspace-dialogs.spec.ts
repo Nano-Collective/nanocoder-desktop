@@ -480,3 +480,17 @@ test('#204 a dialog opened over settings keeps settings mounted and hidden under
 	);
 	t.true(settings.includes('<div class="settings-host">'));
 });
+
+test('runtime settings say where providers and models are set up, and that keys stay out of the desktop', t => {
+	const html = renderToStaticMarkup(
+		createElement(WorkspaceDialogs, dialogs('runtime')),
+	).replaceAll('<!-- -->', '');
+	const heading = html.indexOf('<h4>Providers and models</h4>');
+	t.true(heading > html.indexOf('<h4>Agent connection</h4>'));
+	const note = html.slice(heading);
+	t.true(note.includes('Nanocoder keeps your providers, models and keys.'));
+	t.true(note.includes('The desktop never stores a key.'));
+	t.true(note.includes('<strong>+ Add provider</strong>'));
+	t.true(note.includes('<code>nanocoder</code>'));
+	t.true(note.includes('<code>/settings providers</code>'));
+});
