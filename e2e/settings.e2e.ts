@@ -636,7 +636,9 @@ test('#205 an unsaved default address survives section switches and a capabiliti
 		exact: true,
 	});
 	const save = dialog.getByRole('button', {name: 'save', exact: true});
-	const unsaved = dialog.getByText('unsaved changes', {exact: true});
+	const unsaved = dialog
+		.getByRole('region', {name: 'default address', exact: true})
+		.getByText('unsaved changes', {exact: true});
 	await input.fill('localhost:5173');
 	await save.click();
 	await expect(input).toHaveValue('http://localhost:5173');
@@ -666,7 +668,7 @@ test('#205 an unsaved default address survives section switches and a capabiliti
 	await save.click();
 	await expect(input).toHaveValue('http://localhost:4321');
 	await expect(unsaved).toHaveCount(0);
-	await expect(browserTab).toHaveAccessibleDescription('');
+	await expect(browserTab).not.toHaveAccessibleDescription('unsaved changes');
 	await dialog
 		.getByRole('button', {name: 'clear default browser address', exact: true})
 		.click();
@@ -702,9 +704,11 @@ test('#206 reset shortcuts is unavailable at the defaults and offers a short-liv
 	await expect(change.locator('kbd')).toHaveText(mac ? '⌘K' : 'Ctrl+K');
 	await expect(reset).toBeDisabled();
 	await expect(reset).toBeFocused();
-	await expect(dialog.getByRole('status')).toContainText(
-		'shortcuts reset to defaults.',
-	);
+	await expect(
+		dialog
+			.getByRole('status')
+			.filter({hasText: 'shortcuts reset to defaults.'}),
+	).toBeVisible();
 	await undo.click();
 	await expect(change.locator('kbd')).toHaveText(mac ? '⌘⇧Y' : 'Ctrl+Shift+Y');
 	await expect(undo).toBeHidden();

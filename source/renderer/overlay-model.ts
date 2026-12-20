@@ -431,23 +431,34 @@ export interface OverlayHooks {
 }
 
 // The open and close rules behind the overlay provider. A refused open or close keeps the current dialog.
+// A dialog opened over the current one goes back to it when it closes.
 export function overlayRules(hooks: OverlayHooks) {
 	let current: OverlayRequest | null = null;
+	let returnTo: OverlayRequest | null = null;
 	const closeNow = () => {
 		const request = current;
 		if (request === null) return;
-		hooks.hide();
-		current = null;
+		if (returnTo === null) {
+			hooks.hide();
+			current = null;
+		} else {
+			current = returnTo;
+			returnTo = null;
+		}
 		hooks.onClosed(request);
 	};
 	return {
 		current: () => current,
-		open(request: OverlayRequest): boolean {
+		returnTo: () => returnTo,
+		// `over` is honoured only while it is still the open dialog, so a late open never returns to a closed one.
+		open(request: OverlayRequest, over?: OverlayRequest | null): boolean {
 			const replaced = current;
 			if (replaced !== null && replaced !== request) {
 				if (!hooks.canClose(replaced)) return false;
 				hooks.onClosed(replaced);
 			}
+			if (replaced !== request)
+				returnTo = over != null && over === replaced ? over : null;
 			current = request;
 			return true;
 		},

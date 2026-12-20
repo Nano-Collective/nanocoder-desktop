@@ -19,7 +19,7 @@
 
 [data-theme="light"]
 	.overlay-dialog:not(
-		:has(.dialog-shell--settings, .dialog-shell--thread-menu)
+		:has(.dialog-shell--settings:not([hidden] *), .dialog-shell--thread-menu)
 	)::backdrop {
 	background: color-mix(in srgb, var(--colors-on-surface) 29%, transparent);
 }
