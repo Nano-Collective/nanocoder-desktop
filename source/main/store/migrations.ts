@@ -17,6 +17,7 @@ import {keyboardBindingsSql} from '@/main/store/migrations/014-keyboard-bindings
 import {showTokenUsageSql} from '@/main/store/migrations/015-show-token-usage';
 import {replayInterruptionSql} from '@/main/store/migrations/016-replay-interruption';
 import {localProfileSql} from '@/main/store/migrations/017-local-profile';
+import {onboardingSql} from '@/main/store/migrations/018-onboarding';
 
 export const migrations = [
 	{version: 1, sql: metadataSql},
@@ -36,6 +37,7 @@ export const migrations = [
 	{version: 15, sql: showTokenUsageSql},
 	{version: 16, sql: replayInterruptionSql},
 	{version: 17, sql: localProfileSql},
+	{version: 18, sql: onboardingSql},
 ] as const;
 
 export function transaction<T>(

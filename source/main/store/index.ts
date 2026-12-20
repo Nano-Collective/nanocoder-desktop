@@ -48,6 +48,7 @@ const defaultSettings: DesktopSettings = {
 	terminalAutoStart: true,
 	keyboardBindings: defaultKeyboardBindings,
 	showTokenUsage: false,
+	onboardingCompleted: false,
 };
 const defaultUiState: UiState = {
 	window: {width: 1020, height: 720, x: null, y: null, maximised: false},

@@ -37,19 +37,22 @@ copyFileSync(
 	fakeCli,
 );
 
-const app = await electron.launch({
-	cwd: root,
-	args: [
-		root,
-		'--remote-debugging-address=127.0.0.1',
-		'--remote-debugging-port=9333',
-		`--user-data-dir=${path.join(work, 'profile')}`,
-	],
-	env: qaEnvironment(process.env, {
-		cliPath: fakeCli,
-		nodePath: process.execPath,
-	}),
-});
+const app = await electron.launch(
+	{
+		cwd: root,
+		args: [
+			root,
+			'--remote-debugging-address=127.0.0.1',
+			'--remote-debugging-port=9333',
+			`--user-data-dir=${path.join(work, 'profile')}`,
+		],
+		env: qaEnvironment(process.env, {
+			cliPath: fakeCli,
+			nodePath: process.execPath,
+		}),
+	},
+	{firstRun: process.env.NANOCODER_QA_FIRST_RUN === '1'},
+);
 const closed = app.waitForEvent('close', {timeout: 0});
 
 let closing = false;

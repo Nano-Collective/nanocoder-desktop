@@ -321,6 +321,8 @@ export interface DesktopSettings {
 	terminalAutoStart: boolean;
 	keyboardBindings: KeyboardBindings;
 	showTokenUsage: boolean;
+	// Set once the first-run steps are finished or skipped, or for a database from before them.
+	onboardingCompleted: boolean;
 }
 
 // Runtime paths are chosen in main, not supplied by a renderer.
