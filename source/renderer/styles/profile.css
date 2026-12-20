@@ -57,6 +57,15 @@
 	gap: var(--spacing-sm);
 }
 
+.profile-field .ui-button[aria-disabled="true"] {
+	color: var(--colors-on-surface-muted);
+	cursor: not-allowed;
+}
+
+.profile-field .ui-button[aria-disabled="true"]:hover {
+	background: var(--components-button-background-color);
+}
+
 .profile-name {
 	flex: 0 1 260px;
 }

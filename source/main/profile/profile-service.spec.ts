@@ -361,6 +361,54 @@ test('DEC-59 a link in place of the avatar is replaced or removed, never followe
 	t.is(readFileSync(outside, 'utf8'), 'not the avatar');
 });
 
+test('DEC-59 replacing an uploaded avatar needs no store change, so a store failure cannot report it lost', async t => {
+	let marked = 0;
+	const f = await fixture(t, {
+		profiles: real => ({
+			get: real.get,
+			update: patch => {
+				if ('avatarImage' in patch && marked++ > 0)
+					throw new Error('disk full');
+				return real.update(patch);
+			},
+		}),
+	});
+	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
+	t.is((await f.service.chooseAvatarImage())?.avatar.kind, 'image');
+	f.outputs.push(otherPng);
+	f.picks.push(f.image('second.png', pngHeader(64, 64)));
+	const replaced = await f.service.chooseAvatarImage();
+	t.deepEqual(replaced?.avatar, {
+		kind: 'image',
+		url: `data:image/png;base64,${otherPng.toString('base64')}`,
+	});
+	t.true(readFileSync(f.file).equals(otherPng));
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	t.true(f.store.profile.get().avatarImage);
+});
+
+test('DEC-59 randomise keeps the uploaded image in use when the file cannot be removed', async t => {
+	if (!posix || process.getuid?.() === 0) return t.pass();
+	const f = await fixture(t);
+	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
+	await f.service.chooseAvatarImage();
+	const before = f.store.profile.get();
+	chmodSync(f.root, 0o500);
+	try {
+		await t.throwsAsync(f.service.randomiseAvatar(), {
+			message: 'your uploaded image could not be removed. try again.',
+		});
+	} finally {
+		chmodSync(f.root, 0o700);
+	}
+	t.deepEqual(f.store.profile.get(), before);
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	t.is((await f.service.get()).avatar.kind, 'image');
+	t.is((await f.service.randomiseAvatar()).avatar.kind, 'generated');
+	t.deepEqual(f.avatars(), []);
+	t.false(f.store.profile.get().avatarImage);
+});
+
 test('DEC-59 a written avatar is removed again when the store refuses it', async t => {
 	const f = await fixture(t, {
 		profiles: real => ({

@@ -8,8 +8,6 @@ import {
 
 export interface ProfileState {
 	profile: LocalProfile | null;
-	loaded: boolean;
-	saving: boolean;
 	choosing: boolean;
 	error: string | null;
 	// Text typed into the name field and not saved yet; null shows the saved name.
@@ -17,13 +15,16 @@ export interface ProfileState {
 	nameProblem: string | null;
 }
 
+interface NameSave {
+	name: string;
+	done: Promise<boolean>;
+}
+
 export class ProfileController {
 	readonly #api: ProfileApi;
 	readonly #listeners = new Set<() => void>();
 	#state: ProfileState = {
 		profile: null,
-		loaded: false,
-		saving: false,
 		choosing: false,
 		error: null,
 		draftName: null,
@@ -31,9 +32,7 @@ export class ProfileController {
 	};
 	#sequence = 0;
 	#applied = 0;
-	#pending = 0;
-	// The name sent and not answered yet, so a quick correction is still sent.
-	#nameInFlight: string | undefined;
+	#nameSave: NameSave | undefined;
 
 	constructor(api: ProfileApi) {
 		this.#api = api;
@@ -63,29 +62,32 @@ export class ProfileController {
 		this.#set({draftName: value, nameProblem: null});
 	}
 
-	async saveName(): Promise<boolean> {
+	saveName(): Promise<boolean> {
 		const draft = this.#state.draftName;
-		if (draft === null) return true;
+		if (draft === null) return Promise.resolve(true);
 		const nameProblem = profileNameProblem(draft);
 		if (nameProblem) {
 			this.#set({nameProblem});
-			return false;
+			return Promise.resolve(false);
 		}
 		const name = draft.trim();
-		if (name === (this.#nameInFlight ?? this.#state.profile?.name)) {
+		// Enter and then leaving the field ask for the same save.
+		if (this.#nameSave?.name === name) return this.#nameSave.done;
+		if (!this.#nameSave && name === this.#state.profile?.name) {
 			this.#set({draftName: null});
-			return true;
+			return Promise.resolve(true);
 		}
-		this.#nameInFlight = name;
-		try {
-			const saved = await this.#change(() => this.#api.update({name}));
+		let save: NameSave | undefined;
+		const done = this.#change(() => this.#api.update({name})).then(saved => {
+			if (this.#nameSave === save) this.#nameSave = undefined;
 			// Text typed while the save was running stays in the field.
-			if (saved && this.#state.draftName === draft)
+			if (saved && this.#state.draftName?.trim() === name)
 				this.#set({draftName: null});
 			return saved;
-		} finally {
-			if (this.#nameInFlight === name) this.#nameInFlight = undefined;
-		}
+		});
+		save = {name, done};
+		this.#nameSave = save;
+		return done;
 	}
 
 	setRole(role: ProfileRole | null): Promise<boolean> {
@@ -110,33 +112,32 @@ export class ProfileController {
 		call: () => Promise<IpcResult<LocalProfile | null>>,
 	): Promise<boolean> {
 		const sequence = ++this.#sequence;
-		this.#pending += 1;
-		this.#set({saving: true});
 		let result: IpcResult<LocalProfile | null>;
 		try {
 			result = await call();
 		} catch {
 			result = failure('your profile could not be saved.');
 		}
-		this.#pending -= 1;
-		this.#set({saving: this.#pending > 0});
-		this.#settle(sequence, result);
+		if (!this.#settle(sequence, result)) void this.load();
 		return result.ok;
 	}
 
-	// A cancelled picker answers null and changes nothing.
-	#settle(sequence: number, result: IpcResult<LocalProfile | null>): void {
+	// A cancelled picker answers null and changes nothing. Returns false for a
+	// saved change whose answer arrived after a newer one, which main may have
+	// applied later, so the profile is read again.
+	#settle(sequence: number, result: IpcResult<LocalProfile | null>): boolean {
 		if (!result.ok) {
 			if (sequence === this.#sequence) this.#set({error: result.error.message});
-			return;
+			return true;
 		}
 		if (result.value === null) {
 			if (sequence === this.#sequence) this.#set({error: null});
-			return;
+			return true;
 		}
-		if (sequence <= this.#applied) return;
+		if (sequence <= this.#applied) return false;
 		this.#applied = sequence;
-		this.#set({profile: result.value, loaded: true, error: null});
+		this.#set({profile: result.value, error: null});
+		return true;
 	}
 
 	#set(patch: Partial<ProfileState>): void {

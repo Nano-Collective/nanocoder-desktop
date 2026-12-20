@@ -149,7 +149,7 @@ const findTab = (html: string, name: string) => {
 const options = (html: string) =>
 	[...html.matchAll(/role="option"[^>]*>([^<]*)<\/li>/g)].map(m => m[1]);
 
-test('the dialog is the shared shell with a close action and six section tabs', t => {
+test('the dialog is the shared shell with a close action and seven section tabs', t => {
 	const html = render('appearance');
 	t.true(html.includes('class="shell-project-rail"'));
 	t.true(html.includes('aria-label="hide sidebar"'));

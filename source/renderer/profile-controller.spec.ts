@@ -47,12 +47,11 @@ test('DEC-59 the controller loads the profile once and tells subscribers', async
 	const controller = new ProfileController(b.api);
 	let notified = 0;
 	controller.subscribe(() => notified++);
-	t.false(controller.snapshot().loaded);
+	t.is(controller.snapshot().profile, null);
 	const load = controller.load();
 	b.calls[0].answer(ok(base));
 	await load;
 	t.deepEqual(controller.snapshot().profile, base);
-	t.true(controller.snapshot().loaded);
 	t.true(notified > 0);
 });
 
@@ -75,13 +74,11 @@ test('DEC-59 a name is checked, trimmed and saved, and the draft clears once sav
 	controller.setDraftName('  Ada  ');
 	t.is(controller.snapshot().nameProblem, null);
 	const saving = controller.saveName();
-	t.true(controller.snapshot().saving);
 	t.deepEqual(b.calls[0].patch, {name: 'Ada'});
 	b.calls[0].answer(ok({...base, name: 'Ada'}));
 	t.true(await saving);
 	t.is(controller.snapshot().profile?.name, 'Ada');
 	t.is(controller.snapshot().draftName, null);
-	t.false(controller.snapshot().saving);
 });
 
 test('DEC-59 an unchanged name is not sent again, and text typed during a save is kept', async t => {
@@ -121,10 +118,13 @@ test('DEC-59 changing a name back while its save is pending still saves the chan
 	t.true(await first);
 	t.is(controller.snapshot().profile?.name, 'Ada');
 	t.is(controller.snapshot().draftName, null);
+	t.is(b.calls[3].method, 'get');
+	b.calls[3].answer(ok({...base, name: 'Ada'}));
+	await settle();
 
 	controller.setDraftName('Ada');
 	t.true(await controller.saveName());
-	t.is(b.calls.length, 3);
+	t.is(b.calls.length, 4);
 });
 
 test('DEC-59 a refused save keeps the draft and shows the reason', async t => {
@@ -163,6 +163,61 @@ test('DEC-59 an older answer never replaces a newer one', async t => {
 	b.calls[2].answer(ok({...base, role: 'designer'}));
 	await first;
 	t.is(controller.snapshot().profile?.role, 'other');
+	t.is(b.calls[4].method, 'get');
+	b.calls[4].answer(ok({...base, role: 'other'}));
+	await settle();
+	t.is(controller.snapshot().profile?.role, 'other');
+});
+
+test('DEC-59 a change answered after a newer one reloads the profile so it is not lost', async t => {
+	const b = bridge();
+	const controller = new ProfileController(b.api);
+	const load = controller.load();
+	b.calls[0].answer(ok(base));
+	await load;
+	const upload = controller.chooseImage();
+	const role = controller.setRole('designer');
+	b.calls[2].answer(ok({...base, role: 'designer'}));
+	t.true(await role);
+	const uploaded = {
+		...base,
+		role: 'designer',
+		avatar: {kind: 'image', url: 'data:image/png;base64,AA=='},
+	} as const;
+	b.calls[1].answer(ok(uploaded));
+	t.true(await upload);
+	t.is(b.calls.length, 4);
+	t.is(b.calls[3].method, 'get');
+	b.calls[3].answer(ok(uploaded));
+	await settle();
+	t.deepEqual(controller.snapshot().profile, uploaded);
+});
+
+test('DEC-59 saving the same name again while it is pending sends it once and keeps it until saved', async t => {
+	const b = bridge();
+	const controller = new ProfileController(b.api);
+	const load = controller.load();
+	b.calls[0].answer(ok({...base, name: 'Ada'}));
+	await load;
+	controller.setDraftName('Grace');
+	const enter = controller.saveName();
+	const blur = controller.saveName();
+	t.is(b.calls.length, 2);
+	t.is(controller.snapshot().draftName, 'Grace');
+	b.calls[1].answer(refused('the profile could not be saved. try again.'));
+	t.false(await enter);
+	t.false(await blur);
+	t.is(controller.snapshot().draftName, 'Grace');
+
+	const again = controller.saveName();
+	const leave = controller.saveName();
+	t.is(b.calls.length, 3);
+	t.deepEqual(b.calls[2].patch, {name: 'Grace'});
+	b.calls[2].answer(ok({...base, name: 'Grace'}));
+	t.true(await again);
+	t.true(await leave);
+	t.is(controller.snapshot().draftName, null);
+	t.is(controller.snapshot().profile?.name, 'Grace');
 });
 
 test('DEC-59 one image picker at a time, and a cancelled pick keeps the avatar', async t => {

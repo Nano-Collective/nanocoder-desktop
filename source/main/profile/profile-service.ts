@@ -78,6 +78,9 @@ const dataUrl = (type: string, bytes: string | Buffer) =>
 const unavailable = () =>
 	new IpcFailure('UNAVAILABLE', 'the avatar could not be saved. try again.');
 
+const isMissing = (error: unknown) =>
+	error instanceof Error && 'code' in error && error.code === 'ENOENT';
+
 const isPrivate = (info: Stats) =>
 	process.platform === 'win32' ||
 	((info.mode & 0o077) === 0 && info.uid === process.getuid?.());
@@ -147,7 +150,15 @@ export function createProfileService(
 
 	// Unlinking removes a link itself, never what it points to.
 	const removeAvatarFile = async () => {
-		await unlink(await avatarPath()).catch(() => undefined);
+		try {
+			await unlink(await avatarPath());
+		} catch (error) {
+			if (!isMissing(error))
+				throw new IpcFailure(
+					'UNAVAILABLE',
+					'your uploaded image could not be removed. try again.',
+				);
+		}
 	};
 
 	// Only the service's own partial writes, left behind if the app stopped mid-save.
@@ -188,7 +199,10 @@ export function createProfileService(
 			// Replaces the old file, or a link in its place, never a link's target.
 			await rename(partial, file);
 			placed = true;
-			const stored = profiles.update({avatarImage: true});
+			// Replacing an uploaded image is committed by the rename alone.
+			const stored = before.avatarImage
+				? before
+				: profiles.update({avatarImage: true});
 			avatarChanges++;
 			await removePartials(root);
 			return view(stored);
@@ -215,9 +229,10 @@ export function createProfileService(
 					attempt++
 				)
 					seed = newSeed();
+				// Removed first, so the store never says the image is gone while it is kept.
+				await removeAvatarFile();
 				const stored = profiles.update({avatarSeed: seed, avatarImage: false});
 				avatarChanges++;
-				await removeAvatarFile();
 				return view(stored);
 			}),
 		chooseAvatarImage: async () => {

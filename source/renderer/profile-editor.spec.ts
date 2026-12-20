@@ -12,8 +12,6 @@ const profile: LocalProfile = {
 };
 const loaded: ProfileState = {
 	profile,
-	loaded: true,
-	saving: false,
 	choosing: false,
 	error: null,
 	draftName: null,
@@ -102,13 +100,16 @@ test('DEC-59 an uploaded avatar is named as such and upload waits for an open pi
 		},
 	});
 	t.true(html.includes('alt="your uploaded avatar"'));
-	t.regex(html, /<button[^>]*disabled=""[^>]*>.*?upload image<\/button>/);
+	t.regex(
+		html,
+		/<button[^>]*aria-disabled="true"[^>]*>.*?upload image<\/button>/,
+	);
+	t.notRegex(html, /<button[^>]* disabled=""/);
+	t.false(render().includes('aria-disabled'));
 });
 
 test('DEC-59 the editor shows loading, then any error, before the profile arrives', t => {
-	t.true(
-		render({profile: null, loaded: false}).includes('loading your profile…'),
-	);
+	t.true(render({profile: null}).includes('loading your profile…'));
 	const failed = render({
 		profile: null,
 		error: 'your profile could not be read.',

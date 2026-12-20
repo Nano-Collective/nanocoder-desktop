@@ -88,7 +88,10 @@ export function ProfileEditor({
 						height={42}
 						draggable={false}
 					/>
-					<Button onClick={onUpload} disabled={state.choosing}>
+					<Button
+						onClick={onUpload}
+						aria-disabled={state.choosing || undefined}
+					>
 						<Icon name="upload" />
 						upload image
 					</Button>

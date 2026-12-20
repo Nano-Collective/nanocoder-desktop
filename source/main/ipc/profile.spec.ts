@@ -86,6 +86,7 @@ test('DEC-59 profile requests take no paths, files or extra fields', async t => 
 		['update', {name: ''}],
 		['update', {name: '   '}],
 		['update', {name: 'x'.repeat(65)}],
+		['update', {name: 'x'.repeat(1_000_000)}],
 		['update', {name: 'Ada\nLovelace'}],
 		['update', {name: 'Ada\u0007'}],
 		['update', {name: 'Ada\uDC00'}],

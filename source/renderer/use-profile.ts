@@ -6,8 +6,6 @@ import {
 
 const offline: ProfileState = {
 	profile: null,
-	loaded: false,
-	saving: false,
 	choosing: false,
 	error: null,
 	draftName: null,
