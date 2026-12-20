@@ -1,17 +1,7 @@
 import * as React from 'react';
 import logoUrl from '@/renderer/assets/nano-collective-avatar.png';
 import {Dropdown} from '@/renderer/dropdown';
-import {
-	glowField,
-	HALFTONE_CELL,
-	HALFTONE_STILL_TIME,
-	type HalftonePalette,
-	halftonePalette,
-	parseColour,
-	placeGlyph,
-	quietField,
-	renderFrame,
-} from '@/renderer/halftone';
+import {Crosshairs, Halftone} from '@/renderer/halftone-canvas';
 import {Icon} from '@/renderer/icons';
 import {
 	advancesOnEnter,
@@ -37,8 +27,6 @@ import type {DefaultMode} from '@/shared/ipc';
 import {PROFILE_ROLES} from '@/shared/profile';
 
 const THEMES: readonly ThemeChoice[] = ['dark', 'light', 'system'];
-// About fifteen frames a second is enough for a slow glow.
-const FRAME_INTERVAL = 66;
 
 /** Shows the first-run steps instead of the workspace until they are finished or skipped. */
 export function FirstRun({children}: {children: React.ReactNode}) {
@@ -75,156 +63,6 @@ export function FirstRun({children}: {children: React.ReactNode}) {
 	if (phase === 'onboarding')
 		return <Onboarding onDone={() => setPhase('workspace')} />;
 	return <>{children}</>;
-}
-
-function prefersReducedMotion(): boolean {
-	return (
-		typeof window.matchMedia === 'function' &&
-		window.matchMedia('(prefers-reduced-motion: reduce)').matches
-	);
-}
-
-// Null when a token cannot be read, and then the decorative background stays bare.
-function readPalette(): HalftonePalette | null {
-	const style = getComputedStyle(document.documentElement);
-	const read = (name: string) => parseColour(style.getPropertyValue(name));
-	const surface = read('--colors-surface');
-	const surfaceElevated = read('--colors-surface-elevated');
-	const primarySoft = read('--colors-primary-soft');
-	const primary = read('--colors-primary');
-	const onSurface = read('--colors-on-surface');
-	if (!surface || !surfaceElevated || !primarySoft || !primary || !onSurface)
-		return null;
-	return halftonePalette(
-		{surface, surfaceElevated, primarySoft, primary, onSurface},
-		document.documentElement.dataset.theme === 'light',
-	);
-}
-
-function Halftone({quiet}: {quiet: React.RefObject<HTMLElement | null>}) {
-	const canvas = React.useRef<HTMLCanvasElement>(null);
-	const [still, setStill] = React.useState(prefersReducedMotion);
-	React.useEffect(() => {
-		if (typeof window.matchMedia !== 'function') return;
-		const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-		const change = () => setStill(media.matches);
-		media.addEventListener('change', change);
-		return () => media.removeEventListener('change', change);
-	}, []);
-
-	React.useEffect(() => {
-		const element = canvas.current;
-		const host = element?.parentElement;
-		const context = element?.getContext('2d');
-		if (!element || !host || !context) return;
-		let palette = readPalette();
-		let grid: {
-			cols: number;
-			rows: number;
-			block: number;
-			glow: Float32Array;
-			field: Float32Array;
-			image: ImageData;
-		} | null = null;
-		const draw = (time: number) => {
-			if (!grid || !palette) return;
-			renderFrame(
-				grid.image.data,
-				grid.field,
-				grid.cols,
-				grid.rows,
-				grid.block,
-				palette,
-				still ? HALFTONE_STILL_TIME : time,
-			);
-			context.putImageData(grid.image, 0, 0);
-		};
-		const quieten = () => {
-			if (!grid) return;
-			grid.field = grid.glow.slice();
-			const box = quiet.current?.getBoundingClientRect();
-			const origin = host.getBoundingClientRect();
-			quietField(
-				grid.field,
-				grid.cols,
-				grid.rows,
-				box
-					? {
-							left: (box.left - origin.left) / HALFTONE_CELL,
-							top: (box.top - origin.top) / HALFTONE_CELL,
-							right: (box.right - origin.left) / HALFTONE_CELL,
-							bottom: (box.bottom - origin.top) / HALFTONE_CELL,
-						}
-					: null,
-				grid.block * 0.8,
-			);
-		};
-		const layout = () => {
-			const cols = Math.ceil(host.clientWidth / HALFTONE_CELL);
-			const rows = Math.ceil(host.clientHeight / HALFTONE_CELL);
-			if (cols === 0 || rows === 0) {
-				grid = null;
-				return;
-			}
-			if (!grid || grid.cols !== cols || grid.rows !== rows) {
-				element.width = cols;
-				element.height = rows;
-				element.style.width = `${cols * HALFTONE_CELL}px`;
-				element.style.height = `${rows * HALFTONE_CELL}px`;
-				const glow = glowField(cols, rows);
-				grid = {
-					cols,
-					rows,
-					block: placeGlyph(cols, rows).block,
-					glow,
-					field: glow,
-					image: context.createImageData(cols, rows),
-				};
-			}
-			quieten();
-			draw(performance.now());
-		};
-		const resize = new ResizeObserver(layout);
-		resize.observe(host);
-		if (quiet.current) resize.observe(quiet.current);
-		const scroller = quiet.current?.closest('.onboarding-scroll');
-		scroller?.addEventListener('scroll', layout, {passive: true});
-		const theme = new MutationObserver(() => {
-			palette = readPalette();
-			draw(performance.now());
-		});
-		theme.observe(document.documentElement, {
-			attributes: true,
-			attributeFilter: ['data-theme'],
-		});
-		layout();
-		let frame = 0;
-		let last = 0;
-		if (!still) {
-			const tick = (time: number) => {
-				frame = requestAnimationFrame(tick);
-				if (time - last < FRAME_INTERVAL) return;
-				last = time;
-				draw(time);
-			};
-			frame = requestAnimationFrame(tick);
-		}
-		return () => {
-			cancelAnimationFrame(frame);
-			resize.disconnect();
-			theme.disconnect();
-			scroller?.removeEventListener('scroll', layout);
-		};
-	}, [still, quiet]);
-
-	return (
-		<canvas
-			ref={canvas}
-			className="onboarding-halftone"
-			aria-hidden="true"
-			data-motion={still ? 'still' : 'live'}
-		/>
-	);
 }
 
 function Segmented<T extends string>({
@@ -705,6 +543,7 @@ function Onboarding({onDone}: {onDone(): void}) {
 	const [version, setVersion] = React.useState<string | null>(null);
 	const profile = useOnboardingProfile();
 	const content = React.useRef<HTMLDivElement>(null);
+	const quiet = React.useMemo(() => [content], []);
 	const form = React.useRef<HTMLFormElement>(null);
 	const leavingRef = React.useRef(false);
 	const mac = navigator.platform.startsWith('Mac');
@@ -755,23 +594,8 @@ function Onboarding({onDone}: {onDone(): void}) {
 
 	return (
 		<main className="onboarding" aria-label="set up Nanocoder Desktop">
-			<Halftone quiet={content} />
-			<span
-				className="onboarding-cross onboarding-cross--tl"
-				aria-hidden="true"
-			/>
-			<span
-				className="onboarding-cross onboarding-cross--tr"
-				aria-hidden="true"
-			/>
-			<span
-				className="onboarding-cross onboarding-cross--bl"
-				aria-hidden="true"
-			/>
-			<span
-				className="onboarding-cross onboarding-cross--br"
-				aria-hidden="true"
-			/>
+			<Halftone className="onboarding-halftone" quiet={quiet} />
+			<Crosshairs />
 			<div
 				className="onboarding-progress"
 				role="progressbar"

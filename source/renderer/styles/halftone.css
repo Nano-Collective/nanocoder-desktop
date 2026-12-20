@@ -1,0 +1,55 @@
+.halftone {
+	position: absolute;
+	top: 0;
+	left: 0;
+	image-rendering: pixelated;
+	pointer-events: none;
+}
+
+.halftone-cross {
+	position: absolute;
+	width: 24px;
+	height: 24px;
+	pointer-events: none;
+}
+
+.halftone-cross::before,
+.halftone-cross::after {
+	position: absolute;
+	content: "";
+	background: var(--colors-stroke);
+}
+
+.halftone-cross::before {
+	top: 50%;
+	left: 0;
+	width: 100%;
+	height: 1px;
+}
+
+.halftone-cross::after {
+	top: 0;
+	left: 50%;
+	width: 1px;
+	height: 100%;
+}
+
+.halftone-cross--tl {
+	top: 24px;
+	left: 24px;
+}
+
+.halftone-cross--tr {
+	top: 24px;
+	right: 24px;
+}
+
+.halftone-cross--bl {
+	bottom: 24px;
+	left: 24px;
+}
+
+.halftone-cross--br {
+	right: 24px;
+	bottom: 24px;
+}

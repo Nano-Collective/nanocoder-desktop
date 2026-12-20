@@ -6,62 +6,6 @@
 	color: var(--colors-on-surface);
 }
 
-.onboarding-halftone {
-	position: absolute;
-	top: 0;
-	left: 0;
-	image-rendering: pixelated;
-	pointer-events: none;
-}
-
-.onboarding-cross {
-	position: absolute;
-	width: 24px;
-	height: 24px;
-	pointer-events: none;
-}
-
-.onboarding-cross::before,
-.onboarding-cross::after {
-	position: absolute;
-	content: "";
-	background: var(--colors-stroke);
-}
-
-.onboarding-cross::before {
-	top: 50%;
-	left: 0;
-	width: 100%;
-	height: 1px;
-}
-
-.onboarding-cross::after {
-	top: 0;
-	left: 50%;
-	width: 1px;
-	height: 100%;
-}
-
-.onboarding-cross--tl {
-	top: 24px;
-	left: 24px;
-}
-
-.onboarding-cross--tr {
-	top: 24px;
-	right: 24px;
-}
-
-.onboarding-cross--bl {
-	bottom: 24px;
-	left: 24px;
-}
-
-.onboarding-cross--br {
-	right: 24px;
-	bottom: 24px;
-}
-
 .onboarding-progress {
 	position: absolute;
 	top: 36px;
