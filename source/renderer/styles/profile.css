@@ -1,0 +1,98 @@
+.profile-editor {
+	display: grid;
+	max-width: 640px;
+}
+
+.profile-editor > .settings-alert,
+.profile-editor > .settings-note {
+	margin: var(--spacing-lg) 0 0;
+}
+
+.profile-row {
+	display: grid;
+	grid-template-columns: 140px minmax(0, 1fr);
+	align-items: center;
+	gap: var(--spacing-md);
+	padding: var(--spacing-lg) 0;
+	border-top: 1px solid var(--colors-stroke-soft);
+}
+
+.profile-row:last-of-type {
+	border-bottom: 1px solid var(--colors-stroke-soft);
+}
+
+.profile-label {
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-body-md-font-size);
+}
+
+.profile-field {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--spacing-md);
+	min-width: 0;
+	margin: 0;
+}
+
+.profile-field > .settings-alert,
+.profile-field > .settings-note {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+.profile-avatar {
+	box-sizing: border-box;
+	flex: none;
+	width: 42px;
+	height: 42px;
+	border: 1px solid var(--colors-stroke);
+	border-radius: var(--rounded-md);
+	background: var(--colors-surface-panel);
+	object-fit: cover;
+	image-rendering: pixelated;
+}
+
+.profile-field .ui-button {
+	gap: var(--spacing-sm);
+}
+
+.profile-name {
+	flex: 0 1 260px;
+}
+
+.profile-roles {
+	display: inline-flex;
+	border: 1px solid var(--colors-stroke);
+	border-radius: var(--rounded-md);
+	overflow: hidden;
+}
+
+.profile-role {
+	min-height: 32px;
+	padding: var(--spacing-xs) var(--spacing-lg);
+	border: 0;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	font: inherit;
+	font-size: var(--typography-meta-font-size);
+	cursor: pointer;
+}
+
+.profile-role + .profile-role {
+	border-inline-start: 1px solid var(--colors-stroke);
+}
+
+.profile-role:hover {
+	color: var(--colors-on-surface);
+}
+
+.profile-role:focus-visible {
+	outline-offset: -2px;
+}
+
+.profile-role[aria-checked="true"] {
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+	box-shadow: inset 0 -2px 0 var(--colors-primary);
+}

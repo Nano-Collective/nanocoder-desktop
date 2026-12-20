@@ -162,8 +162,9 @@ test('the dialog is the shared shell with a close action and six section tabs', 
 			'role="tablist" aria-label="settings sections" aria-orientation="vertical"',
 		),
 	);
-	t.is(count(html, 'role="tab"'), 6);
+	t.is(count(html, 'role="tab"'), 7);
 	for (const name of [
+		'profile',
 		'appearance',
 		'browser',
 		'sessions',
@@ -175,6 +176,7 @@ test('the dialog is the shared shell with a close action and six section tabs', 
 });
 
 for (const section of [
+	'profile',
 	'appearance',
 	'browser',
 	'sessions',
@@ -198,7 +200,7 @@ for (const section of [
 		t.true(attrs?.includes('aria-selected="true"') ?? false);
 		t.true(attrs?.includes('tabindex="0"') ?? false);
 		t.true(html.includes(`<h2>${section}</h2>`));
-		t.is(count(html, 'tabindex="-1"'), section === 'appearance' ? 7 : 5);
+		t.is(count(html, 'tabindex="-1"'), section === 'appearance' ? 8 : 6);
 	});
 
 test('the dialog opens on appearance by default', t => {
@@ -652,6 +654,7 @@ test('capture leaves Tab navigation, cancels with Escape and ignores composing k
 
 test('no control is left without a name', t => {
 	for (const section of [
+		'profile',
 		'appearance',
 		'browser',
 		'sessions',
