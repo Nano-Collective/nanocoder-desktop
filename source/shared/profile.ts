@@ -8,7 +8,7 @@ export const PROFILE_ROLES = [
 ] as const;
 export type ProfileRole = (typeof PROFILE_ROLES)[number];
 
-export const MAX_PROFILE_NAME_LENGTH = 64;
+const MAX_PROFILE_NAME_LENGTH = 64;
 
 // What a chosen image may be before it is decoded, and what is kept of it.
 export const AVATAR_UPLOAD_MAX_BYTES = 5 * 1024 * 1024;

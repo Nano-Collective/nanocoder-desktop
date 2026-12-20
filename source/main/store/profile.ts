@@ -27,7 +27,7 @@ export const AVATAR_FILE_NAME =
 const AVATAR_SEED = /^[0-9a-f]{32}$/;
 
 // Already trimmed, so what is stored is exactly what was checked.
-export const localProfileName = z
+const localProfileName = z
 	.string()
 	.refine(value => value === value.trim() && !profileNameProblem(value));
 
