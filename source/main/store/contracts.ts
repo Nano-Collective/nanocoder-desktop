@@ -1,4 +1,5 @@
 import type {AgentRunRepository} from '@/main/store/agent-runs';
+import type {ProfileRepository} from '@/main/store/profile';
 import type {ThreadHistoryRepository} from '@/main/store/thread-execution-identities';
 import type {
 	DesktopSettings,
@@ -105,6 +106,7 @@ export interface DesktopStore {
 	threadHistory: ThreadHistoryRepository;
 	agentRuns: AgentRunRepository;
 	retention: RetentionRepository;
+	profile: ProfileRepository;
 	// Set when the database could not be read and was moved aside, so the user can be told.
 	recoveredFrom?: string;
 	close(): void;

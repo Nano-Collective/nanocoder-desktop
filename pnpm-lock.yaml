@@ -139,6 +139,9 @@ importers:
       lucide-react:
         specifier: 1.70.0
         version: 1.70.0(@types/react@19.3.0)(react@19.3.1)
+      palletface:
+        specifier: 1.0.0
+        version: 1.0.0
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -2847,6 +2850,10 @@ packages:
 
   package-manager-detector@1.9.0:
     resolution: {integrity: sha512-zAMfbta9nPA8AKkA4WdmNAT8R8s6Dk0/xwPsqNnRidMFcLo1YkLuPDTgs2f64XdzS8vbLNnoJ+uUIkgbz7oRHA==}
+
+  palletface@1.0.0:
+    resolution: {integrity: sha512-v9aBIE1o6Kw9+UMunhidRTeOPNcSq7zh6U7nDgresAnn+dq2l/QTcpNZ32NndSxaSU6yhluy460TNPMSNFKqbQ==}
+    engines: {node: '>=22'}
 
   parse-entities@4.0.2:
     resolution: {integrity: sha512-GG2AQYWoLgL877gQIKeRPGO1xF9+eG1ujIb5soS5gPvLQ1y2o8FL90w2QWNdf9I361Mpp7726c+lj3U0qK1uGw==}
@@ -6412,6 +6419,8 @@ snapshots:
       load-json-file: 7.0.1
 
   package-manager-detector@1.9.0: {}
+
+  palletface@1.0.0: {}
 
   parse-entities@4.0.2:
     dependencies:

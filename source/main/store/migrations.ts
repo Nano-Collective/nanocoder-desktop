@@ -16,6 +16,7 @@ import {scrubLegacyPromptPages} from '@/main/store/migrations/013-scrub-legacy-p
 import {keyboardBindingsSql} from '@/main/store/migrations/014-keyboard-bindings';
 import {showTokenUsageSql} from '@/main/store/migrations/015-show-token-usage';
 import {replayInterruptionSql} from '@/main/store/migrations/016-replay-interruption';
+import {localProfileSql} from '@/main/store/migrations/017-local-profile';
 
 export const migrations = [
 	{version: 1, sql: metadataSql},
@@ -34,6 +35,7 @@ export const migrations = [
 	{version: 14, sql: keyboardBindingsSql},
 	{version: 15, sql: showTokenUsageSql},
 	{version: 16, sql: replayInterruptionSql},
+	{version: 17, sql: localProfileSql},
 ] as const;
 
 export function transaction<T>(

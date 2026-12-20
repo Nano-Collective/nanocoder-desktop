@@ -9,6 +9,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {FILES_CHANNELS, type FilesEvent} from '@/shared/files';
 import {GIT_ACTION_CHANNEL} from '@/shared/git-actions';
 import {CHANNELS} from '@/shared/ipc';
+import {PROFILE_CHANNELS} from '@/shared/profile';
 import {projectEventForListener} from '@/shared/project-events';
 import {REVIEW_CHANNELS} from '@/shared/review';
 import {TERMINAL_CHANNELS, type TerminalEvent} from '@/shared/terminal';
@@ -47,6 +48,14 @@ const api: DesktopApi = {
 			ipcRenderer.on(FILES_CHANNELS.event, handler);
 			return () => ipcRenderer.removeListener(FILES_CHANNELS.event, handler);
 		},
+	},
+	profile: {
+		get: () => ipcRenderer.invoke(PROFILE_CHANNELS.get, {}),
+		update: patch => ipcRenderer.invoke(PROFILE_CHANNELS.update, patch),
+		randomiseAvatar: () =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.randomiseAvatar, {}),
+		chooseAvatarImage: () =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.chooseAvatarImage, {}),
 	},
 	review: {
 		status: request => ipcRenderer.invoke(REVIEW_CHANNELS.status, request),

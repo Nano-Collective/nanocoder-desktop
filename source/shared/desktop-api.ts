@@ -12,6 +12,7 @@ import type {
 	WorkspaceRequests,
 	WorkspaceValues,
 } from '@/shared/ipc';
+import type {ProfileApi} from '@/shared/profile';
 import type {ReviewApi} from '@/shared/review';
 import type {TerminalApi} from '@/shared/terminal';
 
@@ -27,6 +28,7 @@ export interface DesktopApi extends WorkspaceApi {
 	checkpoint: CheckpointApi;
 	composer: ComposerApi;
 	files: FilesApi;
+	profile: ProfileApi;
 	review: ReviewApi;
 	terminal: TerminalApi;
 	browser: BrowserApi;

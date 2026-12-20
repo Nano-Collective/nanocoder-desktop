@@ -46,6 +46,7 @@ import {Dictation, dictationSchema, recordEnglish} from '@/main/ipc/dictation';
 import {registerFilesHandlers} from '@/main/ipc/files';
 import {registerGitActions} from '@/main/ipc/git-actions';
 import {IpcFailure} from '@/main/ipc/handle-request';
+import {registerProfileHandlers} from '@/main/ipc/profile';
 import {registerHandler, registerSenderHandler} from '@/main/ipc/register';
 import {registerTerminalHandlers} from '@/main/ipc/terminal';
 import {registerWorkspaceHandlers} from '@/main/ipc/workspace';
@@ -59,6 +60,12 @@ import {bundledRuntimePaths, resolveNanocoder} from '@/main/nanocoder/runtime';
 import {createLookup} from '@/main/nanocoder/runtime-lookup';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import type {TrustRefusal} from '@/main/nanocoder/trust';
+import {
+	avatarDirectory,
+	nativeAvatarCodec,
+	pickAvatarImage,
+} from '@/main/profile/native-avatar';
+import {createProfileService} from '@/main/profile/profile-service';
 import {confirmProjectTrust} from '@/main/projects/project-consent';
 import {
 	createProjectService,
@@ -924,6 +931,17 @@ export function registerIpcHandlers(
 		watchRenderer(window.webContents);
 	registerWorkspaceHandlers(registerHandler, allowedOrigins, workspaceServices);
 	registerComposerHandlers(registerHandler, allowedOrigins, composerState);
+	registerProfileHandlers(
+		registerHandler,
+		allowedOrigins,
+		services.store &&
+			createProfileService({
+				profiles: services.store.profile,
+				directory: avatarDirectory(),
+				pickImage: pickAvatarImage,
+				codec: nativeAvatarCodec,
+			}),
+	);
 	registerHandler(
 		CHANNELS.checkpoint,
 		checkpointSchema,
