@@ -44,11 +44,13 @@ export function Halftone({
 	className,
 	quiet,
 	still: alwaysStill = false,
+	strength = 1,
 }: {
 	className: string;
 	quiet: readonly React.RefObject<HTMLElement | null>[];
 	// One frame and no animation, whatever the motion preference.
 	still?: boolean;
+	strength?: number;
 }) {
 	const canvas = React.useRef<HTMLCanvasElement>(null);
 	const [reduced, setReduced] = React.useState(prefersReducedMotion);
@@ -121,7 +123,7 @@ export function Halftone({
 				element.height = rows;
 				element.style.width = `${cols * HALFTONE_CELL}px`;
 				element.style.height = `${rows * HALFTONE_CELL}px`;
-				const glow = glowField(cols, rows);
+				const glow = glowField(cols, rows, strength);
 				grid = {
 					cols,
 					rows,
@@ -168,7 +170,7 @@ export function Halftone({
 			theme.disconnect();
 			scope?.removeEventListener('scroll', layout, {capture: true});
 		};
-	}, [still, quiet]);
+	}, [still, quiet, strength]);
 
 	return (
 		<canvas

@@ -90,6 +90,19 @@ test('the glow is strongest on the strokes and fades to nothing far from them', 
 	t.true(field.every(value => value >= 0 && value <= 1));
 });
 
+test('a faint glow keeps the shape of the full one below the pale core', t => {
+	const cols = 200;
+	const rows = 120;
+	const full = glowField(cols, rows);
+	const faint = glowField(cols, rows, 0.45);
+	t.true(
+		faint.every((value, index) => Math.abs(value - full[index] * 0.45) < 1e-6),
+	);
+	for (let y = 0; y < rows; y++)
+		for (let x = 0; x < cols; x++)
+			t.true(ditherLevel(faint[y * cols + x], 4, x, y) <= 2);
+});
+
 test('the quiet area keeps only the two darkest levels behind the content', t => {
 	const cols = 200;
 	const rows = 120;

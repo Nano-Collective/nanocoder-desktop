@@ -10,6 +10,8 @@ const STRIP_PROVIDERS = [
 	'openai',
 	'groq',
 ] as const;
+// Below the pale core, so the mark stays behind the work rather than greeting it.
+const STAGE_GLOW = 0.45;
 
 /** The still backdrop behind an empty thread, and a way to connect a provider while none exists. */
 export function ArrivalStage({
@@ -29,7 +31,12 @@ export function ArrivalStage({
 	return (
 		<>
 			<div className="arrival-backdrop" aria-hidden="true">
-				<Halftone className="arrival-halftone" quiet={quiet} still />
+				<Halftone
+					className="arrival-halftone"
+					quiet={quiet}
+					still
+					strength={STAGE_GLOW}
+				/>
 				<Crosshairs />
 			</div>
 			{onAddProvider && (

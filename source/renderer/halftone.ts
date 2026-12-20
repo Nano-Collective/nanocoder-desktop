@@ -109,8 +109,12 @@ export function glyphMask(
 	return mask;
 }
 
-/** Glow strength per cell from 0 to 1: a soft core on the strokes and a wide halo around them. */
-export function glowField(cols: number, rows: number): Float32Array {
+/** Glow strength per cell from 0 to strength: a soft core on the strokes and a wide halo around them. */
+export function glowField(
+	cols: number,
+	rows: number,
+	strength = 1,
+): Float32Array {
 	const placement = placeGlyph(cols, rows);
 	const mask = glyphMask(cols, rows, placement);
 	const core = blurField(
@@ -129,7 +133,8 @@ export function glowField(cols: number, rows: number): Float32Array {
 	);
 	const field = new Float32Array(mask.length);
 	for (let index = 0; index < field.length; index++)
-		field[index] = Math.min(1, core[index] * 0.62 + halo[index] * 0.72);
+		field[index] =
+			Math.min(1, core[index] * 0.62 + halo[index] * 0.72) * strength;
 	return field;
 }
 

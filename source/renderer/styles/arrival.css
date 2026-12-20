@@ -10,12 +10,14 @@
 }
 
 .shell-stage {
+	container-type: inline-size;
 	display: flex;
 	flex: 1 1 0;
 	flex-direction: column;
 	align-items: center;
 	justify-content: flex-end;
-	padding: var(--spacing-xxl) var(--spacing-stream-padding) 22px;
+	/* Vertical padding here would count towards the stage's share and push the composer up. */
+	padding: 0 var(--spacing-stream-padding);
 }
 
 .arrival-backdrop {
@@ -56,6 +58,7 @@
 	justify-content: center;
 	gap: var(--spacing-md) var(--spacing-xl);
 	max-width: 100%;
+	margin-block: var(--spacing-xxl);
 	padding: var(--spacing-sm) var(--spacing-lg);
 	border: 0;
 	border-radius: var(--rounded-lg);
@@ -79,6 +82,17 @@
 .provider-strip-copy {
 	display: grid;
 	min-width: 0;
+	padding-left: var(--spacing-xl);
+	border-left: 1px solid var(--colors-stroke);
+}
+
+/* Below this width the marks wrap above the copy, so the divider would stand alone. */
+@container (max-width: 440px) {
+	.provider-strip-copy {
+		padding-left: 0;
+		border-left: 0;
+		text-align: center;
+	}
 }
 
 .provider-strip-title {

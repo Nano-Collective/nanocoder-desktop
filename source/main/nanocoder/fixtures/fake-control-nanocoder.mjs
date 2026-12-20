@@ -5,7 +5,9 @@ let scenario = '';
 try {
 	scenario = readFileSync('.fake-nanocoder', 'utf8').trim();
 } catch {}
-const wizard = scenario === 'wizard';
+const wizard = scenario === 'wizard' || scenario === 'wizard-empty';
+// Like Nanocoder with graphical setup and no provider configured yet.
+const noProviders = scenario === 'wizard-empty';
 let nextSession = 0;
 let provider = 'a';
 let model = 'old';
@@ -210,11 +212,15 @@ createInterface({input: process.stdin}).on('line', line => {
 		added.set(params.preset, [params.model]);
 		send({id, result: {added: params.preset}});
 	} else if (method === '_nanocoder/models/list' && startModels) {
-		const name = params?.provider ?? 'a';
+		if (noProviders && !added.size) {
+			send({id, result: {needsProvider: true}});
+			return;
+		}
+		const name = params?.provider ?? (noProviders ? [...added.keys()][0] : 'a');
 		send({
 			id,
 			result: {
-				providers: ['a', 'b', ...added.keys()],
+				providers: [...(noProviders ? [] : ['a', 'b']), ...added.keys()],
 				provider: name,
 				model: modelsFor(name)[0],
 				models: modelsFor(name),
