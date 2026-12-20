@@ -73,7 +73,7 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | `setting` | `key` text primary key, `value` JSON | | Added (`DATA-09`). |
 | `schema_migration` | `version` integer primary key, `applied_at` | | Added (`DATA-03`). |
 | `ui_state` | `id` integer primary key (always 1), `value` JSON | | Added: one bounded, allowlisted UI-state object (`DATA-10`), not drafts or conversation data. |
-| `local_profile` | `id` integer primary key (always 1), `name`, `role`, `avatar_seed`, `avatar_file` | text | Added (`DEC-59`): the one local profile. `avatar_file` is a file name the app generated, never a path. |
+| `local_profile` | `id` integer primary key (always 1), `name`, `role`, `avatar_seed`, `avatar_image` | text / integer | Added (`DEC-59`): the one local profile. `avatar_image` only says whether the user's own image is in use; the table holds no path or image. |
 
 ## Indexes
 
@@ -105,7 +105,7 @@ Suggestion (not discussed):
 | `project.canonical_root` | Reveals local folder names | Local only; never sent anywhere. |
 | `setting` | Must never hold secrets | Schema check refuses keys that look like credentials. |
 | `local_profile.name` | Yes: the name the user chose | Local only, never logged or sent anywhere. No accounts or sync (`DEC-59`). |
-| `local_profile.avatar_file` | Names the user's own image | The image is a 256 pixel PNG copy in the app's data folder, never in SQLite. The old copy is deleted when the avatar changes. |
+| `local_profile.avatar_image` | Says the user's own image is in use | The image is one 256 pixel PNG copy, `profile-avatar.png` in the app's data folder, never in SQLite. A new image replaces it and randomise deletes it. |
 
 ## What is never stored
 
@@ -164,9 +164,9 @@ Tests cover real commit failure, malformed staged prefixes, stale callbacks, rem
 
 ### Local profile (`DEC-59`)
 
-`DesktopStore.profile` holds one row. `CHECK` constraints limit the name to 1 to 64 characters, the role to the four allowed values, the seed to 32 hexadecimal characters and the avatar file to the `avatar-<uuid>.png` shape, and the repository checks the same values with `zod` before writing. A deleted row is recreated empty instead of failing.
+`DesktopStore.profile` holds one row. `CHECK` constraints limit the name to 1 to 64 characters, the role to the four allowed values, the seed to 32 hexadecimal characters and the image flag to 0 or 1, and the repository checks the same values with `zod` before writing. A deleted row is recreated empty instead of failing.
 
-`window.desktop.profile` offers `get`, `update` (name and role only), `randomiseAvatar` and `chooseAvatarImage`. The renderer never sends a path or image bytes: main opens its own native picker, reads at most 5 MB from a regular file, checks the PNG or JPEG header for 32 to 4,096 pixels a side, decodes it with Electron, and writes the centre square as a 256 pixel PNG with owner-only permissions into `userData/profile-avatar`. A stored avatar that is a link, too large or not that PNG falls back to the generated one. Profile values and image paths are never logged.
+`window.desktop.profile` offers `get`, `update` (name and role only), `randomiseAvatar` and `chooseAvatarImage`. The renderer never sends a path or image bytes: main opens its own native picker, reads at most 5 MB from a regular file (the file it checked, opened without blocking or following links), checks the PNG or JPEG header for 32 to 4,096 pixels a side, decodes it with Electron, and writes the centre square as a 256 pixel PNG with owner-only permissions to `userData/profile-avatar.png`, through a new file renamed into place. The stored file is read only when it is a private regular file with one link and a complete, valid 256 pixel PNG; anything else falls back to the generated avatar. An upload that a later randomise overtakes is dropped, and randomise always picks a seed whose artwork differs from the current one. Profile values and image paths are never logged.
 
 ## Browser partition
 

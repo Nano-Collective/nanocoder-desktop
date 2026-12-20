@@ -1,16 +1,10 @@
-import path from 'node:path';
 import {
-	app,
 	BrowserWindow,
 	dialog,
 	nativeImage,
 	type OpenDialogOptions,
 } from 'electron';
 import type {AvatarCodec} from '@/main/profile/profile-service';
-
-export function avatarDirectory(): string {
-	return path.join(app.getPath('userData'), 'profile-avatar');
-}
 
 // Looked up at call time, so end-to-end tests can stand in for the native picker.
 export async function pickAvatarImage(): Promise<string | null> {

@@ -32,6 +32,8 @@ export class ProfileController {
 	#sequence = 0;
 	#applied = 0;
 	#pending = 0;
+	// The name sent and not answered yet, so a quick correction is still sent.
+	#nameInFlight: string | undefined;
 
 	constructor(api: ProfileApi) {
 		this.#api = api;
@@ -70,14 +72,20 @@ export class ProfileController {
 			return false;
 		}
 		const name = draft.trim();
-		if (name === this.#state.profile?.name) {
+		if (name === (this.#nameInFlight ?? this.#state.profile?.name)) {
 			this.#set({draftName: null});
 			return true;
 		}
-		const saved = await this.#change(() => this.#api.update({name}));
-		// Text typed while the save was running stays in the field.
-		if (saved && this.#state.draftName === draft) this.#set({draftName: null});
-		return saved;
+		this.#nameInFlight = name;
+		try {
+			const saved = await this.#change(() => this.#api.update({name}));
+			// Text typed while the save was running stays in the field.
+			if (saved && this.#state.draftName === draft)
+				this.#set({draftName: null});
+			return saved;
+		} finally {
+			if (this.#nameInFlight === name) this.#nameInFlight = undefined;
+		}
 	}
 
 	setRole(role: ProfileRole | null): Promise<boolean> {

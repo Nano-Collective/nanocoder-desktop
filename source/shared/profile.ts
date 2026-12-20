@@ -70,7 +70,8 @@ const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
 export function profileNameProblem(raw: string): string | null {
 	const name = raw.trim();
 	if (!name) return 'enter a name.';
-	if (name.length > MAX_PROFILE_NAME_LENGTH)
+	// Counted in characters, as SQLite's length() does, not UTF-16 units.
+	if ([...name].length > MAX_PROFILE_NAME_LENGTH)
 		return `use ${MAX_PROFILE_NAME_LENGTH} characters or fewer.`;
 	if (UNSAFE_NAME_CHARACTERS.test(name))
 		return 'remove line breaks and control characters.';

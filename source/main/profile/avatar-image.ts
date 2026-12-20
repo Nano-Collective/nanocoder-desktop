@@ -1,3 +1,4 @@
+import {crc32, inflateSync} from 'node:zlib';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	AVATAR_MAX_SIDE,
@@ -104,13 +105,64 @@ export function inspectAvatarImage(bytes: Uint8Array): AvatarImageInfo {
 	return info;
 }
 
-/** True only for the square PNG the app itself writes. */
+/** True only for a complete, well-formed 256 pixel square PNG like the one the app writes. */
 export function isStoredAvatarPng(bytes: Uint8Array): boolean {
 	if (bytes.length > AVATAR_STORED_MAX_BYTES || !isPng(bytes)) return false;
+	const view = viewOf(bytes);
+	const data: Uint8Array[] = [];
+	let header: DataView | undefined;
+	let previous = '';
+	let ended = false;
+	let offset = PNG_SIGNATURE.length;
+	while (offset < bytes.length) {
+		if (ended || offset + 12 > bytes.length) return false;
+		const length = view.getUint32(offset);
+		const end = offset + 12 + length;
+		if (end > bytes.length) return false;
+		const type = String.fromCharCode(...bytes.subarray(offset + 4, offset + 8));
+		const body = bytes.subarray(offset + 8, offset + 8 + length);
+		if (
+			!/^[A-Za-z]{4}$/.test(type) ||
+			crc32(bytes.subarray(offset + 4, offset + 8 + length)) !==
+				view.getUint32(offset + 8 + length)
+		)
+			return false;
+		if (!header) {
+			if (type !== 'IHDR' || length !== 13) return false;
+			header = viewOf(body);
+		} else if (type === 'IDAT') {
+			if (data.length > 0 && previous !== 'IDAT') return false;
+			data.push(body);
+		} else if (type === 'IEND') {
+			if (length !== 0 || data.length === 0) return false;
+			ended = true;
+		} else if (/^[A-Z]/.test(type)) return false;
+		previous = type;
+		offset = end;
+	}
+	if (!ended || !header) return false;
+	const colourType = header.getUint8(9);
+	const channels = colourType === 2 ? 3 : colourType === 6 ? 4 : undefined;
+	if (
+		header.getUint32(0) !== AVATAR_STORED_SIDE ||
+		header.getUint32(4) !== AVATAR_STORED_SIDE ||
+		header.getUint8(8) !== 8 ||
+		channels === undefined ||
+		header.getUint8(10) !== 0 ||
+		header.getUint8(11) !== 0 ||
+		header.getUint8(12) !== 0
+	)
+		return false;
+	const rowLength = 1 + AVATAR_STORED_SIDE * channels;
+	const expected = rowLength * AVATAR_STORED_SIDE;
+	let pixels: Buffer;
 	try {
-		const {width, height} = pngSize(bytes);
-		return width === AVATAR_STORED_SIDE && height === AVATAR_STORED_SIDE;
+		pixels = inflateSync(Buffer.concat(data), {maxOutputLength: expected});
 	} catch {
 		return false;
 	}
+	if (pixels.length !== expected) return false;
+	for (let row = 0; row < expected; row += rowLength)
+		if (pixels[row] > 4) return false;
+	return true;
 }

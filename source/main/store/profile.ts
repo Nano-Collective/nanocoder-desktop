@@ -13,8 +13,8 @@ export interface StoredProfile {
 	name: string | null;
 	role: ProfileRole | null;
 	avatarSeed: string;
-	// A file name inside the app's avatar folder, never a path.
-	avatarFile: string | null;
+	// The image itself is a fixed file in the app's data folder, never in SQLite.
+	avatarImage: boolean;
 }
 
 export interface ProfileRepository {
@@ -22,8 +22,6 @@ export interface ProfileRepository {
 	update(patch: Partial<StoredProfile>): StoredProfile;
 }
 
-export const AVATAR_FILE_NAME =
-	/^avatar-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.png$/;
 const AVATAR_SEED = /^[0-9a-f]{32}$/;
 
 // Already trimmed, so what is stored is exactly what was checked.
@@ -35,7 +33,7 @@ const storedProfileSchema = z.strictObject({
 	name: localProfileName.nullable(),
 	role: z.enum(PROFILE_ROLES).nullable(),
 	avatarSeed: z.string().regex(AVATAR_SEED),
-	avatarFile: z.string().regex(AVATAR_FILE_NAME).nullable(),
+	avatarImage: z.boolean(),
 });
 const profilePatchSchema = storedProfileSchema.partial();
 
@@ -49,12 +47,15 @@ export function profileRepository(database: SqlDatabase): ProfileRepository {
 			name: row.name,
 			role: row.role,
 			avatarSeed: row.avatar_seed,
-			avatarFile: row.avatar_file,
+			avatarImage:
+				row.avatar_image === 0 || row.avatar_image === 1
+					? row.avatar_image === 1
+					: row.avatar_image,
 		});
 	const read = () => {
 		const row = database
 			.prepare(
-				'SELECT name, role, avatar_seed, avatar_file FROM local_profile WHERE id = 1',
+				'SELECT name, role, avatar_seed, avatar_image FROM local_profile WHERE id = 1',
 			)
 			.get();
 		return row && fromRow(row);
@@ -81,9 +82,9 @@ export function profileRepository(database: SqlDatabase): ProfileRepository {
 				});
 				database
 					.prepare(
-						'UPDATE local_profile SET name = ?, role = ?, avatar_seed = ?, avatar_file = ? WHERE id = 1',
+						'UPDATE local_profile SET name = ?, role = ?, avatar_seed = ?, avatar_image = ? WHERE id = 1',
 					)
-					.run(next.name, next.role, next.avatarSeed, next.avatarFile);
+					.run(next.name, next.role, next.avatarSeed, next.avatarImage ? 1 : 0);
 				return next;
 			}),
 	};

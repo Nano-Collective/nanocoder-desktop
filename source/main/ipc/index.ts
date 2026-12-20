@@ -60,11 +60,7 @@ import {bundledRuntimePaths, resolveNanocoder} from '@/main/nanocoder/runtime';
 import {createLookup} from '@/main/nanocoder/runtime-lookup';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import type {TrustRefusal} from '@/main/nanocoder/trust';
-import {
-	avatarDirectory,
-	nativeAvatarCodec,
-	pickAvatarImage,
-} from '@/main/profile/native-avatar';
+import {nativeAvatarCodec, pickAvatarImage} from '@/main/profile/native-avatar';
 import {createProfileService} from '@/main/profile/profile-service';
 import {confirmProjectTrust} from '@/main/projects/project-consent';
 import {
@@ -937,7 +933,7 @@ export function registerIpcHandlers(
 		services.store &&
 			createProfileService({
 				profiles: services.store.profile,
-				directory: avatarDirectory(),
+				folder: app.getPath('userData'),
 				pickImage: pickAvatarImage,
 				codec: nativeAvatarCodec,
 			}),

@@ -30,7 +30,9 @@ let page: Page;
 let output = '';
 
 const userData = () => path.join(work, 'profile');
-const avatarFolder = () => path.join(userData(), 'profile-avatar');
+const avatarFile = () => path.join(userData(), 'profile-avatar.png');
+const avatarFiles = () =>
+	readdirSync(userData()).filter(name => name.startsWith('profile-avatar'));
 const desktop = (target: Page) =>
 	target.evaluate(() =>
 		(window as unknown as {desktop: DesktopApi}).desktop.profile.get(),
@@ -229,9 +231,13 @@ test('name and role are checked, saved and editable with the keyboard', async ()
 	const other = roles.getByRole('radio', {name: 'other'});
 	await expect(other).toBeFocused();
 	await expect(other).toHaveAttribute('aria-checked', 'true');
-	await dialog.getByRole('button', {name: 'clear role'}).click();
+	await dialog.getByRole('button', {name: 'clear role'}).focus();
+	await page.keyboard.press('Enter');
 	await expect(roles.getByRole('radio', {checked: true})).toHaveCount(0);
-	await roles.getByRole('radio', {name: 'engineer'}).click();
+	const engineer = roles.getByRole('radio', {name: 'engineer'});
+	await expect(engineer).toBeFocused();
+	await page.keyboard.press('Space');
+	await expect(engineer).toHaveAttribute('aria-checked', 'true');
 	await expect
 		.poll(async () => desktop(page))
 		.toMatchObject({
@@ -254,14 +260,10 @@ test('an uploaded image becomes a private 256 pixel square PNG, and bad files ar
 		'base64',
 	);
 	expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([256, 256]);
-	const [first, ...others] = readdirSync(avatarFolder());
-	expect(others).toEqual([]);
-	expect(first).toMatch(/^avatar-[0-9a-f-]{36}\.png$/);
-	expect(readFileSync(path.join(avatarFolder(), first)).equals(png)).toBe(true);
-	if (process.platform !== 'win32') {
-		expect(statSync(avatarFolder()).mode & 0o777).toBe(0o700);
-		expect(statSync(path.join(avatarFolder(), first)).mode & 0o777).toBe(0o600);
-	}
+	expect(avatarFiles()).toEqual(['profile-avatar.png']);
+	expect(readFileSync(avatarFile()).equals(png)).toBe(true);
+	if (process.platform !== 'win32')
+		expect(statSync(avatarFile()).mode & 0o777).toBe(0o600);
 
 	const large = Buffer.alloc(5 * 1024 * 1024 + 1);
 	quarteredPng(64, 64).copy(large);
@@ -286,12 +288,13 @@ test('an uploaded image becomes a private 256 pixel square PNG, and bad files ar
 			`data:image/png;base64,${png.toString('base64')}`,
 		);
 	}
-	expect(readdirSync(avatarFolder())).toEqual([first]);
+	expect(avatarFiles()).toEqual(['profile-avatar.png']);
+	expect(readFileSync(avatarFile()).equals(png)).toBe(true);
 
 	await pick(null);
 	await dialog.getByRole('button', {name: 'upload image'}).click();
 	await expect(dialog.getByRole('alert')).toHaveCount(0);
-	expect(readdirSync(avatarFolder())).toEqual([first]);
+	expect(readFileSync(avatarFile()).equals(png)).toBe(true);
 
 	const jpeg = await app.evaluate(
 		({nativeImage}, source) =>
@@ -307,12 +310,27 @@ test('an uploaded image becomes a private 256 pixel square PNG, and bad files ar
 		'src',
 		`data:image/png;base64,${png.toString('base64')}`,
 	);
-	const replaced = readdirSync(avatarFolder());
-	expect(replaced).toHaveLength(1);
-	expect(replaced[0]).not.toBe(first);
+	expect(avatarFiles()).toEqual(['profile-avatar.png']);
+	expect(readFileSync(avatarFile()).equals(png)).toBe(false);
 });
 
 test('the profile survives a restart and never reaches the app output', async () => {
+	await page.evaluate(
+		name =>
+			(window as unknown as {desktop: DesktopApi}).desktop.profile.update({
+				name,
+				role: 'engineer',
+			}),
+		NAME,
+	);
+	await pick(file('restart.png', quarteredPng(96, 96)));
+	expect(
+		await page.evaluate(() =>
+			(
+				window as unknown as {desktop: DesktopApi}
+			).desktop.profile.chooseAvatarImage(),
+		),
+	).toMatchObject({ok: true, value: {avatar: {kind: 'image'}}});
 	const before = await desktop(page);
 	expect(before).toMatchObject({
 		ok: true,
@@ -335,9 +353,10 @@ test('the profile survives a restart and never reaches the app output', async ()
 	await expect(
 		dialog.getByRole('img', {name: 'your uploaded avatar'}),
 	).toBeVisible();
-	expect(await page.content()).not.toContain('profile-avatar/');
+	expect(await page.content()).not.toContain('profile-avatar.png');
 	await app.close();
 	expect(output).not.toContain(NAME);
 	expect(output).not.toContain('landscape.png');
 	expect(output).not.toContain('portrait.jpg');
+	expect(output).not.toContain('restart.png');
 });

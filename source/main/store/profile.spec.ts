@@ -24,15 +24,13 @@ function fixture(t: ExecutionContext) {
 	return {filename, driver, open};
 }
 
-const avatarFile = 'avatar-0b5f7a52-9c1e-4d7a-8f3b-2a6c1d9e4f70.png';
-
 test('DEC-59 a new store has one empty local profile with its own generated avatar seed', async t => {
 	const first = await fixture(t).open();
 	const second = await fixture(t).open();
 	const profile = first.profile.get();
 	t.deepEqual(
 		{...profile, avatarSeed: 'seed'},
-		{name: null, role: null, avatarSeed: 'seed', avatarFile: null},
+		{name: null, role: null, avatarSeed: 'seed', avatarImage: false},
 	);
 	t.regex(profile.avatarSeed, /^[0-9a-f]{32}$/);
 	t.not(second.profile.get().avatarSeed, profile.avatarSeed);
@@ -48,17 +46,24 @@ test('DEC-59 profile changes are saved together and survive reopening the store'
 		name: 'Ada Lovelace',
 		role: 'engineer',
 		avatarSeed: seed,
-		avatarFile: null,
+		avatarImage: false,
 	});
-	t.deepEqual(store.profile.update({avatarFile}), {...saved, avatarFile});
+	t.deepEqual(store.profile.update({avatarImage: true}), {
+		...saved,
+		avatarImage: true,
+	});
 	t.deepEqual(store.profile.update({role: null}), {
 		...saved,
-		avatarFile,
+		avatarImage: true,
 		role: null,
 	});
 	store.close();
 	const reopened = await f.open();
-	t.deepEqual(reopened.profile.get(), {...saved, avatarFile, role: null});
+	t.deepEqual(reopened.profile.get(), {
+		...saved,
+		avatarImage: true,
+		role: null,
+	});
 });
 
 test('DEC-59 profile updates refuse unsafe names, unknown roles and avatar paths without changing the row', async t => {
@@ -74,10 +79,9 @@ test('DEC-59 profile updates refuse unsafe names, unknown roles and avatar paths
 		{name: 'Ada\u2028'},
 		{name: 'Ada\uD800'},
 		{role: 'admin' as StoredProfile['role']},
+		{name: '😀'.repeat(65)},
+		{avatarImage: 1 as unknown as boolean},
 		{avatarFile: '../desktop.sqlite'},
-		{avatarFile: '/tmp/avatar.png'},
-		{avatarFile: 'avatar-0b5f7a52.png'},
-		{avatarFile: avatarFile.replace('.png', '.svg')},
 		{avatarSeed: 'not-a-seed'},
 		{avatarSeed: 'A'.repeat(32)},
 		{email: 'ada@example.com'},
@@ -86,6 +90,15 @@ test('DEC-59 profile updates refuse unsafe names, unknown roles and avatar paths
 		t.throws(() => store.profile.update(patch), {code: 'VALIDATION'});
 	}
 	t.deepEqual(store.profile.get(), before);
+});
+
+test('DEC-59 a name is limited to 64 characters, counted as SQLite counts them', async t => {
+	const store = await fixture(t).open();
+	const longest = '😀'.repeat(64);
+	t.is(longest.length, 128);
+	t.is(store.profile.update({name: longest}).name, longest);
+	t.is(store.profile.get().name, longest);
+	t.is(store.profile.update({name: 'é'.repeat(64)}).name, 'é'.repeat(64));
 });
 
 test('DEC-59 the local profile table refuses a second row and values outside its checks', async t => {
@@ -105,8 +118,10 @@ test('DEC-59 the local profile table refuses a second row and values outside its
 		['name', 'x'.repeat(65)],
 		['avatar_seed', 'short'],
 		['avatar_seed', 'G'.repeat(32)],
-		['avatar_file', '../../../../etc/passwd.png'],
-		['avatar_file', 'avatar-../../../../../../../../../../x.png'],
+		['name', '😀'.repeat(65)],
+		['avatar_image', 2],
+		['avatar_image', 'yes'],
+		['avatar_image', null],
 	] as const) {
 		t.throws(
 			() =>
@@ -122,7 +137,7 @@ test('DEC-59 the local profile table refuses a second row and values outside its
 			.prepare('SELECT name FROM pragma_table_info(?) ORDER BY cid')
 			.all('local_profile')
 			.map(row => row.name),
-		['id', 'name', 'role', 'avatar_seed', 'avatar_file'],
+		['id', 'name', 'role', 'avatar_seed', 'avatar_image'],
 	);
 });
 

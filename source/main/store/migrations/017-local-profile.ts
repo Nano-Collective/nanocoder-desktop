@@ -7,10 +7,8 @@ CREATE TABLE local_profile (
 	avatar_seed TEXT NOT NULL CHECK (
 		length(avatar_seed) = 32 AND avatar_seed NOT GLOB '*[^0-9a-f]*'
 	),
-	avatar_file TEXT CHECK (
-		avatar_file IS NULL OR (length(avatar_file) = 47 AND avatar_file GLOB 'avatar-*.png')
-	)
+	avatar_image INTEGER NOT NULL DEFAULT 0 CHECK (avatar_image IN (0, 1))
 ) STRICT;
-INSERT INTO local_profile (id, name, role, avatar_seed, avatar_file)
-	VALUES (1, NULL, NULL, lower(hex(randomblob(16))), NULL);
+INSERT INTO local_profile (id, name, role, avatar_seed, avatar_image)
+	VALUES (1, NULL, NULL, lower(hex(randomblob(16))), 0);
 `;

@@ -1,9 +1,15 @@
+import {deflateSync} from 'node:zlib';
 import test from 'ava';
 import {
 	inspectAvatarImage,
 	isStoredAvatarPng,
 } from '@/main/profile/avatar-image';
-import {jpegHeader, pngHeader} from '@/main/profile/fixtures/images';
+import {
+	jpegHeader,
+	pngChunk,
+	pngHeader,
+	pngImage,
+} from '@/main/profile/fixtures/images';
 import {AVATAR_UPLOAD_MAX_BYTES} from '@/shared/profile';
 
 test('DEC-59 PNG and JPEG sizes are read from their headers', t => {
@@ -103,13 +109,98 @@ test('DEC-59 avatar uploads refuse images outside 32 to 4,096 pixels a side or o
 	t.is(inspectAvatarImage(atLimit).type, 'png');
 });
 
-test('DEC-59 only a 256 pixel square PNG counts as a stored avatar', t => {
-	t.true(isStoredAvatarPng(pngHeader(256, 256)));
-	t.false(isStoredAvatarPng(pngHeader(255, 256)));
-	t.false(isStoredAvatarPng(pngHeader(512, 512)));
-	t.false(isStoredAvatarPng(jpegHeader(256, 256)));
-	t.false(isStoredAvatarPng(new Uint8Array()));
+test('DEC-59 only a complete, well-formed 256 pixel square PNG counts as a stored avatar', t => {
+	const png = pngImage(256, 256);
+	t.true(isStoredAvatarPng(png));
+	t.true(isStoredAvatarPng(pngImage(256, 256, {channels: 3})));
+	t.true(
+		isStoredAvatarPng(
+			pngImage(256, 256, {extra: [pngChunk('sRGB', Uint8Array.of(0))]}),
+		),
+	);
+
+	const header = (height: number) => {
+		const bytes = Buffer.alloc(13);
+		bytes.writeUInt32BE(256, 0);
+		bytes.writeUInt32BE(height, 4);
+		bytes.set([8, 6, 0, 0, 0], 8);
+		return bytes;
+	};
+	const build = (...chunks: Buffer[]) =>
+		Buffer.concat([png.subarray(0, 8), ...chunks]);
+	const rows = (filter: number, count = 256) =>
+		Buffer.concat(
+			Array.from({length: count}, () => {
+				const row = Buffer.alloc(1 + 256 * 4);
+				row[0] = filter;
+				return row;
+			}),
+		);
+	const badCrc = Buffer.from(png);
+	badCrc[badCrc.length - 20] ^= 0xff;
 	const large = new Uint8Array(1024 * 1024 + 1);
-	large.set(pngHeader(256, 256));
-	t.false(isStoredAvatarPng(large));
+	large.set(png);
+	for (const [label, bytes] of [
+		['header only', pngHeader(256, 256)],
+		['truncated', png.subarray(0, png.length - 1)],
+		['no end chunk', png.subarray(0, png.length - 12)],
+		['trailing byte', Buffer.concat([png, Buffer.of(0)])],
+		['chunk after end', Buffer.concat([png, pngChunk('tEXt', Buffer.of(1))])],
+		['bad checksum', badCrc],
+		['too narrow', pngImage(255, 256)],
+		['too large', pngImage(512, 512)],
+		['16 bit', pngImage(256, 256, {bitDepth: 16})],
+		['interlaced', pngImage(256, 256, {interlace: 1})],
+		[
+			'palette',
+			pngImage(256, 256, {extra: [pngChunk('PLTE', Buffer.alloc(3))]}),
+		],
+		[
+			'split image data',
+			build(
+				pngChunk('IHDR', header(256)),
+				pngChunk('IDAT', deflateSync(rows(0, 128))),
+				pngChunk('tEXt', Buffer.of(1)),
+				pngChunk('IDAT', deflateSync(rows(0, 128))),
+				pngChunk('IEND'),
+			),
+		],
+		[
+			'short image data',
+			build(
+				pngChunk('IHDR', header(256)),
+				pngChunk('IDAT', deflateSync(rows(0, 255))),
+				pngChunk('IEND'),
+			),
+		],
+		[
+			'long image data',
+			build(
+				pngChunk('IHDR', header(256)),
+				pngChunk('IDAT', deflateSync(rows(0, 257))),
+				pngChunk('IEND'),
+			),
+		],
+		[
+			'unknown row filter',
+			build(
+				pngChunk('IHDR', header(256)),
+				pngChunk('IDAT', deflateSync(rows(9))),
+				pngChunk('IEND'),
+			),
+		],
+		[
+			'not compressed',
+			build(
+				pngChunk('IHDR', header(256)),
+				pngChunk('IDAT', rows(0)),
+				pngChunk('IEND'),
+			),
+		],
+		['jpeg', jpegHeader(256, 256)],
+		['empty', new Uint8Array()],
+		['over 1 MB', large],
+	] as const) {
+		t.false(isStoredAvatarPng(bytes), label);
+	}
 });

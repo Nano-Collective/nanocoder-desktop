@@ -1,7 +1,11 @@
+import {execFileSync} from 'node:child_process';
 import {
+	chmodSync,
+	linkSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
+	readFileSync,
 	realpathSync,
 	rmSync,
 	statSync,
@@ -12,28 +16,30 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test, {type ExecutionContext} from 'ava';
 import {inspectAvatarImage} from '@/main/profile/avatar-image';
-import {jpegHeader, pngHeader} from '@/main/profile/fixtures/images';
+import {jpegHeader, pngHeader, pngImage} from '@/main/profile/fixtures/images';
 import {
+	AVATAR_FILE,
 	type AvatarCodec,
 	createProfileService,
 	generatedAvatarSvg,
 } from '@/main/profile/profile-service';
 import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
-import {AVATAR_FILE_NAME, type ProfileRepository} from '@/main/store/profile';
+import type {ProfileRepository} from '@/main/store/profile';
 import {AVATAR_UPLOAD_MAX_BYTES} from '@/shared/profile';
 
 const posix = process.platform !== 'win32';
-const storedPng = Buffer.from(pngHeader(256, 256));
+const storedPng = pngImage(256, 256);
+const otherPng = pngImage(256, 256, {channels: 3});
 const storedUrl = `data:image/png;base64,${storedPng.toString('base64')}`;
 
-// Reports the header size, as a real decoder would, and returns a fixed square PNG.
-function headerCodec(decoded: number[]): AvatarCodec {
+// Reports the header size, as a real decoder would, and returns a valid square PNG.
+function headerCodec(decoded: number[], outputs: Buffer[]): AvatarCodec {
 	return {
 		squarePng: (bytes, side) => {
 			decoded.push(side);
 			const {width, height} = inspectAvatarImage(bytes);
-			return {width, height, png: storedPng};
+			return {width, height, png: outputs.shift() ?? storedPng};
 		},
 	};
 }
@@ -44,39 +50,50 @@ async function fixture(
 		pick?: () => Promise<string | null>;
 		codec?: AvatarCodec;
 		profiles?: (real: ProfileRepository) => ProfileRepository;
+		seeds?: string[];
 	} = {},
 ) {
 	const root = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-profile-service-')),
 	);
 	t.teardown(() => rmSync(root, {recursive: true, force: true}));
+	mkdirSync(path.join(root, 'images'));
 	const store = await desktopStoreFactory.open({
 		databasePath: path.join(root, 'desktop.sqlite'),
 		driver: createNodeSqliteDriver(),
 	});
 	t.teardown(() => store.close());
-	const directory = path.join(root, 'profile-avatar');
 	const picks: Array<string | null> = [];
 	const decoded: number[] = [];
+	const outputs: Buffer[] = [];
+	const seeds = options.seeds;
 	const service = createProfileService({
 		profiles: options.profiles?.(store.profile) ?? store.profile,
-		directory,
+		folder: root,
 		pickImage: options.pick ?? (async () => picks.shift() ?? null),
-		codec: options.codec ?? headerCodec(decoded),
+		codec: options.codec ?? headerCodec(decoded, outputs),
+		...(seeds && {newSeed: () => seeds.shift() ?? 'f'.repeat(32)}),
 	});
 	const image = (name: string, bytes: Uint8Array) => {
-		const file = path.join(root, name);
+		const file = path.join(root, 'images', name);
 		writeFileSync(file, bytes);
 		return file;
 	};
-	const avatars = () => {
-		try {
-			return readdirSync(directory).sort();
-		} catch {
-			return [];
-		}
+	const avatars = () =>
+		readdirSync(root)
+			.filter(name => name.startsWith('profile-avatar'))
+			.sort();
+	return {
+		root,
+		store,
+		file: path.join(root, AVATAR_FILE),
+		service,
+		picks,
+		decoded,
+		outputs,
+		image,
+		avatars,
 	};
-	return {root, store, directory, service, picks, decoded, image, avatars};
 }
 
 const svgOf = (url: string) =>
@@ -119,22 +136,21 @@ test('DEC-59 a chosen image is kept as a private 256 pixel square PNG and return
 	const profile = await f.service.chooseAvatarImage();
 	t.deepEqual(profile?.avatar, {kind: 'image', url: storedUrl});
 	t.deepEqual(f.decoded, [256]);
-	const [file, ...others] = f.avatars();
-	t.deepEqual(others, []);
-	t.regex(file, AVATAR_FILE_NAME);
-	t.is(f.store.profile.get().avatarFile, file);
-	if (posix) {
-		t.is(statSync(f.directory).mode & 0o777, 0o700);
-		t.is(statSync(path.join(f.directory, file)).mode & 0o777, 0o600);
-	}
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	t.true(readFileSync(f.file).equals(storedPng));
+	t.true(f.store.profile.get().avatarImage);
+	if (posix) t.is(statSync(f.file).mode & 0o777, 0o600);
 	t.deepEqual(await f.service.get(), profile);
 
-	f.picks.push(f.image('second.png', pngHeader(64, 64)));
-	await f.service.chooseAvatarImage();
-	const [replacement, ...rest] = f.avatars();
-	t.deepEqual(rest, []);
-	t.not(replacement, file);
-	t.is(f.store.profile.get().avatarFile, replacement);
+	// A chosen link is read from the file it names.
+	const linked = path.join(f.root, 'images', 'linked.png');
+	symlinkSync(f.image('second.png', pngHeader(64, 64)), linked);
+	f.outputs.push(otherPng);
+	f.picks.push(linked);
+	const replaced = await f.service.chooseAvatarImage();
+	t.is(replaced?.avatar.kind, 'image');
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	t.true(readFileSync(f.file).equals(otherPng));
 });
 
 test('DEC-59 randomise picks a new seed and removes an uploaded image', async t => {
@@ -142,14 +158,39 @@ test('DEC-59 randomise picks a new seed and removes an uploaded image', async t 
 	const seed = f.store.profile.get().avatarSeed;
 	f.picks.push(f.image('photo.png', pngHeader(128, 128)));
 	await f.service.chooseAvatarImage();
-	t.is(f.avatars().length, 1);
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
 	const profile = await f.service.randomiseAvatar();
 	t.is(profile.avatar.kind, 'generated');
 	const stored = f.store.profile.get();
 	t.not(stored.avatarSeed, seed);
-	t.is(stored.avatarFile, null);
+	t.false(stored.avatarImage);
 	t.is(svgOf(profile.avatar.url), generatedAvatarSvg(stored.avatarSeed));
 	t.deepEqual(f.avatars(), []);
+});
+
+test('DEC-60 randomise never shows the same artwork again', async t => {
+	const same = ['4'.repeat(32), '6'.repeat(32)];
+	t.is(generatedAvatarSvg(same[0]), generatedAvatarSvg(same[1]));
+	t.not(generatedAvatarSvg(same[0]), generatedAvatarSvg('f'.repeat(32)));
+	const f = await fixture(t, {seeds: [same[1], same[0], 'f'.repeat(32)]});
+	f.store.profile.update({avatarSeed: same[0]});
+	const profile = await f.service.randomiseAvatar();
+	t.is(f.store.profile.get().avatarSeed, 'f'.repeat(32));
+	t.is(svgOf(profile.avatar.url), generatedAvatarSvg('f'.repeat(32)));
+});
+
+test('DEC-59 an upload overtaken by a later randomise does not replace it', async t => {
+	const f = await fixture(t);
+	f.picks.push(f.image('photo.png', pngHeader(128, 128)));
+	const upload = f.service.chooseAvatarImage();
+	const randomised = await f.service.randomiseAvatar();
+	t.deepEqual(await upload, randomised);
+	t.deepEqual(await f.service.get(), randomised);
+	t.false(f.store.profile.get().avatarImage);
+	t.deepEqual(f.avatars(), []);
+
+	f.picks.push(f.image('next.png', pngHeader(128, 128)));
+	t.is((await f.service.chooseAvatarImage())?.avatar.kind, 'image');
 });
 
 test('DEC-59 a cancelled picker changes nothing', async t => {
@@ -165,7 +206,10 @@ test('DEC-59 chosen files that are too large, not PNG or JPEG, outside the size 
 	const before = f.store.profile.get();
 	const large = new Uint8Array(AVATAR_UPLOAD_MAX_BYTES + 1);
 	large.set(pngHeader(64, 64));
-	mkdirSync(path.join(f.root, 'folder.png'));
+	const folder = path.join(f.root, 'images', 'folder.png');
+	mkdirSync(folder);
+	const pipe = path.join(f.root, 'images', 'pipe.png');
+	if (posix) execFileSync('mkfifo', [pipe]);
 	const cases: Array<[string, string]> = [
 		[f.image('large.png', large), 'LIMIT'],
 		[f.image('fake.png', new TextEncoder().encode('GIF89a')), 'UNSUPPORTED'],
@@ -175,7 +219,8 @@ test('DEC-59 chosen files that are too large, not PNG or JPEG, outside the size 
 		],
 		[f.image('tiny.png', pngHeader(16, 16)), 'LIMIT'],
 		[f.image('wide.jpg', jpegHeader(5000, 64)), 'LIMIT'],
-		[path.join(f.root, 'folder.png'), 'UNSUPPORTED'],
+		[folder, 'UNSUPPORTED'],
+		...(posix ? ([[pipe, 'UNSUPPORTED']] as Array<[string, string]>) : []),
 		[path.join(f.root, 'missing.png'), 'VALIDATION'],
 		['photo.png', 'VALIDATION'],
 		['', 'VALIDATION'],
@@ -196,7 +241,8 @@ test('DEC-59 an image the decoder rejects or reads differently from its header i
 			throw new Error('decode failed');
 		},
 		() => ({width: 100, height: 100, png: storedPng}),
-		() => ({width: 640, height: 480, png: Buffer.from(pngHeader(128, 128))}),
+		() => ({width: 640, height: 480, png: pngImage(128, 128)}),
+		() => ({width: 640, height: 480, png: Buffer.from(pngHeader(256, 256))}),
 		() => ({width: 640, height: 480, png: Buffer.from(jpegHeader(256, 256))}),
 		() => {
 			const large = Buffer.alloc(1024 * 1024 + 1);
@@ -212,7 +258,7 @@ test('DEC-59 an image the decoder rejects or reads differently from its header i
 			message:
 				'this image could not be read. choose another PNG or JPEG image.',
 		});
-		t.is(f.store.profile.get().avatarFile, null);
+		t.false(f.store.profile.get().avatarImage);
 		t.deepEqual(f.avatars(), []);
 	}
 	const rotated = await fixture(t, {
@@ -244,53 +290,75 @@ test('DEC-59 only one image picker opens at a time', async t => {
 	t.is(await again, null);
 });
 
-test('DEC-59 a stored avatar that was swapped for a link, a large file or another format falls back to the generated one', async t => {
+test('DEC-59 a stored avatar that is a link, shared, readable by others, damaged or another format falls back to the generated one', async t => {
 	const f = await fixture(t);
 	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
 	await f.service.chooseAvatarImage();
-	const file = path.join(f.directory, f.avatars()[0]);
-	const outside = f.image('outside.png', storedPng);
-	const replacements: Array<() => void> = [
-		() => writeFileSync(file, jpegHeader(256, 256)),
-		() => {
-			const large = Buffer.alloc(1024 * 1024 + 1);
-			storedPng.copy(large);
-			writeFileSync(file, large);
-		},
-		() => writeFileSync(file, pngHeader(512, 512)),
-		() => {},
-		...(posix ? [() => symlinkSync(outside, file)] : []),
+	const outside = path.join(f.root, 'images', 'outside.png');
+	writeFileSync(outside, storedPng, {mode: 0o600});
+	const write = (bytes: Uint8Array) =>
+		writeFileSync(f.file, bytes, {mode: 0o600});
+	const replacements: Array<[string, () => void]> = [
+		['jpeg', () => write(jpegHeader(256, 256))],
+		[
+			'over 1 MB',
+			() => {
+				const large = Buffer.alloc(1024 * 1024 + 1);
+				storedPng.copy(large);
+				write(large);
+			},
+		],
+		['wrong size', () => write(pngImage(512, 512))],
+		['header only', () => write(pngHeader(256, 256))],
+		['truncated', () => write(storedPng.subarray(0, storedPng.length - 1))],
+		['trailing data', () => write(Buffer.concat([storedPng, Buffer.of(0)]))],
+		['missing', () => {}],
+		...(posix
+			? ([
+					['link', () => symlinkSync(outside, f.file)],
+					['hard link', () => linkSync(outside, f.file)],
+					[
+						'readable by others',
+						() => {
+							write(storedPng);
+							chmodSync(f.file, 0o644);
+						},
+					],
+					['pipe', () => execFileSync('mkfifo', [f.file])],
+				] as Array<[string, () => void]>)
+			: []),
 	];
-	for (const replace of replacements) {
-		rmSync(file, {force: true});
+	for (const [label, replace] of replacements) {
+		rmSync(f.file, {force: true});
 		replace();
 		const profile = await f.service.get();
-		t.is(profile.avatar.kind, 'generated');
+		t.is(profile.avatar.kind, 'generated', label);
 		t.is(
 			svgOf(profile.avatar.url),
 			generatedAvatarSvg(f.store.profile.get().avatarSeed),
 		);
 	}
+	rmSync(f.file, {force: true});
+	write(storedPng);
+	t.is((await f.service.get()).avatar.kind, 'image');
 });
 
-test('DEC-59 an avatar folder replaced by a link is neither read nor written', async t => {
+test('DEC-59 a link in place of the avatar is replaced or removed, never followed', async t => {
 	if (!posix) return t.pass();
 	const f = await fixture(t);
+	const outside = path.join(f.root, 'images', 'outside.png');
+	writeFileSync(outside, 'not the avatar');
+	symlinkSync(outside, f.file);
 	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
-	await f.service.chooseAvatarImage();
-	const name = f.avatars()[0];
-	const elsewhere = path.join(f.root, 'elsewhere');
-	mkdirSync(elsewhere);
-	writeFileSync(path.join(elsewhere, name), storedPng);
-	rmSync(f.directory, {recursive: true});
-	symlinkSync(elsewhere, f.directory);
-	t.is((await f.service.get()).avatar.kind, 'generated');
-	f.picks.push(f.image('next.png', pngHeader(64, 64)));
-	await t.throwsAsync(f.service.chooseAvatarImage(), {code: 'UNAVAILABLE'});
-	t.deepEqual(readdirSync(elsewhere), [name]);
-	t.is(f.store.profile.get().avatarFile, name);
+	t.is((await f.service.chooseAvatarImage())?.avatar.kind, 'image');
+	t.is(readFileSync(outside, 'utf8'), 'not the avatar');
+	t.true(readFileSync(f.file).equals(storedPng));
+
+	rmSync(f.file);
+	symlinkSync(outside, f.file);
 	await f.service.randomiseAvatar();
-	t.deepEqual(readdirSync(elsewhere), [name]);
+	t.deepEqual(f.avatars(), []);
+	t.is(readFileSync(outside, 'utf8'), 'not the avatar');
 });
 
 test('DEC-59 a written avatar is removed again when the store refuses it', async t => {
@@ -298,7 +366,7 @@ test('DEC-59 a written avatar is removed again when the store refuses it', async
 		profiles: real => ({
 			get: real.get,
 			update: patch => {
-				if ('avatarFile' in patch) throw new Error('disk full');
+				if ('avatarImage' in patch) throw new Error('disk full');
 				return real.update(patch);
 			},
 		}),
@@ -306,7 +374,25 @@ test('DEC-59 a written avatar is removed again when the store refuses it', async
 	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
 	await t.throwsAsync(f.service.chooseAvatarImage(), {message: 'disk full'});
 	t.deepEqual(f.avatars(), []);
-	t.is(f.store.profile.get().avatarFile, null);
+	t.false(f.store.profile.get().avatarImage);
+});
+
+test('DEC-59 partial avatars left by an interrupted save are removed, and nothing else', async t => {
+	const f = await fixture(t);
+	const leftover =
+		'profile-avatar-0b5f7a52-9c1e-4d7a-8f3b-2a6c1d9e4f70.partial';
+	const kept = ['profile-avatar-notes.partial', 'other.partial'];
+	for (const name of [leftover, ...kept])
+		writeFileSync(path.join(f.root, name), 'x');
+	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
+	await f.service.chooseAvatarImage();
+	const names = readdirSync(f.root);
+	t.false(names.includes(leftover));
+	for (const name of kept) t.true(names.includes(name), name);
+	t.deepEqual(
+		f.avatars(),
+		[AVATAR_FILE, 'profile-avatar-notes.partial'].sort(),
+	);
 });
 
 test('DATA-04 profile operations write nothing to the console', async t => {

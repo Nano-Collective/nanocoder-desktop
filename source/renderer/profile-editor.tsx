@@ -37,7 +37,17 @@ export function ProfileEditor({
 	const nameId = React.useId();
 	const nameNote = React.useId();
 	const roleLabel = React.useId();
+	const roles = React.useRef<HTMLDivElement>(null);
+	const clearing = React.useRef(false);
 	const {profile} = state;
+	const role = profile?.role ?? null;
+	// Clearing removes the focused clear button, so focus moves to the first role.
+	React.useEffect(() => {
+		if (!clearing.current) return;
+		clearing.current = false;
+		if (role === null)
+			roles.current?.querySelector<HTMLElement>('[role="radio"]')?.focus();
+	}, [role]);
 	if (!profile)
 		return state.error ? (
 			<p className="settings-alert" role="alert">
@@ -136,6 +146,7 @@ export function ProfileEditor({
 				</span>
 				<div className="profile-field">
 					<div
+						ref={roles}
 						className="profile-roles"
 						role="radiogroup"
 						aria-labelledby={roleLabel}
@@ -164,7 +175,13 @@ export function ProfileEditor({
 						))}
 					</div>
 					{profile.role && (
-						<Button aria-label="clear role" onClick={() => onRole(null)}>
+						<Button
+							aria-label="clear role"
+							onClick={() => {
+								clearing.current = true;
+								onRole(null);
+							}}
+						>
 							clear
 						</Button>
 					)}

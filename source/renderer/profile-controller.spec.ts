@@ -103,6 +103,30 @@ test('DEC-59 an unchanged name is not sent again, and text typed during a save i
 	t.is(controller.snapshot().draftName, 'Grace Hopper');
 });
 
+test('DEC-59 changing a name back while its save is pending still saves the change', async t => {
+	const b = bridge();
+	const controller = new ProfileController(b.api);
+	const load = controller.load();
+	b.calls[0].answer(ok({...base, name: 'Ada'}));
+	await load;
+	controller.setDraftName('Grace');
+	const first = controller.saveName();
+	controller.setDraftName('Ada');
+	const second = controller.saveName();
+	t.is(b.calls.length, 3);
+	t.deepEqual(b.calls[2].patch, {name: 'Ada'});
+	b.calls[2].answer(ok({...base, name: 'Ada'}));
+	t.true(await second);
+	b.calls[1].answer(ok({...base, name: 'Grace'}));
+	t.true(await first);
+	t.is(controller.snapshot().profile?.name, 'Ada');
+	t.is(controller.snapshot().draftName, null);
+
+	controller.setDraftName('Ada');
+	t.true(await controller.saveName());
+	t.is(b.calls.length, 3);
+});
+
 test('DEC-59 a refused save keeps the draft and shows the reason', async t => {
 	const b = bridge();
 	const controller = new ProfileController(b.api);

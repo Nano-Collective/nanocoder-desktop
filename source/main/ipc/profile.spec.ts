@@ -79,7 +79,7 @@ test('DEC-59 profile requests take no paths, files or extra fields', async t => 
 		['chooseAvatarImage', {path: '/tmp/avatar.png'}],
 		['chooseAvatarImage', {bytes: 'iVBORw0KGgo='}],
 		['update', {}],
-		['update', {name: 'Ada', avatarFile: 'avatar-x.png'}],
+		['update', {name: 'Ada', avatarImage: true}],
 		['update', {name: 'Ada', email: 'ada@example.com'}],
 		['update', {name: 42}],
 		['update', {name: null}],

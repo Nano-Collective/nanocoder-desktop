@@ -11,7 +11,7 @@
 		"source/**/*.acp.ts"
 	],
 	"project": ["source/**/*.{ts,tsx}", "e2e/**/*.ts"],
-	"ignoreBinaries": ["semgrep", "hdiutil"],
+	"ignoreBinaries": ["semgrep", "hdiutil", "mkfifo"],
 	"ignoreExportsUsedInFile": {
 		"interface": true,
 		"type": true
