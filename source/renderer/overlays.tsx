@@ -28,6 +28,7 @@ import {
 	type PaletteThread,
 	runAction,
 	shouldHandleUndoShortcut,
+	showsSettings,
 	type Toast,
 	toastQueue,
 	type UndoAction,
@@ -59,7 +60,7 @@ export interface OverlayHandle {
 		request: OverlayRequest,
 		opener?: HTMLElement | null,
 		over?: OverlayRequest | null,
-	): void;
+	): boolean;
 	current(): OverlayRequest | null;
 	close(): void;
 	closeIf(request: OverlayRequest): void;
@@ -210,10 +211,6 @@ const notificationClock = {
 		return () => window.clearTimeout(timer);
 	},
 };
-
-function showsSettings(request: OverlayRequest | null) {
-	return request === 'settings' || request === 'runtime';
-}
 
 export function OverlayProvider({
 	ref,
@@ -405,7 +402,7 @@ export function OverlayProvider({
 			over?: OverlayRequest | null,
 		) => {
 			const previous = rules.current();
-			if (!rules.open(request, over)) return;
+			if (!rules.open(request, over)) return false;
 			if (showsSettings(request)) setThemeError('');
 			const target = opener === undefined ? document.activeElement : opener;
 			if (dialog.current?.open) {
@@ -436,6 +433,7 @@ export function OverlayProvider({
 			setSelectedId(null);
 			setCurrent(request);
 			setReturnTo(rules.returnTo());
+			return true;
 		},
 		[rules],
 	);

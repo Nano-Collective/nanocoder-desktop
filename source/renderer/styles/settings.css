@@ -251,6 +251,14 @@
 	cursor: default;
 }
 
+.settings-shortcuts .ui-button[aria-disabled="true"] {
+	color: var(--colors-on-surface-muted);
+}
+
+.settings-shortcuts .ui-button[aria-disabled="true"]:hover {
+	background: var(--components-button-background-color);
+}
+
 .settings-note,
 .settings-callout,
 .settings-alert {

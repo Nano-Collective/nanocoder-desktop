@@ -1,7 +1,7 @@
 # Workspace overlays
 
 - Status: implemented for U.12 in issue #17
-- Last updated: 2026-12-18
+- Last updated: 2026-12-20
 
 Visual design: see [`DESIGN.md`](../DESIGN.md).
 
@@ -87,7 +87,9 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
   Settings in the same modal. Closing them goes back to Settings with its
   section, unsaved edits and focus on the control that opened them; Escape
   then closes Settings and returns focus to its original opener. A replacement
-  such as the palette drops that return. An unsaved default browser address
+  such as the palette drops that return, and a diagnostics capture that
+  finishes after the user has moved on is dropped rather than opened over what
+  they did next. An unsaved default browser address
   stays while the user switches sections, is marked `unsaved changes` beside
   the field and on the browser tab, and is saved only with save.
 - Workspace notifications sit below the conversation header. Visible notices reserve space above the canvas and the native browser. An empty region uses zero layout height.
@@ -130,9 +132,10 @@ Issue [#74](https://github.com/Nano-Collective/nanocoder-desktop/issues/74) (`DE
 
 Settings' Shortcuts section captures a chord by keyboard for each of these six
 commands, names the owner when a chord is already assigned or reserved, and
-offers a reset to the defaults. The reset is unavailable while every binding
-already matches the defaults, and a reset that changes bindings offers Undo for
-five seconds, the same window as thread Undo. Changing a binding withdraws it.
+offers a reset to the defaults. The reset is unavailable, with a note saying
+why, while every binding already matches the defaults. A reset that changes
+bindings offers Undo for five seconds, the same window as thread Undo, even if
+the user visits another section meanwhile. Changing a binding withdraws it.
 `Mod` is Command on macOS and Control elsewhere.
 
 | Command | Default |

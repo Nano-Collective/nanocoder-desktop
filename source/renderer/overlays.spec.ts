@@ -138,12 +138,14 @@ test('#204 a busy dialog opened over another refuses close, and closeIf still re
 	t.deepEqual(calls, ['closed:settings', 'closed:diagnostics']);
 });
 
-test('#204 a return target that is no longer open, or a later replacement, leaves a plain close', t => {
+test('#204 a late open over a dialog that is no longer open is refused, and a later replacement leaves a plain close', t => {
 	const stale = rules();
 	t.true(stale.controller.open('palette'));
-	t.true(stale.controller.open('diagnostics', 'settings'));
-	t.is(stale.controller.returnTo(), null);
+	t.false(stale.controller.open('diagnostics', 'settings'));
+	t.is(stale.controller.current(), 'palette');
+	t.deepEqual(stale.calls, []);
 	t.true(stale.controller.close());
+	t.false(stale.controller.open('diagnostics', 'palette'));
 	t.is(stale.controller.current(), null);
 
 	const replaced = rules();
@@ -153,6 +155,28 @@ test('#204 a return target that is no longer open, or a later replacement, leave
 	t.is(replaced.controller.returnTo(), null);
 	t.true(replaced.controller.close());
 	t.is(replaced.controller.current(), null);
+});
+
+test('#204 a late open over Settings is refused once another dialog covers it, and Settings stays underneath', t => {
+	const {controller, calls} = rules();
+	t.true(controller.open('settings'));
+	t.true(controller.open('capabilities', 'settings'));
+	t.false(controller.open('diagnostics', 'settings'));
+	t.is(controller.current(), 'capabilities');
+	t.is(controller.returnTo(), 'settings');
+	t.true(controller.close());
+	t.is(controller.current(), 'settings');
+	t.deepEqual(calls, ['closed:settings', 'closed:capabilities']);
+});
+
+test('a late open from the workspace is refused once a dialog has opened since', t => {
+	const {controller} = rules();
+	t.true(controller.open('settings'));
+	t.false(controller.open('diagnostics', null));
+	t.is(controller.current(), 'settings');
+	t.true(controller.close());
+	t.true(controller.open('diagnostics', null));
+	t.is(controller.returnTo(), null);
 });
 
 test('undo notice is visible, keyboard reachable, and reports failure without taking focus', t => {

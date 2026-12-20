@@ -3,7 +3,7 @@
 The isolated, agent-controlled browser: navigation, agent control, approvals, downloads, settings, and annotations as a follow-up.
 
 - Status: Draft
-- Last updated: 2026-12-05
+- Last updated: 2026-12-20
 - Drafted by: @akramcodez
 
 ## Purpose

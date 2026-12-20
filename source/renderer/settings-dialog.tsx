@@ -743,35 +743,41 @@ function Terminal({
 	);
 }
 
-function Shortcuts({
-	settings: {keyboardBindings},
-	mac,
-	saving,
-	onUpdateSettings,
-}: Pick<
-	SettingsDialogProps,
-	'settings' | 'mac' | 'saving' | 'onUpdateSettings'
->) {
-	const [active, setActive] = React.useState<KeyboardAction | null>(null);
-	const [message, setMessage] = React.useState('');
+// Held by the dialog, not the section, so the offer and its deadline outlive a section switch.
+function useShortcutUndo() {
 	const [replaced, setReplaced] = React.useState<KeyboardBindings | null>(null);
 	const resetButton = React.useRef<HTMLButtonElement>(null);
 	const undoButton = React.useRef<HTMLButtonElement>(null);
-	const instructionsId = React.useId();
-	const atDefaults = keyboardActions.every(
-		action => keyboardBindings[action] === defaultKeyboardBindings[action],
-	);
-	const undo = atDefaults ? replaced : null;
-
 	React.useEffect(() => {
-		if (!undo) return;
+		if (!replaced) return;
 		const timer = window.setTimeout(() => {
 			if (document.activeElement === undoButton.current)
 				resetButton.current?.focus();
 			setReplaced(null);
 		}, SHORTCUT_UNDO_MS);
 		return () => window.clearTimeout(timer);
-	}, [undo]);
+	}, [replaced]);
+	return {replaced, setReplaced, resetButton, undoButton};
+}
+
+function Shortcuts({
+	settings: {keyboardBindings},
+	mac,
+	saving,
+	onUpdateSettings,
+	undoOffer: {replaced, setReplaced, resetButton, undoButton},
+}: Pick<
+	SettingsDialogProps,
+	'settings' | 'mac' | 'saving' | 'onUpdateSettings'
+> & {undoOffer: ReturnType<typeof useShortcutUndo>}) {
+	const [active, setActive] = React.useState<KeyboardAction | null>(null);
+	const [message, setMessage] = React.useState('');
+	const instructionsId = React.useId();
+	const defaultsNoteId = `${instructionsId}-defaults`;
+	const atDefaults = keyboardActions.every(
+		action => keyboardBindings[action] === defaultKeyboardBindings[action],
+	);
+	const undo = atDefaults ? replaced : null;
 
 	const endCapture = () => {
 		setActive(null);
@@ -814,6 +820,7 @@ function Shortcuts({
 					<Button
 						ref={resetButton}
 						aria-disabled={saving || atDefaults || undefined}
+						aria-describedby={atDefaults && !undo ? defaultsNoteId : undefined}
 						onClick={() => {
 							if (saving || atDefaults) return;
 							const previous = keyboardBindings;
@@ -828,6 +835,11 @@ function Shortcuts({
 						reset shortcuts to defaults
 					</Button>
 				</div>
+				{atDefaults && !undo && (
+					<p id={defaultsNoteId} className="settings-note">
+						shortcuts already match the defaults.
+					</p>
+				)}
 				<div role="alert">
 					{message && <p className="settings-alert">{message}</p>}
 				</div>
@@ -847,8 +859,14 @@ function Shortcuts({
 										onUpdateSettings({keyboardBindings: undo}),
 									).then(done => {
 										if (done === false) return;
+										// The saved bindings can remove Undo first, which leaves focus on the body.
+										const active = document.activeElement;
+										if (
+											active === undoButton.current ||
+											active === document.body
+										)
+											resetButton.current?.focus();
 										setReplaced(null);
-										resetButton.current?.focus();
 									});
 								}}
 							>
@@ -904,6 +922,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 	);
 	// Kept here, not in the browser section, so switching sections keeps an unsaved address.
 	const [addressDraft, setAddressDraft] = React.useState<string | null>(null);
+	const shortcutUndo = useShortcutUndo();
 	const browserUnsaved = addressUnsaved(
 		addressDraft,
 		settings.browserDefaultUrl,
@@ -1061,6 +1080,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 							mac={props.mac}
 							saving={props.saving}
 							onUpdateSettings={onUpdateSettings}
+							undoOffer={shortcutUndo}
 						/>
 					)}
 				</div>

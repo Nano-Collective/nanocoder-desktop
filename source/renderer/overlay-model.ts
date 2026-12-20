@@ -424,6 +424,13 @@ export function notifyImported(
 	};
 }
 
+// Settings and its runtime entry are one dialog.
+export function showsSettings(
+	request: OverlayRequest | null | undefined,
+): boolean {
+	return request === 'settings' || request === 'runtime';
+}
+
 export interface OverlayHooks {
 	canClose(request: OverlayRequest): boolean;
 	hide(): void;
@@ -450,15 +457,15 @@ export function overlayRules(hooks: OverlayHooks) {
 	return {
 		current: () => current,
 		returnTo: () => returnTo,
-		// `over` is honoured only while it is still the open dialog, so a late open never returns to a closed one.
+		// An open made over `over` is refused once that is no longer the open dialog, so a late open never lands on what the user did next.
 		open(request: OverlayRequest, over?: OverlayRequest | null): boolean {
 			const replaced = current;
+			if (over !== undefined && over !== replaced) return false;
 			if (replaced !== null && replaced !== request) {
 				if (!hooks.canClose(replaced)) return false;
 				hooks.onClosed(replaced);
 			}
-			if (replaced !== request)
-				returnTo = over != null && over === replaced ? over : null;
+			if (replaced !== request) returnTo = over ?? null;
 			current = request;
 			return true;
 		},

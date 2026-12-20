@@ -693,6 +693,9 @@ test('#206 reset shortcuts is unavailable at the defaults and offers a short-liv
 		exact: true,
 	});
 	await expect(reset).toBeDisabled();
+	await expect(reset).toHaveAccessibleDescription(
+		'shortcuts already match the defaults.',
+	);
 	await expect(change.locator('kbd')).toHaveText(mac ? '⌘K' : 'Ctrl+K');
 
 	await change.press('Enter');
@@ -709,6 +712,10 @@ test('#206 reset shortcuts is unavailable at the defaults and offers a short-liv
 			.getByRole('status')
 			.filter({hasText: 'shortcuts reset to defaults.'}),
 	).toBeVisible();
+	// The offer outlives a visit to another section.
+	await dialog.getByRole('tab', {name: 'appearance', exact: true}).click();
+	await expect(undo).toHaveCount(0);
+	await dialog.getByRole('tab', {name: 'shortcuts', exact: true}).click();
 	await undo.click();
 	await expect(change.locator('kbd')).toHaveText(mac ? '⌘⇧Y' : 'Ctrl+Shift+Y');
 	await expect(undo).toBeHidden();
@@ -717,9 +724,14 @@ test('#206 reset shortcuts is unavailable at the defaults and offers a short-liv
 
 	await reset.click();
 	await expect(undo).toBeVisible();
-	// The offer lapses on its own after a few seconds.
+	await page.keyboard.press('Tab');
+	await expect(undo).toBeFocused();
+	// The offer lapses on its own after a few seconds and gives focus back to reset.
 	await expect(undo).toBeHidden({timeout: 15_000});
 	await expect(change.locator('kbd')).toHaveText(mac ? '⌘K' : 'Ctrl+K');
 	await expect(reset).toBeFocused();
+	await expect(reset).toHaveAccessibleDescription(
+		'shortcuts already match the defaults.',
+	);
 	await page.keyboard.press('Escape');
 });

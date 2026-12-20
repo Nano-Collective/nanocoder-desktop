@@ -3,7 +3,7 @@
 What the desktop stores in SQLite, how it migrates, and what it never stores.
 
 - Status: Draft
-- Last updated: 2026-12-04
+- Last updated: 2026-12-20
 - Drafted by: @akramcodez
 
 ## Principle

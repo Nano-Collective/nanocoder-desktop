@@ -712,9 +712,15 @@ export function App() {
 	// Opened from Settings, an inspection goes back to Settings when it closes.
 	const captureDiagnostics = () => {
 		const opener = focusedElement();
-		const over = overlays.current?.current();
+		const over = overlays.current?.current() ?? null;
 		void review.capture().then(captured => {
-			if (captured) openDialog('diagnostics', opener, over);
+			if (!captured) return;
+			// A capture the user has moved on from is dropped, not opened over what they did next.
+			if (
+				opener?.isConnected === false ||
+				!openDialog('diagnostics', opener, over)
+			)
+				review.close();
 		});
 	};
 	useEffect(() => {

@@ -141,6 +141,14 @@ async function showCapabilities() {
 	await expect(capabilitiesDialog()).toBeVisible();
 }
 
+// Capabilities goes back to the runtime section it was opened from.
+async function closeCapabilities() {
+	await page.keyboard.press('Escape');
+	await expect(capabilitiesDialog()).toBeHidden();
+	await expect(setupDialog()).toBeVisible();
+	await closeSetup();
+}
+
 const minimumReasons: Record<string, string> = {
 	'session resume': 'Nanocoder did not advertise session/resume.',
 	'session close': 'Nanocoder did not advertise session/close.',
@@ -263,8 +271,7 @@ test('initialises a trusted folder without eagerly creating a session or asking'
 			hasText: 'session resume',
 		}),
 	).toContainText('available');
-	await page.keyboard.press('Escape');
-	await expect(capabilitiesDialog()).toBeHidden();
+	await closeCapabilities();
 	expect(await trustPrompts()).toEqual([]);
 });
 
@@ -622,8 +629,7 @@ test('an older accepted version shows a reason for every disabled feature', asyn
 	const features = capabilitiesDialog();
 	await expectMinimumReasons(features);
 	await expect(features).toContainText('safe probe');
-	await page.keyboard.press('Escape');
-	await expect(capabilitiesDialog()).toBeHidden();
+	await closeCapabilities();
 });
 
 test('the native-picked root is used to refuse a project-local runtime override, saying why and offering no retry', async () => {

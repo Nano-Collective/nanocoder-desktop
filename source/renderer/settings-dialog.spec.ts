@@ -565,17 +565,24 @@ test('terminal auto-start is on by default and unchecked when turned off', t => 
 test('#206 reset shortcuts is unavailable while every binding matches the defaults', t => {
 	const reset = (html: string) =>
 		html.match(/<button[^>]*>reset shortcuts to defaults<\/button>/)?.[0];
-	t.true(reset(render('shortcuts'))?.includes('aria-disabled="true"'));
-	const custom = reset(
-		render(
-			'shortcuts',
-			withSettings({
-				keyboardBindings: {...defaultKeyboardBindings, palette: 'Mod+Shift+Y'},
-			}),
-		),
+	const atDefaults = render('shortcuts');
+	t.true(reset(atDefaults)?.includes('aria-disabled="true"'));
+	const note = atDefaults.match(
+		/<p id="([^"]+)" class="settings-note">shortcuts already match the defaults\.<\/p>/,
 	);
+	t.truthy(note);
+	t.true(reset(atDefaults)?.includes(`aria-describedby="${note?.[1]}"`));
+	const customHtml = render(
+		'shortcuts',
+		withSettings({
+			keyboardBindings: {...defaultKeyboardBindings, palette: 'Mod+Shift+Y'},
+		}),
+	);
+	const custom = reset(customHtml);
 	t.truthy(custom);
 	t.false(custom?.includes('aria-disabled'));
+	t.false(custom?.includes('aria-describedby'));
+	t.false(customHtml.includes('shortcuts already match the defaults.'));
 });
 
 test('shortcuts exposes a capture control for each editable binding and offers reset', t => {

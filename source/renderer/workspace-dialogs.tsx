@@ -13,6 +13,7 @@ import {
 import {DialogShell} from '@/renderer/dialog-shell';
 import {
 	type OverlayRequest,
+	showsSettings,
 	type WorkspaceDialog,
 	workspaceDialogLabels,
 } from '@/renderer/overlay-model';
@@ -85,9 +86,6 @@ function LiveUsage({
 }
 
 const whole = (transcript: Transcript) => transcript;
-
-const showsSettings = (request: OverlayRequest | null | undefined) =>
-	request === 'settings' || request === 'runtime';
 
 // Renders inside the shared overlay dialog, which owns focus return and Escape.
 export function WorkspaceDialogs({
