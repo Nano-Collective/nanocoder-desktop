@@ -247,32 +247,55 @@ test('name and role are checked, saved and editable with the keyboard', async ()
 });
 
 test('checking the name when the field loses focus never moves the role being clicked', async () => {
-	const dialog = await openProfile();
-	const name = dialog.getByRole('textbox', {name: 'name', exact: true});
-	const roles = dialog.getByRole('radiogroup', {name: 'role'});
-	const designer = roles.getByRole('radio', {name: 'designer'});
-	await name.fill('   ');
-	const before = await designer.boundingBox();
-	if (!before) throw new Error('The designer role is not on screen');
-	await page.mouse.move(
-		before.x + before.width / 2,
-		before.y + before.height / 2,
+	const [width, height] = await app.evaluate(({BrowserWindow}) =>
+		BrowserWindow.getAllWindows()[0].getContentSize(),
 	);
-	await page.mouse.down();
-	await expect(dialog.getByRole('alert')).toHaveText('enter a name.');
-	expect(await designer.boundingBox()).toEqual(before);
-	await page.mouse.up();
-	await expect(designer).toHaveAttribute('aria-checked', 'true');
+	const resize = async (next: number) => {
+		await app.evaluate(
+			({BrowserWindow}, size) =>
+				BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]),
+			[next, height],
+		);
+		await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(next);
+	};
+	try {
+		// The narrowest window wraps the longer feedback onto two lines.
+		for (const size of [width, 640]) {
+			await resize(size);
+			const dialog = await openProfile();
+			const name = dialog.getByRole('textbox', {name: 'name', exact: true});
+			const roles = dialog.getByRole('radiogroup', {name: 'role'});
+			const designer = roles.getByRole('radio', {name: 'designer'});
+			await name.fill('   ');
+			await expect(
+				dialog.getByText('not saved yet. press enter to save.'),
+			).toBeVisible();
+			const before = await designer.boundingBox();
+			if (!before) throw new Error('The designer role is not on screen');
+			await page.mouse.move(
+				before.x + before.width / 2,
+				before.y + before.height - 2,
+			);
+			await page.mouse.down();
+			await expect(dialog.getByRole('alert')).toHaveText('enter a name.');
+			expect(await designer.boundingBox(), `at ${size}px`).toEqual(before);
+			await page.mouse.up();
+			await expect(designer).toHaveAttribute('aria-checked', 'true');
 
-	await name.fill(NAME);
-	await name.press('Enter');
-	await roles.getByRole('radio', {name: 'engineer'}).click();
-	await expect
-		.poll(async () => desktop(page))
-		.toMatchObject({ok: true, value: {name: NAME, role: 'engineer'}});
-	await expect(dialog.getByRole('alert')).toHaveCount(0);
+			await name.fill(NAME);
+			await name.press('Enter');
+			await roles.getByRole('radio', {name: 'engineer'}).click();
+			await expect
+				.poll(async () => desktop(page))
+				.toMatchObject({ok: true, value: {name: NAME, role: 'engineer'}});
+			await expect(dialog.getByRole('alert')).toHaveCount(0);
+			await page.keyboard.press('Escape');
+			await expect(dialog).toHaveCount(0);
+		}
+	} finally {
+		await resize(width);
+	}
 });
-
 test('an uploaded image becomes a private 256 pixel square PNG, and bad files are refused', async () => {
 	const dialog = await openProfile();
 	const generated = dialog.getByRole('img', {name: 'your generated avatar'});
