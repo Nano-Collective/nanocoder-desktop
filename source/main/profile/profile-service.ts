@@ -81,6 +81,12 @@ const unavailable = () =>
 const isMissing = (error: unknown) =>
 	error instanceof Error && 'code' in error && error.code === 'ENOENT';
 
+const removeFailed = () =>
+	new IpcFailure(
+		'UNAVAILABLE',
+		'your uploaded image could not be removed. try again.',
+	);
+
 const isPrivate = (info: Stats) =>
 	process.platform === 'win32' ||
 	((info.mode & 0o077) === 0 && info.uid === process.getuid?.());
@@ -120,7 +126,7 @@ export function createProfileService(
 		return run;
 	};
 	const avatarPath = async () => path.join(await realpath(folder), AVATAR_FILE);
-	const asidePath = (root: string) =>
+	const partialPath = (root: string) =>
 		path.join(root, `profile-avatar-${randomUUID()}.partial`);
 
 	const readStoredAvatar = async () => {
@@ -152,8 +158,8 @@ export function createProfileService(
 		};
 	};
 
-	// Only the service's own partial writes and set-aside images. Unlinking
-	// removes a link itself, never what it points to.
+	// Only the service's own partial writes. Unlinking removes a link itself,
+	// never what it points to.
 	const removePartials = async (root: string) => {
 		const names = await readdir(root).catch(() => []);
 		for (const name of names.filter(name => PARTIAL_AVATAR.test(name))) {
@@ -164,14 +170,9 @@ export function createProfileService(
 		}
 	};
 
-	// Moves the uploaded image out of use, so it can be put back if the store
-	// refuses the change. Undefined when there is none.
-	const setAvatarAside = async () => {
-		const removeFailed = () =>
-			new IpcFailure(
-				'UNAVAILABLE',
-				'your uploaded image could not be removed. try again.',
-			);
+	// Removes the avatar by its own name, so a folder that cannot be listed
+	// still loses it; only a missing file or folder counts as removed.
+	const removeAvatarFile = async () => {
 		let root: string;
 		try {
 			root = await realpath(folder);
@@ -179,15 +180,12 @@ export function createProfileService(
 			if (isMissing(error)) return;
 			throw removeFailed();
 		}
-		const file = path.join(root, AVATAR_FILE);
-		const aside = asidePath(root);
 		try {
-			await rename(file, aside);
+			await unlink(path.join(root, AVATAR_FILE));
 		} catch (error) {
-			if (isMissing(error)) return {root};
-			throw removeFailed();
+			if (!isMissing(error)) throw removeFailed();
 		}
-		return {root, restore: () => rename(aside, file)};
+		await removePartials(root);
 	};
 
 	const saveAvatar = async (png: Buffer, request: number) => {
@@ -199,7 +197,7 @@ export function createProfileService(
 			throw unavailable();
 		}
 		const file = path.join(root, AVATAR_FILE);
-		const partial = asidePath(root);
+		const partial = partialPath(root);
 		let handle: FileHandle | undefined;
 		let placed = false;
 		try {
@@ -235,10 +233,14 @@ export function createProfileService(
 		}
 	};
 
-	// A save interrupted by a crash leaves its partial file; it holds a photo.
-	void serial(async () => removePartials(await realpath(folder))).catch(
-		() => undefined,
-	);
+	// A change the app stopped in the middle of can leave a partial file, or an
+	// image the store does not use; both hold a photo.
+	void serial(async () => {
+		const root = await realpath(folder);
+		if (!profiles.get().avatarImage)
+			await unlink(path.join(root, AVATAR_FILE)).catch(() => undefined);
+		await removePartials(root);
+	}).catch(() => undefined);
 
 	return {
 		get: () => serial(() => view(profiles.get())),
@@ -246,7 +248,8 @@ export function createProfileService(
 		randomiseAvatar: () => {
 			const request = ++avatarRequests;
 			return serial(async () => {
-				const current = generatedAvatarSvg(profiles.get().avatarSeed);
+				const before = profiles.get();
+				const current = generatedAvatarSvg(before.avatarSeed);
 				let seed = newSeed();
 				for (
 					let attempt = 1;
@@ -254,16 +257,23 @@ export function createProfileService(
 					attempt++
 				)
 					seed = newSeed();
-				const aside = await setAvatarAside();
-				let stored: StoredProfile;
+				// The store changes first and goes back if the image stays, so a failure
+				// loses no image and success always means it is gone.
+				const stored = profiles.update({avatarSeed: seed, avatarImage: false});
 				try {
-					stored = profiles.update({avatarSeed: seed, avatarImage: false});
+					await removeAvatarFile();
 				} catch (error) {
-					await aside?.restore?.().catch(() => undefined);
+					try {
+						profiles.update({
+							avatarSeed: before.avatarSeed,
+							avatarImage: before.avatarImage,
+						});
+					} catch {
+						// The next start deletes an image the store does not use.
+					}
 					throw error;
 				}
 				newestSaved = Math.max(newestSaved, request);
-				if (aside) await removePartials(aside.root);
 				return view(stored);
 			});
 		},

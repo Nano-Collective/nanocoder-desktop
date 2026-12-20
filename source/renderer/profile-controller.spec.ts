@@ -240,6 +240,48 @@ test('DEC-59 an older name save never clears a newer draft', async t => {
 	t.is(controller.snapshot().draftName, 'Alice');
 });
 
+test('DEC-59 a refused change is shown until the same field changes again, whatever else saves meanwhile', async t => {
+	const b = bridge();
+	const controller = new ProfileController(b.api);
+	const load = controller.load();
+	b.calls[0].answer(ok(base));
+	await load;
+	const upload = controller.chooseImage();
+	const role = controller.setRole('designer');
+	b.calls[2].answer(ok({...base, role: 'designer'}));
+	t.true(await role);
+	b.calls[1].answer(refused('choose an image of 5 MB or less.'));
+	t.false(await upload);
+	t.is(controller.snapshot().error, 'choose an image of 5 MB or less.');
+
+	const name = controller.setRole('other');
+	controller.setDraftName('Ada');
+	const saved = controller.saveName();
+	b.calls[4].answer(ok({...base, name: 'Ada'}));
+	t.true(await saved);
+	t.is(controller.snapshot().error, 'choose an image of 5 MB or less.');
+	b.calls[3].answer(refused('the profile could not be saved. try again.'));
+	t.false(await name);
+	t.is(
+		controller.snapshot().error,
+		'the profile could not be saved. try again.',
+	);
+
+	const older = controller.setRole('engineer');
+	const newer = controller.setRole('researcher');
+	b.calls[6].answer(ok({...base, role: 'researcher'}));
+	t.true(await newer);
+	b.calls[5].answer(refused('an older role change failed.'));
+	t.false(await older);
+	t.is(controller.snapshot().error, 'choose an image of 5 MB or less.');
+
+	const randomise = controller.randomise();
+	b.calls[7].answer(ok(base));
+	t.true(await randomise);
+	t.is(controller.snapshot().error, null);
+	await settle();
+});
+
 test('DEC-59 one image picker at a time, and a cancelled pick keeps the avatar', async t => {
 	const b = bridge();
 	const controller = new ProfileController(b.api);

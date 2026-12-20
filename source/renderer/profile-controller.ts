@@ -20,6 +20,10 @@ interface NameSave {
 	done: Promise<boolean>;
 }
 
+// Each part of the profile keeps its own error, so a save of one part never
+// hides why another was refused.
+type Part = 'load' | 'name' | 'role' | 'avatar';
+
 export class ProfileController {
 	readonly #api: ProfileApi;
 	readonly #listeners = new Set<() => void>();
@@ -32,6 +36,13 @@ export class ProfileController {
 	};
 	#sequence = 0;
 	#applied = 0;
+	readonly #latest: Record<Part, number> = {
+		load: 0,
+		name: 0,
+		role: 0,
+		avatar: 0,
+	};
+	readonly #errors = new Map<Part, string>();
 	#nameSave: NameSave | undefined;
 
 	constructor(api: ProfileApi) {
@@ -48,14 +59,14 @@ export class ProfileController {
 	};
 
 	async load(): Promise<void> {
-		const sequence = ++this.#sequence;
+		const sequence = this.#next('load');
 		let result: IpcResult<LocalProfile>;
 		try {
 			result = await this.#api.get();
 		} catch {
 			result = failure('your profile could not be read.');
 		}
-		this.#settle(sequence, result);
+		this.#settle('load', sequence, result);
 	}
 
 	setDraftName(value: string): void {
@@ -78,66 +89,79 @@ export class ProfileController {
 			return Promise.resolve(true);
 		}
 		let save: NameSave | undefined;
-		const done = this.#change(() => this.#api.update({name})).then(saved => {
-			const current = this.#nameSave === save;
-			if (current) this.#nameSave = undefined;
-			// Text typed while the save was running, or a newer save, keeps the field.
-			if (saved && current && this.#state.draftName?.trim() === name)
-				this.#set({draftName: null});
-			return saved;
-		});
+		const done = this.#change('name', () => this.#api.update({name})).then(
+			saved => {
+				const current = this.#nameSave === save;
+				if (current) this.#nameSave = undefined;
+				// Text typed while the save was running, or a newer save, keeps the field.
+				if (saved && current && this.#state.draftName?.trim() === name)
+					this.#set({draftName: null});
+				return saved;
+			},
+		);
 		save = {name, done};
 		this.#nameSave = save;
 		return done;
 	}
 
 	setRole(role: ProfileRole | null): Promise<boolean> {
-		return this.#change(() => this.#api.update({role}));
+		return this.#change('role', () => this.#api.update({role}));
 	}
 
 	randomise(): Promise<boolean> {
-		return this.#change(() => this.#api.randomiseAvatar());
+		return this.#change('avatar', () => this.#api.randomiseAvatar());
 	}
 
 	async chooseImage(): Promise<boolean> {
 		if (this.#state.choosing) return false;
 		this.#set({choosing: true});
 		try {
-			return await this.#change(() => this.#api.chooseAvatarImage());
+			return await this.#change('avatar', () => this.#api.chooseAvatarImage());
 		} finally {
 			this.#set({choosing: false});
 		}
 	}
 
+	#next(part: Part): number {
+		this.#latest[part] = ++this.#sequence;
+		return this.#sequence;
+	}
+
 	async #change(
+		part: Part,
 		call: () => Promise<IpcResult<LocalProfile | null>>,
 	): Promise<boolean> {
-		const sequence = ++this.#sequence;
+		const sequence = this.#next(part);
 		let result: IpcResult<LocalProfile | null>;
 		try {
 			result = await call();
 		} catch {
 			result = failure('your profile could not be saved.');
 		}
-		if (!this.#settle(sequence, result)) void this.load();
+		if (!this.#settle(part, sequence, result)) void this.load();
 		return result.ok;
 	}
 
 	// A cancelled picker answers null and changes nothing. Returns false for a
 	// saved change whose answer arrived after a newer one, which main may have
 	// applied later, so the profile is read again.
-	#settle(sequence: number, result: IpcResult<LocalProfile | null>): boolean {
-		if (!result.ok) {
-			if (sequence === this.#sequence) this.#set({error: result.error.message});
-			return true;
+	#settle(
+		part: Part,
+		sequence: number,
+		result: IpcResult<LocalProfile | null>,
+	): boolean {
+		// Only the newest request for a part decides whether that part failed.
+		if (sequence === this.#latest[part]) {
+			this.#errors.delete(part);
+			if (!result.ok) this.#errors.set(part, result.error.message);
 		}
-		if (result.value === null) {
-			if (sequence === this.#sequence) this.#set({error: null});
-			return true;
+		const error = [...this.#errors.values()].at(-1) ?? null;
+		if (!result.ok || result.value === null || sequence <= this.#applied) {
+			this.#set({error});
+			return !result.ok || result.value === null;
 		}
-		if (sequence <= this.#applied) return false;
 		this.#applied = sequence;
-		this.#set({profile: result.value, error: null});
+		this.#set({profile: result.value, error});
 		return true;
 	}
 

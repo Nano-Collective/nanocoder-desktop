@@ -467,6 +467,45 @@ test('DEC-59 partial avatars left by an interrupted save are removed at start an
 	t.deepEqual(f.avatars(), []);
 });
 
+test('DEC-59 at start the avatar file is matched to the store, so an interrupted change neither loses nor keeps a photo', async t => {
+	const f = await fixture(t);
+	const restart = () =>
+		createProfileService({
+			profiles: f.store.profile,
+			folder: f.root,
+			pickImage: async () => null,
+			codec: headerCodec([], []),
+		});
+	await f.service.get();
+	// Stopped after a first upload was put in place, before the store marked it.
+	writeFileSync(f.file, storedPng, {mode: 0o600});
+	t.is((await restart().get()).avatar.kind, 'generated');
+	t.deepEqual(f.avatars(), []);
+
+	// Stopped during randomise, before the store changed: the image stays in use.
+	writeFileSync(f.file, storedPng, {mode: 0o600});
+	f.store.profile.update({avatarImage: true});
+	t.is((await restart().get()).avatar.kind, 'image');
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+});
+
+test('DEC-59 randomise removes the uploaded image without listing the folder', async t => {
+	if (!posix || process.getuid?.() === 0) return t.pass();
+	const f = await fixture(t);
+	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
+	await f.service.chooseAvatarImage();
+	chmodSync(f.root, 0o300);
+	let kind: string;
+	try {
+		kind = (await f.service.randomiseAvatar()).avatar.kind;
+	} finally {
+		chmodSync(f.root, 0o700);
+	}
+	t.is(kind, 'generated');
+	t.deepEqual(f.avatars(), []);
+	t.false(f.store.profile.get().avatarImage);
+});
+
 test('DEC-59 a written avatar is removed again when the store refuses it', async t => {
 	const f = await fixture(t, {
 		profiles: real => ({
