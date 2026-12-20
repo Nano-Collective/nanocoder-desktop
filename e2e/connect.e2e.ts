@@ -324,6 +324,12 @@ test('declining trust is a neutral state that can ask again or choose another fo
 });
 
 test('opening another folder after declining from the projects dialog leaves no notice for the declined one', async () => {
+	// The projects dialog does not scroll, so this shared app's long project list can push its footer out of the window.
+	const addFromDialog = () =>
+		page
+			.getByRole('dialog', {name: 'your projects'})
+			.getByRole('button', {name: /add project folder/})
+			.press('Enter');
 	const declined = project('declined-in-dialog', 'untrusted');
 	await app.evaluate(({dialog}, picked) => {
 		dialog.showOpenDialog = (async () => ({
@@ -338,10 +344,7 @@ test('opening another folder after declining from the projects dialog leaves no 
 	await page
 		.getByRole('button', {name: 'Manage projects', exact: true})
 		.click();
-	await page
-		.getByRole('dialog', {name: 'your projects'})
-		.getByRole('button', {name: /add project folder/})
-		.click();
+	await addFromDialog();
 	const state = notTrusted();
 	await expect(state).toContainText('declined-in-dialog is not trusted.');
 	await expect(page.getByLabel('project trust feedback')).toHaveCount(0);
@@ -375,10 +378,7 @@ test('opening another folder after declining from the projects dialog leaves no 
 	await page
 		.getByRole('button', {name: 'Manage projects', exact: true})
 		.click();
-	await page
-		.getByRole('dialog', {name: 'your projects'})
-		.getByRole('button', {name: /add project folder/})
-		.click();
+	await addFromDialog();
 	await expect(state).toContainText('declined-before-palette is not trusted.');
 	const viaPalette = project('opened-from-palette');
 	await openFolder(viaPalette);
