@@ -41,6 +41,7 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | | `default_mode` | text: `normal`, `auto-accept`, `plan`, `architect` | Added: the mode new threads start in, taken from the app's default mode when the project is added and changed only on purpose. Never `yolo` (`DEC-31`). |
 | | `last_opened_at` | text (ISO 8601) | Indexed for the recent list. |
 | | `created_at` | text | Added. |
+| | `scope` | text: `project`, `standalone` | Added: `standalone` marks the one hidden project behind standalone threads (`DEC-61`). A partial unique index allows one. Set when the row is created and never changed. |
 | `thread` | `id` | text, primary key | |
 | | `project_id` | text, foreign key to `project.id`, `ON DELETE CASCADE` | Indexed. |
 | | `nanocoder_session_id` | text, unique | Durable join key (`DEC-34`). |
@@ -128,6 +129,7 @@ Phase 1.1 implements this in [`source/main/store/`](../source/main/store/), behi
 - `015-show-token-usage.ts` rebuilds the `setting` table to allow `showTokenUsage` (boolean, defaults to `false`), which shows Nanocoder's reported tokens, cost, duration and outcome below responses. Existing rows are preserved.
 - `016-replay-interruption.ts` keeps one flag when an interrupted thread reopens, until another turn ends. It belongs to the saved session, not to a guessed message or tool in a partial replay. Existing rows default to false.
 - `017-local-profile.ts` adds the one-row `local_profile` table and creates its row with a random avatar seed and no name or role (`DEC-59`).
+- `019-project-scope.ts` adds `project.scope`. Existing rows become `project`; a check allows only `project` and `standalone`, and a partial unique index allows one `standalone` row (`DEC-62`). Repositories refuse to change a saved scope, and the project list leaves the standalone project out.
 - `011-turn-prompt-provenance.ts` adds a nullable `prompt_tag` to each turn identity. Main uses a random profile key and one full HMAC-SHA-256 over the exact typed text, project, thread, session and turn ID. The turn ID makes repeated text produce distinct tags. Turns with attachments have no tag.
 - Replay verifies each user row against the tag for its matched turn. An unchanged layout gives the original turn order. In a shortened replay, each recallable row needs its own exact, non-empty sequence of tool call IDs. Those IDs must be unique in both replay and the desktop ledger, and the matches must preserve turn order. Rows without that evidence stay readable and are excluded from recall.
 - Migration `012` clears older tags that exposed whether two turns used identical text. Migration `013` temporarily leaves WAL mode and rebuilds the database once for profiles upgrading from `011` or `012`. This removes old tag bytes from the active SQLite database and its sidecars, including remnants of previously deleted rows. Existing turn identities, outcomes and turn-scoped tags from `012` are preserved. Pre-upgrade backups can still contain the older tags.

@@ -29,7 +29,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/main/paths.ts` | The one realpath canonicalisation and containment check every path goes through |
 | `source/main/ipc/` | `handle-request.ts` is the sender check, `zod` validation and result shape for every handler; one file per area registers its handlers; `clipboard.ts` is write-only |
 | `source/main/store/` | `userData/desktop.sqlite` through a replaceable driver (`DEC-04`): integrity check and quarantine, numbered transactional `migrations/` with a backup first, metadata-only repositories and validated settings |
-| `source/main/projects/` | Project selection and relocation, read-only trust summaries and native consent |
+| `source/main/projects/` | Project selection and relocation, read-only trust summaries and native consent; `standalone.ts` owns the app's empty folder behind standalone threads (`DEC-61`) |
 | `source/main/nanocoder/` | Finding, launching and supervising `nanocoder --acp`: runtime lookup, launch, ACP client, capabilities and version policy, trust, permissions, stream normalisation, stderr ring and diagnostics |
 | `source/main/nanocoder/runtime.ts` | Finds Nanocoder and Node.js by absolute path: the bundled ones when packaged, the override variables first, `PATH` only in development; refuses either inside the project |
 | `source/main/nanocoder/protocol-stream.ts` | Reads stdout as ACP only; any other line ends the connection |
