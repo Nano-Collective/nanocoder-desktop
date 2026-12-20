@@ -182,3 +182,5 @@ screen-reader acceptance or completion of whole-app accessibility requirements.
 ## Approved overlay presentation (DEC-40)
 
 The 520px elevated shell is vertically centred within 40px viewport margins, with 15px corners and an 80% surface scrim. Palette rows keep one active pointer/keyboard selection. Empty results collapse the combobox popup semantics and expose the no-results status. The shortcut sheet names implemented bindings only, including multiline input and request-scoped offered approval options. Quiet notifications sit near the lower centre of the conversation and retain the persistent non-focusing polite regions and clock-driven timing. Renderer rename uses the same shell; all destructive/trust/history/diagnostics confirmations remain native and main-owned.
+
+A dialog on this shell that is taller than the window keeps its title and footer in view and scrolls its body between them, so **add project folder** stays reachable with a long recent projects list ([#213](https://github.com/Nano-Collective/nanocoder-desktop/issues/213)). The running thread notice, whose title can wrap onto many lines, scrolls as a whole instead.
