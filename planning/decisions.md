@@ -3,7 +3,7 @@
 Every decision the plan relies on, with its status, where it was made, and what is still missing.
 
 - Status: Draft
-- Last updated: 2026-12-18
+- Last updated: 2026-12-20
 - Drafted by: @akramcodez
 
 ## How to read this register
@@ -81,6 +81,8 @@ The date is when the decision or proposal was made, not when it was recorded her
 | DEC-56 | Background Git review stays read-only. Manual actions in a trusted repository root may change local Git state with native confirmation. | Decided | GIT-15, GIT-16 | 2026-12-18 | Revises DEC-22. Fixed commands only, with hooks, filters, signing and network protocols disabled. Recheck the branch, index and status before writing. For a line selection, main rebuilds a single patch from the verified Git diff and applies it to the index only. Snapshot comparisons cannot supply a selection. New worktrees use a native folder picker and enter the sidebar untrusted. The user runs pushes in the terminal and uses the system browser for pull requests. |
 | DEC-57 | Thread details allows editable branches, loaded message search and previewed single-file checkpoint restore. | Decided | CHAT-04, FILE-12 | 2026-12-17 | Branches copy visible conversation context into an unsent draft. Search is in memory. Restore requires an idle session, a matching preview, native confirmation and a fresh file check. It never deletes files or rewrites chat history. |
 | DEC-58 | Local plans require explicit approval and last until renderer reload or quit. | Decided | CHAT-04, CHAT-06 | 2026-12-17 | Keep tasks, notes and activity in memory. Start a separate normal-mode session per run, verify the trusted root and preserve all tool approvals. |
+| DEC-59 | One local profile on this device: a display name, an optional role (`engineer`, `designer`, `researcher` or `other`) and an avatar, kept in `desktop.sqlite`. No accounts, sign-in or sync. The profile is never written to logs or sent off the device. | Proposed (awaiting @will-lamerton) | [#208](https://github.com/Nano-Collective/nanocoder-desktop/issues/208) | 2026-12-20 | Metadata only, like every other table (`DATA-04`). An uploaded image must be a PNG or JPEG of at most 5 MB and 32 to 4,096 pixels a side, checked from its header before anything decodes it. Main keeps a 256 pixel square PNG copy in the app's data folder; the renderer only ever receives `data:` URLs, never a path. See [`data-model.md`](data-model.md#local-profile-dec-59). |
+| DEC-60 | The default avatar is a `palletface` `pixel-emotes` image generated from a random seed stored with the profile. Randomise stores a new seed. | Proposed (awaiting @will-lamerton) | [#208](https://github.com/Nano-Collective/nanocoder-desktop/issues/208) | 2026-12-20 | `palletface` 1.0.0 is MIT with no runtime dependencies, pinned exactly and older than the seven day age gate. It is bundled, so it is listed in `THIRD-PARTY-NOTICES.txt`. It clips every avatar to a circle; the desktop removes the clip so avatars stay square, as `DESIGN.md` requires. |
 
 ### Five-second desktop Undo
 
@@ -95,8 +97,8 @@ and has no Undo.
 
 | Status | Entries |
 |---|---|
-| Decided | 35 (`DEC-01` to `DEC-08`, `DEC-15`, `DEC-21` to `DEC-29`, `DEC-33` to `DEC-36`, `DEC-37`, `DEC-40` to `DEC-50`, `DEC-52`) |
-| Proposed (awaiting @will-lamerton) | 16 (`DEC-09` to `DEC-14`, `DEC-16` to `DEC-19`, `DEC-30`, `DEC-31`, `DEC-38`, `DEC-39`, `DEC-51`, `DEC-53`) |
+| Decided | 39 (`DEC-01` to `DEC-08`, `DEC-15`, `DEC-21` to `DEC-29`, `DEC-33` to `DEC-36`, `DEC-37`, `DEC-40` to `DEC-50`, `DEC-52`, `DEC-55` to `DEC-58`) |
+| Proposed (awaiting @will-lamerton) | 19 (`DEC-09` to `DEC-14`, `DEC-16` to `DEC-19`, `DEC-30`, `DEC-31`, `DEC-38`, `DEC-39`, `DEC-51`, `DEC-53`, `DEC-54`, `DEC-59`, `DEC-60`) |
 | Open | 1 (`DEC-20`) |
 | Suggestion (not discussed) | 1 (`DEC-32`) |
 

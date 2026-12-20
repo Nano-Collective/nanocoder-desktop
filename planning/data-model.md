@@ -73,6 +73,7 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | `setting` | `key` text primary key, `value` JSON | | Added (`DATA-09`). |
 | `schema_migration` | `version` integer primary key, `applied_at` | | Added (`DATA-03`). |
 | `ui_state` | `id` integer primary key (always 1), `value` JSON | | Added: one bounded, allowlisted UI-state object (`DATA-10`), not drafts or conversation data. |
+| `local_profile` | `id` integer primary key (always 1), `name`, `role`, `avatar_seed`, `avatar_file` | text | Added (`DEC-59`): the one local profile. `avatar_file` is a file name the app generated, never a path. |
 
 ## Indexes
 
@@ -103,6 +104,8 @@ Suggestion (not discussed):
 | `browser_tab.url` | Yes: query strings can hold tokens | Cleared with browser data; Suggestion: strip query strings before storing. |
 | `project.canonical_root` | Reveals local folder names | Local only; never sent anywhere. |
 | `setting` | Must never hold secrets | Schema check refuses keys that look like credentials. |
+| `local_profile.name` | Yes: the name the user chose | Local only, never logged or sent anywhere. No accounts or sync (`DEC-59`). |
+| `local_profile.avatar_file` | Names the user's own image | The image is a 256 pixel PNG copy in the app's data folder, never in SQLite. The old copy is deleted when the avatar changes. |
 
 ## What is never stored
 
@@ -124,6 +127,7 @@ Phase 1.1 implements this in [`source/main/store/`](../source/main/store/), behi
 - `009-thread-removal.ts` adds the desktop removal deadline and an index over pending removals. Expiry deletes the existing row and cascades its structural metadata. Startup purges deadlines that have passed and the thread service schedules any remaining deadlines. Undo preserves the original row and its associations.
 - `015-show-token-usage.ts` rebuilds the `setting` table to allow `showTokenUsage` (boolean, defaults to `false`), which shows Nanocoder's reported tokens, cost, duration and outcome below responses. Existing rows are preserved.
 - `016-replay-interruption.ts` keeps one flag when an interrupted thread reopens, until another turn ends. It belongs to the saved session, not to a guessed message or tool in a partial replay. Existing rows default to false.
+- `017-local-profile.ts` adds the one-row `local_profile` table and creates its row with a random avatar seed and no name or role (`DEC-59`).
 - `011-turn-prompt-provenance.ts` adds a nullable `prompt_tag` to each turn identity. Main uses a random profile key and one full HMAC-SHA-256 over the exact typed text, project, thread, session and turn ID. The turn ID makes repeated text produce distinct tags. Turns with attachments have no tag.
 - Replay verifies each user row against the tag for its matched turn. An unchanged layout gives the original turn order. In a shortened replay, each recallable row needs its own exact, non-empty sequence of tool call IDs. Those IDs must be unique in both replay and the desktop ledger, and the matches must preserve turn order. Rows without that evidence stay readable and are excluded from recall.
 - Migration `012` clears older tags that exposed whether two turns used identical text. Migration `013` temporarily leaves WAL mode and rebuilds the database once for profiles upgrading from `011` or `012`. This removes old tag bytes from the active SQLite database and its sidecars, including remnants of previously deleted rows. Existing turn identities, outcomes and turn-scoped tags from `012` are preserved. Pre-upgrade backups can still contain the older tags.
@@ -157,6 +161,12 @@ One main-owned session-ID schema protects thread metadata, structural scopes, ne
 Replay retains previously justified outcomes; a synthetic completed tool is otherwise `unknown`, never evidence of success. The identity repository commits structural IDs and safe `agent_run` metadata in one data-only transaction. The disposable replay observer stages through a bounded, scoped repository, validates every observation against its execution, generation and replay epoch, and activates only after SQL commits. A failed commit leaves both SQL and the previous observer's sequence/generation memory unchanged.
 
 Tests cover real commit failure, malformed staged prefixes, stale callbacks, removal/disposal, ordinary non-delegation tools and a successful commit followed by an actual `SIGKILL` and reopen. This is a storage/staging foundation only. ThreadService mapping and replay publication, renderer replay gates and `SUB-05` application acceptance remain pending.
+
+### Local profile (`DEC-59`)
+
+`DesktopStore.profile` holds one row. `CHECK` constraints limit the name to 1 to 64 characters, the role to the four allowed values, the seed to 32 hexadecimal characters and the avatar file to the `avatar-<uuid>.png` shape, and the repository checks the same values with `zod` before writing. A deleted row is recreated empty instead of failing.
+
+`window.desktop.profile` offers `get`, `update` (name and role only), `randomiseAvatar` and `chooseAvatarImage`. The renderer never sends a path or image bytes: main opens its own native picker, reads at most 5 MB from a regular file, checks the PNG or JPEG header for 32 to 4,096 pixels a side, decodes it with Electron, and writes the centre square as a 256 pixel PNG with owner-only permissions into `userData/profile-avatar`. A stored avatar that is a link, too large or not that PNG falls back to the generated one. Profile values and image paths are never logged.
 
 ## Browser partition
 

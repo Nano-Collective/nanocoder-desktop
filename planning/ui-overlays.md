@@ -77,7 +77,7 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
 - The workspace settings dialog opens from the sidebar footer beside
   keyboard shortcuts, and from the command palette, inside the
   same native modal shell with Escape dismissal and focus return. It exposes
-  six sections (appearance, browser, sessions, terminal, runtime and shortcuts),
+  seven sections (profile, appearance, browser, sessions, terminal, runtime and shortcuts),
   reuses the existing settings store, browser service, terminal lifecycle and
   shared shortcuts list without adding a second source of authority, and
   states beside the browser controls that public browsing applies only to the

@@ -39,6 +39,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/main/nanocoder/fixtures/` | A fake `nanocoder --acp`, a scripted model provider, a fake clock and the setup shared by `*.acp.ts` tests |
 | `source/main/controls/` | Model and mode controls, and the cancel-by-default yolo consent |
 | `native/Dictation.swift`, `source/main/ipc/dictation.ts` | Local English dictation on macOS 26 or later. The macOS build uses Swift and the macOS 26 SDK or newer. |
+| `source/main/profile/` | The single local profile (`DEC-59`): avatar header checks before decoding, the generated `palletface` avatar and the stored 256 pixel PNG copy; `native-avatar.ts` is the picker and decoder |
 | `source/main/composer/` | Holds draft stashes and one follow-up per running thread in bounded memory. Both survive renderer reload and are discarded on full quit. A queued follow-up becomes held for explicit send on reload. |
 | `source/main/threads/` | Threads over Nanocoder sessions: `thread-service.ts` owns them; replay and live mapping, history observation, session discovery, retention, Undo, project activity and project operation leases |
 | `source/main/files/` | `safe-path.ts` is the one relative-path validator and `limits.ts` every bound; lazy listings, search, previews, watching, editor handoff, `fs/read_text_file` answers and prompt attachments |
