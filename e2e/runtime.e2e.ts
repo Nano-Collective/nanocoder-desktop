@@ -70,10 +70,12 @@ test('finds Nanocoder installed after the app started, without a restart', async
 		);
 		copyFileSync('source/main/nanocoder/fixtures/fake-nanocoder.mjs', fakeCli);
 
-		await page.getByRole('button', {name: 'Check again'}).click();
-		await expect(alert).toHaveCount(0);
-		await openRuntimeSettings(page);
+		await page
+			.getByRole('complementary', {name: 'project rail'})
+			.getByRole('button', {name: 'set up Nanocoder', exact: true})
+			.click();
 		await expect(setup).toBeVisible();
+		await setup.getByRole('button', {name: 'check again', exact: true}).click();
 		await expect(setup.locator('.runtime-rows')).toContainText('9.9.9');
 		await expect(setup.locator('.runtime-rows')).toContainText(fakeCli);
 		await page.keyboard.press('Escape');
