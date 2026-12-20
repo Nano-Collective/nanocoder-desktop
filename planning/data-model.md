@@ -142,7 +142,8 @@ Evidence: [`store.spec.ts`](../source/main/store/store.spec.ts) introspects ever
 [rebindable commands](ui-overlays.md#settings). IPC and the store validate the
 whole map against the command allowlist, chord syntax, duplicates and reserved
 keys. Profiles without the setting use the defaults. A successful reset saves
-those same defaults. The setting stores chords only. Chord capture and the last
+those same defaults, and its Undo saves the previous map through the same path.
+The setting stores chords only. Chord capture and the last
 focused control in each region stay in memory.
 
 `014-keyboard-bindings.ts` widens the `setting` table's key `CHECK` and copies

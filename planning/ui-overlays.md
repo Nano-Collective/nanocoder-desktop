@@ -83,6 +83,13 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
   states beside the browser controls that public browsing applies only to the
   desktop's in-app browser while Nanocoder's own browser follows Nanocoder's
   approval policy (`RISK-12`).
+  Capabilities and diagnostics opened from its runtime section open over
+  Settings in the same modal. Closing them goes back to Settings with its
+  section, unsaved edits and focus on the control that opened them; Escape
+  then closes Settings and returns focus to its original opener. A replacement
+  such as the palette drops that return. An unsaved default browser address
+  stays while the user switches sections, is marked `unsaved changes` beside
+  the field and on the browser tab, and is saved only with save.
 - Workspace notifications sit below the conversation header. Visible notices reserve space above the canvas and the native browser. An empty region uses zero layout height.
   A persistent polite, atomic live region
   announces one queued notification at a time. Each has 2400ms to read before
@@ -123,7 +130,10 @@ Issue [#74](https://github.com/Nano-Collective/nanocoder-desktop/issues/74) (`DE
 
 Settings' Shortcuts section captures a chord by keyboard for each of these six
 commands, names the owner when a chord is already assigned or reserved, and
-offers a reset to the defaults. `Mod` is Command on macOS and Control elsewhere.
+offers a reset to the defaults. The reset is unavailable while every binding
+already matches the defaults, and a reset that changes bindings offers Undo for
+five seconds, the same window as thread Undo. Changing a binding withdraws it.
+`Mod` is Command on macOS and Control elsewhere.
 
 | Command | Default |
 |---|---|
