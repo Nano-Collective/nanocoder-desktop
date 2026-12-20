@@ -107,10 +107,10 @@ export function RuntimeDialogBody({
 			{runtime && !runtime.ok && (
 				<>
 					<p role="alert">{runtime.error.message}</p>
-					{setup && (
+					{setup?.steps && (
 						<>
 							<h4>{setup.label}</h4>
-							<RuntimeSetupSteps packaged={setup.packaged} />
+							<RuntimeSetupSteps packaged={setup.steps === 'packaged'} />
 						</>
 					)}
 					<div>

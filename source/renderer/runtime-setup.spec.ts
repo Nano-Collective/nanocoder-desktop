@@ -24,19 +24,45 @@ test('a missing runtime names its setup step for the kind of build (CHAT-15)', t
 	t.deepEqual(runtimeSetup(missing, {isPackaged: false}), {
 		label: 'set up Nanocoder',
 		reason,
-		packaged: false,
+		steps: 'source',
 	});
 	t.deepEqual(runtimeSetup(missing, {isPackaged: true}), {
 		label: 'repair bundled runtime',
 		reason,
-		packaged: true,
+		steps: 'packaged',
 	});
+	const old: IpcResult<NanocoderRuntime> = {
+		ok: false,
+		error: {code: 'UNSUPPORTED', message: 'too old', retryable: false},
+	};
+	t.is(runtimeSetup(old, {isPackaged: false})?.steps, 'source');
 });
 
-test('no setup step while the runtime is found, still loading or the build is unknown', t => {
+test('no setup step while the runtime is found or still loading', t => {
 	t.is(runtimeSetup(found, {isPackaged: false}), null);
 	t.is(runtimeSetup(null, {isPackaged: false}), null);
-	t.is(runtimeSetup(missing, null), null);
+});
+
+test('a refusal that installing cannot fix, or an unknown build, only points to the runtime details', t => {
+	const unavailable: IpcResult<NanocoderRuntime> = {
+		ok: false,
+		error: {
+			code: 'DENIED',
+			message: 'The project root is unavailable',
+			retryable: false,
+		},
+	};
+	for (const build of [{isPackaged: true}, {isPackaged: false}])
+		t.deepEqual(runtimeSetup(unavailable, build), {
+			label: 'review runtime',
+			reason: 'The project root is unavailable',
+			steps: null,
+		});
+	t.deepEqual(runtimeSetup(missing, null), {
+		label: 'review runtime',
+		reason,
+		steps: null,
+	});
 });
 
 test('setup steps give local instructions for each kind of build', t => {

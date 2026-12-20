@@ -1,7 +1,7 @@
 import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {RecoveryTools} from '@/renderer/recovery-tools';
+import {blockedSendReason, RecoveryTools} from '@/renderer/recovery-tools';
 import type {SupervisorState} from '@/shared/ipc';
 
 const failure = 'redacted turn error';
@@ -137,7 +137,7 @@ test('startup shows a single status without a recovery card or actions', t => {
 const setup = {
 	label: 'set up Nanocoder',
 	reason: 'Nanocoder is not installed or not on PATH',
-	packaged: false,
+	steps: 'source' as const,
 };
 
 function renderState(
@@ -198,4 +198,60 @@ test('a project that cannot start without a runtime offers the setup step, not a
 			'set up Nanocoder',
 		),
 	);
+});
+
+test('a declined folder shows its trust card even while a setup step is pending (ACP-20)', t => {
+	const html = renderState(
+		{...supervisor('untrusted'), reason: 'Directory ~/tide is not trusted.'},
+		{setup, onSetup() {}},
+	);
+	t.true(html.includes('aria-label="project trust"'));
+	t.true(html.includes('>review trust again</button>'));
+	t.false(html.includes('Nanocoder is not set up'));
+});
+
+test('a project that resolved a runtime, or a refusal installing cannot fix, keeps its own recovery', t => {
+	const resolved = {
+		...supervisor('failed'),
+		runtime: {
+			nodePath: '/opt/node/bin/node',
+			nodeVersion: 'v22.1.0',
+			cliPath: '/opt/nanocoder/dist/cli.js',
+			version: '1.32.0',
+			source: 'path' as const,
+		},
+	};
+	const started = renderState(resolved, {setup, onSetup() {}});
+	t.true(started.includes('retry Nanocoder'));
+	t.false(started.includes('Nanocoder is not set up'));
+	const refused = renderState(supervisor('failed'), {
+		setup: {
+			label: 'review runtime',
+			reason: 'The project root is unavailable',
+			steps: null,
+		},
+		onSetup() {},
+	});
+	t.true(refused.includes('retry Nanocoder'));
+	t.false(refused.includes('Nanocoder is not set up'));
+});
+
+test('the composer names the step that unblocks sending (ACP-20, CHAT-15)', t => {
+	t.is(
+		blockedSendReason(supervisor('untrusted'), setup, false),
+		'review folder trust before sending',
+	);
+	t.is(
+		blockedSendReason(supervisor('failed'), setup, false),
+		'set up Nanocoder before sending',
+	);
+	t.is(
+		blockedSendReason(supervisor('failed'), null, false),
+		'retry this thread before sending',
+	);
+	t.is(
+		blockedSendReason(supervisor('stopped'), setup, true),
+		'Nanocoder is disconnected.',
+	);
+	t.is(blockedSendReason(null, null, false), 'Connecting to Nanocoder…');
 });

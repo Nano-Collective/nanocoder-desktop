@@ -337,6 +337,24 @@ test('runtime details give the setup step for a missing runtime (CHAT-15)', t =>
 	t.regex(packaged, /<h4[^>]*>repair bundled runtime<\/h4>/);
 	t.true(packaged.includes('reinstall Nanocoder Desktop'));
 	t.false(packaged.includes('npm install'));
+	const unavailable = renderToStaticMarkup(
+		createElement(RuntimeDialogBody, {
+			...runtimeProps,
+			desktopBuild: {isPackaged: true, version: '1.2.3'},
+			runtime: {
+				ok: false,
+				error: {
+					code: 'DENIED',
+					message: 'The project root is unavailable',
+					retryable: false,
+				},
+			},
+		}),
+	);
+	t.true(unavailable.includes('The project root is unavailable'));
+	t.false(unavailable.includes('<h4'));
+	t.false(unavailable.includes('reinstall'));
+	t.true(unavailable.includes('>check again</button>'));
 });
 test('diagnostics review shows the captured lines escaped and says nothing is sent', t => {
 	const snapshot: DiagnosticsSnapshot = {

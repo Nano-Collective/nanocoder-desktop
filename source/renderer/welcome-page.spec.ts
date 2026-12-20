@@ -46,14 +46,14 @@ test('a missing runtime replaces the open action with its setup step and reason 
 	};
 	const source = render({
 		...missing,
-		setup: {label: 'set up Nanocoder', reason, packaged: false},
+		setup: {label: 'set up Nanocoder', reason, steps: 'source'},
 	});
 	t.false(source.includes('open a project folder'));
 	t.regex(source, /<button[^>]*welcome-open[^>]*>.*set up Nanocoder<\/button>/);
 	t.true(source.includes(reason));
 	const packaged = render({
 		...missing,
-		setup: {label: 'repair bundled runtime', reason, packaged: true},
+		setup: {label: 'repair bundled runtime', reason, steps: 'packaged'},
 	});
 	t.regex(
 		packaged,

@@ -2,21 +2,26 @@ import * as React from 'react';
 import type {AppInfo, IpcResult, NanocoderRuntime} from '@/shared/ipc';
 
 export interface RuntimeSetup {
-	label: 'set up Nanocoder' | 'repair bundled runtime';
+	label: 'set up Nanocoder' | 'repair bundled runtime' | 'review runtime';
 	reason: string;
-	packaged: boolean;
+	// Which install steps apply, or null when installing cannot fix the lookup.
+	steps: 'source' | 'packaged' | null;
 }
+
+// Other refusals, such as an unavailable project root, are not fixed by installing Nanocoder.
+const INSTALLABLE: ReadonlySet<string> = new Set(['NOT_FOUND', 'UNSUPPORTED']);
 
 export function runtimeSetup(
 	runtime: IpcResult<NanocoderRuntime> | null,
 	build: Pick<AppInfo, 'isPackaged'> | null | undefined,
 ): RuntimeSetup | null {
-	if (!runtime || runtime.ok || !build) return null;
-	return {
-		label: build.isPackaged ? 'repair bundled runtime' : 'set up Nanocoder',
-		reason: runtime.error.message,
-		packaged: build.isPackaged,
-	};
+	if (!runtime || runtime.ok) return null;
+	const reason = runtime.error.message;
+	if (!build || !INSTALLABLE.has(runtime.error.code))
+		return {label: 'review runtime', reason, steps: null};
+	return build.isPackaged
+		? {label: 'repair bundled runtime', reason, steps: 'packaged'}
+		: {label: 'set up Nanocoder', reason, steps: 'source'};
 }
 
 // A packaged app runs the Nanocoder and Node.js it ships and never searches PATH.

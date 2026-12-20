@@ -178,7 +178,7 @@ test('while the runtime is missing, the projects dialog offers its setup step in
 	const setup = {
 		label: 'set up Nanocoder',
 		reason: 'Nanocoder is not installed or not on PATH',
-		packaged: false,
+		steps: 'source' as const,
 	};
 	const add = renderToStaticMarkup(
 		createElement(ProjectsDialogFooter, {pending: false, onAdd() {}}),
@@ -198,4 +198,26 @@ test('while the runtime is missing, the projects dialog offers its setup step in
 		createElement(ProjectsDialogBody, {...props, setup}),
 	);
 	t.true(body.includes(`<p role="status">${setup.reason}</p>`));
+});
+
+test('a runtime refusal that installing cannot fix keeps the add folder route', t => {
+	const setup = {
+		label: 'review runtime' as const,
+		reason: 'The project root is unavailable',
+		steps: null,
+	};
+	const footer = renderToStaticMarkup(
+		createElement(ProjectsDialogFooter, {
+			pending: false,
+			onAdd() {},
+			setup,
+			onSetup() {},
+		}),
+	);
+	t.true(footer.includes('add project folder'));
+	t.false(
+		renderToStaticMarkup(
+			createElement(ProjectsDialogBody, {...props, setup}),
+		).includes(setup.reason),
+	);
 });

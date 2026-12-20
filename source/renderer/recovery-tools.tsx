@@ -19,7 +19,36 @@ interface RecoveryProps {
 	folderPending?: boolean;
 }
 
-export const FAILED_STATUSES = ['failed', 'untrusted', 'unsupported'];
+const FAILED_STATUSES = ['failed', 'untrusted', 'unsupported'];
+const SETTLED_STATUSES = ['ready', 'starting', 'stopping', 'untrusted'];
+
+// Only a project that never resolved a runtime is blocked on installing one.
+export function needsRuntimeSetup(
+	state: SupervisorState,
+	setup: RuntimeSetup | null,
+): setup is RuntimeSetup & {steps: 'source' | 'packaged'} {
+	return (
+		setup?.steps != null &&
+		state.runtime === null &&
+		!SETTLED_STATUSES.includes(state.status)
+	);
+}
+
+export function blockedSendReason(
+	state: SupervisorState | null,
+	setup: RuntimeSetup | null,
+	canReconnect: boolean,
+): string {
+	if (state?.status === 'untrusted')
+		return 'review folder trust before sending';
+	if (state && FAILED_STATUSES.includes(state.status))
+		return needsRuntimeSetup(state, setup)
+			? `${setup.label} before sending`
+			: 'retry this thread before sending';
+	return canReconnect
+		? 'Nanocoder is disconnected.'
+		: 'Connecting to Nanocoder…';
+}
 
 function TurnStopped({reason}: {reason: string}) {
 	return (
@@ -146,15 +175,6 @@ function ProcessRecovery({
 	if (state.status === 'starting')
 		return <Loading className="nc-starting">Starting Nanocoder…</Loading>;
 	const preparing = state.status === 'stopping';
-	if (setup && state.status !== 'ready' && !preparing)
-		return (
-			<SetupNeeded
-				setup={setup}
-				failed={failed}
-				turnFailure={turnFailure}
-				onSetup={onSetup}
-			/>
-		);
 	if (state.status === 'untrusted')
 		return (
 			<NotTrusted
@@ -164,6 +184,15 @@ function ProcessRecovery({
 				turnFailure={turnFailure}
 				onRetry={onRetry}
 				onChooseFolder={onChooseFolder}
+			/>
+		);
+	if (needsRuntimeSetup(state, setup))
+		return (
+			<SetupNeeded
+				setup={setup}
+				failed={failed}
+				turnFailure={turnFailure}
+				onSetup={onSetup}
 			/>
 		);
 	return (

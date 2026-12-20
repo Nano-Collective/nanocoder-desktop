@@ -19,7 +19,7 @@ test('a missing runtime shows its reason and setup step in the footer (CHAT-15)'
 	const runtimeSetup = {
 		label: 'set up Nanocoder',
 		reason: 'Nanocoder was not found',
-		packaged: false,
+		steps: 'source' as const,
 	};
 	const html = render({runtimeSetup, onRuntimeSetup: () => {}});
 	t.true(html.includes('<p role="alert">Nanocoder was not found</p>'));

@@ -72,7 +72,7 @@ import {projectPalette} from '@/renderer/project-palette';
 import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
-	FAILED_STATUSES,
+	blockedSendReason,
 	RecoveryTools,
 	TurnFailureNotice,
 } from '@/renderer/recovery-tools';
@@ -912,6 +912,12 @@ export function App() {
 		});
 		checkRuntime();
 	}, [checkRuntime]);
+	const resolvedCli = processState?.runtime?.cliPath;
+	const runtimeFailed = runtime !== null && !runtime.ok;
+	// A project that started proves a runtime exists, so refresh a failed lookup once.
+	useEffect(() => {
+		if (resolvedCli && runtimeFailed) checkRuntime();
+	}, [resolvedCli, runtimeFailed, checkRuntime]);
 	const connect = async () => {
 		setConnecting(true);
 		setOpened(null);
@@ -1390,8 +1396,6 @@ export function App() {
 		projectControls.pending ||
 		modelControls.pending;
 	const waitingForDecision = transcript.permissions.length > 0;
-	const processFailed =
-		processState !== null && FAILED_STATUSES.includes(processState.status);
 	const reconnect =
 		projectId &&
 		!projectControls.pending &&
@@ -1399,11 +1403,7 @@ export function App() {
 		(!processState || processState.status === 'stopped')
 			? () => projectControls.onOpen(projectId)
 			: undefined;
-	const notReadyReason = processFailed
-		? 'retry this thread before sending'
-		: reconnect
-			? 'Nanocoder is disconnected.'
-			: 'Connecting to Nanocoder…';
+	const notReadyReason = blockedSendReason(processState, setup, !!reconnect);
 	const sendReason =
 		replayReason ??
 		(!accepting
@@ -1737,6 +1737,7 @@ export function App() {
 			setup={setup}
 			onSetup={() => openDialog('runtime')}
 			onChooseFolder={() => {
+				projectControls.clearFeedback();
 				void connect();
 			}}
 			folderPending={connecting || projectControls.pending}
@@ -2018,7 +2019,7 @@ export function App() {
 					disabledReason:
 						connecting || projectControls.pending
 							? 'another project request or native dialog is pending'
-							: setup
+							: setup?.steps
 								? `${setup.label} first`
 								: !runtime?.ok
 									? 'Nanocoder runtime is not available'
@@ -2429,7 +2430,12 @@ export function App() {
 				streamTools={
 					<>
 						<TrustFeedback
-							feedback={projectControls.feedback}
+							feedback={
+								projectControls.feedback?.status === 'untrusted' &&
+								processState?.status === 'untrusted'
+									? null
+									: projectControls.feedback
+							}
 							announceReadyOnly={!centredComposer || !readingChat}
 							onDismiss={projectControls.clearFeedback}
 						/>

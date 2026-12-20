@@ -25,7 +25,7 @@ export function ProjectsDialogBody({
 }: ProjectsDialogProps): React.ReactElement {
 	return (
 		<>
-			{setup && <p role="status">{setup.reason}</p>}
+			{setup?.steps && <p role="status">{setup.reason}</p>}
 			{pending && (
 				<p role="status">waiting for the project request or native dialog</p>
 			)}
@@ -120,7 +120,7 @@ export function ProjectsDialogFooter({
 	ProjectsDialogProps,
 	'pending' | 'setup' | 'onSetup' | 'onAdd'
 >): React.ReactElement {
-	if (setup) return <Button onClick={onSetup}>{setup.label}</Button>;
+	if (setup?.steps) return <Button onClick={onSetup}>{setup.label}</Button>;
 	return (
 		<Button onClick={onAdd} disabled={pending}>
 			＋ add project folder…
