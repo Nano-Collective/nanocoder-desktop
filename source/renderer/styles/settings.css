@@ -164,14 +164,8 @@
 	gap: var(--spacing-lg);
 }
 
-.overlay-dialog:has(.shortcut-scroll) .dialog-shell {
-	max-height: calc(100dvh - 48px);
-}
-
 .dialog-body:has(> .shortcut-scroll) {
 	display: flex;
-	flex: 1 1 auto;
-	min-height: 0;
 }
 
 .shortcut-scroll {

@@ -29,6 +29,7 @@
 	flex-direction: column;
 	box-sizing: border-box;
 	width: 100%;
+	max-height: calc(100dvh - 48px);
 	border: 1px solid var(--colors-stroke);
 	border-radius: 15px;
 	background: var(--components-command-palette-background-color);
@@ -77,9 +78,14 @@
 }
 
 .dialog-body {
-	flex: 1 0 auto;
+	flex: 1 1 auto;
 	min-width: 0;
-	padding: 0 24px 20px;
+	min-height: 0;
+	/* Room for a focus ring at either scroll edge, without moving the content. */
+	margin-top: -3px;
+	padding: 3px 24px 20px;
+	overflow-y: auto;
+	scroll-padding-block: 3px;
 }
 
 .dialog-body > * + * {
@@ -676,16 +682,6 @@ body:has(.thread-open[data-menu-anchor])
 	color: var(--colors-on-surface);
 	font-size: 13px;
 	line-height: 1.8;
-}
-
-.dialog-shell--usage {
-	max-height: calc(100dvh - 48px);
-}
-
-.dialog-shell--usage .dialog-body {
-	flex-shrink: 1;
-	min-height: 0;
-	overflow-y: auto;
 }
 
 .usage-metrics {
