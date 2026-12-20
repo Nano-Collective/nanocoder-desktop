@@ -802,10 +802,13 @@ function Shortcuts({
 		if (result.kind === 'cancel') endCapture();
 		if (result.kind === 'save' && !saving) {
 			endCapture();
-			if (result.bindings[action] !== keyboardBindings[action]) {
-				setReplaced(null);
-				void onUpdateSettings({keyboardBindings: result.bindings});
-			}
+			if (result.bindings[action] !== keyboardBindings[action])
+				// A failed save keeps the bindings, so it keeps the Undo offer too.
+				void Promise.resolve(
+					onUpdateSettings({keyboardBindings: result.bindings}),
+				).then(done => {
+					if (done !== false) setReplaced(null);
+				});
 		}
 	};
 
