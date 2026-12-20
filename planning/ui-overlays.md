@@ -1,7 +1,7 @@
 # Workspace overlays
 
 - Status: implemented for U.12 in issue #17
-- Last updated: 2026-12-18
+- Last updated: 2026-12-20
 
 Visual design: see [`DESIGN.md`](../DESIGN.md).
 
