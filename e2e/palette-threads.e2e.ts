@@ -161,6 +161,55 @@ test('a thread open during a turn keeps the running-turn notice modal and the pa
 	await page.keyboard.press('Escape');
 });
 
+test('a long running thread title scrolls with its notice in a short window', async () => {
+	const {projectId, currentId} = await seedThreads();
+	const title = 'long running title '.repeat(26).trim();
+	await page.evaluate(
+		async request => {
+			const {desktop} = window as unknown as {desktop: DesktopApi};
+			const renamed = await desktop.renameThread(request);
+			if (!renamed.ok) throw new Error('Expected the long thread title');
+		},
+		{projectId, threadId: currentId, title},
+	);
+	await expect(page.locator(`[data-thread-id="${currentId}"]`)).toContainText(
+		title,
+	);
+	await page.setViewportSize({width: 1020, height: 360});
+	const composer = page.getByRole('textbox', {name: 'message', exact: true});
+	await composer.fill('fake approval turn');
+	await composer.press('Enter');
+	await expect(page.getByRole('alertdialog')).toBeVisible();
+	await page.keyboard.press(paletteKey);
+	await paletteSearch().fill('keyboard target');
+	await page.keyboard.press('Enter');
+	const notice = page.getByRole('dialog', {
+		name: 'another thread is running',
+		exact: true,
+	});
+	const heading = notice.getByRole('heading', {name: title});
+	await expect(heading).toBeVisible();
+	const shell = await notice.locator('.dialog-shell').boundingBox();
+	expect((shell?.y ?? 0) + (shell?.height ?? 0)).toBeLessThanOrEqual(360 - 24);
+	expect(
+		await notice
+			.locator('.dialog-body')
+			.evaluate(body => body.scrollHeight <= body.clientHeight),
+	).toBe(true);
+	await heading.hover();
+	await page.mouse.wheel(0, 2000);
+	await expect(notice.getByText(/This thread is running in/)).toBeInViewport({
+		ratio: 1,
+	});
+	const keepReading = notice.getByRole('button', {
+		name: 'keep reading',
+		exact: true,
+	});
+	await expect(keepReading).toBeInViewport({ratio: 1});
+	await keepReading.click();
+	await expect(notice).toBeHidden();
+});
+
 test('opening the current thread waits for pending selection before focusing the composer', async () => {
 	await seedThreads();
 	await page.keyboard.press(paletteKey);

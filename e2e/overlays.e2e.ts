@@ -641,9 +641,8 @@ test('the projects dialog scrolls its list and keeps add project folder in a 102
 		const projects = page.getByRole('dialog', {name: 'your projects'});
 		const recent = projects.getByRole('region', {name: 'recent projects'});
 		await expect(recent.getByRole('listitem')).toHaveCount(9);
-		await expect(
-			projects.getByRole('heading', {name: 'your projects'}),
-		).toBeInViewport({ratio: 1});
+		const heading = projects.getByRole('heading', {name: 'your projects'});
+		await expect(heading).toBeInViewport({ratio: 1});
 		await expect(
 			projects.getByRole('button', {name: 'dismiss dialog'}),
 		).toBeInViewport({ratio: 1});
@@ -654,9 +653,12 @@ test('the projects dialog scrolls its list and keeps add project folder in a 102
 			720 - 24,
 		);
 		const oldest = recent.getByRole('button', {name: 'open dialog-project-1'});
+		await expect(oldest).not.toBeInViewport({ratio: 1});
 		await recent.hover();
 		await page.mouse.wheel(0, 2000);
 		await expect(oldest).toBeInViewport({ratio: 1});
+		await expect(heading).toBeInViewport({ratio: 1});
+		await expect(add).toBeInViewport({ratio: 1});
 		const row = await oldest.boundingBox();
 		const foot = await projects.locator('.dialog-foot').boundingBox();
 		expect((row?.y ?? 0) + (row?.height ?? 0)).toBeLessThanOrEqual(
