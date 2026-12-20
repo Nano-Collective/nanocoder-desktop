@@ -220,6 +220,26 @@ test('DEC-59 saving the same name again while it is pending sends it once and ke
 	t.is(controller.snapshot().profile?.name, 'Grace');
 });
 
+test('DEC-59 an older name save never clears a newer draft', async t => {
+	const b = bridge();
+	const controller = new ProfileController(b.api);
+	const load = controller.load();
+	b.calls[0].answer(ok({...base, name: 'Ada'}));
+	await load;
+	controller.setDraftName('Alice');
+	const alice = controller.saveName();
+	controller.setDraftName('Bob');
+	const bob = controller.saveName();
+	controller.setDraftName('Alice');
+	b.calls[1].answer(ok({...base, name: 'Alice'}));
+	t.true(await alice);
+	t.is(controller.snapshot().draftName, 'Alice');
+	b.calls[2].answer(ok({...base, name: 'Bob'}));
+	t.true(await bob);
+	t.is(controller.snapshot().profile?.name, 'Bob');
+	t.is(controller.snapshot().draftName, 'Alice');
+});
+
 test('DEC-59 one image picker at a time, and a cancelled pick keeps the avatar', async t => {
 	const b = bridge();
 	const controller = new ProfileController(b.api);

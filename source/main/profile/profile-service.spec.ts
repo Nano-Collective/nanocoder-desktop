@@ -409,6 +409,64 @@ test('DEC-59 randomise keeps the uploaded image in use when the file cannot be r
 	t.false(f.store.profile.get().avatarImage);
 });
 
+test('DEC-59 randomise keeps the uploaded image when the store refuses the new seed', async t => {
+	const f = await fixture(t, {
+		profiles: real => ({
+			get: real.get,
+			update: patch => {
+				if ('avatarSeed' in patch) throw new Error('disk full');
+				return real.update(patch);
+			},
+		}),
+	});
+	f.picks.push(f.image('photo.png', pngHeader(64, 64)));
+	const uploaded = await f.service.chooseAvatarImage();
+	await t.throwsAsync(f.service.randomiseAvatar(), {message: 'disk full'});
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	t.true(readFileSync(f.file).equals(storedPng));
+	t.true(f.store.profile.get().avatarImage);
+	t.deepEqual(await f.service.get(), uploaded);
+});
+
+test('DEC-59 an upload asked for after a randomise is kept even when the randomise finishes first', async t => {
+	const files: string[] = [];
+	let picked: Promise<unknown> = Promise.resolve();
+	const f = await fixture(t, {
+		pick: async () => {
+			await picked;
+			return files.shift() ?? null;
+		},
+	});
+	files.push(f.image('photo.png', pngHeader(64, 64)));
+	const randomised = f.service.randomiseAvatar();
+	picked = randomised;
+	const upload = f.service.chooseAvatarImage();
+	t.is((await randomised).avatar.kind, 'generated');
+	t.is((await upload)?.avatar.kind, 'image');
+	t.true(f.store.profile.get().avatarImage);
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	t.is((await f.service.get()).avatar.kind, 'image');
+});
+
+test('DEC-59 partial avatars left by an interrupted save are removed at start and by randomise', async t => {
+	const f = await fixture(t);
+	const leftover = (id: string) =>
+		path.join(f.root, `profile-avatar-${id}.partial`);
+	writeFileSync(leftover('0b5f7a52-9c1e-4d7a-8f3b-2a6c1d9e4f70'), 'photo');
+	await f.service.randomiseAvatar();
+	t.deepEqual(f.avatars(), []);
+
+	writeFileSync(leftover('1c6a8b63-0d2f-4e8b-9a4c-3b7d2e0f5a81'), 'photo');
+	const restarted = createProfileService({
+		profiles: f.store.profile,
+		folder: f.root,
+		pickImage: async () => null,
+		codec: headerCodec([], []),
+	});
+	t.is((await restarted.get()).avatar.kind, 'generated');
+	t.deepEqual(f.avatars(), []);
+});
+
 test('DEC-59 a written avatar is removed again when the store refuses it', async t => {
 	const f = await fixture(t, {
 		profiles: real => ({

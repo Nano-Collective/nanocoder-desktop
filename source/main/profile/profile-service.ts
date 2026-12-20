@@ -109,8 +109,10 @@ export function createProfileService(
 ): ProfileService {
 	const {profiles, folder, codec, newSeed = newAvatarSeed} = options;
 	let picking = false;
-	// Counts committed avatar changes, so an upload overtaken by a later randomise is dropped.
-	let avatarChanges = 0;
+	// Avatar changes are numbered when asked for, so an upload is dropped only
+	// when a randomise asked for after it has already been saved.
+	let avatarRequests = 0;
+	let newestSaved = 0;
 	let queue: Promise<unknown> = Promise.resolve();
 	const serial = <T>(action: () => Promise<T>): Promise<T> => {
 		const run = queue.then(action, action);
@@ -118,6 +120,8 @@ export function createProfileService(
 		return run;
 	};
 	const avatarPath = async () => path.join(await realpath(folder), AVATAR_FILE);
+	const asidePath = (root: string) =>
+		path.join(root, `profile-avatar-${randomUUID()}.partial`);
 
 	const readStoredAvatar = async () => {
 		try {
@@ -148,30 +152,45 @@ export function createProfileService(
 		};
 	};
 
-	// Unlinking removes a link itself, never what it points to.
-	const removeAvatarFile = async () => {
-		try {
-			await unlink(await avatarPath());
-		} catch (error) {
-			if (!isMissing(error))
-				throw new IpcFailure(
-					'UNAVAILABLE',
-					'your uploaded image could not be removed. try again.',
-				);
-		}
-	};
-
-	// Only the service's own partial writes, left behind if the app stopped mid-save.
+	// Only the service's own partial writes and set-aside images. Unlinking
+	// removes a link itself, never what it points to.
 	const removePartials = async (root: string) => {
 		const names = await readdir(root).catch(() => []);
 		for (const name of names.filter(name => PARTIAL_AVATAR.test(name))) {
 			const file = path.join(root, name);
 			const info = await lstat(file).catch(() => undefined);
-			if (info?.isFile()) await unlink(file).catch(() => undefined);
+			if (info?.isFile() || info?.isSymbolicLink())
+				await unlink(file).catch(() => undefined);
 		}
 	};
 
-	const saveAvatar = async (png: Buffer) => {
+	// Moves the uploaded image out of use, so it can be put back if the store
+	// refuses the change. Undefined when there is none.
+	const setAvatarAside = async () => {
+		const removeFailed = () =>
+			new IpcFailure(
+				'UNAVAILABLE',
+				'your uploaded image could not be removed. try again.',
+			);
+		let root: string;
+		try {
+			root = await realpath(folder);
+		} catch (error) {
+			if (isMissing(error)) return;
+			throw removeFailed();
+		}
+		const file = path.join(root, AVATAR_FILE);
+		const aside = asidePath(root);
+		try {
+			await rename(file, aside);
+		} catch (error) {
+			if (isMissing(error)) return {root};
+			throw removeFailed();
+		}
+		return {root, restore: () => rename(aside, file)};
+	};
+
+	const saveAvatar = async (png: Buffer, request: number) => {
 		const before = profiles.get();
 		let root: string;
 		try {
@@ -180,7 +199,7 @@ export function createProfileService(
 			throw unavailable();
 		}
 		const file = path.join(root, AVATAR_FILE);
-		const partial = path.join(root, `profile-avatar-${randomUUID()}.partial`);
+		const partial = asidePath(root);
 		let handle: FileHandle | undefined;
 		let placed = false;
 		try {
@@ -203,7 +222,7 @@ export function createProfileService(
 			const stored = before.avatarImage
 				? before
 				: profiles.update({avatarImage: true});
-			avatarChanges++;
+			newestSaved = request;
 			await removePartials(root);
 			return view(stored);
 		} catch (error) {
@@ -216,11 +235,17 @@ export function createProfileService(
 		}
 	};
 
+	// A save interrupted by a crash leaves its partial file; it holds a photo.
+	void serial(async () => removePartials(await realpath(folder))).catch(
+		() => undefined,
+	);
+
 	return {
 		get: () => serial(() => view(profiles.get())),
 		update: patch => serial(() => view(profiles.update(patch))),
-		randomiseAvatar: () =>
-			serial(async () => {
+		randomiseAvatar: () => {
+			const request = ++avatarRequests;
+			return serial(async () => {
 				const current = generatedAvatarSvg(profiles.get().avatarSeed);
 				let seed = newSeed();
 				for (
@@ -229,16 +254,23 @@ export function createProfileService(
 					attempt++
 				)
 					seed = newSeed();
-				// Removed first, so the store never says the image is gone while it is kept.
-				await removeAvatarFile();
-				const stored = profiles.update({avatarSeed: seed, avatarImage: false});
-				avatarChanges++;
+				const aside = await setAvatarAside();
+				let stored: StoredProfile;
+				try {
+					stored = profiles.update({avatarSeed: seed, avatarImage: false});
+				} catch (error) {
+					await aside?.restore?.().catch(() => undefined);
+					throw error;
+				}
+				newestSaved = Math.max(newestSaved, request);
+				if (aside) await removePartials(aside.root);
 				return view(stored);
-			}),
+			});
+		},
 		chooseAvatarImage: async () => {
 			if (picking)
 				throw new IpcFailure('BUSY', 'the image picker is already open.');
-			const changesAtStart = avatarChanges;
+			const request = ++avatarRequests;
 			picking = true;
 			let file: string | null;
 			try {
@@ -261,10 +293,9 @@ export function createProfileService(
 				(decoded.width === header.height && decoded.height === header.width);
 			if (!matches || !isStoredAvatarPng(decoded.png))
 				throw avatarRefusal.unreadable();
-			// A randomise asked for after this upload started has already replaced the avatar.
 			return serial(() =>
-				avatarChanges === changesAtStart
-					? saveAvatar(decoded.png)
+				request > newestSaved
+					? saveAvatar(decoded.png, request)
 					: view(profiles.get()),
 			);
 		},

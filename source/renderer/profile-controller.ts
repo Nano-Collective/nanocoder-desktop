@@ -79,9 +79,10 @@ export class ProfileController {
 		}
 		let save: NameSave | undefined;
 		const done = this.#change(() => this.#api.update({name})).then(saved => {
-			if (this.#nameSave === save) this.#nameSave = undefined;
-			// Text typed while the save was running stays in the field.
-			if (saved && this.#state.draftName?.trim() === name)
+			const current = this.#nameSave === save;
+			if (current) this.#nameSave = undefined;
+			// Text typed while the save was running, or a newer save, keeps the field.
+			if (saved && current && this.#state.draftName?.trim() === name)
 				this.#set({draftName: null});
 			return saved;
 		});
