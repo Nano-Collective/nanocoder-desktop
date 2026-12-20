@@ -1,6 +1,6 @@
 import test from 'ava';
-import {modelControls} from '@/renderer/model-controls';
-import type {ProjectConfigSelect} from '@/shared/ipc';
+import {modelControls, needsProviderSetup} from '@/renderer/model-controls';
+import type {ProjectConfigSelect, ProjectControls} from '@/shared/ipc';
 
 const select = (
 	id: ProjectConfigSelect['id'],
@@ -74,4 +74,27 @@ test('model and provider keep their own labels and no trigger override (CHAT-10)
 	t.is(model.name, 'model');
 	t.is(model.valueLabel, undefined);
 	t.is(model.options[0].description, undefined);
+});
+
+test('only a first session with no provider yet needs provider setup (DEC-51)', t => {
+	const bare: ProjectControls = {
+		projectId: 'p1',
+		providerSetup: true,
+		revision: '',
+		configOptions: [],
+		modelGate: {enabled: false, reason: 'Add a provider to send a message.'},
+		modelScope: 'thread',
+		threadId: 't1',
+	};
+	t.true(needsProviderSetup(bare));
+	t.false(needsProviderSetup(null));
+	t.false(needsProviderSetup(undefined));
+	t.false(needsProviderSetup({...bare, providerSetup: undefined}));
+	t.false(needsProviderSetup({...bare, revision: 'r1'}));
+	t.false(
+		needsProviderSetup({
+			...bare,
+			configOptions: [select('provider', ['ollama'])],
+		}),
+	);
 });

@@ -1,5 +1,5 @@
 import type {DropdownOption} from '@/renderer/dropdown';
-import type {ProjectConfigSelect} from '@/shared/ipc';
+import type {ProjectConfigSelect, ProjectControls} from '@/shared/ipc';
 
 export interface ModelControl {
 	id: ProjectConfigSelect['id'];
@@ -56,4 +56,15 @@ export function modelControls(
 				})),
 			};
 		});
+}
+
+/** Nanocoder can set up providers, none exists yet, and no session has started. */
+export function needsProviderSetup(
+	controls: ProjectControls | null | undefined,
+): boolean {
+	return (
+		!!controls?.providerSetup &&
+		controls.revision === '' &&
+		controls.configOptions.length === 0
+	);
 }

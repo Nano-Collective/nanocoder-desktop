@@ -13,7 +13,7 @@ import {composerStatusCopy} from '@/renderer/composer-queue';
 import {stashCountLabel} from '@/renderer/draft-stash';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
-import {modelControls} from '@/renderer/model-controls';
+import {modelControls, needsProviderSetup} from '@/renderer/model-controls';
 
 import {keyHint} from '@/renderer/overlay-model';
 import {
@@ -214,10 +214,7 @@ export function Composer(props: ComposerProps) {
 			select: () => setSetup(projectControls.projectId),
 		});
 	}
-	const needsProvider =
-		projectControls?.providerSetup &&
-		projectControls.revision === '' &&
-		!controls.length;
+	const needsProvider = needsProviderSetup(projectControls);
 	const ownModel = props.projectControls?.modelScope === 'thread';
 	const modelTarget = ownModel
 		? `this thread in project ${props.projectName}`
@@ -242,7 +239,7 @@ export function Composer(props: ComposerProps) {
 	const draftOverLimit = props.draft.trim().length > MAX_PROMPT_LENGTH;
 	const blockedReason =
 		props.sendReason ??
-		(needsProvider ? projectControls.modelGate.reason : null) ??
+		(needsProvider ? projectControls?.modelGate.reason : null) ??
 		(!props.editable
 			? 'this thread cannot accept input'
 			: draftOverLimit
@@ -680,7 +677,7 @@ export function Composer(props: ComposerProps) {
 						{needsProvider ? (
 							<Button
 								disabled={!!props.controlReason}
-								onClick={() => setSetup(projectControls.projectId)}
+								onClick={() => setSetup(projectControls?.projectId ?? null)}
 							>
 								+ Add provider
 							</Button>
