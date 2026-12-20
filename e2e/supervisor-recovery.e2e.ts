@@ -479,11 +479,15 @@ for (const {failure, action} of [
 		} else {
 			await page.getByRole('button', {name: action, exact: true}).click();
 		}
-		await expect(
-			page
-				.getByRole('main', {name: 'conversation workspace'})
-				.getByRole('region', {name: 'Nanocoder recovery'}),
-		).toContainText('Nanocoder is not ready');
+		const declined = failure === 'untrusted';
+		const recovery = page
+			.getByRole('main', {name: 'conversation workspace'})
+			.getByRole('region', {
+				name: declined ? 'project trust' : 'Nanocoder recovery',
+			});
+		await expect(recovery).toContainText(
+			declined ? 'folder not trusted' : 'Nanocoder is not ready',
+		);
 		writeFileSync(
 			path.join(root, '.fake-nanocoder'),
 			failure === 'untrusted' ? 'untrusted' : 'ok',
@@ -494,8 +498,11 @@ for (const {failure, action} of [
 				checkboxChecked: false,
 			})) as typeof dialog.showMessageBox;
 		});
-		await page
-			.getByRole('button', {name: 'retry Nanocoder', exact: true})
+		await recovery
+			.getByRole('button', {
+				name: declined ? 'review trust again' : 'retry Nanocoder',
+				exact: true,
+			})
 			.click();
 		const input = page.getByRole('textbox', {name: 'message', exact: true});
 		await expect(input).toBeEnabled();

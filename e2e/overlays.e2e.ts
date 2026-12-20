@@ -189,9 +189,7 @@ test('disabled actions keep a visible reason and cannot run with Enter or pointe
 			.fill('open');
 		const option = page.getByRole('option', {name: /open a project folder/});
 		await expect(option).toHaveAttribute('aria-disabled', 'true');
-		await expect(option).toContainText(
-			'unavailable: Nanocoder runtime is not available',
-		);
+		await expect(option).toContainText('unavailable: set up Nanocoder first');
 		await page.keyboard.press('Enter');
 		await expect(page.getByRole('dialog')).toBeVisible();
 		await option.click({force: true});
