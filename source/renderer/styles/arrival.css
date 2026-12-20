@@ -1,0 +1,93 @@
+/* The stage below an empty thread's composer is balanced by equal space above it, so the composer stays centred. */
+.shell-stream[data-stage] {
+	position: relative;
+	isolation: isolate;
+}
+
+.shell-stream[data-stage]::before {
+	flex: 1 1 0;
+	content: "";
+}
+
+.shell-stage {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	align-items: center;
+	justify-content: flex-end;
+	padding: var(--spacing-xxl) var(--spacing-stream-padding) 22px;
+}
+
+.arrival-backdrop {
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	overflow: hidden;
+	pointer-events: none;
+}
+
+.arrival-heading {
+	display: grid;
+	justify-items: center;
+	gap: var(--spacing-xxl);
+	margin-bottom: 28px;
+	text-align: center;
+}
+
+.arrival-logo {
+	display: block;
+	border-radius: 3px;
+	background: var(--colors-logo-tile);
+}
+
+.arrival-heading h2 {
+	margin: 0;
+	color: var(--colors-on-surface);
+	font-size: 22px;
+	font-weight: 400;
+	letter-spacing: -0.5px;
+	line-height: 1.35;
+}
+
+.provider-strip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--spacing-md) var(--spacing-xl);
+	max-width: 100%;
+	padding: var(--spacing-sm) var(--spacing-lg);
+	border: 0;
+	border-radius: var(--rounded-lg);
+	background: transparent;
+	color: var(--colors-on-surface);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.provider-strip:hover {
+	background: var(--colors-stroke-soft);
+}
+
+.provider-strip-marks {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-md);
+}
+
+.provider-strip-copy {
+	display: grid;
+	min-width: 0;
+}
+
+.provider-strip-title {
+	font-size: var(--typography-body-sm-font-size);
+	line-height: 18px;
+}
+
+.provider-strip-note {
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-label-inline-font-size);
+	line-height: 16px;
+}

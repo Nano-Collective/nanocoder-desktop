@@ -10,6 +10,7 @@ import {
 import {AppShell} from '@/renderer/app-shell';
 import {ApprovalRequests} from '@/renderer/approval-requests';
 import {ArchivedThreads} from '@/renderer/archives-dialog';
+import {ArrivalHeading, ArrivalStage} from '@/renderer/arrival-stage';
 import logoUrl from '@/renderer/assets/nano-collective-avatar.png';
 import {
 	type AttachmentStore,
@@ -54,6 +55,7 @@ import {
 import {Icon} from '@/renderer/icons';
 import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
 import {inspectorPersistence} from '@/renderer/inspector-persistence';
+import {needsProviderSetup} from '@/renderer/model-controls';
 
 import {
 	focusReturn,
@@ -70,6 +72,7 @@ import {backgroundItems} from '@/renderer/project-activity';
 import {controlsForThread} from '@/renderer/project-controls';
 import {projectPalette} from '@/renderer/project-palette';
 import {extractPromptHistory} from '@/renderer/prompt-history';
+import {ProviderDialog} from '@/renderer/provider-dialog';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
 	blockedSendReason,
@@ -503,6 +506,16 @@ export function App() {
 						? 'view-only'
 						: null;
 	const composerInput = useRef<HTMLTextAreaElement>(null);
+	// The project whose provider dialog the empty thread's strip opened.
+	const [stripSetup, setStripSetup] = useState<string | null>(null);
+	const stripOpener = useRef<HTMLElement | null>(null);
+	useEffect(() => {
+		const opener = stripOpener.current;
+		if (stripSetup !== null || !opener) return;
+		stripOpener.current = null;
+		// Adding a provider removes the strip, so the draft takes focus instead.
+		(opener.isConnected ? opener : composerInput.current)?.focus();
+	}, [stripSetup]);
 	// Send, queue, stash and restore all take the same per-thread draft guard, one at a time.
 	const [draftGuard] = useState(createDraftActionGuard);
 	const [attachmentFocus, setAttachmentFocus] = useState(0);
@@ -1860,6 +1873,17 @@ export function App() {
 		},
 		browserController: browser.controller,
 	});
+	const composerControls =
+		startModels.controls ??
+		controlsForThread(modelControls.controls, workspace.activeThreadId);
+	const composerControlReason =
+		rootControlReason ??
+		(startModels.loading ? 'Loading models…' : null) ??
+		(modelControls.pending ? 'a project control change is pending' : null);
+	const stripProject =
+		!composerControlReason && needsProviderSetup(composerControls)
+			? (composerControls?.projectId ?? null)
+			: null;
 
 	return (
 		<OverlayProvider
@@ -2480,6 +2504,23 @@ export function App() {
 				composerPlacement={
 					centredComposer && readingChat ? 'centred' : 'bottom'
 				}
+				stage={
+					centredComposer && renderComposer && thread
+						? footer => (
+								<ArrivalStage
+									composer={footer}
+									onAddProvider={
+										stripProject
+											? opener => {
+													stripOpener.current = opener;
+													setStripSetup(stripProject);
+												}
+											: undefined
+									}
+								/>
+							)
+						: undefined
+				}
 				followKey={
 					thread && readingChat ? `${projectId ?? ''}:${thread.id}` : undefined
 				}
@@ -2525,121 +2566,124 @@ export function App() {
 				composer={
 					renderComposer &&
 					thread && (
-						<ConnectedComposer
-							startupStatus={startingAtInput ? recoveryTools : undefined}
-							loadingConversation={loadingConversation}
-							onEditImage={
-								attachKey && !editReason && !sending
-									? source => setPicture({key: attachKey, source})
-									: undefined
-							}
-							onPicture={!attachReason && !sending ? reviewPicture : undefined}
-							emptyThread={centredComposer}
-							onOpenFiles={() => showPanel('files')}
-							filesDisabledReason={
-								projectId && currentProject?.trusted
-									? undefined
-									: 'open a trusted project first'
-							}
-							subscribeDraft={controls.subscribeDraft}
-							getDraft={controls.getDraft}
-							editable={editable}
-							sendReason={
-								sendReason ?? (startModels.loading ? 'Loading models…' : null)
-							}
-							onProviderAdded={startModels.reload}
-							onPrepareModels={
-								projectId &&
-								!thread.nanocoderSessionId &&
-								!rootControlReason &&
-								!startModels.loading
-									? async () => {
-											const result = await window.desktop.openThread({
-												projectId,
-												threadId: thread.id,
-												prepareModels: true,
-											});
-											if (!result.ok) {
-												overlays.current?.notify(result.error.message);
-												return;
+						<>
+							{centredComposer && <ArrivalHeading logoSrc={logoUrl} />}
+							{composerControls &&
+								stripSetup === composerControls.projectId && (
+									<ProviderDialog
+										key={threadScope}
+										controls={composerControls}
+										onAdded={startModels.reload}
+										onClose={() => setStripSetup(null)}
+									/>
+								)}
+							<ConnectedComposer
+								startupStatus={startingAtInput ? recoveryTools : undefined}
+								loadingConversation={loadingConversation}
+								onEditImage={
+									attachKey && !editReason && !sending
+										? source => setPicture({key: attachKey, source})
+										: undefined
+								}
+								onPicture={
+									!attachReason && !sending ? reviewPicture : undefined
+								}
+								emptyThread={centredComposer}
+								onOpenFiles={() => showPanel('files')}
+								filesDisabledReason={
+									projectId && currentProject?.trusted
+										? undefined
+										: 'open a trusted project first'
+								}
+								subscribeDraft={controls.subscribeDraft}
+								getDraft={controls.getDraft}
+								editable={editable}
+								sendReason={
+									sendReason ?? (startModels.loading ? 'Loading models…' : null)
+								}
+								onProviderAdded={startModels.reload}
+								onPrepareModels={
+									projectId &&
+									!thread.nanocoderSessionId &&
+									!rootControlReason &&
+									!startModels.loading
+										? async () => {
+												const result = await window.desktop.openThread({
+													projectId,
+													threadId: thread.id,
+													prepareModels: true,
+												});
+												if (!result.ok) {
+													overlays.current?.notify(result.error.message);
+													return;
+												}
+												await modelControls.reload();
 											}
-											await modelControls.reload();
-										}
-									: undefined
-							}
-							onReconnect={
-								sendReason === notReadyReason ? reconnect : undefined
-							}
-							controlReason={
-								rootControlReason ??
-								(startModels.loading ? 'Loading models…' : null) ??
-								(modelControls.pending
-									? 'a project control change is pending'
-									: null)
-							}
-							projectName={currentProject?.displayName ?? 'selected project'}
-							projectControls={
-								startModels.controls ??
-								controlsForThread(
-									modelControls.controls,
-									workspace.activeThreadId,
-								)
-							}
-							mode={thread.mode}
-							defaultMode={currentProject?.defaultMode ?? 'normal'}
-							modePending={thread.nanocoderSessionId === null}
-							running={sending}
-							waitingForDecision={waitingForDecision}
-							stopping={connecting || stopping}
-							error={
-								stashError ??
-								followUp.error ??
-								modelControls.error ??
-								startModels.error ??
-								(cancellation && !cancellation.ok
-									? cancellation.error.message
-									: null)
-							}
-							commands={transcript.commands ?? []}
-							context={transcript.context}
-							attachments={chips(attached)}
-							onRemoveAttachment={id => {
-								if (attachKey)
-									setAttachments(current =>
-										removeAttachment(current, attachKey, id),
-									);
-								composerInput.current?.focus();
-							}}
-							followUp={followUp.followUp}
-							followUpPending={followUp.pending}
-							stashes={followUp.stashes}
-							stashMenuOpen={stashMenuOpen}
-							onStashMenuOpenChange={onStashMenuOpenChange}
-							onRestoreStash={restoreStash}
-							promptHistory={promptHistory}
-							historyScope={threadScope}
-							inputRef={composerInput}
-							onDraft={controls.setDraft}
-							onSend={send}
-							onQueueFollowUp={observedTurnId ? queueFollowUp : undefined}
-							onSendFollowUp={sendFollowUp}
-							onRemoveFollowUp={removeFollowUp}
-							onCancel={() => {
-								void cancel();
-							}}
-							onMode={mode => {
-								void controls.setMode(thread.id, mode);
-							}}
-							onDefault={mode => {
-								void modelControls.setDefault(mode).then(result => {
-									if (result) void projectControls.refresh();
-								});
-							}}
-							onConfig={(id, value) => {
-								if (startModels.controls) void startModels.setConfig(id, value);
-								else void modelControls.setConfig(id, value);
-							}}
-						/>
+										: undefined
+								}
+								onReconnect={
+									sendReason === notReadyReason ? reconnect : undefined
+								}
+								controlReason={composerControlReason}
+								projectName={currentProject?.displayName ?? 'selected project'}
+								projectControls={composerControls}
+								mode={thread.mode}
+								defaultMode={currentProject?.defaultMode ?? 'normal'}
+								modePending={thread.nanocoderSessionId === null}
+								running={sending}
+								waitingForDecision={waitingForDecision}
+								stopping={connecting || stopping}
+								error={
+									stashError ??
+									followUp.error ??
+									modelControls.error ??
+									startModels.error ??
+									(cancellation && !cancellation.ok
+										? cancellation.error.message
+										: null)
+								}
+								commands={transcript.commands ?? []}
+								context={transcript.context}
+								attachments={chips(attached)}
+								onRemoveAttachment={id => {
+									if (attachKey)
+										setAttachments(current =>
+											removeAttachment(current, attachKey, id),
+										);
+									composerInput.current?.focus();
+								}}
+								followUp={followUp.followUp}
+								followUpPending={followUp.pending}
+								stashes={followUp.stashes}
+								stashMenuOpen={stashMenuOpen}
+								onStashMenuOpenChange={onStashMenuOpenChange}
+								onRestoreStash={restoreStash}
+								promptHistory={promptHistory}
+								historyScope={threadScope}
+								inputRef={composerInput}
+								onDraft={controls.setDraft}
+								onSend={send}
+								onQueueFollowUp={observedTurnId ? queueFollowUp : undefined}
+								onSendFollowUp={sendFollowUp}
+								onRemoveFollowUp={removeFollowUp}
+								onCancel={() => {
+									void cancel();
+								}}
+								onMode={mode => {
+									void controls.setMode(thread.id, mode);
+								}}
+								onDefault={mode => {
+									void modelControls.setDefault(mode).then(result => {
+										if (result) void projectControls.refresh();
+									});
+								}}
+								onConfig={(id, value) => {
+									if (startModels.controls)
+										void startModels.setConfig(id, value);
+									else void modelControls.setConfig(id, value);
+								}}
+							/>
+						</>
 					)
 				}
 			>

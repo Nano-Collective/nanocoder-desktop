@@ -34,6 +34,7 @@ export function AppShell({
 	findBar,
 	composer,
 	composerPlacement = 'bottom',
+	stage,
 	approvalShelf,
 	palette,
 	workbench,
@@ -60,6 +61,8 @@ export function AppShell({
 	findBar?: React.ReactNode;
 	composer?: React.ReactNode;
 	composerPlacement?: 'centred' | 'bottom';
+	// Fills the space below the composer; the footer it gets holds the composer.
+	stage?(footer: React.RefObject<HTMLDivElement | null>): React.ReactNode;
 	approvalShelf?: React.ReactNode;
 	palette?: React.ReactNode;
 	workbench?: {
@@ -92,6 +95,7 @@ export function AppShell({
 	);
 	const scroller = React.useRef<HTMLDivElement>(null);
 	const content = React.useRef<HTMLDivElement>(null);
+	const footer = React.useRef<HTMLDivElement>(null);
 	const metrics = React.useRef({height: 0, width: 0, content: 0});
 	const lastFollowedTop = React.useRef(0);
 	const [latestFocused, setLatestFocused] = React.useState(false);
@@ -274,6 +278,7 @@ export function AppShell({
 							aria-label="conversation workspace"
 							data-focus-region="transcript"
 							data-composer-placement={composerPlacement}
+							data-stage={stage ? '' : undefined}
 						>
 							{findBar && <div className="shell-find-bar">{findBar}</div>}
 							<div
@@ -396,7 +401,7 @@ export function AppShell({
 									latest
 								</Button>
 							)}
-							<div className="shell-conversation-footer">
+							<div ref={footer} className="shell-conversation-footer">
 								{approvalShelf && (
 									<div
 										className="shell-approval-shelf"
@@ -411,6 +416,7 @@ export function AppShell({
 									</div>
 								)}
 							</div>
+							{stage && <div className="shell-stage">{stage(footer)}</div>}
 						</main>
 					</div>
 					{workbench && (

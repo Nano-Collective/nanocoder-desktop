@@ -317,3 +317,30 @@ test('sidebar toggle renders inside the visible header in normal and expanded vi
 	);
 	t.is(expanded.split('class="shell-rail-toggle"').length - 1, 1);
 });
+
+test('a stage renders after the composer footer and receives that footer to keep the backdrop quiet behind it', t => {
+	let received: unknown;
+	const html = renderToStaticMarkup(
+		createElement(AppShell, {
+			title: 'Nanocoder',
+			composerPlacement: 'centred',
+			composer: createElement('form', null, 'composer fixture'),
+			stage: footer => {
+				received = footer;
+				return createElement('p', null, 'stage fixture');
+			},
+			children: null,
+		}),
+	);
+	t.true(html.includes('data-stage=""'));
+	t.regex(
+		html,
+		/class="shell-conversation-footer">.*composer fixture.*<\/div><div class="shell-stage"><p>stage fixture<\/p><\/div><\/main>/,
+	);
+	t.deepEqual(Object.keys(received as object), ['current']);
+	const plain = renderToStaticMarkup(
+		createElement(AppShell, {title: 'Nanocoder', children: null}),
+	);
+	t.false(plain.includes('data-stage'));
+	t.false(plain.includes('shell-stage'));
+});

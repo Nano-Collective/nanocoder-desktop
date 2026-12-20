@@ -29,6 +29,7 @@ import '@/renderer/styles/terminal.css';
 import '@/renderer/styles/browser.css';
 import '@/renderer/styles/zoom-indicator.css';
 import '@/renderer/styles/halftone.css';
+import '@/renderer/styles/arrival.css';
 import '@/renderer/styles/onboarding.css';
 import {ZoomWatcher} from '@/renderer/zoom-indicator';
 
