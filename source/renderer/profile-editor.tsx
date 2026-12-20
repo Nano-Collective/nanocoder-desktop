@@ -101,12 +101,12 @@ export function ProfileEditor({
 					</Button>
 				</div>
 			</div>
-			<div className="profile-row">
+			<div className="profile-row profile-row--name">
 				<label className="profile-label" htmlFor={nameId}>
 					name
 				</label>
 				<form
-					className="profile-field"
+					className="profile-field profile-name-form"
 					noValidate
 					onSubmit={event => {
 						event.preventDefault();
@@ -130,17 +130,19 @@ export function ProfileEditor({
 							if (state.draftName !== null) onSaveName();
 						}}
 					/>
-					{state.nameProblem ? (
-						<p id={nameNote} className="settings-alert" role="alert">
-							{state.nameProblem}
-						</p>
-					) : (
-						unsaved && (
-							<p id={nameNote} className="settings-note">
-								not saved yet. press enter to save.
+					<div className="profile-name-feedback">
+						{state.nameProblem ? (
+							<p id={nameNote} className="profile-name-problem" role="alert">
+								{state.nameProblem}
 							</p>
-						)
-					)}
+						) : (
+							unsaved && (
+								<p id={nameNote} className="settings-note">
+									not saved yet. press enter to save.
+								</p>
+							)
+						)}
+					</div>
 				</form>
 			</div>
 			<div className="profile-row">

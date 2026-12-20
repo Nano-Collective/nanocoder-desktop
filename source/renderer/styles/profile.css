@@ -35,10 +35,36 @@
 	margin: 0;
 }
 
-.profile-field > .settings-alert,
-.profile-field > .settings-note {
+/* The feedback line under the name is always there, so it never moves the rows below. */
+.profile-row--name {
+	align-items: start;
+	padding-bottom: var(--spacing-xs);
+}
+
+.profile-row--name > .profile-label {
+	line-height: 32px;
+}
+
+.profile-name-form {
+	row-gap: var(--spacing-xs);
+}
+
+.profile-name-feedback {
 	flex-basis: 100%;
+	min-height: calc(
+		var(--typography-body-sm-font-size) *
+		var(--typography-body-sm-line-height)
+	);
+}
+
+.profile-name-feedback > p {
 	margin: 0;
+}
+
+.profile-name-problem {
+	color: var(--colors-on-surface);
+	font-size: var(--typography-body-sm-font-size);
+	line-height: var(--typography-body-sm-line-height);
 }
 
 .profile-avatar {
@@ -104,4 +130,12 @@
 	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 	box-shadow: inset 0 -2px 0 var(--colors-primary);
+}
+
+@media (forced-colors: active) {
+	.profile-role[aria-checked="true"] {
+		text-decoration: underline;
+		text-decoration-thickness: 2px;
+		text-underline-offset: 4px;
+	}
 }

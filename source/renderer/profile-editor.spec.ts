@@ -79,7 +79,7 @@ test('DEC-59 a name problem marks the field and is announced', t => {
 	t.truthy(describedBy);
 	t.true(
 		html.includes(
-			`<p id="${describedBy}" class="settings-alert" role="alert">enter a name.</p>`,
+			`<div class="profile-name-feedback"><p id="${describedBy}" class="profile-name-problem" role="alert">enter a name.</p></div>`,
 		),
 	);
 });
@@ -88,6 +88,8 @@ test('DEC-59 a typed name that is not saved yet says so, and a saved one does no
 	t.true(render({draftName: 'Grace'}).includes('not saved yet.'));
 	t.false(render({draftName: ' Ada '}).includes('not saved yet.'));
 	t.false(render().includes('not saved yet.'));
+	// The line stays when empty, so feedback never moves the rows below.
+	t.true(render().includes('<div class="profile-name-feedback"></div>'));
 	t.true(render({draftName: 'Grace'}).includes('value="Grace"'));
 });
 

@@ -282,6 +282,31 @@ test('DEC-59 a refused change is shown until the same field changes again, whate
 	await settle();
 });
 
+test('DEC-59 going back to the saved name clears its refusal, and an earlier error shows again', async t => {
+	const b = bridge();
+	const controller = new ProfileController(b.api);
+	const load = controller.load();
+	b.calls[0].answer(ok({...base, name: 'Ada'}));
+	await load;
+	const upload = controller.chooseImage();
+	b.calls[1].answer(refused('choose an image of 5 MB or less.'));
+	t.false(await upload);
+	controller.setDraftName('Grace');
+	const saving = controller.saveName();
+	b.calls[2].answer(refused('the profile could not be saved. try again.'));
+	t.false(await saving);
+	t.is(
+		controller.snapshot().error,
+		'the profile could not be saved. try again.',
+	);
+
+	controller.setDraftName('Ada');
+	t.true(await controller.saveName());
+	t.is(b.calls.length, 3);
+	t.is(controller.snapshot().draftName, null);
+	t.is(controller.snapshot().error, 'choose an image of 5 MB or less.');
+});
+
 test('DEC-59 one image picker at a time, and a cancelled pick keeps the avatar', async t => {
 	const b = bridge();
 	const controller = new ProfileController(b.api);

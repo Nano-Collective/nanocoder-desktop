@@ -246,6 +246,33 @@ test('name and role are checked, saved and editable with the keyboard', async ()
 		});
 });
 
+test('checking the name when the field loses focus never moves the role being clicked', async () => {
+	const dialog = await openProfile();
+	const name = dialog.getByRole('textbox', {name: 'name', exact: true});
+	const roles = dialog.getByRole('radiogroup', {name: 'role'});
+	const designer = roles.getByRole('radio', {name: 'designer'});
+	await name.fill('   ');
+	const before = await designer.boundingBox();
+	if (!before) throw new Error('The designer role is not on screen');
+	await page.mouse.move(
+		before.x + before.width / 2,
+		before.y + before.height / 2,
+	);
+	await page.mouse.down();
+	await expect(dialog.getByRole('alert')).toHaveText('enter a name.');
+	expect(await designer.boundingBox()).toEqual(before);
+	await page.mouse.up();
+	await expect(designer).toHaveAttribute('aria-checked', 'true');
+
+	await name.fill(NAME);
+	await name.press('Enter');
+	await roles.getByRole('radio', {name: 'engineer'}).click();
+	await expect
+		.poll(async () => desktop(page))
+		.toMatchObject({ok: true, value: {name: NAME, role: 'engineer'}});
+	await expect(dialog.getByRole('alert')).toHaveCount(0);
+});
+
 test('an uploaded image becomes a private 256 pixel square PNG, and bad files are refused', async () => {
 	const dialog = await openProfile();
 	const generated = dialog.getByRole('img', {name: 'your generated avatar'});

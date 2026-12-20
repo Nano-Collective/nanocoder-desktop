@@ -85,7 +85,8 @@ export class ProfileController {
 		// Enter and then leaving the field ask for the same save.
 		if (this.#nameSave?.name === name) return this.#nameSave.done;
 		if (!this.#nameSave && name === this.#state.profile?.name) {
-			this.#set({draftName: null});
+			this.#errors.delete('name');
+			this.#set({draftName: null, error: this.#shownError()});
 			return Promise.resolve(true);
 		}
 		let save: NameSave | undefined;
@@ -155,7 +156,7 @@ export class ProfileController {
 			this.#errors.delete(part);
 			if (!result.ok) this.#errors.set(part, result.error.message);
 		}
-		const error = [...this.#errors.values()].at(-1) ?? null;
+		const error = this.#shownError();
 		if (!result.ok || result.value === null || sequence <= this.#applied) {
 			this.#set({error});
 			return !result.ok || result.value === null;
@@ -163,6 +164,10 @@ export class ProfileController {
 		this.#applied = sequence;
 		this.#set({profile: result.value, error});
 		return true;
+	}
+
+	#shownError(): string | null {
+		return [...this.#errors.values()].at(-1) ?? null;
 	}
 
 	#set(patch: Partial<ProfileState>): void {
