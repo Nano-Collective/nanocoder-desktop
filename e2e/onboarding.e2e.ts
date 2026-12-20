@@ -185,7 +185,9 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 
 	await expect(page.getByRole('heading', {name: 'Your profile'})).toBeFocused();
 	await expect(progress(page)).toHaveAttribute('aria-valuetext', 'step 3 of 3');
-	const avatar = page.getByRole('img', {name: 'your avatar'});
+	const avatar = page.getByRole('img', {
+		name: /^your (generated|uploaded) avatar$/,
+	});
 	await expect(avatar).toHaveAttribute('data-kind', 'generated');
 	await expectReadableInBothThemes(page);
 

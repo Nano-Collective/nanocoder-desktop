@@ -25,19 +25,18 @@ import {
 	radioStep,
 	stepNumber,
 } from '@/renderer/onboarding-model';
+import type {
+	ProfileController,
+	ProfileState,
+} from '@/renderer/profile-controller';
 import type {ThemeChoice} from '@/renderer/theme';
 import {Button} from '@/renderer/ui';
+import {useProfile} from '@/renderer/use-profile';
 import {useSettings} from '@/renderer/use-settings';
 import {useEffectiveTheme} from '@/renderer/use-theme';
 import {bodyFontLabel, bodyFonts} from '@/shared/fonts';
 import type {DefaultMode} from '@/shared/ipc';
-import {
-	type LocalProfile,
-	MAX_PROFILE_NAME_LENGTH,
-	PROFILE_ROLES,
-	type ProfileRole,
-	profileNameProblem,
-} from '@/shared/profile';
+import {PROFILE_ROLES} from '@/shared/profile';
 
 const THEMES: readonly ThemeChoice[] = ['dark', 'light', 'system'];
 // About fifteen frames a second is enough for a slow glow.
@@ -504,78 +503,26 @@ function PreferencesStep({
 	);
 }
 
-interface ProfileDraft {
-	profile: LocalProfile | null;
-	name: string;
-	role: ProfileRole | null;
-	loadError: string | null;
-	edited: boolean;
-}
-
-// Read once when the steps open, so the avatar is ready and typing survives going back.
-function useProfileDraft() {
-	const [draft, setDraft] = React.useState<ProfileDraft>({
-		profile: null,
-		name: '',
-		role: null,
-		loadError: null,
-		edited: false,
-	});
-	React.useEffect(() => {
-		let live = true;
-		void window.desktop.profile.get().then(result => {
-			if (!live) return;
-			setDraft(current => {
-				if (!result.ok) return {...current, loadError: result.error.message};
-				if (current.edited) return {...current, profile: result.value};
-				return {
-					...current,
-					profile: result.value,
-					name: result.value.name ?? '',
-					role: result.value.role,
-				};
-			});
-		});
-		return () => {
-			live = false;
-		};
-	}, []);
-	return [draft, setDraft] as const;
-}
-
 function ProfileStep({
 	form,
 	busy,
-	draft,
-	setDraft,
+	profile: state,
+	controller,
 	onBack,
 	onFinish,
 	onSkip,
 }: StepProps & {
-	draft: ProfileDraft;
-	setDraft: React.Dispatch<React.SetStateAction<ProfileDraft>>;
+	profile: ProfileState;
+	controller?: ProfileController;
 	onBack(): void;
 	onFinish(): void;
 }) {
 	const id = React.useId();
 	const nameInput = React.useRef<HTMLInputElement>(null);
-	const [nameError, setNameError] = React.useState<string | null>(null);
-	const [message, setMessage] = React.useState<string | null>(null);
-	const [pending, setPending] = React.useState<'avatar' | 'save' | null>(null);
-	const locked = busy || pending !== null;
-	const avatar = draft.profile?.avatar;
-	const changeAvatar = async (
-		request: () => ReturnType<typeof window.desktop.profile.chooseAvatarImage>,
-	) => {
-		setPending('avatar');
-		setMessage(null);
-		const result = await request();
-		setPending(null);
-		if (result.ok) {
-			const profile = result.value;
-			if (profile) setDraft(current => ({...current, profile}));
-		} else if (result.error.code !== 'BUSY') setMessage(result.error.message);
-	};
+	const [saving, setSaving] = React.useState(false);
+	const locked = busy || saving;
+	const avatar = state.profile?.avatar;
+	const name = state.draftName ?? state.profile?.name ?? '';
 	return (
 		<form
 			ref={form}
@@ -584,25 +531,15 @@ function ProfileStep({
 			noValidate
 			onSubmit={async event => {
 				event.preventDefault();
-				if (locked) return;
-				const problem = profileNameProblem(draft.name);
-				if (problem) {
-					setNameError(problem);
-					nameInput.current?.focus();
-					return;
-				}
-				setPending('save');
-				setMessage(null);
-				const result = await window.desktop.profile.update({
-					name: draft.name.trim(),
-					role: draft.role,
-				});
-				if (!result.ok) {
-					setPending(null);
-					setMessage(result.error.message);
-					return;
-				}
-				onFinish();
+				if (locked || !controller) return;
+				// An untouched empty name is checked too, as the step asks for one.
+				if (state.draftName === null && !state.profile?.name)
+					controller.setDraftName('');
+				setSaving(true);
+				const saved = await controller.saveName();
+				setSaving(false);
+				if (saved) onFinish();
+				else if (controller.snapshot().nameProblem) nameInput.current?.focus();
 			}}
 		>
 			<StepTitle id={`${id}-heading`}>Your profile</StepTitle>
@@ -615,31 +552,28 @@ function ProfileStep({
 								className="onboarding-avatar"
 								data-kind={avatar.kind}
 								src={avatar.url}
-								alt="your avatar"
+								alt={
+									avatar.kind === 'image'
+										? 'your uploaded avatar'
+										: 'your generated avatar'
+								}
 								width={44}
 								height={44}
+								draggable={false}
 							/>
 						) : (
 							<span className="onboarding-avatar" aria-hidden="true" />
 						)}
 						<Button
-							disabled={locked}
-							onClick={() =>
-								void changeAvatar(() =>
-									window.desktop.profile.chooseAvatarImage(),
-								)
-							}
+							disabled={locked || state.choosing}
+							onClick={() => void controller?.chooseImage()}
 						>
 							<Icon name="upload" size={14} />
 							upload image
 						</Button>
 						<Button
 							disabled={locked}
-							onClick={() =>
-								void changeAvatar(() =>
-									window.desktop.profile.randomiseAvatar(),
-								)
-							}
+							onClick={() => void controller?.randomise()}
 						>
 							<Icon name="shuffle" size={14} />
 							randomise
@@ -658,25 +592,22 @@ function ProfileStep({
 							type="text"
 							autoComplete="name"
 							spellCheck={false}
-							maxLength={MAX_PROFILE_NAME_LENGTH}
 							placeholder="your name"
-							aria-invalid={nameError !== null}
-							aria-describedby={nameError ? `${id}-name-error` : undefined}
-							value={draft.name}
-							disabled={locked}
-							onChange={event => {
-								const name = event.target.value;
-								setDraft(current => ({...current, name, edited: true}));
-								setNameError(null);
-							}}
+							aria-invalid={state.nameProblem !== null}
+							aria-describedby={
+								state.nameProblem ? `${id}-name-error` : undefined
+							}
+							value={name}
+							disabled={busy}
+							onChange={event => controller?.setDraftName(event.target.value)}
 						/>
-						{nameError && (
+						{state.nameProblem && (
 							<p
 								id={`${id}-name-error`}
 								className="onboarding-error"
 								role="alert"
 							>
-								{nameError}
+								{state.nameProblem}
 							</p>
 						)}
 					</div>
@@ -688,17 +619,15 @@ function ProfileStep({
 					<Segmented
 						labelledBy={`${id}-role`}
 						options={PROFILE_ROLES}
-						value={draft.role}
-						disabled={locked}
-						onChange={role =>
-							setDraft(current => ({...current, role, edited: true}))
-						}
+						value={state.profile?.role ?? null}
+						disabled={busy}
+						onChange={role => void controller?.setRole(role)}
 					/>
 				</div>
 			</div>
-			{(message ?? draft.loadError) && (
+			{state.error && (
 				<p className="onboarding-error" role="alert">
-					{message ?? draft.loadError}
+					{state.error}
 				</p>
 			)}
 			<StepActions
@@ -717,7 +646,7 @@ function Onboarding({onDone}: {onDone(): void}) {
 	const [step, setStep] = React.useState<OnboardingStep>('welcome');
 	const [leaving, setLeaving] = React.useState(false);
 	const [version, setVersion] = React.useState<string | null>(null);
-	const [draft, setDraft] = useProfileDraft();
+	const profile = useProfile();
 	const content = React.useRef<HTMLDivElement>(null);
 	const form = React.useRef<HTMLFormElement>(null);
 	const leavingRef = React.useRef(false);
@@ -827,8 +756,8 @@ function Onboarding({onDone}: {onDone(): void}) {
 					{step === 'profile' && (
 						<ProfileStep
 							{...common}
-							draft={draft}
-							setDraft={setDraft}
+							profile={profile.state}
+							controller={profile.controller}
 							onBack={() => go(previousStep(step))}
 							onFinish={() => void finish()}
 						/>
