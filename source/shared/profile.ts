@@ -66,18 +66,23 @@ export interface ProfileApi {
 // Control characters, line breaks and unpaired surrogates, which SQLite would replace.
 const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}]/u;
 
+export const PROFILE_NAME_PROBLEMS = {
+	empty: 'enter a name.',
+	tooLong: `use ${MAX_PROFILE_NAME_LENGTH} characters or fewer.`,
+	unsafe: 'remove line breaks and control characters.',
+} as const;
+
 /** Why a typed name cannot be saved, or null when it can once trimmed. */
 export function profileNameProblem(raw: string): string | null {
 	const name = raw.trim();
-	if (!name) return 'enter a name.';
+	if (!name) return PROFILE_NAME_PROBLEMS.empty;
 	// Counted in characters, as SQLite's length() does, not UTF-16 units. A
 	// character is at most two units, so a longer string is refused unsplit.
 	if (
 		name.length > 2 * MAX_PROFILE_NAME_LENGTH ||
 		[...name].length > MAX_PROFILE_NAME_LENGTH
 	)
-		return `use ${MAX_PROFILE_NAME_LENGTH} characters or fewer.`;
-	if (UNSAFE_NAME_CHARACTERS.test(name))
-		return 'remove line breaks and control characters.';
+		return PROFILE_NAME_PROBLEMS.tooLong;
+	if (UNSAFE_NAME_CHARACTERS.test(name)) return PROFILE_NAME_PROBLEMS.unsafe;
 	return null;
 }

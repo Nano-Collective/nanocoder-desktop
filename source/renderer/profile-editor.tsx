@@ -3,7 +3,11 @@ import {Icon} from '@/renderer/icons';
 import type {ProfileState} from '@/renderer/profile-controller';
 import {Button, Loading} from '@/renderer/ui';
 import {useProfile} from '@/renderer/use-profile';
-import {PROFILE_ROLES, type ProfileRole} from '@/shared/profile';
+import {
+	PROFILE_NAME_PROBLEMS,
+	PROFILE_ROLES,
+	type ProfileRole,
+} from '@/shared/profile';
 
 export interface ProfileEditorProps {
 	state: ProfileState;
@@ -13,6 +17,17 @@ export interface ProfileEditorProps {
 	onRandomise: () => void;
 	onUpload: () => void;
 }
+
+const UNSAVED_NOTE = 'not saved yet. press enter to save.';
+// Hidden copies of every message share the feedback line's cell, so it is as
+// tall as the longest one at any width and showing one never moves the rows.
+const NAME_FEEDBACK = [
+	...Object.values(PROFILE_NAME_PROBLEMS).map(message => ({
+		message,
+		className: 'profile-name-problem',
+	})),
+	{message: UNSAVED_NOTE, className: 'settings-note'},
+];
 
 // Arrow keys move through the roles and wrap at both ends, as radio groups do.
 function nextRole(key: string, index: number): number | null {
@@ -131,6 +146,15 @@ export function ProfileEditor({
 						}}
 					/>
 					<div className="profile-name-feedback">
+						{NAME_FEEDBACK.map(({message, className}) => (
+							<p
+								key={message}
+								className={`${className} profile-name-sizer`}
+								aria-hidden="true"
+							>
+								{message}
+							</p>
+						))}
 						{state.nameProblem ? (
 							<p id={nameNote} className="profile-name-problem" role="alert">
 								{state.nameProblem}
@@ -138,7 +162,7 @@ export function ProfileEditor({
 						) : (
 							unsaved && (
 								<p id={nameNote} className="settings-note">
-									not saved yet. press enter to save.
+									{UNSAVED_NOTE}
 								</p>
 							)
 						)}

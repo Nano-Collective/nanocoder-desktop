@@ -3,7 +3,7 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import type {ProfileState} from '@/renderer/profile-controller';
 import {ProfileEditor} from '@/renderer/profile-editor';
-import type {LocalProfile} from '@/shared/profile';
+import {type LocalProfile, PROFILE_NAME_PROBLEMS} from '@/shared/profile';
 
 const profile: LocalProfile = {
 	name: 'Ada',
@@ -72,25 +72,56 @@ test('DEC-59 roles are one radio group with a single tab stop and no clear butto
 	t.regex(html, /role="radiogroup" aria-labelledby="[^"]+"/);
 });
 
+const UNSAVED = 'not saved yet. press enter to save.';
+const feedback = (html: string) =>
+	html.match(/<div class="profile-name-feedback">(.*?)<\/div>/)?.[1] ?? null;
+const shown = (html: string) =>
+	(feedback(html) ?? '').replace(
+		/<p [^>]*aria-hidden="true"[^>]*>.*?<\/p>/g,
+		'',
+	);
+
 test('DEC-59 a name problem marks the field and is announced', t => {
 	const html = render({draftName: '  ', nameProblem: 'enter a name.'});
 	t.true(html.includes('aria-invalid="true"'));
 	const describedBy = html.match(/aria-describedby="([^"]+)"/)?.[1];
 	t.truthy(describedBy);
-	t.true(
-		html.includes(
-			`<div class="profile-name-feedback"><p id="${describedBy}" class="profile-name-problem" role="alert">enter a name.</p></div>`,
-		),
+	t.is(
+		shown(html),
+		`<p id="${describedBy}" class="profile-name-problem" role="alert">enter a name.</p>`,
 	);
 });
 
 test('DEC-59 a typed name that is not saved yet says so, and a saved one does not', t => {
-	t.true(render({draftName: 'Grace'}).includes('not saved yet.'));
-	t.false(render({draftName: ' Ada '}).includes('not saved yet.'));
-	t.false(render().includes('not saved yet.'));
-	// The line stays when empty, so feedback never moves the rows below.
-	t.true(render().includes('<div class="profile-name-feedback"></div>'));
-	t.true(render({draftName: 'Grace'}).includes('value="Grace"'));
+	const typed = render({draftName: 'Grace'});
+	const describedBy = typed.match(/aria-describedby="([^"]+)"/)?.[1];
+	t.is(
+		shown(typed),
+		`<p id="${describedBy}" class="settings-note">${UNSAVED}</p>`,
+	);
+	t.is(shown(render({draftName: ' Ada '})), '');
+	t.is(shown(render()), '');
+	t.false(render().includes('aria-describedby'));
+	t.true(typed.includes('value="Grace"'));
+});
+
+test('DEC-59 the feedback line is always as tall as its longest message, so showing one never moves the rows below', t => {
+	const sizers = (html: string) =>
+		(feedback(html) ?? '').match(/<p [^>]*aria-hidden="true"[^>]*>.*?<\/p>/g) ??
+		[];
+	const expected = [
+		...Object.values(PROFILE_NAME_PROBLEMS).map(
+			message =>
+				`<p class="profile-name-problem profile-name-sizer" aria-hidden="true">${message}</p>`,
+		),
+		`<p class="settings-note profile-name-sizer" aria-hidden="true">${UNSAVED}</p>`,
+	];
+	for (const state of [
+		{},
+		{draftName: 'Grace'},
+		{draftName: '  ', nameProblem: 'enter a name.'},
+	])
+		t.deepEqual(sizers(render(state)), expected);
 });
 
 test('DEC-59 an uploaded avatar is named as such and upload waits for an open picker', t => {

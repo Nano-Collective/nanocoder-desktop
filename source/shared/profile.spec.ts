@@ -1,7 +1,15 @@
 import test from 'ava';
-import {profileNameProblem} from '@/shared/profile';
+import {PROFILE_NAME_PROBLEMS, profileNameProblem} from '@/shared/profile';
 
 const tooLong = 'use 64 characters or fewer.';
+
+test('DEC-59 every name problem is one of the listed messages', t => {
+	t.deepEqual(
+		['   ', 'x'.repeat(65), 'a\nb'].map(profileNameProblem),
+		Object.values(PROFILE_NAME_PROBLEMS),
+	);
+	t.is(PROFILE_NAME_PROBLEMS.tooLong, tooLong);
+});
 
 test('DEC-59 names are counted in characters, not UTF-16 units', t => {
 	t.is(profileNameProblem('x'.repeat(64)), null);

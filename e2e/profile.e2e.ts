@@ -109,6 +109,23 @@ async function launch() {
 	page = await app.firstWindow();
 }
 
+// The window's minimum width.
+const NARROWEST = 640;
+
+const contentSize = () =>
+	app.evaluate(({BrowserWindow}) =>
+		BrowserWindow.getAllWindows()[0].getContentSize(),
+	);
+
+async function resize(width: number, height: number) {
+	await app.evaluate(
+		({BrowserWindow}, size) =>
+			BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]),
+		[width, height],
+	);
+	await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+}
+
 async function openProfile() {
 	await page.getByRole('button', {name: 'settings', exact: true}).click();
 	const dialog = page.getByRole('dialog', {name: 'settings', exact: true});
@@ -206,7 +223,9 @@ test('name and role are checked, saved and editable with the keyboard', async ()
 	await expect(name).toHaveAttribute('aria-invalid', 'true');
 	await name.fill(`  ${NAME}  `);
 	await expect(
-		dialog.getByText('not saved yet. press enter to save.'),
+		dialog
+			.getByText('not saved yet. press enter to save.')
+			.filter({visible: true}),
 	).toBeVisible();
 	await name.press('Enter');
 	await expect
@@ -247,28 +266,26 @@ test('name and role are checked, saved and editable with the keyboard', async ()
 });
 
 test('checking the name when the field loses focus never moves the role being clicked', async () => {
-	const [width, height] = await app.evaluate(({BrowserWindow}) =>
-		BrowserWindow.getAllWindows()[0].getContentSize(),
-	);
-	const resize = async (next: number) => {
-		await app.evaluate(
-			({BrowserWindow}, size) =>
-				BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]),
-			[next, height],
-		);
-		await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(next);
-	};
+	const [width, height] = await contentSize();
 	try {
 		// The narrowest window wraps the longer feedback onto two lines.
-		for (const size of [width, 640]) {
-			await resize(size);
+		for (const size of [width, NARROWEST]) {
+			await resize(size, height);
 			const dialog = await openProfile();
 			const name = dialog.getByRole('textbox', {name: 'name', exact: true});
 			const roles = dialog.getByRole('radiogroup', {name: 'role'});
 			const designer = roles.getByRole('radio', {name: 'designer'});
+			// The note only shows for a change from a saved name.
+			await name.fill(NAME);
+			await name.press('Enter');
+			await expect
+				.poll(async () => desktop(page))
+				.toMatchObject({ok: true, value: {name: NAME}});
 			await name.fill('   ');
 			await expect(
-				dialog.getByText('not saved yet. press enter to save.'),
+				dialog
+					.getByText('not saved yet. press enter to save.')
+					.filter({visible: true}),
 			).toBeVisible();
 			const before = await designer.boundingBox();
 			if (!before) throw new Error('The designer role is not on screen');
@@ -293,7 +310,44 @@ test('checking the name when the field loses focus never moves the role being cl
 			await expect(dialog).toHaveCount(0);
 		}
 	} finally {
-		await resize(width);
+		await resize(width, height);
+	}
+});
+
+test('role names stay whole and inside the section at the narrowest window', async () => {
+	const [width, height] = await contentSize();
+	try {
+		await resize(NARROWEST, height);
+		const dialog = await openProfile();
+		const roles = dialog.getByRole('radiogroup', {name: 'role'});
+		const engineer = roles.getByRole('radio', {name: 'engineer'});
+		await engineer.click();
+		await expect(engineer).toHaveAttribute('aria-checked', 'true');
+		await expect(
+			dialog.getByRole('button', {name: 'clear role'}),
+		).toBeVisible();
+		const lines = await roles.getByRole('radio').evaluateAll(radios =>
+			radios.map(radio => {
+				const text = document.createRange();
+				text.selectNodeContents(radio);
+				return text.getClientRects().length;
+			}),
+		);
+		expect(lines).toEqual([1, 1, 1, 1]);
+		const outside = await dialog
+			.getByRole('region', {name: 'your profile'})
+			.evaluate(section => {
+				const box = section.getBoundingClientRect();
+				return [...section.querySelectorAll('button, input, img')]
+					.filter(control => {
+						const edge = control.getBoundingClientRect();
+						return edge.left < box.left - 0.5 || edge.right > box.right + 0.5;
+					})
+					.map(control => control.textContent || control.tagName);
+			});
+		expect(outside).toEqual([]);
+	} finally {
+		await resize(width, height);
 	}
 });
 test('an uploaded image becomes a private 256 pixel square PNG, and bad files are refused', async () => {
