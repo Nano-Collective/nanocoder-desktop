@@ -451,6 +451,11 @@ test('each workspace dialog titles itself in the shared shell', t => {
 	t.true(settingsHtml.includes('class="app-shell dialog-shell--settings"'));
 	t.true(settingsHtml.includes('>appearance</h2>'));
 	t.true(settingsHtml.includes('aria-label="back to workspace"'));
+	const profileHtml = renderToStaticMarkup(
+		createElement(WorkspaceDialogs, dialogs('profile')),
+	);
+	t.true(profileHtml.includes('class="app-shell dialog-shell--settings"'));
+	t.true(profileHtml.includes('>profile</h2>'));
 });
 
 test('#204 a dialog opened over settings keeps settings mounted and hidden underneath it', t => {

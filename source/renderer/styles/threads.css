@@ -296,6 +296,58 @@
 	gap: 1px;
 }
 
+.footer-profile {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-md);
+	width: 100%;
+	min-width: 0;
+	min-height: 44px;
+	padding: var(--spacing-xs) var(--spacing-md);
+	border: 0;
+	border-radius: var(--rounded-lg);
+	background: transparent;
+	color: var(--colors-on-surface);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.footer-profile:hover {
+	background: var(--colors-stroke-soft);
+}
+
+.footer-profile-avatar {
+	box-sizing: border-box;
+	flex: none;
+	width: 26px;
+	height: 26px;
+	border: 1px solid var(--colors-stroke);
+	border-radius: var(--rounded-md);
+	background: var(--colors-surface-panel);
+	object-fit: cover;
+	image-rendering: pixelated;
+}
+
+.footer-profile-copy {
+	display: grid;
+	min-width: 0;
+}
+
+.footer-profile-name {
+	overflow: hidden;
+	font-size: 13px;
+	line-height: 18px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.footer-profile-role {
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-label-section-font-size);
+	line-height: 14px;
+}
+
 .footer-navigation {
 	display: flex;
 	justify-content: space-between;

@@ -48,6 +48,7 @@ export const workspaceDialogLabels = {
 	projects: 'your projects',
 	usage: 'usage and stats',
 	runtime: 'settings',
+	profile: 'settings',
 	capabilities: 'capabilities, with reasons',
 	diagnostics: 'review captured diagnostics',
 	settings: 'settings',
@@ -424,11 +425,13 @@ export function notifyImported(
 	};
 }
 
-// Settings and its runtime entry are one dialog.
+// Settings and its runtime and profile entries are one dialog.
 export function showsSettings(
 	request: OverlayRequest | null | undefined,
-): boolean {
-	return request === 'settings' || request === 'runtime';
+): request is 'settings' | 'runtime' | 'profile' {
+	return (
+		request === 'settings' || request === 'runtime' || request === 'profile'
+	);
 }
 
 export interface OverlayHooks {

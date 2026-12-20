@@ -122,6 +122,7 @@ import {useFiles} from '@/renderer/use-files';
 import {useFollowUp} from '@/renderer/use-follow-up';
 import {useLocalTasks} from '@/renderer/use-local-tasks';
 import {useModalOpen} from '@/renderer/use-modal-open';
+import {useProfile} from '@/renderer/use-profile';
 import {
 	useBackgroundAnnouncements,
 	useProjectActivity,
@@ -696,6 +697,7 @@ export function App() {
 		announcedRetention.current = next.key;
 		if (next.message) overlays.current?.notify(next.message);
 	}, [retention]);
+	const {state: profileState} = useProfile();
 	const review = useDiagnosticReview(projectId, {
 		capture: id => window.desktop.getDiagnostics({projectId: id}),
 		exportSnapshot: request => window.desktop.exportDiagnostics(request),
@@ -2068,6 +2070,8 @@ export function App() {
 				}
 				sidebarFooter={
 					<SidebarFooter
+						profile={profileState.profile}
+						onOpenProfile={opener => openDialog('profile', opener)}
 						runtimeSetup={setup}
 						onRuntimeSetup={() => openDialog('runtime')}
 						onOpenUsage={opener => openDialog('usage', opener)}

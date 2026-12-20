@@ -109,7 +109,9 @@ export function WorkspaceDialogs({
 						controller={browserController}
 						runtime={runtime}
 						initialSection={
-							settingsKind === 'runtime' ? 'runtime' : settings.initialSection
+							settingsKind === 'settings'
+								? settings.initialSection
+								: settingsKind
 						}
 						onClose={onClose}
 					/>
