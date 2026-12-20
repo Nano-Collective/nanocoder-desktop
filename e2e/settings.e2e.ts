@@ -160,7 +160,9 @@ test('settings opens from the sidebar footer and palette, traps focus and return
 		dialog.getByRole('tab', {name: 'shortcuts', exact: true}),
 	).toBeFocused();
 	await page.keyboard.press('Home');
-	await expect(appearanceTab).toBeFocused();
+	await expect(
+		dialog.getByRole('tab', {name: 'profile', exact: true}),
+	).toBeFocused();
 
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
