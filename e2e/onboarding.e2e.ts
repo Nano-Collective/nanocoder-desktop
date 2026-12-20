@@ -247,13 +247,34 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 	await expect(
 		again.page.getByRole('main', {name: 'set up Nanocoder Desktop'}),
 	).toHaveCount(0);
+
+	const folder = mkdtempSync(path.join(work, 'project-'));
+	await again.app.evaluate(({dialog}, root) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [root],
+		})) as typeof dialog.showOpenDialog;
+	}, folder);
+	await again.page.getByRole('button', {name: 'open a project folder'}).click();
+	await expect(
+		again.page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeEnabled();
+	await expectValue(
+		again.page.getByRole('combobox', {
+			name: 'mode for this thread',
+			exact: true,
+		}),
+		'plan',
+	);
 });
 
-test('skip leaves at once, saves nothing else and is remembered', async () => {
+test('skip leaves at once, drops a typed name and is remembered', async () => {
 	const profile = mkdtempSync(path.join(work, 'skip-'));
 	const {app, page} = await launch(profile);
 	await page.getByRole('button', {name: 'get started'}).click();
 	await expect(progress(page)).toHaveAttribute('aria-valuetext', 'step 2 of 3');
+	await page.getByRole('button', {name: 'continue'}).click();
+	await page.getByRole('textbox', {name: 'name', exact: true}).fill('Not Kept');
 	await page.getByRole('button', {name: 'skip setup'}).click();
 	await expect(workspace(page)).toBeVisible();
 	const saved = await desktop(page);
@@ -262,6 +283,19 @@ test('skip leaves at once, saves nothing else and is remembered', async () => {
 		value: {onboardingCompleted: true, theme: 'dark', defaultMode: 'normal'},
 	});
 	expect(saved.profile).toMatchObject({ok: true, value: {name: null}});
+
+	await page.getByRole('button', {name: 'settings', exact: true}).click();
+	const settings = page.getByRole('dialog', {name: 'settings', exact: true});
+	await settings.getByRole('tab', {name: 'profile', exact: true}).click();
+	const name = settings.getByRole('textbox', {name: 'name', exact: true});
+	await expect(name).toHaveValue('');
+	await name.focus();
+	await page.keyboard.press('Escape');
+	await expect(settings).toHaveCount(0);
+	expect((await desktop(page)).profile).toMatchObject({
+		ok: true,
+		value: {name: null},
+	});
 	await app.close();
 	running.delete(app);
 
@@ -272,6 +306,7 @@ test('skip leaves at once, saves nothing else and is remembered', async () => {
 test('the halftone glows, and holds still under reduced motion', async () => {
 	const profile = mkdtempSync(path.join(work, 'motion-'));
 	const {page} = await launch(profile);
+	await page.emulateMedia({reducedMotion: 'no-preference'});
 	const canvas = page.locator('canvas.onboarding-halftone');
 	await expect(canvas).toHaveAttribute('data-motion', 'live');
 	const painted = await canvas.evaluate((element: HTMLCanvasElement) => {

@@ -10,7 +10,6 @@ import {
 	parseColour,
 	placeGlyph,
 	quietField,
-	type Rgb,
 	renderFrame,
 } from '@/renderer/halftone';
 import {Icon} from '@/renderer/icons';
@@ -25,13 +24,12 @@ import {
 	radioStep,
 	stepNumber,
 } from '@/renderer/onboarding-model';
-import type {
+import {
 	ProfileController,
-	ProfileState,
+	type ProfileState,
 } from '@/renderer/profile-controller';
 import type {ThemeChoice} from '@/renderer/theme';
 import {Button} from '@/renderer/ui';
-import {useProfile} from '@/renderer/use-profile';
 import {useSettings} from '@/renderer/use-settings';
 import {useEffectiveTheme} from '@/renderer/use-theme';
 import {bodyFontLabel, bodyFonts} from '@/shared/fonts';
@@ -49,16 +47,16 @@ export function FirstRun({children}: {children: React.ReactNode}) {
 	>('checking');
 	React.useEffect(() => {
 		let live = true;
-		Promise.all([
-			window.desktop.getSettings({}),
-			window.desktop.listProjects({}),
-		])
-			.then(
-				([settings, projects]) =>
-					settings.ok &&
-					projects.ok &&
-					needsOnboarding(settings.value, projects.value.length),
-			)
+		const decide = async () => {
+			const settings = await window.desktop.getSettings({});
+			// Returning users skip the project scan, which can be slow on an unavailable volume.
+			if (!settings.ok || settings.value.onboardingCompleted) return false;
+			const projects = await window.desktop.listProjects({});
+			return (
+				projects.ok && needsOnboarding(settings.value, projects.value.length)
+			);
+		};
+		decide()
 			// A first run that cannot be read never keeps anyone from the workspace.
 			.catch(() => false)
 			.then(show => {
@@ -81,18 +79,19 @@ function prefersReducedMotion(): boolean {
 	);
 }
 
-function readPalette(): HalftonePalette {
+// Null when a token cannot be read, and then the decorative background stays bare.
+function readPalette(): HalftonePalette | null {
 	const style = getComputedStyle(document.documentElement);
-	const read = (name: string, fallback: Rgb) =>
-		parseColour(style.getPropertyValue(name)) ?? fallback;
+	const read = (name: string) => parseColour(style.getPropertyValue(name));
+	const surface = read('--colors-surface');
+	const surfaceElevated = read('--colors-surface-elevated');
+	const primarySoft = read('--colors-primary-soft');
+	const primary = read('--colors-primary');
+	const onSurface = read('--colors-on-surface');
+	if (!surface || !surfaceElevated || !primarySoft || !primary || !onSurface)
+		return null;
 	return halftonePalette(
-		{
-			surface: read('--colors-surface', [22, 22, 22]),
-			surfaceElevated: read('--colors-surface-elevated', [38, 38, 38]),
-			primarySoft: read('--colors-primary-soft', [32, 42, 59]),
-			primary: read('--colors-primary', [122, 162, 247]),
-			onSurface: read('--colors-on-surface', [230, 230, 230]),
-		},
+		{surface, surfaceElevated, primarySoft, primary, onSurface},
 		document.documentElement.dataset.theme === 'light',
 	);
 }
@@ -123,7 +122,7 @@ function Halftone({quiet}: {quiet: React.RefObject<HTMLElement | null>}) {
 			image: ImageData;
 		} | null = null;
 		const draw = (time: number) => {
-			if (!grid) return;
+			if (!grid || !palette) return;
 			renderFrame(
 				grid.image.data,
 				grid.field,
@@ -326,6 +325,8 @@ function StepActions({
 function useStepHeading() {
 	const heading = React.useRef<HTMLHeadingElement>(null);
 	React.useEffect(() => {
+		const scroller = heading.current?.closest('.onboarding-scroll');
+		if (scroller) scroller.scrollTop = 0;
 		heading.current?.focus({preventScroll: true});
 	}, []);
 	return heading;
@@ -503,6 +504,21 @@ function PreferencesStep({
 	);
 }
 
+// Its own controller, so a name typed and then skipped never reaches Settings.
+function useOnboardingProfile() {
+	const [controller] = React.useState(
+		() => new ProfileController(window.desktop.profile),
+	);
+	const state = React.useSyncExternalStore(
+		controller.subscribe,
+		controller.snapshot,
+	);
+	React.useEffect(() => {
+		void controller.load();
+	}, [controller]);
+	return {state, controller};
+}
+
 function ProfileStep({
 	form,
 	busy,
@@ -513,7 +529,7 @@ function ProfileStep({
 	onSkip,
 }: StepProps & {
 	profile: ProfileState;
-	controller?: ProfileController;
+	controller: ProfileController;
 	onBack(): void;
 	onFinish(): void;
 }) {
@@ -531,7 +547,7 @@ function ProfileStep({
 			noValidate
 			onSubmit={async event => {
 				event.preventDefault();
-				if (locked || !controller) return;
+				if (locked) return;
 				// An untouched empty name is checked too, as the step asks for one.
 				if (state.draftName === null && !state.profile?.name)
 					controller.setDraftName('');
@@ -566,14 +582,14 @@ function ProfileStep({
 						)}
 						<Button
 							disabled={locked || state.choosing}
-							onClick={() => void controller?.chooseImage()}
+							onClick={() => void controller.chooseImage()}
 						>
 							<Icon name="upload" size={14} />
 							upload image
 						</Button>
 						<Button
 							disabled={locked}
-							onClick={() => void controller?.randomise()}
+							onClick={() => void controller.randomise()}
 						>
 							<Icon name="shuffle" size={14} />
 							randomise
@@ -598,8 +614,10 @@ function ProfileStep({
 								state.nameProblem ? `${id}-name-error` : undefined
 							}
 							value={name}
+							required
+							readOnly={saving}
 							disabled={busy}
-							onChange={event => controller?.setDraftName(event.target.value)}
+							onChange={event => controller.setDraftName(event.target.value)}
 						/>
 						{state.nameProblem && (
 							<p
@@ -620,8 +638,8 @@ function ProfileStep({
 						labelledBy={`${id}-role`}
 						options={PROFILE_ROLES}
 						value={state.profile?.role ?? null}
-						disabled={busy}
-						onChange={role => void controller?.setRole(role)}
+						disabled={locked}
+						onChange={role => void controller.setRole(role)}
 					/>
 				</div>
 			</div>
@@ -646,7 +664,7 @@ function Onboarding({onDone}: {onDone(): void}) {
 	const [step, setStep] = React.useState<OnboardingStep>('welcome');
 	const [leaving, setLeaving] = React.useState(false);
 	const [version, setVersion] = React.useState<string | null>(null);
-	const profile = useProfile();
+	const profile = useOnboardingProfile();
 	const content = React.useRef<HTMLDivElement>(null);
 	const form = React.useRef<HTMLFormElement>(null);
 	const leavingRef = React.useRef(false);

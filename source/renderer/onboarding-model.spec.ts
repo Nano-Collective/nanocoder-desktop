@@ -66,8 +66,9 @@ test('Enter on a control keeps its own meaning', t => {
 	);
 });
 
-test('modified, composing, handled or other keys do not advance', t => {
+test('modified, held, composing, handled or other keys do not advance', t => {
 	t.false(advancesOnEnter({...enter, key: 'a'}, null));
+	t.false(advancesOnEnter({...enter, repeat: true}, null));
 	t.false(advancesOnEnter({...enter, shiftKey: true}, null));
 	t.false(advancesOnEnter({...enter, metaKey: true}, null));
 	t.false(advancesOnEnter({...enter, ctrlKey: true}, null));

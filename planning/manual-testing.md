@@ -62,6 +62,8 @@ The shortest path that proves the app is alive. Run on every build.
 - [ ] A fresh profile opens on the first-run steps (welcome, preferences, profile). Skip on any step, or enter workspace on the last, opens the workspace, and the steps do not show again.
 - [ ] A profile that already has a project or a saved setting opens straight on the workspace.
 - [ ] With reduced motion on, the first-run background holds still.
+- [ ] A default mode chosen in the first-run preferences is the mode of the first thread in a project added afterwards.
+- [ ] A name typed on the profile step and then skipped is not saved and does not appear in settings.
 - [ ] The window title, menu and Dock/taskbar entry show the correct app name.
 - [ ] The title bar shows an ACP status badge and the pre-v0.1 wording.
 - [ ] No console errors in the renderer on start-up (check with DevTools in dev builds only).
@@ -257,7 +259,7 @@ The shortest path that proves the app is alive. Run on every build.
 
 ### 6.4 Modes
 
-- [ ] A new thread starts in the default mode (normal) via `session/set_mode` before its first prompt (`DEC-31`).
+- [ ] A new thread starts in the project default mode (normal, or the default mode chosen in the first-run preferences before the project was added) via `session/set_mode` before its first prompt (`DEC-31`).
 - [ ] The mode list matches the modes Nanocoder offers (`availableModes`).
 - [ ] Switching mode takes effect on the next turn and the UI shows the live mode.
 - [ ] Choosing yolo shows the native confirmation with cancel as the default; cancelling keeps the old mode.

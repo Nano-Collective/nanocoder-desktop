@@ -37,6 +37,7 @@ export interface EnterKey {
 	ctrlKey: boolean;
 	metaKey: boolean;
 	shiftKey: boolean;
+	repeat?: boolean;
 	isComposing?: boolean;
 	defaultPrevented: boolean;
 }
@@ -70,7 +71,13 @@ export function advancesOnEnter(
 	event: EnterKey,
 	target: EnterTarget | null,
 ): boolean {
-	if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing)
+	// A held Enter would otherwise run through every step as each heading takes focus.
+	if (
+		event.key !== 'Enter' ||
+		event.repeat ||
+		event.defaultPrevented ||
+		event.isComposing
+	)
 		return false;
 	if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
 		return false;
