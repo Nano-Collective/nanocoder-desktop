@@ -50,6 +50,7 @@ function resumeFixture(t: Parameters<typeof threadHistoryFixture>[0]) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	} satisfies ProjectInfo;

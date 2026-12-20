@@ -247,6 +247,8 @@ export class TerminalService {
 			throw this.changed();
 		const project = this.options.project(id);
 		if (!project) throw new IpcFailure('NOT_FOUND', 'Project not found');
+		if (trusted && project.scope !== 'project')
+			throw new IpcFailure('DENIED', 'Standalone threads have no terminal');
 		if (trusted && (!project.trusted || project.availability !== 'available'))
 			throw new IpcFailure(
 				'DENIED',

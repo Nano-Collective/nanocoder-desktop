@@ -157,6 +157,7 @@ function project(
 		lastOpenedAt: '2026-10-29T12:00:00.000Z',
 		createdAt: '2026-10-29T12:00:00.000Z',
 		availability: 'available',
+		scope: 'project',
 		...overrides,
 	};
 }
@@ -624,18 +625,18 @@ test('title metadata refuses cross-project targets and non-allowlisted fields (C
 	t.false(store.threads.getTitleManuallySet(owner.id, saved.id));
 });
 
-test('CHAT-08 current schema independently pins version eighteen, migration ids and the exact metadata tables', async t => {
+test('CHAT-08 current schema independently pins version nineteen, migration ids and the exact metadata tables', async t => {
 	const f = fixture(t);
 	(await f.open()).close();
 	const db = f.driver.open(f.filename);
 	t.teardown(() => db.close());
-	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 18);
+	t.is(db.prepare('PRAGMA user_version').get()?.user_version, 19);
 	t.deepEqual(
 		db
 			.prepare('SELECT version FROM schema_migration ORDER BY version')
 			.all()
 			.map(row => row.version),
-		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18],
+		[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
 	);
 	t.deepEqual(
 		db
@@ -2095,7 +2096,7 @@ test('DATA-09 issue 74 upgrades existing settings and persists shortcuts and res
 	);
 	const upgraded = f.driver.open(f.filename);
 	t.teardown(() => upgraded.close());
-	t.is(schemaVersion(upgraded), 18);
+	t.is(schemaVersion(upgraded), 19);
 	t.true(readdirSync(f.root).some(name => name.includes('.backup')));
 	t.throws(() =>
 		upgraded.prepare('INSERT INTO setting VALUES (?, ?)').run('apiKey', '""'),
@@ -2130,7 +2131,62 @@ test('the token usage setting is off by default, upgrades existing settings and 
 	reopened.close();
 	const upgraded = f.driver.open(f.filename);
 	t.teardown(() => upgraded.close());
-	t.is(schemaVersion(upgraded), 18);
+	t.is(schemaVersion(upgraded), 19);
+});
+
+test('DEC-62 upgrading keeps existing projects in the project scope and allows one standalone workspace', async t => {
+	const f = fixture(t);
+	const id = randomUUID();
+	const previous = f.driver.open(f.filename);
+	try {
+		for (const migration of migrations.slice(0, 18))
+			transaction(previous, () => {
+				previous.exec(migration.sql);
+				previous
+					.prepare('INSERT INTO schema_migration VALUES (?, ?)')
+					.run(migration.version, '2026-12-20T12:00:00.000Z');
+				previous.exec(`PRAGMA user_version = ${migration.version}`);
+			});
+		previous
+			.prepare(`
+			INSERT INTO project (
+				id, canonical_root, session_cwd, display_name, trusted, default_mode,
+				last_opened_at, created_at
+			) VALUES (?, ?, ?, 'fixture', 1, 'normal', ?, ?)
+		`)
+			.run(
+				id,
+				f.root,
+				f.root,
+				'2026-12-20T12:00:00.000Z',
+				'2026-12-20T12:00:00.000Z',
+			);
+	} finally {
+		previous.close();
+	}
+	const store = await f.open();
+	t.like(store.projects.get(id), {scope: 'project', trusted: true});
+	store.close();
+	const upgraded = f.driver.open(f.filename);
+	t.teardown(() => upgraded.close());
+	t.is(schemaVersion(upgraded), 19);
+	t.throws(() => upgraded.prepare("UPDATE project SET scope = 'shared'").run());
+	const standalone = upgraded.prepare(`
+		INSERT INTO project (
+			id, canonical_root, session_cwd, display_name, trusted, default_mode,
+			last_opened_at, created_at, scope
+		) VALUES (?, ?, ?, 'Standalone', 0, 'normal', ?, ?, 'standalone')
+	`);
+	const insert = () =>
+		standalone.run(
+			randomUUID(),
+			path.join(f.root, 'standalone'),
+			path.join(f.root, 'standalone'),
+			'2026-12-20T12:00:00.000Z',
+			'2026-12-20T12:00:00.000Z',
+		);
+	insert();
+	t.throws(insert);
 });
 
 for (const saved of ['project', 'setting', 'profile'] as const) {
@@ -2175,7 +2231,7 @@ for (const saved of ['project', 'setting', 'profile'] as const) {
 		t.true(store.getSettings().onboardingCompleted);
 		const upgraded = f.driver.open(f.filename);
 		t.teardown(() => upgraded.close());
-		t.is(schemaVersion(upgraded), 18);
+		t.is(schemaVersion(upgraded), 19);
 	});
 }
 

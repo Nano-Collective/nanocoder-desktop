@@ -527,6 +527,11 @@ export function createThreadModes(options: ThreadModeOptions) {
 					const mode: unknown = request.mode;
 					if (!knownMode(mode) || mode === 'yolo')
 						throw new IpcFailure('DENIED', 'Yolo cannot be a project default');
+					if (project(request.projectId).scope !== 'project')
+						throw new IpcFailure(
+							'DENIED',
+							'Standalone threads use the default mode from Preferences',
+						);
 					await validateRoot(lease);
 					const result = {
 						...project(request.projectId),

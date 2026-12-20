@@ -67,6 +67,7 @@ test('a real override build opens a project with normal trust consent and its ve
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};

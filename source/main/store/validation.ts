@@ -168,6 +168,7 @@ export const projectSchema = z.strictObject({
 	lastOpenedAt: timestamp,
 	createdAt: timestamp,
 	availability: z.enum(['available', 'missing', 'changed']),
+	scope: z.enum(['project', 'standalone']),
 });
 
 export const threadSchema = z.strictObject({

@@ -27,6 +27,7 @@ function fixture(saved = false, withConfirm = true) {
 		displayName: 'fixture',
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};
@@ -354,6 +355,22 @@ test('explicit non-yolo default saves only the project, never an existing thread
 		{code: 'DENIED'},
 	);
 	t.is(f.projectWrites.length, 1);
+});
+
+test('DEC-61 standalone threads take their default mode from Preferences, never a project default', async t => {
+	const f = fixture();
+	const stored = f.projects.get('project');
+	if (!stored) throw new Error('fixture project missing');
+	f.projects.set('project', {...stored, scope: 'standalone'});
+	await t.throwsAsync(
+		f.modes.setProjectDefaultMode({projectId: 'project', mode: 'plan'}),
+		{
+			code: 'DENIED',
+			message: 'Standalone threads use the default mode from Preferences',
+		},
+	);
+	t.deepEqual(f.projectWrites, []);
+	t.deepEqual(f.projectPublished, []);
 });
 
 test('every project turn holds mode and default mutations BUSY with no prompt, RPC or write (CHAT-17)', async t => {

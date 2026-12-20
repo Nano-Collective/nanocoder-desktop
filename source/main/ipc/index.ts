@@ -67,6 +67,11 @@ import {
 	createProjectService,
 	registerProject,
 } from '@/main/projects/project-service';
+import {
+	createStandaloneWorkspace,
+	folderProject,
+	runtimeLookupRoots,
+} from '@/main/projects/standalone';
 import {isAllowedOrigin} from '@/main/security';
 import {AgentCommandObserver} from '@/main/terminal/agent-command';
 import {TerminalService} from '@/main/terminal/terminal-service';
@@ -99,10 +104,10 @@ const lookupRuntime = createLookup(() =>
 		env: process.env,
 		platform: process.platform,
 		bundled: bundledRuntime(),
-		untrustedRoots:
-			workspaceServices.store?.projects
-				.list()
-				.map(project => project.canonicalRoot) ?? [],
+		untrustedRoots: runtimeLookupRoots(
+			workspaceServices.store?.projects.list() ?? [],
+			app.getPath('userData'),
+		),
 		signal: runtimeDiscovery.signal,
 	}),
 );
@@ -412,6 +417,20 @@ export function registerIpcHandlers(
 	promptRecallKey?: Uint8Array,
 ): void {
 	appOrigins = allowedOrigins;
+	const standalone = services.store
+		? createStandaloneWorkspace({
+				store: services.store,
+				userData: app.getPath('userData'),
+			})
+		: undefined;
+	// A moved app data folder moves the standalone project before the runtime lookup needs its folder.
+	if (
+		standalone &&
+		services.store?.projects
+			.list()
+			.some(project => project.scope === 'standalone')
+	)
+		void standalone.project().catch(() => undefined);
 	if (services.store) {
 		const store = services.store;
 		const sites = new SiteAccess({
@@ -427,7 +446,7 @@ export function registerIpcHandlers(
 			emit: sendTerminalEvent,
 		});
 		browser = new BrowserTabs({
-			project: id => store.projects.get(id),
+			project: id => folderProject(store.projects.get(id)),
 			emit: sendBrowserEvent,
 			publicSites: () => store.getSettings().publicBrowsingEnabled,
 			downloadsPath: () => app.getPath('downloads'),
@@ -497,8 +516,13 @@ export function registerIpcHandlers(
 					version: app.getVersion(),
 				},
 				homeDir: homedir(),
-				confirmTrust,
-				mcpServers: projectId => browserServer?.forProject(projectId),
+				confirmTrust: standalone
+					? standalone.confirmTrust(confirmTrust)
+					: confirmTrust,
+				mcpServers: projectId =>
+					folderProject(services.store?.projects.get(projectId))
+						? browserServer?.forProject(projectId)
+						: undefined,
 				// Without a store to say otherwise, Nanocoder's own browser stays off (DEC-48).
 				disabledTools: () =>
 					services.store?.getSettings().nanocoderBrowserEnabled === true
@@ -640,6 +664,7 @@ export function registerIpcHandlers(
 				? createProjectService({
 						store: services.store,
 						chooseRoot: chooseProjectRoot,
+						standalone,
 						supervisor: {
 							probeProject: (...args) => ownedSupervisor.probeProject(...args),
 							stop: stopProject,
@@ -878,7 +903,9 @@ export function registerIpcHandlers(
 			// Record HEAD around the turn and which files it edited (GIT-05, GIT-12).
 			// None of it runs ahead of the prompt, so a cancel always finds the turn.
 			promptThread: async request => {
-				const tracker = filesRuntime?.tracker;
+				const tracker = folderProject(store?.projects.get(request.projectId))
+					? filesRuntime?.tracker
+					: undefined;
 				const tracking = tracker?.begin(request.projectId, request.threadId);
 				let succeeded = false;
 				let preDispatch = false;

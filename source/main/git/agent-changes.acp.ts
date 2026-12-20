@@ -32,6 +32,7 @@ const projectFor = (root: string): ProjectInfo => ({
 	trusted: true,
 	defaultMode: 'normal',
 	availability: 'available',
+	scope: 'project',
 	createdAt: '',
 	lastOpenedAt: '',
 });

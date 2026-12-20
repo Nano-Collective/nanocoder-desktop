@@ -35,6 +35,7 @@ function fixture(t: ExecutionContext) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};

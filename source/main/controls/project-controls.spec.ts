@@ -29,6 +29,7 @@ function fixture(
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};

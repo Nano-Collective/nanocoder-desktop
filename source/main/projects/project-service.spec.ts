@@ -15,6 +15,7 @@ import {FakeClock} from '@/main/nanocoder/fixtures/fake-clock';
 import {fakeRuntime} from '@/main/nanocoder/fixtures/fake-project';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import {createProjectService} from '@/main/projects/project-service';
+import {createStandaloneWorkspace} from '@/main/projects/standalone';
 import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
 import type {ProjectInfo, SupervisorState} from '@/shared/ipc';
@@ -51,6 +52,7 @@ async function fixture(t: ExecutionContext, reuseReady = false) {
 	const service = createProjectService({
 		...activeProject,
 		store,
+		standalone: createStandaloneWorkspace({store, userData: root}),
 		chooseRoot: () => picker?.() ?? Promise.resolve(chosen),
 		signal: () => abort.signal,
 		announceProject: project => announcements.push(project),
@@ -712,4 +714,78 @@ test('unsupported or failed probes refuse opening without trust; later actions s
 			} as never),
 	])
 		await t.throwsAsync(action(), {code: 'UNAVAILABLE'});
+});
+
+test('DEC-61 the standalone folder is never added or located as a project', async t => {
+	const {root, choose, service, store, changes} = await fixture(t);
+	const workspace = await service.getStandaloneProject({});
+	t.is(workspace.scope, 'standalone');
+	t.is(workspace.canonicalRoot, path.join(root, 'standalone'));
+	const inside = path.join(workspace.canonicalRoot, 'inside');
+	mkdirSync(inside);
+	for (const folder of [workspace.canonicalRoot, inside]) {
+		choose(folder);
+		await t.throwsAsync(service.addProject({}), {code: 'DENIED'});
+	}
+	const folder = path.join(root, 'project');
+	mkdirSync(folder);
+	choose(folder);
+	const added = await service.addProject({});
+	if (added.status !== 'selected') return t.fail();
+	t.is(added.project.scope, 'project');
+	choose(inside);
+	await t.throwsAsync(service.locateProject({projectId: added.project.id}), {
+		code: 'DENIED',
+	});
+	choose(folder);
+	await t.throwsAsync(service.locateProject({projectId: workspace.id}), {
+		code: 'DENIED',
+	});
+	t.is(store.projects.get(added.project.id)?.canonicalRoot, folder);
+	t.like(store.projects.get(workspace.id), {
+		canonicalRoot: workspace.canonicalRoot,
+		scope: 'standalone',
+	});
+	t.deepEqual(
+		changes.map(change => change.project?.id),
+		[added.project.id],
+	);
+});
+
+test('DEC-61 opening the standalone workspace takes the same trust probe and re-checks its folder (DEC-30)', async t => {
+	const {root, service, store, calls, outcome} = await fixture(t);
+	const workspace = await service.getStandaloneProject({});
+	t.deepEqual(await service.openProject({projectId: workspace.id}), {
+		status: 'untrusted',
+		message: 'Trust cancelled',
+	});
+	t.false(store.projects.get(workspace.id)?.trusted);
+	outcome('ready');
+	const opened = await service.openProject({projectId: workspace.id});
+	if (opened.status !== 'opened') return t.fail();
+	t.true(opened.project.trusted);
+	t.is(opened.project.scope, 'standalone');
+	t.deepEqual(calls, ['probe', 'probe']);
+	rmSync(workspace.canonicalRoot, {recursive: true});
+	const elsewhere = path.join(root, 'elsewhere');
+	mkdirSync(elsewhere);
+	symlinkSync(elsewhere, workspace.canonicalRoot);
+	await t.throwsAsync(service.openProject({projectId: workspace.id}), {
+		code: 'DENIED',
+	});
+	t.deepEqual(calls, ['probe', 'probe']);
+});
+
+test('DEC-61 without an app data folder there is no standalone workspace', async t => {
+	const {store} = await fixture(t);
+	const service = createProjectService({
+		store,
+		chooseRoot: async () => undefined,
+		supervisor: {
+			probeProject: async () => ({}) as SupervisorState,
+			stop: async () => ({}) as SupervisorState,
+		},
+	});
+	await t.throwsAsync(service.getStandaloneProject({}), {code: 'UNAVAILABLE'});
+	t.deepEqual(store.projects.list(), []);
 });

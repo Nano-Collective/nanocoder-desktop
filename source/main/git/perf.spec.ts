@@ -65,6 +65,7 @@ perf(
 			trusted: true,
 			defaultMode: 'normal',
 			availability: 'available',
+			scope: 'project',
 			createdAt: '',
 			lastOpenedAt: '',
 		};

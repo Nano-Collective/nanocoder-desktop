@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {registerHandler as registerIpcHandler} from '@/main/ipc/register';
 import type {WorkspaceServices} from '@/main/ipc/workspace-services';
+import {workspaceProjects} from '@/main/projects/standalone';
 import {
 	defaultMode,
 	mode,
@@ -73,6 +74,7 @@ const workspaceSchemas: {
 	getUiState: empty,
 	updateUiState: z.strictObject({patch: uiPatch}),
 	listProjects: empty,
+	getStandaloneProject: empty,
 	addProject: empty,
 	openProject: projectRequest,
 	locateProject: projectRequest,
@@ -192,7 +194,10 @@ export function registerWorkspaceHandlers(
 			available(services.store).updateSettings(patch),
 		getUiState: () => available(services.store).getUiState(),
 		updateUiState: ({patch}) => available(services.store).updateUiState(patch),
-		listProjects: () => available(services.store).projects.list(),
+		listProjects: () =>
+			workspaceProjects(available(services.store).projects.list()),
+		getStandaloneProject: request =>
+			available(services.projects).getStandaloneProject(request),
 		addProject: request => available(services.projects).addProject(request),
 		openProject: request => available(services.projects).openProject(request),
 		locateProject: request =>

@@ -33,6 +33,7 @@ function fixture(t: {teardown(fn: () => void): void}) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};

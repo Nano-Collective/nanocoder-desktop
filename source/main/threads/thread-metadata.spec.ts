@@ -29,6 +29,7 @@ async function fixture(t: ExecutionContext) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '2026-10-30T00:00:00.000Z',
 		lastOpenedAt: '2026-10-30T00:00:00.000Z',
 	};

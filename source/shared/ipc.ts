@@ -52,6 +52,7 @@ export const CHANNELS = {
 	getUiState: 'store:get-ui-state',
 	updateUiState: 'store:update-ui-state',
 	listProjects: 'projects:list',
+	getStandaloneProject: 'projects:get-standalone',
 	addProject: 'projects:add',
 	openProject: 'projects:open',
 	locateProject: 'projects:locate',
@@ -366,6 +367,9 @@ export interface UiState {
 
 export type UiStatePatch = Partial<UiState>;
 
+// A standalone workspace is the app's own empty folder, never a user folder (DEC-61).
+export type ProjectScope = 'project' | 'standalone';
+
 export interface ProjectInfo {
 	id: string;
 	canonicalRoot: string;
@@ -376,6 +380,7 @@ export interface ProjectInfo {
 	lastOpenedAt: string;
 	createdAt: string;
 	availability: 'available' | 'missing' | 'changed';
+	scope: ProjectScope;
 }
 
 export type ProjectChoiceResult =
@@ -582,6 +587,7 @@ export interface WorkspaceRequests {
 	getUiState: Record<string, never>;
 	updateUiState: {patch: UiStatePatch};
 	listProjects: Record<string, never>;
+	getStandaloneProject: Record<string, never>;
 	addProject: Record<string, never>;
 	openProject: ProjectRequest;
 	locateProject: ProjectRequest;
@@ -645,6 +651,7 @@ export interface WorkspaceValues {
 	getUiState: UiState;
 	updateUiState: UiState;
 	listProjects: ProjectInfo[];
+	getStandaloneProject: ProjectInfo;
 	addProject: ProjectChoiceResult;
 	openProject: ProjectOpenResult;
 	locateProject: ProjectChoiceResult;

@@ -25,6 +25,7 @@ import {fakeEvents, fakeRuntime} from '@/main/nanocoder/fixtures/fake-project';
 import {connectProject} from '@/main/nanocoder/open-project';
 import {StderrRing} from '@/main/nanocoder/stderr-ring';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
+import {createStandaloneWorkspace} from '@/main/projects/standalone';
 import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
 import type {ProjectOperationLease} from '@/main/threads/project-operations';
@@ -2490,6 +2491,7 @@ async function fixture(
 		lastOpenedAt: '2026-10-29T12:00:00.000Z',
 		createdAt: '2026-10-29T12:00:00.000Z',
 		availability: 'available',
+		scope: 'project',
 	};
 	store.projects.save(project);
 	service = createThreadService({
@@ -7427,4 +7429,89 @@ test('CHAT-10 a locked first message cannot fall through to an existing session'
 		}),
 		{message: /new thread/},
 	);
+});
+
+test('DEC-61 standalone threads start in the default mode from settings while project threads keep their project default', async t => {
+	const f = await fixture(t);
+	const workspace = await createStandaloneWorkspace({
+		store: f.store,
+		userData: f.root,
+	}).project();
+	f.store.updateSettings({defaultMode: 'plan'});
+	const standalone = await f.service.createThread({projectId: workspace.id});
+	t.like(standalone, {
+		projectId: workspace.id,
+		sessionCwd: workspace.canonicalRoot,
+		mode: 'plan',
+	});
+	t.is(
+		(await f.service.createThread({projectId: f.project.id})).mode,
+		'auto-accept',
+	);
+	const reused = await f.service.createThread({
+		projectId: workspace.id,
+		reuseDraftId: standalone.id,
+	});
+	t.is(reused.id, standalone.id);
+	f.store.updateSettings({defaultMode: 'normal'});
+	const next = await f.service.createThread({
+		projectId: workspace.id,
+		reuseDraftId: standalone.id,
+	});
+	t.not(next.id, standalone.id);
+	t.is(next.mode, 'normal');
+	t.deepEqual(f.calls, []);
+});
+
+test('DEC-61 standalone threads cannot schedule background tasks, discover or import saved sessions', async t => {
+	const f = await fixture(t, true);
+	const workspace = await createStandaloneWorkspace({
+		store: f.store,
+		userData: f.root,
+	}).project();
+	const trusted = {...workspace, trusted: true};
+	f.store.projects.save(trusted);
+	await t.throwsAsync(
+		f.service.createThread({
+			projectId: workspace.id,
+			backgroundRoot: workspace.canonicalRoot,
+		}),
+		{code: 'DENIED'},
+	);
+	await f.supervisor.ensureProcess(trusted);
+	const connection = f.supervisor.getConnection(workspace.id);
+	const drained = deferred<void>();
+	const write = connection.stderr.write;
+	const check = () => {
+		const seen = new Set(
+			fakeEvents(connection.stderr.lines()).map(e => e.method),
+		);
+		if (
+			['renameSession', 'timeline/list', 'pinSession'].every(m => seen.has(m))
+		)
+			drained.resolve();
+	};
+	connection.stderr.write = chunk => {
+		write.call(connection.stderr, chunk);
+		check();
+	};
+	check();
+	try {
+		await drained.promise;
+	} finally {
+		connection.stderr.write = write;
+	}
+	t.true(f.supervisor.getCapabilityGates(workspace.id).features.list.enabled);
+	connection.listSessions = async () => ({
+		sessions: [discoveryRow(workspace.canonicalRoot)],
+	});
+	t.deepEqual(await f.service.discoverSessions({projectId: workspace.id}), []);
+	await t.throwsAsync(
+		f.service.importSession({
+			projectId: workspace.id,
+			sessionId: 'discovered-session',
+		}),
+		{code: 'DENIED'},
+	);
+	t.deepEqual(f.store.threads.list(workspace.id, 'active'), []);
 });

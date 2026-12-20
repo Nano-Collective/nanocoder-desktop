@@ -31,6 +31,7 @@ const payloads = {
 	getUiState: {},
 	updateUiState: {patch: {activeProjectId: projectId}},
 	listProjects: {},
+	getStandaloneProject: {},
 	addProject: {},
 	openProject: project,
 	locateProject: project,
@@ -300,6 +301,38 @@ test('typed project control handlers return the service snapshot unchanged (CHAT
 	t.deepEqual(seen, [project, payloads.setProjectConfigOption]);
 });
 
+test('DEC-61 the project list hides the standalone project, which has its own request', async t => {
+	const folder: ProjectInfo = {
+		id: projectId,
+		canonicalRoot: '/projects/app',
+		sessionCwd: '/projects/app',
+		displayName: 'app',
+		trusted: true,
+		defaultMode: 'normal',
+		lastOpenedAt: '',
+		createdAt: '',
+		availability: 'available',
+		scope: 'project',
+	};
+	const standalone: ProjectInfo = {
+		...folder,
+		id: threadId,
+		canonicalRoot: '/data/standalone',
+		sessionCwd: '/data/standalone',
+		displayName: 'Standalone',
+		scope: 'standalone',
+	};
+	const request = registered({
+		store: {projects: {list: () => [standalone, folder]}},
+		projects: {getStandaloneProject: () => standalone},
+	} as unknown as WorkspaceServices);
+	t.deepEqual(await request('listProjects', {}), {ok: true, value: [folder]});
+	t.deepEqual(await request('getStandaloneProject', {}), {
+		ok: true,
+		value: standalone,
+	});
+});
+
 for (const method of methods) {
 	test(`${method}: returns UNAVAILABLE until the service lands`, async t => {
 		t.deepEqual(await registered()(method, payloads[method]), {
@@ -530,6 +563,7 @@ const chosen: ProjectInfo = {
 	createdAt: '2026-10-29T00:00:00.000Z',
 	lastOpenedAt: '2026-10-29T00:00:00.000Z',
 	availability: 'available',
+	scope: 'project',
 };
 
 test('dispatches every valid intent to the injected service', async t => {

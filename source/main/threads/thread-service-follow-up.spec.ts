@@ -78,6 +78,7 @@ async function setup(
 		lastOpenedAt: '2026-11-28T00:00:00.000Z',
 		createdAt: '2026-11-28T00:00:00.000Z',
 		availability: 'available',
+		scope: 'project',
 	};
 	store.projects.save(project);
 	const supervisor = new ProjectSupervisor({

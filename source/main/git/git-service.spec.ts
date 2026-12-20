@@ -50,6 +50,7 @@ function fixture(t: ExecutionContext, options: {repo?: boolean} = {}) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};

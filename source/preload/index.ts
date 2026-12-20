@@ -124,6 +124,8 @@ const api: DesktopApi = {
 	getUiState: request => ipcRenderer.invoke(CHANNELS.getUiState, request),
 	updateUiState: request => ipcRenderer.invoke(CHANNELS.updateUiState, request),
 	listProjects: request => ipcRenderer.invoke(CHANNELS.listProjects, request),
+	getStandaloneProject: request =>
+		ipcRenderer.invoke(CHANNELS.getStandaloneProject, request),
 	addProject: request => ipcRenderer.invoke(CHANNELS.addProject, request),
 	openProject: request => ipcRenderer.invoke(CHANNELS.openProject, request),
 	locateProject: request => ipcRenderer.invoke(CHANNELS.locateProject, request),

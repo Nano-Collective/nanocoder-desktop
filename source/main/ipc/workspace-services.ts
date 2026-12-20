@@ -14,6 +14,7 @@ type ServiceMethods<K extends keyof WorkspaceRequests> = {
 
 // Picker, trust and deletion confirmations stay in main, never in request payloads.
 export type ProjectService = ServiceMethods<
+	| 'getStandaloneProject'
 	| 'addProject'
 	| 'openProject'
 	| 'locateProject'

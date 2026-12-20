@@ -34,6 +34,7 @@ function fixture(t: ExecutionContext, platform?: NodeJS.Platform) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};

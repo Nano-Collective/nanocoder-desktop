@@ -20,6 +20,7 @@ async function fixture(t: {teardown(fn: () => Promise<void>): void}) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};
@@ -131,6 +132,23 @@ test('TERM-07 switching projects and quit await teardown and reject stale input'
 	await f.service.close();
 	t.is(f.stops(), 2);
 	await t.throwsAsync(f.service.start(request), {code: 'DENIED'});
+});
+
+test('DEC-61 a standalone thread never gets a terminal, even when trusted', async t => {
+	const f = await fixture(t);
+	const request = {projectId: f.project.id};
+	f.project.scope = 'standalone';
+	await t.throwsAsync(f.service.start(request), {
+		code: 'DENIED',
+		message: 'Standalone threads have no terminal',
+	});
+	t.throws(() => f.service.write({...request, data: 'ls\r'}), {
+		code: 'DENIED',
+	});
+	t.throws(() => f.service.resize({...request, cols: 100, rows: 30}), {
+		code: 'DENIED',
+	});
+	t.is(f.launches.length, 0);
 });
 
 test('SEC-03/17 unknown, untrusted, unavailable and changed roots never spawn', async t => {

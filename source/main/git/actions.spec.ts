@@ -88,6 +88,7 @@ function fixture(t: ExecutionContext, initial = 'original') {
 			sessionCwd: root,
 			trusted: true,
 			availability: 'available',
+			scope: 'project',
 		}) as ProjectInfo;
 	const service = new GitService({project, roots: () => [root]});
 	return {base, root, git, project, service};
