@@ -172,9 +172,18 @@
 	padding-bottom: 4px;
 }
 
+/* A long thread title scrolls with the notice instead of squeezing its text. */
+.dialog-shell--other-thread {
+	overflow-y: auto;
+}
+
 .dialog-shell--other-thread .dialog-head {
 	height: auto;
 	min-height: 60px;
+}
+
+.dialog-shell--other-thread .dialog-body {
+	flex-shrink: 0;
 }
 
 .dialog-shell--other-thread h2 {
