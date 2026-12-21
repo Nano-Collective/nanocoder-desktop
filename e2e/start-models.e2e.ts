@@ -302,3 +302,46 @@ test('CHAT-10 a graphical provider preset needs only the API key', async () => {
 	await choose(model, 'second-default');
 	await expectValue(model, 'second-default');
 });
+
+test('CHAT-10 adding a graphical provider from an existing conversation refreshes an open side-chat draft', async () => {
+	await app.evaluate(({dialog}) => {
+		dialog.showMessageBox = (async options => ({
+			response: JSON.stringify(options).includes('count towards usage') ? 1 : 0,
+			checkboxChecked: false,
+		})) as typeof dialog.showMessageBox;
+	});
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('start existing conversation');
+	await input.press('Enter');
+	await expect(
+		page.getByRole('heading', {name: 'start existing conversation'}),
+	).toBeVisible();
+
+	await page.getByRole('button', {name: 'workbench', exact: true}).click();
+	await page.locator('.launch-actions').getByText('Side chat').click();
+	const side = page.locator('.side-chat');
+	const sideProvider = side.getByRole('combobox', {name: /^provider for/});
+	await expectValue(sideProvider, 'a');
+
+	const mainProvider = page
+		.locator('main.shell-stream')
+		.getByRole('combobox', {name: /^provider for/});
+	await mainProvider.click();
+	await page.getByRole('option', {name: '+ Add provider'}).click();
+	const setup = page.getByRole('dialog', {name: 'Add provider'});
+	await setup.getByRole('button', {name: 'OpenAI'}).click();
+	const key = setup.getByLabel('API key');
+	await key.fill('sample-password');
+	await key.press('Enter');
+	await expect(setup.getByRole('status')).toContainText(
+		'Choose it on a new thread.',
+	);
+	await setup.getByRole('button', {name: 'Done'}).click();
+	await expect(setup).toHaveCount(0);
+
+	await sideProvider.click();
+	await expect(
+		page.getByRole('option', {name: 'OpenAI', exact: true}),
+	).toBeVisible();
+	await sideProvider.press('Escape');
+});

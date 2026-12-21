@@ -11,6 +11,7 @@ import path from 'node:path';
 import {expect, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
+import {openProjectFolderButton} from './qa/open-folder';
 import {openRuntimeSettings} from './qa/runtime-settings';
 
 const work = realpathSync.native(
@@ -81,9 +82,7 @@ test('finds Nanocoder installed after the app started, without a restart', async
 		await page.keyboard.press('Escape');
 		await expect(setup).toBeHidden();
 		await expect(alert).toHaveCount(0);
-		await expect(
-			page.getByRole('button', {name: 'Open a project folder'}),
-		).toBeVisible();
+		await expect(openProjectFolderButton(page)).toBeVisible();
 	} finally {
 		await app.close();
 	}

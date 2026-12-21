@@ -229,3 +229,77 @@ test('CHAT-10 a provider added in one draft refreshes the other drafts of that p
 	await main.reload('alpha');
 	t.deepEqual(asked, ['p:alpha']);
 });
+
+test('CHAT-10 adding a provider from an existing conversation refreshes open side-chat drafts without adopting it on the active thread', async t => {
+	const peers = createProviderPeers();
+	let providers = ['alpha'];
+	const asked: string[] = [];
+	const bridge = {
+		listStartModels: async ({
+			projectId,
+			provider,
+		}: {
+			projectId: string;
+			provider?: string;
+		}): Promise<IpcResult<StartModels>> => {
+			asked.push(`${projectId}:${provider ?? ''}`);
+			const activeProvider = provider ?? providers[0];
+			return {
+				ok: true,
+				value: {
+					projectId,
+					providers: [...providers],
+					provider: activeProvider,
+					model: `${activeProvider}-1`,
+					models: [`${activeProvider}-1`, `${activeProvider}-2`],
+				},
+			};
+		},
+	};
+	const main = createStartModelsController({bridge, onChange() {}, peers});
+	const side = createStartModelsController({bridge, onChange() {}, peers});
+	const elsewhere = createStartModelsController({bridge, onChange() {}, peers});
+	await main.select(null, null);
+	await side.select('p', 'side');
+	await elsewhere.select('q', 'other');
+	t.deepEqual(
+		side
+			.getState()
+			.controls?.configOptions[0]?.options.map(option => option.value),
+		['alpha'],
+	);
+
+	providers = ['alpha', 'beta'];
+	asked.length = 0;
+	t.is(
+		await main.reload('beta', 'beta-1', {projectId: 'p', adopt: false}),
+		null,
+	);
+	t.deepEqual(asked, ['p:']);
+	t.is(main.getState().controls, null);
+	t.deepEqual(
+		side
+			.getState()
+			.controls?.configOptions[0]?.options.map(option => option.value),
+		['alpha', 'beta'],
+	);
+	t.deepEqual(
+		elsewhere
+			.getState()
+			.controls?.configOptions[0]?.options.map(option => option.value),
+		['alpha'],
+	);
+
+	// Even when an empty draft cannot adopt the requested model, peers still refresh.
+	await main.select('p', 'draft');
+	providers = ['alpha', 'beta', 'gamma'];
+	asked.length = 0;
+	t.is(await main.reload('gamma', 'missing-model'), null);
+	t.deepEqual(asked.sort(), ['p:', 'p:gamma']);
+	t.deepEqual(
+		side
+			.getState()
+			.controls?.configOptions[0]?.options.map(option => option.value),
+		['alpha', 'beta', 'gamma'],
+	);
+});

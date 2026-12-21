@@ -75,7 +75,7 @@ export function createProviderPeers() {
 				listeners.delete(listener);
 			};
 		},
-		announce: (projectId: string, from: PeerListener) =>
+		announce: (projectId: string, from?: PeerListener) =>
 			Promise.all(
 				[...listeners]
 					.filter(listener => listener !== from)
@@ -188,19 +188,33 @@ export function createStartModelsController(options: {
 				held.get(key(projectId, threadId))?.provider,
 			);
 		},
-		reload: async (added?: string, model?: string) => {
+		reload: async (
+			added?: string,
+			model?: string,
+			target?: {projectId?: string; adopt?: boolean},
+		) => {
 			const {projectId, threadId} = state;
-			if (!projectId || !threadId) return null;
-			const at = key(projectId, threadId);
-			const result = await load(
-				projectId,
-				threadId,
-				added ?? held.get(at)?.provider,
-				model,
-			);
-			if (result && added !== undefined)
-				await options.peers?.announce(projectId, hear);
-			return result ? (held.get(at)?.model ?? result.model) : null;
+			const announceProjectId = target?.projectId ?? projectId;
+			const adopt = target?.adopt !== false;
+			let result: StartModels | null = null;
+			const at = projectId && threadId ? key(projectId, threadId) : null;
+			if (
+				adopt &&
+				projectId &&
+				threadId &&
+				at &&
+				(!target?.projectId || target.projectId === projectId)
+			) {
+				result = await load(
+					projectId,
+					threadId,
+					added ?? held.get(at)?.provider,
+					model,
+				);
+			}
+			if (added !== undefined && announceProjectId)
+				await options.peers?.announce(announceProjectId, hear);
+			return result && at ? (held.get(at)?.model ?? result.model) : null;
 		},
 		setConfig: async (
 			id: ProjectConfigSelect['id'],

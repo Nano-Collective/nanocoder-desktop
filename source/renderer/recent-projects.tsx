@@ -76,7 +76,7 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				<Icon name="newThread" /> New thread
 			</Button>
 			{standaloneActive ? (
-				<div className="standalone-section" aria-label="Standalone threads">
+				<section className="standalone-section" aria-label="Standalone threads">
 					<div className="threads-heading">
 						<h2>Threads</h2>
 						{props.standaloneCount !== undefined &&
@@ -95,7 +95,7 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 						</button>
 					</div>
 					<div className="standalone-threads">{props.children}</div>
-				</div>
+				</section>
 			) : (
 				props.standalone && (
 					<StandalonePreview
@@ -226,7 +226,7 @@ function StandalonePreview({
 	);
 	if (chats.length === 0 && !hasArchived) return null;
 	return (
-		<div className="standalone-section" aria-label="Standalone threads">
+		<section className="standalone-section" aria-label="Standalone threads">
 			<div className="threads-heading">
 				<h2>Threads</h2>
 				{chats.length > 0 && (
@@ -282,7 +282,7 @@ function StandalonePreview({
 					)}
 				</div>
 			)}
-		</div>
+		</section>
 	);
 }
 function ProjectRow(

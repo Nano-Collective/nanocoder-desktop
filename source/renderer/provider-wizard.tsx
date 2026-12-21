@@ -111,7 +111,11 @@ export function ProviderWizard({
 	controls: ProjectControls;
 	standalone?: boolean;
 	onClose(): void;
-	onAdded?(name: string, model?: string): Promise<string | null>;
+	onAdded?(
+		name: string,
+		model?: string,
+		target?: {projectId?: string; adopt?: boolean},
+	): Promise<string | null>;
 }) {
 	const dialog = React.useRef<HTMLDialogElement>(null);
 	const [templates, setTemplates] = React.useState<ProviderTemplate[]>([]);
@@ -292,11 +296,13 @@ export function ProviderWizard({
 				return;
 			}
 			if (!reply.added) return;
-			const selected =
-				!controls.revision && (await onAdded?.(reply.added, reply.models[0]));
+			const selected = await onAdded?.(reply.added, reply.models[0], {
+				projectId: controls.projectId,
+				adopt: !controls.revision,
+			});
 			setAnswers({});
 			setSaved(
-				selected
+				selected && !controls.revision
 					? reply.added + ' is ready with ' + selected + '.'
 					: reply.added +
 							' added. ' +

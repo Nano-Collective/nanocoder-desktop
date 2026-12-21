@@ -62,7 +62,11 @@ export interface ComposerProps {
 	editable: boolean;
 	sendReason: string | null;
 	onReconnect?(): void;
-	onProviderAdded?(preset: string, model?: string): Promise<string | null>;
+	onProviderAdded?(
+		preset: string,
+		model?: string,
+		target?: {projectId?: string; adopt?: boolean},
+	): Promise<string | null>;
 	onPrepareModels?(): Promise<void>;
 
 	controlReason: string | null;
@@ -210,6 +214,23 @@ export function Composer(props: ComposerProps) {
 		'available after the first message: Nanocoder supplies model options after a session exists';
 	const options = props.projectControls?.configOptions ?? [];
 	const [setup, setSetup] = React.useState<string | null>(null);
+	const setupOpener = React.useRef<HTMLElement | null>(null);
+	const openSetup = (projectId: string | null, opener?: HTMLElement | null) => {
+		if (!projectId) return;
+		setupOpener.current =
+			opener ??
+			(document.activeElement instanceof HTMLElement
+				? document.activeElement
+				: null);
+		setSetup(projectId);
+	};
+	React.useEffect(() => {
+		const opener = setupOpener.current;
+		if (setup !== null || !opener) return;
+		setupOpener.current = null;
+		// Adding a provider replaces the inline button, so the draft takes focus instead.
+		(opener.isConnected ? opener : input.current)?.focus();
+	}, [setup, input]);
 	const controls = modelControls(options);
 	const {projectControls} = props;
 	const effort = controls.find(
@@ -222,7 +243,7 @@ export function Composer(props: ComposerProps) {
 		provider.options.push({
 			value: action,
 			label: '+ Add provider',
-			select: () => setSetup(projectControls.projectId),
+			select: () => openSetup(projectControls.projectId),
 		});
 	}
 	const needsProvider = needsProviderSetup(projectControls);
@@ -725,7 +746,12 @@ export function Composer(props: ComposerProps) {
 						{needsProvider ? (
 							<Button
 								disabled={!!props.controlReason}
-								onClick={() => setSetup(projectControls?.projectId ?? null)}
+								onClick={event =>
+									openSetup(
+										projectControls?.projectId ?? null,
+										event.currentTarget,
+									)
+								}
 							>
 								+ Add provider
 							</Button>
@@ -911,7 +937,11 @@ export function Composer(props: ComposerProps) {
 				{hasOptions && (
 					<div id={optionsId} className="gate-actions" hidden={!optionsOpen}>
 						{canAddProviderInOptions && projectControls && (
-							<Button onClick={() => setSetup(projectControls.projectId)}>
+							<Button
+								onClick={event =>
+									openSetup(projectControls.projectId, event.currentTarget)
+								}
+							>
 								+ Add provider
 							</Button>
 						)}

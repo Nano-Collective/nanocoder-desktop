@@ -582,3 +582,43 @@ test('standalone arrival with no provider shows the provider strip and hands foc
 		'OpenAI',
 	);
 });
+
+test('standalone arrival with no provider returns focus from the inline + Add provider button to the draft after setup', async () => {
+	await app.evaluate(({dialog}) => {
+		dialog.showMessageBox = (async options => ({
+			response: JSON.stringify(options).includes('count towards usage') ? 1 : 0,
+			checkboxChecked: false,
+		})) as typeof dialog.showMessageBox;
+	});
+	const addButton = page.getByRole('button', {
+		name: '+ Add provider',
+		exact: true,
+	});
+	await expect(addButton).toBeVisible();
+	await addButton.click();
+	const setup = page.getByRole('dialog', {name: 'Add provider'});
+	await expect(setup).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(setup).toHaveCount(0);
+	await expect(addButton).toBeFocused();
+
+	await addButton.press('Enter');
+	await setup.getByRole('button', {name: 'OpenAI'}).click();
+	const key = setup.getByLabel('API key');
+	await key.fill('sample-password');
+	await key.press('Enter');
+	await expect(setup.getByRole('status')).toContainText(
+		'ready with first-default',
+	);
+	await setup.getByRole('button', {name: 'Done'}).click();
+	await expect(setup).toHaveCount(0);
+	await expect(addButton).toHaveCount(0);
+	await expect(message()).toBeFocused();
+	await expectValue(
+		page.getByRole('combobox', {
+			name: 'provider for this standalone thread',
+			exact: true,
+		}),
+		'OpenAI',
+	);
+});
