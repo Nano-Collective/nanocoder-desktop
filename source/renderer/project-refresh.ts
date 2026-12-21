@@ -14,6 +14,18 @@ interface RefreshTarget {
 	): void;
 }
 
+// Standalone auto-trust requires Nanocoder 1.32.0 or later (DEC-62, ACP-20).
+export function supportsStandaloneAutoArrival(version: string): boolean {
+	const match =
+		/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(
+			version,
+		);
+	if (!match) return false;
+	const major = Number(match[1]);
+	const minor = Number(match[2]);
+	return major > 1 || (major === 1 && minor >= 32);
+}
+
 // Main activates the terminal and browser only through openProject.
 export function restoredProject(
 	projects: readonly ProjectInfo[],

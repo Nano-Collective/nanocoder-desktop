@@ -78,7 +78,7 @@
 }
 
 .provider-strip:hover {
-	background: var(--colors-stroke-soft);
+	background: var(--colors-surface-elevated);
 }
 
 .provider-strip-marks {

@@ -71,6 +71,7 @@ import {
 import {backgroundItems} from '@/renderer/project-activity';
 import {controlsForThread} from '@/renderer/project-controls';
 import {projectPalette} from '@/renderer/project-palette';
+import {supportsStandaloneAutoArrival} from '@/renderer/project-refresh';
 import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
 import {shortRoot} from '@/renderer/recency';
@@ -954,11 +955,14 @@ export function App() {
 	useEffect(() => {
 		if (resolvedCli && runtimeFailed) checkRuntime();
 	}, [resolvedCli, runtimeFailed, checkRuntime]);
+	const standaloneAutoArrivalSupported = Boolean(
+		runtime?.ok && supportsStandaloneAutoArrival(runtime.value.version),
+	);
 	const autoArrived = useRef(false);
 	useEffect(() => {
 		if (
 			autoArrived.current ||
-			!runtime?.ok ||
+			!standaloneAutoArrivalSupported ||
 			!info ||
 			info.recoveredDatabase ||
 			!projectControls.loaded ||
@@ -980,12 +984,12 @@ export function App() {
 		projectControls.projects.length,
 		projectControls.standalone,
 		projectId,
-		runtime?.ok,
+		standaloneAutoArrivalSupported,
 	]);
 	const arrivingStandalone = Boolean(
 		!info ||
 			!runtime ||
-			(runtime.ok &&
+			(standaloneAutoArrivalSupported &&
 				!info.recoveredDatabase &&
 				projectControls.projects.length === 0 &&
 				((!projectId &&

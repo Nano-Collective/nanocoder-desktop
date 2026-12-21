@@ -521,7 +521,7 @@
 	border-color: var(--colors-stroke);
 }
 .projects-open-folder:hover:not(:disabled) {
-	background: var(--colors-stroke-soft);
+	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 }
 .projects-open-folder:disabled {

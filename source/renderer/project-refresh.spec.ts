@@ -3,6 +3,7 @@ import {
 	readRecentProjects,
 	restoredProject,
 	subscribeProjectRefresh,
+	supportsStandaloneAutoArrival,
 } from '@/renderer/project-refresh';
 import type {DesktopApi} from '@/shared/desktop-api';
 import type {IpcResult, ProjectEvent, ProjectInfo, UiState} from '@/shared/ipc';
@@ -295,4 +296,17 @@ test('DEC-62 the saved standalone scope is reopened at start-up under the same t
 	);
 	t.is(restoredProject([project], standalone.id, null), null);
 	t.is(restoredProject([project], standalone.id), null);
+});
+
+test('DEC-62 ACP-20 standalone automatic arrival requires Nanocoder 1.32.0 or later', t => {
+	t.true(supportsStandaloneAutoArrival('1.32.0'));
+	t.true(supportsStandaloneAutoArrival('1.32.1'));
+	t.true(supportsStandaloneAutoArrival('2.0.0'));
+	t.true(supportsStandaloneAutoArrival('9.9.9'));
+	t.true(supportsStandaloneAutoArrival('1.32.0+build.1'));
+	t.false(supportsStandaloneAutoArrival('1.31.0'));
+	t.false(supportsStandaloneAutoArrival('1.31.9'));
+	t.false(supportsStandaloneAutoArrival('1.30.0'));
+	t.false(supportsStandaloneAutoArrival('1.32.0-beta.1'));
+	t.false(supportsStandaloneAutoArrival('invalid'));
 });

@@ -480,7 +480,7 @@
 .composer-scope-select .dropdown-trigger:hover:not(:disabled),
 .composer-scope-select[data-open] .dropdown-trigger {
 	border-color: transparent;
-	background: var(--colors-stroke-soft);
+	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 }
 
@@ -507,7 +507,7 @@
 }
 
 .composer-scope-folder:hover:not(:disabled) {
-	background: var(--colors-stroke-soft);
+	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 }
 
