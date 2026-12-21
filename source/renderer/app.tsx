@@ -2365,6 +2365,7 @@ export function App() {
 							)))
 						? {
 								hidden: !inspectorOpen,
+								inert: projectControls.pending,
 								title: terminalOpen
 									? 'terminal'
 									: isBrowserTab(inspector)
@@ -2389,7 +2390,7 @@ export function App() {
 												});
 											},
 											defaultMode: currentProject?.defaultMode ?? 'normal',
-											locked: !!rootControlReason,
+											locked: !!rootControlReason || projectControls.pending,
 											projectTurnRunning: rootBusy,
 											start:
 												processState?.gates?.features.startModels.enabled ===

@@ -136,6 +136,26 @@ test('the workbench preserves plain children with an explicit return action', t 
 	t.true(html.includes('panel fixture'));
 });
 
+test('a pending project switch keeps the workbench mounted but inert', t => {
+	const html = renderToStaticMarkup(
+		createElement(AppShell, {
+			title: 'Nanocoder',
+			statusBadges: null,
+			children: 'chat fixture',
+			workbench: {
+				title: 'files and review',
+				children: 'editor fixture',
+				onClose() {},
+				inert: true,
+			},
+		}),
+	);
+	t.true(html.includes('id="workspace-workbench"'));
+	t.true(html.includes('editor fixture'));
+	t.true(html.includes('inert=""'));
+	t.true(html.includes('aria-busy="true"'));
+});
+
 test('an expanded workbench covers the chat at any width and uses the shared collapse control', t => {
 	const render = (expanded: boolean) =>
 		renderToStaticMarkup(

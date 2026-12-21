@@ -74,6 +74,7 @@ export function AppShell({
 		onClose(): void;
 		// Covers the chat at any width, with a way back that ends the expansion.
 		expanded?: boolean;
+		inert?: boolean;
 
 		terminal?: boolean;
 		hidden?: boolean;
@@ -429,6 +430,8 @@ export function AppShell({
 						<aside
 							id="workspace-workbench"
 							hidden={workbench.hidden}
+							inert={workbench.inert || undefined}
+							aria-busy={workbench.inert || undefined}
 							className="shell-workbench"
 							aria-label={workbench.title}
 							data-shell-slot="workbench"

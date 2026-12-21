@@ -662,6 +662,114 @@ test('FILE-13 declining a same-project reopen after an ACP stop preserves unsave
 	await expect(sideInput).toHaveValue('unsent side reopen draft');
 });
 
+test('FILE-13 the workbench stays mounted but inert while a project switch is pending', async () => {
+	await start();
+	await openFiles();
+	await item('README.md').click();
+	const preview = page.getByRole('region', {name: 'preview of README.md'});
+	const editor = preview.locator('.cm-content');
+	await expect(editor).toBeVisible();
+	const workbench = page.locator('#workspace-workbench');
+	await expect(workbench).not.toHaveAttribute('inert');
+
+	await app.evaluate(({ipcMain}) => {
+		const state = globalThis as unknown as {
+			pendingOpens: number;
+			releaseOpen?: (result: unknown) => void;
+		};
+		state.pendingOpens = 0;
+		state.releaseOpen = undefined;
+		ipcMain.removeHandler('projects:open');
+		ipcMain.handle(
+			'projects:open',
+			() =>
+				new Promise(resolve => {
+					state.pendingOpens++;
+					state.releaseOpen = resolve;
+				}),
+		);
+	});
+
+	const scope = page.getByRole('combobox', {
+		name: 'Workspace for this thread',
+		exact: true,
+	});
+	await choose(scope, {label: 'Standalone'});
+	await expect
+		.poll(() =>
+			app.evaluate(
+				() => (globalThis as unknown as {pendingOpens: number}).pendingOpens,
+			),
+		)
+		.toBe(1);
+	await expect(workbench).toBeVisible();
+	await expect(workbench).toHaveAttribute('inert', '');
+	await expect(workbench).toHaveAttribute('aria-busy', 'true');
+	await expect(editor).toBeVisible();
+	// An inert workbench refuses focus and typing while the switch is in flight.
+	const focusedWhilePending = await editor.evaluate(el => {
+		(el as HTMLElement).focus();
+		return el.matches(':focus-within');
+	});
+	expect(focusedWhilePending).toBe(false);
+	await page.keyboard.type('ignored while pending');
+	await expect(editor).not.toContainText('ignored while pending');
+
+	// If the switch does not complete, the mounted editor becomes editable again.
+	await app.evaluate(() => {
+		(
+			globalThis as unknown as {releaseOpen?: (result: unknown) => void}
+		).releaseOpen?.({
+			ok: true,
+			value: {status: 'cancelled'},
+		});
+	});
+	await expect(workbench).not.toHaveAttribute('inert');
+	await editor.click();
+	await editor.press('End');
+	await page.keyboard.type('kept after cancel');
+	await expect(editor).toContainText('kept after cancel');
+
+	// Save the file, open a side chat, and verify typing in side chat is also blocked while a switch is pending.
+	await page.getByRole('button', {name: 'save file'}).click();
+	await expect(page.getByRole('button', {name: 'save file'})).toHaveCount(0);
+	await page.getByRole('button', {name: 'New tab', exact: true}).click();
+	await page.locator('.launch-actions').getByText('Side chat').click();
+	const sideInput = page
+		.locator('.side-chat')
+		.getByRole('textbox', {name: 'Side chat message'});
+	await expect(sideInput).toBeVisible();
+
+	await choose(scope, {label: 'Standalone'});
+	await expect
+		.poll(() =>
+			app.evaluate(
+				() => (globalThis as unknown as {pendingOpens: number}).pendingOpens,
+			),
+		)
+		.toBe(2);
+	await expect(workbench).toHaveAttribute('inert', '');
+	const sideFocusedWhilePending = await sideInput.evaluate(el => {
+		(el as HTMLElement).focus();
+		return document.activeElement === el;
+	});
+	expect(sideFocusedWhilePending).toBe(false);
+	await page.keyboard.type('ignored side draft');
+	await expect(sideInput).toHaveValue('');
+
+	await app.evaluate(() => {
+		(
+			globalThis as unknown as {releaseOpen?: (result: unknown) => void}
+		).releaseOpen?.({
+			ok: true,
+			value: {status: 'cancelled'},
+		});
+	});
+	await expect(workbench).not.toHaveAttribute('inert');
+	await sideInput.fill('side draft after cancel');
+	await expect(sideInput).toHaveValue('side draft after cancel');
+});
+
 test('SP-07 FILE-11 the tree is fully operable from the keyboard with tree semantics', async () => {
 	await start();
 	await openFiles();
