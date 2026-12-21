@@ -116,6 +116,90 @@ function GitDetails({
 
 const noAgentRuns = (): {key: string; label: string}[] => [];
 
+export function ThreadDetailsBody({
+	project,
+	thread,
+	transcripts,
+	agents,
+	openRevision,
+	onBranch,
+	onHistoryOpen,
+	onOpenReview,
+}: {
+	project: ProjectInfo;
+	thread: ThreadInfo;
+	transcripts: TranscriptStore;
+	agents: readonly {key: string; label: string}[];
+	openRevision: number;
+	onBranch?: (text: string) => void;
+	onHistoryOpen?: (id: string) => void;
+	onOpenReview(): void;
+}) {
+	const standalone = project.scope === 'standalone';
+	return (
+		<>
+			{standalone ? (
+				<p className="thread-details-muted">No project folder attached</p>
+			) : (
+				<p
+					className="thread-details-root thread-details-muted"
+					title={project.canonicalRoot}
+				>
+					<bdi>{shortRoot(project.canonicalRoot)}</bdi>
+				</p>
+			)}
+			<p className="thread-details-row">
+				<Icon name="thread" />
+				<span>
+					<span className="overlay-sr-only">Current thread: </span>
+					{thread.title}
+				</span>
+			</p>
+			{!standalone &&
+				(project.trusted && project.availability === 'available' ? (
+					<GitDetails
+						key={openRevision}
+						projectId={project.id}
+						onOpenReview={onOpenReview}
+					/>
+				) : (
+					<p className="thread-details-muted">
+						{project.trusted ? 'Project unavailable' : 'Project not trusted'}
+					</p>
+				))}
+			<details className="thread-details-agents">
+				<summary>
+					<Bot size={16} aria-hidden="true" />
+					Previous agents
+					<span className="thread-details-count">{agents.length}</span>
+					<Icon name="expand" size={14} />
+				</summary>
+				{agents.length > 0 ? (
+					<ul>
+						{agents.map(run => (
+							<li key={run.key}>{run.label}</li>
+						))}
+					</ul>
+				) : (
+					<p className="thread-details-muted">None reported in this thread</p>
+				)}
+			</details>
+			{onBranch &&
+				onHistoryOpen &&
+				project.trusted &&
+				project.availability === 'available' && (
+					<HistoryTools
+						thread={thread}
+						transcripts={transcripts}
+						standalone={standalone}
+						onBranch={onBranch}
+						onOpen={onHistoryOpen}
+					/>
+				)}
+		</>
+	);
+}
+
 export function ThreadDetails({
 	project,
 	thread,
@@ -171,7 +255,7 @@ export function ThreadDetails({
 			>
 				<div data-stream-announcement-host="modal" />
 				<header>
-					<Icon name="folder" />
+					<Icon name={project.scope === 'standalone' ? 'thread' : 'folder'} />
 					<h3>{project.displayName}</h3>
 					<button
 						type="button"
@@ -183,73 +267,33 @@ export function ThreadDetails({
 					</button>
 				</header>
 				{open && (
-					<>
-						<p
-							className="thread-details-root thread-details-muted"
-							title={project.canonicalRoot}
-						>
-							<bdi>{shortRoot(project.canonicalRoot)}</bdi>
-						</p>
-						<p className="thread-details-row">
-							<Icon name="thread" />
-							<span>
-								<span className="overlay-sr-only">Current thread: </span>
-								{thread.title}
-							</span>
-						</p>
-						{project.trusted && project.availability === 'available' ? (
-							<GitDetails
-								key={openRevision}
-								projectId={project.id}
-								onOpenReview={() => {
-									dialog.current?.close();
-									onOpenReview();
-								}}
-							/>
-						) : (
-							<p className="thread-details-muted">
-								{project.trusted
-									? 'Project unavailable'
-									: 'Project not trusted'}
-							</p>
-						)}
-						<details className="thread-details-agents">
-							<summary>
-								<Bot size={16} aria-hidden="true" />
-								Previous agents
-								<span className="thread-details-count">{agents.length}</span>
-								<Icon name="expand" size={14} />
-							</summary>
-							{agents.length > 0 ? (
-								<ul>
-									{agents.map(run => (
-										<li key={run.key}>{run.label}</li>
-									))}
-								</ul>
-							) : (
-								<p className="thread-details-muted">
-									None reported in this thread
-								</p>
-							)}
-						</details>
-						{onBranch &&
-							onHistoryOpen &&
-							project.trusted &&
-							project.availability === 'available' && (
-								<HistoryTools
-									thread={thread}
-									transcripts={transcripts}
-									onBranch={text => {
+					<ThreadDetailsBody
+						project={project}
+						thread={thread}
+						transcripts={transcripts}
+						agents={agents}
+						openRevision={openRevision}
+						onBranch={
+							onBranch
+								? text => {
 										dialog.current?.close();
 										onBranch(text);
-									}}
-									onOpen={id => {
+									}
+								: undefined
+						}
+						onHistoryOpen={
+							onHistoryOpen
+								? id => {
 										dialog.current?.close();
 										onHistoryOpen(id);
-									}}
-								/>
-							)}
-					</>
+									}
+								: undefined
+						}
+						onOpenReview={() => {
+							dialog.current?.close();
+							onOpenReview();
+						}}
+					/>
 				)}
 			</dialog>
 		</>

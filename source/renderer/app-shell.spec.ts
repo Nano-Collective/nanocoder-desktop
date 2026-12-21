@@ -69,10 +69,13 @@ test('header shows the thread identity, and the thread actions button only when 
 		createElement(AppShell, {
 			title: 'Nanocoder',
 			threadTitle: 'fixture thread',
+			threadScope: 'standalone',
 			onOpenThreadMenu() {},
 			children: null,
 		}),
 	);
+	t.true(wired.includes('shell-breadcrumb'));
+	t.true(wired.includes('· standalone'));
 	t.true(wired.includes('aria-label="thread actions"'));
 	t.true(wired.includes('aria-haspopup="dialog"'));
 	const welcome = renderToStaticMarkup(

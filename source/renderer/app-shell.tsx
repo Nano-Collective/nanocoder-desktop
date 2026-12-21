@@ -23,6 +23,7 @@ export function AppShell({
 	title,
 	logoSrc,
 	threadTitle,
+	threadScope,
 	statusBadges,
 	projectRail,
 	threadRail,
@@ -47,6 +48,8 @@ export function AppShell({
 	logoSrc?: string;
 	// Undefined on the welcome page, which shows the local workspace eyebrow.
 	threadTitle?: string;
+	// Subtle scope suffix shown beside the thread title when set (e.g. standalone).
+	threadScope?: string;
 	// Header turn status slot.
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
@@ -246,6 +249,9 @@ export function AppShell({
 							<h2 title={inThread ? threadTitle : undefined}>
 								{inThread ? threadTitle : 'your projects'}
 							</h2>
+							{inThread && threadScope && (
+								<span className="shell-breadcrumb">· {threadScope}</span>
+							)}
 							{inThread && onOpenThreadMenu && (
 								<button
 									type="button"
