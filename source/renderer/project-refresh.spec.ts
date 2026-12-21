@@ -2,12 +2,14 @@ import test from 'ava';
 import {
 	isArrivingStandalone,
 	isScopeReady,
+	readNanocoderRuntime,
 	readRecentProjects,
 	resolveActiveProject,
 	restoredProject,
 	subscribeProjectRefresh,
 	supportsStandaloneAutoArrival,
 } from '@/renderer/project-refresh';
+import {runtimeSetup} from '@/renderer/runtime-setup';
 import type {DesktopApi} from '@/shared/desktop-api';
 import type {IpcResult, ProjectEvent, ProjectInfo, UiState} from '@/shared/ipc';
 
@@ -549,4 +551,41 @@ test('DEC-62 model discovery waits for confirmed trust and completed project ope
 			projectPending: false,
 		}),
 	);
+});
+
+test('a rejected runtime lookup becomes a retryable failure until a later check succeeds', async t => {
+	let calls = 0;
+	const desktop = {
+		getNanocoderRuntime: async () => {
+			calls++;
+			if (calls === 1) throw new Error('ipc channel unavailable');
+			return {
+				ok: true as const,
+				value: {
+					nodePath: '/opt/node/bin/node',
+					nodeVersion: 'v22.1.0',
+					cliPath: '/opt/nanocoder/dist/cli.js',
+					version: '1.32.0',
+					source: 'path' as const,
+				},
+			};
+		},
+	};
+	const failed = await readNanocoderRuntime(desktop);
+	t.deepEqual(failed, {
+		ok: false,
+		error: {
+			code: 'UNAVAILABLE',
+			message: 'Nanocoder runtime details could not be checked',
+			retryable: true,
+		},
+	});
+	t.deepEqual(runtimeSetup(failed, {isPackaged: false}), {
+		label: 'review runtime',
+		reason: 'Nanocoder runtime details could not be checked',
+		steps: null,
+	});
+	const recovered = await readNanocoderRuntime(desktop);
+	t.true(recovered.ok);
+	if (recovered.ok) t.is(recovered.value.version, '1.32.0');
 });

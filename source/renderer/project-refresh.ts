@@ -1,6 +1,30 @@
 import type {DesktopApi} from '@/shared/desktop-api';
-import type {ProjectInfo, SupervisorState} from '@/shared/ipc';
+import type {
+	IpcResult,
+	NanocoderRuntime,
+	ProjectInfo,
+	SupervisorState,
+} from '@/shared/ipc';
 import {supportsTrustCommand} from '@/shared/version-policy';
+
+const RUNTIME_UNAVAILABLE: IpcResult<NanocoderRuntime> = {
+	ok: false,
+	error: {
+		code: 'UNAVAILABLE',
+		message: 'Nanocoder runtime details could not be checked',
+		retryable: true,
+	},
+};
+
+export async function readNanocoderRuntime(
+	desktop: Pick<DesktopApi, 'getNanocoderRuntime'>,
+): Promise<IpcResult<NanocoderRuntime>> {
+	try {
+		return await desktop.getNanocoderRuntime();
+	} catch {
+		return RUNTIME_UNAVAILABLE;
+	}
+}
 
 interface RefreshTarget {
 	current(): boolean;

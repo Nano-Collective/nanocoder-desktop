@@ -17,7 +17,7 @@ import {
 import {expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openProjectFolderButton} from './qa/open-folder';
+import {openProjectFolder, openProjectFolderButton} from './qa/open-folder';
 import {openRuntimeSettings} from './qa/runtime-settings';
 import {visibleTextContrast} from './qa/ui-contrast';
 
@@ -69,8 +69,7 @@ test.beforeEach(async ({}, testInfo) => {
 		await expect(message()).toBeEnabled();
 		return;
 	}
-	await openProjectFolderButton(page).click();
-	await expect(message()).toBeEnabled();
+	await openProjectFolder(page, root);
 	const ready = page.getByRole('status', {name: 'project trust feedback'});
 	if (await ready.isVisible()) {
 		await ready.getByRole('button', {name: 'dismiss notice'}).click();
@@ -410,8 +409,7 @@ test('standalone threads stay above Projects, scope switching moves between Stan
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
 	).toHaveCount(0);
 
-	await openProjectFolderButton(page).click();
-	await expect(message()).toBeEnabled();
+	await openProjectFolder(page, path.join(work, 'project'));
 	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
 	await expect(
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
@@ -451,8 +449,7 @@ test('standalone threads stay above Projects, scope switching moves between Stan
 
 test('switching between standalone and a folder preserves unsent drafts in each workspace', async () => {
 	await message().fill('draft kept in standalone');
-	await openProjectFolderButton(page).click();
-	await expect(message()).toBeEnabled();
+	await openProjectFolder(page, path.join(work, 'project'));
 	await expect(message()).toHaveValue('');
 	await message().fill('draft kept in folder');
 
@@ -500,8 +497,7 @@ test('archived standalone threads can be viewed and unarchived from the Threads 
 	);
 
 	// Switching to a folder when only archived standalone threads remain keeps the archive trigger reachable.
-	await openProjectFolderButton(page).click();
-	await expect(message()).toBeEnabled();
+	await openProjectFolder(page, path.join(work, 'project'));
 	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
 	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
 		0,

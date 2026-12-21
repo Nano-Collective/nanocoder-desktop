@@ -78,6 +78,7 @@ import {projectPalette} from '@/renderer/project-palette';
 import {
 	isArrivingStandalone,
 	isScopeReady,
+	readNanocoderRuntime,
 	resolveActiveProject,
 	supportsStandaloneAutoArrival,
 } from '@/renderer/project-refresh';
@@ -225,7 +226,9 @@ export function App() {
 	const [connecting, setConnecting] = useState(false);
 	const [opened, setOpened] = useState<IpcResult<ConnectResult> | null>(null);
 	const fileOpenToken = useRef(0);
-	const beforeProjectSwitch = useRef<(targetId: string) => boolean>(() => true);
+	const beforeProjectSwitch = useRef<
+		(targetId: string, relocate?: boolean) => boolean
+	>(() => true);
 	const editorGuards = useRef(new Map<string, EditorGuard>());
 	const projectControls = useProjects(
 		() => {
@@ -233,7 +236,7 @@ export function App() {
 			setCollapsedProject(null);
 			++fileOpenToken.current;
 		},
-		targetId => beforeProjectSwitch.current(targetId),
+		(targetId, relocate) => beforeProjectSwitch.current(targetId, relocate),
 	);
 	const [agents, setAgents] = useState<Record<string, ConnectedAgent>>({});
 	const [gates, setGates] = useState<Record<string, CapabilityGates>>({});
@@ -443,8 +446,8 @@ export function App() {
 		filesTabOpen ||
 			(projectTrusted && tabs.tabs.includes('files') && inspectorOpen),
 	);
-	beforeProjectSwitch.current = targetId => {
-		if (targetId === projectId) return true;
+	beforeProjectSwitch.current = (targetId, relocate = false) => {
+		if (relocate ? targetId !== projectId : targetId === projectId) return true;
 		if (!files.confirmDiscard()) return false;
 		for (const guard of editorGuards.current.values()) {
 			if (!guard.confirm()) return false;
@@ -971,12 +974,14 @@ export function App() {
 		});
 	}, [controls.reload, projectControls.refresh]);
 
+	const runtimeCheckSequence = useRef(0);
 	const checkRuntime = useCallback(() => {
-		void window.desktop
-			.getNanocoderRuntime()
-			.then(setRuntime)
-			.catch(() => null)
-			.finally(() => setRuntimeLoaded(true));
+		const sequence = ++runtimeCheckSequence.current;
+		void readNanocoderRuntime(window.desktop).then(result => {
+			if (sequence !== runtimeCheckSequence.current) return;
+			setRuntime(result);
+			setRuntimeLoaded(true);
+		});
 	}, []);
 	useEffect(() => {
 		void window.desktop

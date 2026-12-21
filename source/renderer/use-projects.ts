@@ -30,7 +30,7 @@ export function useProjectIds(key: string) {
 
 export function useProjects(
 	onOpened?: () => void,
-	confirmSwitch?: (projectId: string) => boolean,
+	confirmSwitch?: (projectId: string, relocate?: boolean) => boolean,
 ) {
 	const hidden = useProjectIds('hidden-projects');
 	const [projects, setProjects] = useState<ProjectInfo[]>([]);
@@ -85,7 +85,7 @@ export function useProjects(
 		after?: () => void,
 		standaloneRoot?: string | null,
 	) => {
-		if (!quiet && confirmSwitch && !confirmSwitch(projectId)) return;
+		if (!quiet && confirmSwitch && !confirmSwitch(projectId, false)) return;
 		const result = await window.desktop.openProject({projectId});
 		if (quiet && !(result.ok && result.value.status === 'opened')) return;
 		const hiddenRoot =
@@ -199,6 +199,8 @@ export function useProjects(
 			});
 		},
 		onLocate: (id: string) => {
+			if (waiting.current) return;
+			if (confirmSwitch && !confirmSwitch(id, true)) return;
 			void run(async () =>
 				selected(await window.desktop.locateProject({projectId: id})),
 			);

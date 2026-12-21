@@ -523,3 +523,25 @@ test('runtime settings say where providers and models are set up, and match adve
 	t.true(setupNote.includes('<strong>+ Add provider</strong>'));
 	t.true(setupNote.includes('<code>/settings providers</code>'));
 });
+
+test('a rejected runtime lookup shows its alert and check again recovery action in Runtime settings', t => {
+	const html = renderToStaticMarkup(
+		createElement(RuntimeDialogBody, {
+			...runtimeProps,
+			runtime: {
+				ok: false,
+				error: {
+					code: 'UNAVAILABLE',
+					message: 'Nanocoder runtime details could not be checked',
+					retryable: true,
+				},
+			},
+		}),
+	);
+	t.true(
+		html.includes(
+			'<p role="alert">Nanocoder runtime details could not be checked</p>',
+		),
+	);
+	t.true(html.includes('>check again</button>'));
+});

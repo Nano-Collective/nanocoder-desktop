@@ -177,6 +177,18 @@ test('standalone active puts Threads above Projects, keeps folder rows visible a
 		withFolders,
 		/class="projects-open-folder"[^>]*>[\s\S]*?Open a project folder/,
 	);
+
+	// On Welcome (no selected workspace), ProjectSwitch leaves recent folders to SidebarRecents so they are not duplicated.
+	const onWelcome = renderToStaticMarkup(
+		createElement(ProjectSwitch, {
+			...base,
+			selected: undefined,
+			projects: [available],
+		}),
+	);
+	t.true(onWelcome.includes('Choose a project'));
+	t.false(onWelcome.includes('Expand ready chats'));
+	t.false(onWelcome.includes('projects-open-folder'));
 });
 
 test('recent projects escape names and paths and explain why missing roots cannot open', t => {

@@ -14,6 +14,7 @@ import {
 import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
 import type {CopyText} from '@/renderer/copy-button';
+import type {EditorGuard} from '@/renderer/editor-tab';
 import {FileSearch} from '@/renderer/file-search';
 import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
 import {followWorkDisclosure} from '@/renderer/transcript-follow';
@@ -35,6 +36,9 @@ export function SideChat({
 	parentId,
 	onBranch,
 	projectId,
+	tabId,
+	label,
+	guards,
 	active,
 	onCopy,
 }: {
@@ -42,6 +46,9 @@ export function SideChat({
 	projectId: string;
 	parentId: string | null;
 	onBranch(child: string, parent: string): void;
+	tabId?: string;
+	label?: string;
+	guards?: Map<string, EditorGuard>;
 	active: boolean;
 	onCopy: CopyText;
 }) {
@@ -105,6 +112,20 @@ export function SideChat({
 		: 'Waiting for Nanocoder…';
 	const [attachments, setAttachments] = React.useState<AttachmentStore>({});
 	const attached = attachments[draftKey] ?? [];
+	const hasUnsent = React.useRef(false);
+	hasUnsent.current = draft !== '' || attached.length > 0;
+	React.useEffect(() => {
+		if (!guards || !tabId) return;
+		const confirm = () =>
+			!hasUnsent.current ||
+			window.confirm(
+				`${label ?? 'Side chat'} has an unsent message. Discard it?`,
+			);
+		guards.set(tabId, {close: confirm, confirm});
+		return () => {
+			guards.delete(tabId);
+		};
+	}, [guards, tabId, label]);
 	const [picture, setPicture] = React.useState<ImageSource | null>(null);
 	const [picking, setPicking] = React.useState(false);
 	const search = React.useRef<HTMLInputElement>(null);

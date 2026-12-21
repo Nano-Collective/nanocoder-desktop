@@ -41,9 +41,10 @@ export function EditorTab({
 		open(path);
 	}, [path, open]);
 	React.useEffect(() => {
-		guards.set(path, {close: closePreview, confirm: confirmDiscard});
+		const key = `file:${path}`;
+		guards.set(key, {close: closePreview, confirm: confirmDiscard});
 		return () => {
-			guards.delete(path);
+			guards.delete(key);
 		};
 	}, [path, guards, closePreview, confirmDiscard]);
 	if (!state.preview) return null;

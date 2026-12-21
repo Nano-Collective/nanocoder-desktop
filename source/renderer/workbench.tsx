@@ -248,8 +248,7 @@ export function Workbench({
 	const localGuards = React.useRef(new Map<string, EditorGuard>());
 	const guards = editorGuards ?? localGuards.current;
 	const close = (id: WorkbenchTab) => {
-		if (id.startsWith('file:') && guards.get(id.slice(5))?.close() === false)
-			return;
+		if (guards.get(id)?.close() === false) return;
 		const restoreFocus =
 			id === tab &&
 			tabs.current.get(id)?.parentElement?.contains(document.activeElement);
@@ -509,6 +508,9 @@ export function Workbench({
 									parentId={parentId}
 									onBranch={onBranch}
 									projectId={searchProjectId}
+									tabId={id}
+									label={describeTab(id).label}
+									guards={guards}
 									active={tab === id}
 									onCopy={onCopy}
 								/>

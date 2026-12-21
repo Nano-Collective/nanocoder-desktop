@@ -401,7 +401,7 @@ test('FILE-04 FILE-13 a preview stays beside chat and retains edits across full 
 	await expect(preview).toHaveCount(0);
 });
 
-test('FILE-13 cancelling a folder picker or declining a workspace switch preserves unsaved file edits', async () => {
+test('FILE-13 cancelling a folder picker or declining relocation or workspace switch preserves unsaved file edits', async () => {
 	await start();
 	await openFiles();
 	await item('README.md').click();
@@ -438,13 +438,54 @@ test('FILE-13 cancelling a folder picker or declining a workspace switch preserv
 		page.evaluate(
 			() => (window as unknown as {confirmPrompts: string[]}).confirmPrompts,
 		);
+
+	// Declining active-project relocation must stop before changing the project root or resetting trust.
+	const moved = path.join(work, 'moved-project');
+	mkdirSync(moved);
+	await app.evaluate(({dialog}, folder) => {
+		const state = globalThis as unknown as {openDialogCalls: number};
+		state.openDialogCalls = 0;
+		dialog.showOpenDialog = (async () => {
+			state.openDialogCalls++;
+			return {canceled: false, filePaths: [folder]};
+		}) as typeof dialog.showOpenDialog;
+	}, moved);
+	await page
+		.getByRole('button', {name: 'command palette', exact: true})
+		.click();
+	await page
+		.getByRole('combobox', {name: 'find a thread or action', exact: true})
+		.fill('locate project project');
+	await page
+		.getByRole('option', {name: /locate project project/})
+		.first()
+		.click();
+	await expect.poll(async () => (await prompts()).length).toBe(1);
+	expect((await prompts())[0]).toContain('README.md');
+	expect(
+		await app.evaluate(
+			() =>
+				(globalThis as unknown as {openDialogCalls: number}).openDialogCalls,
+		),
+	).toBe(0);
+	const projectsAfterRefusal = await page.evaluate(async () => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		return desktop.listProjects({});
+	});
+	expect(projectsAfterRefusal).toMatchObject({
+		ok: true,
+		value: [{canonicalRoot: project, trusted: true}],
+	});
+	await expect(preview).toBeVisible();
+	await expect(editor).toContainText('unsaved guard edit');
+
 	const scope = page.getByRole('combobox', {
 		name: 'Workspace for this thread',
 		exact: true,
 	});
 	await choose(scope, {label: 'Standalone'});
-	await expect.poll(async () => (await prompts()).length).toBe(1);
-	expect((await prompts())[0]).toContain('README.md');
+	await expect.poll(async () => (await prompts()).length).toBe(2);
+	expect((await prompts())[1]).toContain('README.md');
 	await expect(preview).toBeVisible();
 	await expect(editor).toContainText('unsaved guard edit');
 	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
@@ -453,7 +494,80 @@ test('FILE-13 cancelling a folder picker or declining a workspace switch preserv
 		(window as unknown as {confirmAnswer: boolean}).confirmAnswer = true;
 	});
 	await choose(scope, {label: 'Standalone'});
+	await expect.poll(async () => (await prompts()).length).toBe(3);
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+});
+
+test('FILE-13 unsent side-chat drafts ask before switching workspaces or relocating the active project', async () => {
+	await start();
+	await workbenchToggle(page).click();
+	await page.locator('.launch-actions').getByText('Side chat').click();
+	const sideInput = page
+		.locator('.side-chat')
+		.getByRole('textbox', {name: 'Side chat message'});
+	await sideInput.fill('unsent side draft');
+
+	await page.evaluate(() => {
+		const state = window as unknown as {
+			confirmPrompts: string[];
+			confirmAnswer: boolean;
+		};
+		state.confirmPrompts = [];
+		state.confirmAnswer = false;
+		window.confirm = (message?: string) => {
+			state.confirmPrompts.push(String(message ?? ''));
+			return state.confirmAnswer;
+		};
+	});
+	const prompts = () =>
+		page.evaluate(
+			() => (window as unknown as {confirmPrompts: string[]}).confirmPrompts,
+		);
+
+	const scope = page.getByRole('combobox', {
+		name: 'Workspace for this thread',
+		exact: true,
+	});
+	await choose(scope, {label: 'Standalone'});
+	await expect.poll(async () => (await prompts()).length).toBe(1);
+	expect((await prompts())[0]).toContain('Side chat 1');
+	await expect(sideInput).toHaveValue('unsent side draft');
+	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
+
+	// Declining active-project relocation also protects the unsent side-chat draft.
+	await app.evaluate(({dialog}) => {
+		const state = globalThis as unknown as {openDialogCalls: number};
+		state.openDialogCalls = 0;
+		dialog.showOpenDialog = (async () => {
+			state.openDialogCalls++;
+			return {canceled: true, filePaths: []};
+		}) as typeof dialog.showOpenDialog;
+	});
+	await page
+		.getByRole('button', {name: 'command palette', exact: true})
+		.click();
+	await page
+		.getByRole('combobox', {name: 'find a thread or action', exact: true})
+		.fill('locate project project');
+	await page
+		.getByRole('option', {name: /locate project project/})
+		.first()
+		.click();
 	await expect.poll(async () => (await prompts()).length).toBe(2);
+	expect((await prompts())[1]).toContain('Side chat 1');
+	expect(
+		await app.evaluate(
+			() =>
+				(globalThis as unknown as {openDialogCalls: number}).openDialogCalls,
+		),
+	).toBe(0);
+	await expect(sideInput).toHaveValue('unsent side draft');
+
+	await page.evaluate(() => {
+		(window as unknown as {confirmAnswer: boolean}).confirmAnswer = true;
+	});
+	await choose(scope, {label: 'Standalone'});
+	await expect.poll(async () => (await prompts()).length).toBe(3);
 	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
 });
 

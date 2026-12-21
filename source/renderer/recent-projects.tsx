@@ -49,7 +49,9 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 					p => p.scope !== 'standalone' && p.id !== activeFolder.id,
 				),
 			]
-		: (props.projects ?? []).filter(p => p.scope !== 'standalone');
+		: standaloneActive
+			? (props.projects ?? []).filter(p => p.scope !== 'standalone')
+			: [];
 	folderProjects.sort(
 		(a, b) =>
 			Number(pins.includes(b.id)) - Number(pins.includes(a.id)) ||
@@ -128,9 +130,7 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				</button>
 			</div>
 
-			{!props.selected && visibleProjects.length === 0 && (
-				<ProjectRow {...props} active />
-			)}
+			{!props.selected && <ProjectRow {...props} active />}
 			{visibleProjects.map(project => {
 				const active = activeFolder?.id === project.id;
 				const pinned = pins.includes(project.id);
