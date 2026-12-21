@@ -19,6 +19,7 @@ import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {createDraftThread} from './qa/new-thread';
 import {openProjectFolder} from './qa/open-folder';
+import {workbenchToggle} from './qa/workbench';
 
 let work: string;
 let app: ElectronApplication;
@@ -304,7 +305,8 @@ test('CHAT-10 a graphical provider preset needs only the API key', async () => {
 });
 
 test('CHAT-10 adding a graphical provider from an existing conversation refreshes an open side-chat draft', async () => {
-	await app.evaluate(({dialog}) => {
+	await app.evaluate(({BrowserWindow, dialog}) => {
+		BrowserWindow.getAllWindows()[0].setContentSize(1360, 900);
 		dialog.showMessageBox = (async options => ({
 			response: JSON.stringify(options).includes('count towards usage') ? 1 : 0,
 			checkboxChecked: false,
@@ -317,14 +319,14 @@ test('CHAT-10 adding a graphical provider from an existing conversation refreshe
 		page.getByRole('heading', {name: 'start existing conversation'}),
 	).toBeVisible();
 
-	await page.getByRole('button', {name: 'workbench', exact: true}).click();
+	await workbenchToggle(page).click();
 	await page.locator('.launch-actions').getByText('Side chat').click();
 	const side = page.locator('.side-chat');
 	const sideProvider = side.getByRole('combobox', {name: /^provider for/});
 	await expectValue(sideProvider, 'a');
 
 	const mainProvider = page
-		.locator('main.shell-stream')
+		.locator('.gate-composer')
 		.getByRole('combobox', {name: /^provider for/});
 	await mainProvider.click();
 	await page.getByRole('option', {name: '+ Add provider'}).click();
