@@ -1,5 +1,6 @@
 import type {DesktopApi} from '@/shared/desktop-api';
-import type {ProjectInfo} from '@/shared/ipc';
+import type {ProjectInfo, SupervisorState} from '@/shared/ipc';
+import {supportsTrustCommand} from '@/shared/version-policy';
 
 interface RefreshTarget {
 	current(): boolean;
@@ -15,15 +16,74 @@ interface RefreshTarget {
 }
 
 // Standalone auto-trust requires Nanocoder 1.32.0 or later (DEC-62, ACP-20).
-export function supportsStandaloneAutoArrival(version: string): boolean {
-	const match =
-		/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.exec(
-			version,
-		);
-	if (!match) return false;
-	const major = Number(match[1]);
-	const minor = Number(match[2]);
-	return major > 1 || (major === 1 && minor >= 32);
+export function supportsStandaloneAutoArrival(version: string | null): boolean {
+	return supportsTrustCommand(version);
+}
+
+// Fail closed when activeProjectId cannot be matched (for example if getStandaloneProject failed).
+export function resolveActiveProject(
+	projectId: string | null,
+	projects: readonly ProjectInfo[],
+	standalone: ProjectInfo | null,
+): {
+	currentProject: ProjectInfo | undefined;
+	isStandalone: boolean;
+	folderProject: ProjectInfo | undefined;
+	folderProjectId: string | null;
+} {
+	const currentProject =
+		standalone?.id === projectId
+			? standalone
+			: projects.find(project => project.id === projectId);
+	const isStandalone = currentProject?.scope === 'standalone';
+	const folderProject =
+		currentProject?.scope === 'project' ? currentProject : undefined;
+	return {
+		currentProject,
+		isStandalone,
+		folderProject,
+		folderProjectId: folderProject?.id ?? null,
+	};
+}
+
+// Suppresses the welcome screen only while initial metadata or an active standalone arrival is in flight.
+export function isArrivingStandalone(input: {
+	infoLoaded: boolean;
+	recoveredDatabase: boolean;
+	runtimeLoaded: boolean;
+	autoArrivalSupported: boolean;
+	projectsLoaded: boolean;
+	projectsLoadFailed: boolean;
+	projectCount: number;
+	standaloneAvailable: boolean;
+	autoArrived: boolean;
+	projectPending: boolean;
+	projectId: string | null;
+	isStandalone: boolean;
+	hasThread: boolean;
+	hasWorkspaceError: boolean;
+	processStatus: SupervisorState['status'] | null;
+}): boolean {
+	if (!input.infoLoaded || !input.runtimeLoaded) return true;
+	if (
+		input.autoArrivalSupported &&
+		!input.recoveredDatabase &&
+		input.projectCount === 0 &&
+		input.projectId === null &&
+		((!input.projectsLoaded && !input.projectsLoadFailed) ||
+			(input.standaloneAvailable &&
+				(!input.autoArrived || input.projectPending)))
+	)
+		return true;
+	return (
+		input.projectId !== null &&
+		input.isStandalone &&
+		!input.hasThread &&
+		!input.hasWorkspaceError &&
+		(input.projectPending ||
+			input.processStatus === 'starting' ||
+			input.processStatus === 'ready')
+	);
 }
 
 // Main activates the terminal and browser only through openProject.

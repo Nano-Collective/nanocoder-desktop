@@ -60,3 +60,15 @@ test('a missing runtime replaces the open action with its setup step and reason 
 		/<button[^>]*welcome-open[^>]*>.*repair bundled runtime<\/button>/,
 	);
 });
+
+test('when standalone restoration was declined, welcome offers reopening standalone threads alongside a folder', t => {
+	const html = render({onStandalone() {}});
+	t.regex(
+		html,
+		/<button[^>]*welcome-open[^>]*>.*open a project folder<\/button>/,
+	);
+	t.regex(
+		html,
+		/<button[^>]*welcome-standalone[^>]*>.*open standalone threads<\/button>/,
+	);
+});

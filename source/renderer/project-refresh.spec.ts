@@ -1,6 +1,8 @@
 import test from 'ava';
 import {
+	isArrivingStandalone,
 	readRecentProjects,
+	resolveActiveProject,
 	restoredProject,
 	subscribeProjectRefresh,
 	supportsStandaloneAutoArrival,
@@ -309,4 +311,150 @@ test('DEC-62 ACP-20 standalone automatic arrival requires Nanocoder 1.32.0 or la
 	t.false(supportsStandaloneAutoArrival('1.30.0'));
 	t.false(supportsStandaloneAutoArrival('1.32.0-beta.1'));
 	t.false(supportsStandaloneAutoArrival('invalid'));
+	t.false(supportsStandaloneAutoArrival('99999999999999999.0.0'));
+	t.false(supportsStandaloneAutoArrival(null));
+});
+
+test('DEC-62 active scope resolution fails closed when an activeProjectId is unresolved', t => {
+	const resolvedStandalone = resolveActiveProject(
+		standalone.id,
+		[project],
+		standalone,
+	);
+	t.is(resolvedStandalone.currentProject, standalone);
+	t.true(resolvedStandalone.isStandalone);
+	t.is(resolvedStandalone.folderProject, undefined);
+	t.is(resolvedStandalone.folderProjectId, null);
+
+	const resolvedFolder = resolveActiveProject(
+		project.id,
+		[project],
+		standalone,
+	);
+	t.is(resolvedFolder.currentProject, project);
+	t.false(resolvedFolder.isStandalone);
+	t.is(resolvedFolder.folderProject, project);
+	t.is(resolvedFolder.folderProjectId, project.id);
+
+	// If getStandaloneProject fails while ui_state points at standalone, never treat it as a folder project.
+	const unresolved = resolveActiveProject(standalone.id, [project], null);
+	t.is(unresolved.currentProject, undefined);
+	t.false(unresolved.isStandalone);
+	t.is(unresolved.folderProject, undefined);
+	t.is(unresolved.folderProjectId, null);
+});
+
+test('DEC-62 standalone arrival suppresses welcome only while startup or launch is in flight, never after refused restoration', t => {
+	const base = {
+		infoLoaded: true,
+		recoveredDatabase: false,
+		runtimeLoaded: true,
+		autoArrivalSupported: true,
+		projectsLoaded: true,
+		projectsLoadFailed: false,
+		projectCount: 0,
+		standaloneAvailable: true,
+		autoArrived: false,
+		projectPending: false,
+		projectId: null as string | null,
+		isStandalone: false,
+		hasThread: false,
+		hasWorkspaceError: false,
+		processStatus: null as
+			| 'stopped'
+			| 'starting'
+			| 'ready'
+			| 'stopping'
+			| 'failed'
+			| 'untrusted'
+			| 'unsupported'
+			| null,
+	};
+
+	t.true(isArrivingStandalone({...base, infoLoaded: false}));
+	t.true(isArrivingStandalone({...base, runtimeLoaded: false}));
+	t.true(isArrivingStandalone({...base, projectsLoaded: false}));
+	t.false(
+		isArrivingStandalone({
+			...base,
+			projectsLoaded: false,
+			projectsLoadFailed: true,
+			standaloneAvailable: false,
+		}),
+	);
+	t.true(isArrivingStandalone(base));
+	t.true(
+		isArrivingStandalone({...base, autoArrived: true, projectPending: true}),
+	);
+	t.false(isArrivingStandalone({...base, autoArrived: true}));
+	t.false(isArrivingStandalone({...base, autoArrivalSupported: false}));
+	t.false(isArrivingStandalone({...base, recoveredDatabase: true}));
+
+	// Refused standalone restoration leaves projectId set with no active launch or process.
+	t.false(
+		isArrivingStandalone({
+			...base,
+			autoArrived: true,
+			projectId: standalone.id,
+			isStandalone: true,
+			processStatus: null,
+		}),
+	);
+	t.false(
+		isArrivingStandalone({
+			...base,
+			autoArrived: true,
+			projectId: standalone.id,
+			isStandalone: true,
+			processStatus: 'untrusted',
+		}),
+	);
+	t.false(
+		isArrivingStandalone({
+			...base,
+			autoArrived: true,
+			projectId: standalone.id,
+			isStandalone: true,
+			processStatus: 'failed',
+		}),
+	);
+
+	// Active restoration or starting/ready launch before the first thread arrives keeps welcome hidden.
+	t.true(
+		isArrivingStandalone({
+			...base,
+			autoArrived: true,
+			projectPending: true,
+			projectId: standalone.id,
+			isStandalone: true,
+		}),
+	);
+	t.true(
+		isArrivingStandalone({
+			...base,
+			autoArrived: true,
+			projectId: standalone.id,
+			isStandalone: true,
+			processStatus: 'starting',
+		}),
+	);
+	t.true(
+		isArrivingStandalone({
+			...base,
+			autoArrived: true,
+			projectId: standalone.id,
+			isStandalone: true,
+			processStatus: 'ready',
+		}),
+	);
+	t.false(
+		isArrivingStandalone({
+			...base,
+			autoArrived: true,
+			projectId: standalone.id,
+			isStandalone: true,
+			processStatus: 'ready',
+			hasThread: true,
+		}),
+	);
 });

@@ -15,6 +15,7 @@ export interface WelcomePageProps {
 	// Where the saved data was moved to when it could not be read.
 	recoveredFrom?: string;
 	onConnect(): void;
+	onStandalone?(): void;
 	onOpen(projectId: string): void;
 	onLocate(projectId: string): void;
 	onRuntime(): void;
@@ -29,6 +30,7 @@ export function WelcomePage({
 	setup,
 	recoveredFrom,
 	onConnect,
+	onStandalone,
 	onOpen,
 	onLocate,
 	onRuntime,
@@ -59,10 +61,31 @@ export function WelcomePage({
 				</Card>
 			)}
 			{runtime?.ok ? (
-				<Button className="welcome-open" onClick={onConnect} disabled={busy}>
-					{connecting ? <LoadingMark /> : <Icon name="folder" />}
-					{connecting ? 'starting Nanocoder' : 'open a project folder'}
-				</Button>
+				onStandalone ? (
+					<div className="welcome-actions">
+						<Button
+							className="welcome-open"
+							onClick={onConnect}
+							disabled={busy}
+						>
+							{connecting ? <LoadingMark /> : <Icon name="folder" />}
+							{connecting ? 'starting Nanocoder' : 'open a project folder'}
+						</Button>
+						<Button
+							className="welcome-standalone"
+							onClick={onStandalone}
+							disabled={busy}
+						>
+							<Icon name="thread" />
+							open standalone threads
+						</Button>
+					</div>
+				) : (
+					<Button className="welcome-open" onClick={onConnect} disabled={busy}>
+						{connecting ? <LoadingMark /> : <Icon name="folder" />}
+						{connecting ? 'starting Nanocoder' : 'open a project folder'}
+					</Button>
+				)
 			) : (
 				setup && (
 					<>

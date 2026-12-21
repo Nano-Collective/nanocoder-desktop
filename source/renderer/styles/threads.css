@@ -453,7 +453,26 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	margin: 12px 8px 3px 8px;
+	gap: 4px;
+	margin: 12px 3px 3px 8px;
+}
+.threads-heading > button {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 26px;
+	background: transparent;
+	border: 0;
+	border-radius: 6px;
+	color: var(--colors-on-surface-muted);
+	cursor: pointer;
+}
+.threads-heading > button:disabled {
+	cursor: default;
+}
+.threads-heading > button:hover:not(:disabled) {
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
 }
 .threads-heading > h2,
 .projects-heading > h2 {
@@ -525,7 +544,6 @@
 	color: var(--colors-on-surface);
 }
 .projects-open-folder:disabled {
-	opacity: 0.55;
 	cursor: default;
 }
 

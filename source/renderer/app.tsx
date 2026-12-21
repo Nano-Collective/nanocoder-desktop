@@ -71,7 +71,11 @@ import {
 import {backgroundItems} from '@/renderer/project-activity';
 import {controlsForThread} from '@/renderer/project-controls';
 import {projectPalette} from '@/renderer/project-palette';
-import {supportsStandaloneAutoArrival} from '@/renderer/project-refresh';
+import {
+	isArrivingStandalone,
+	resolveActiveProject,
+	supportsStandaloneAutoArrival,
+} from '@/renderer/project-refresh';
 import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
 import {shortRoot} from '@/renderer/recency';
@@ -79,6 +83,7 @@ import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
 	blockedSendReason,
 	RecoveryTools,
+	sanitiseStandaloneReason,
 	TurnFailureNotice,
 } from '@/renderer/recovery-tools';
 import {
@@ -111,7 +116,7 @@ import {
 	threadSearchPalette,
 } from '@/renderer/thread-palette';
 import {ThreadRail} from '@/renderer/thread-rail';
-import {untouchedThread} from '@/renderer/thread-rail-model';
+import {threadGroups, untouchedThread} from '@/renderer/thread-rail-model';
 import {ThreadRecoveryNotice} from '@/renderer/thread-recovery-notice';
 import type {Transcript, TranscriptItem} from '@/renderer/transcript';
 import {
@@ -226,12 +231,12 @@ export function App() {
 	);
 	const selectedProject = useRef<string | null>(null);
 	const projectId = attemptedProjectId ?? projectControls.activeProjectId;
-	const currentProject =
-		projectControls.standalone?.id === projectId
-			? projectControls.standalone
-			: projectControls.projects.find(project => project.id === projectId);
-	const isStandalone = currentProject?.scope === 'standalone';
-	const folderProjectId = isStandalone ? null : projectId;
+	const {currentProject, isStandalone, folderProject, folderProjectId} =
+		resolveActiveProject(
+			projectId,
+			projectControls.projects,
+			projectControls.standalone,
+		);
 	const activeProjectRef = useRef<string | null>(projectId);
 	activeProjectRef.current = projectId;
 	const workspaceSettings = useSettings();
@@ -251,7 +256,7 @@ export function App() {
 	const {workspace, conversation} = controls;
 	const sessionImports = useSessionImports(
 		folderProjectId,
-		!isStandalone &&
+		Boolean(folderProjectId) &&
 			processState?.status === 'ready' &&
 			processState.gates?.features.list.enabled === true,
 		workspace.threads,
@@ -358,10 +363,10 @@ export function App() {
 			processState.gates?.features.startModels.enabled === true &&
 			thread?.nanocoderSessionId === null,
 	);
-	const projectTrusted = currentProject?.trusted === true && !isStandalone;
-	const activeDefaultMode = isStandalone
-		? workspaceSettings.settings.defaultMode
-		: currentProject?.defaultMode;
+	const projectTrusted = folderProject?.trusted === true;
+	const activeDefaultMode = folderProject
+		? folderProject.defaultMode
+		: workspaceSettings.settings.defaultMode;
 	const configUncertain =
 		modelControls.controls?.modelGate.reason === CONFIG_UNCERTAINTY_REASON;
 	const [tabs, setTabs] = useState<TabState>({tabs: [], active: null});
@@ -651,7 +656,7 @@ export function App() {
 		opener: HTMLElement | null;
 	} | null>(null);
 	const openFileSearch = () => {
-		if (isStandalone) return;
+		if (!folderProjectId) return;
 		if (document.activeElement !== searchInput.current)
 			setSearchReturn({panel: inspector, opener: focusedElement()});
 		setInspector('files');
@@ -986,30 +991,23 @@ export function App() {
 		projectId,
 		standaloneAutoArrivalSupported,
 	]);
-	const arrivingStandalone = Boolean(
-		!info ||
-			!runtime ||
-			(standaloneAutoArrivalSupported &&
-				!info.recoveredDatabase &&
-				projectControls.projects.length === 0 &&
-				((!projectId &&
-					(!projectControls.loaded ||
-						(projectControls.standalone !== null &&
-							(!autoArrived.current || projectControls.pending)))) ||
-					(isStandalone &&
-						!thread &&
-						!workspace.error &&
-						(!processState ||
-							processState.status === 'starting' ||
-							processState.status === 'ready')))) ||
-			(projectId !== null &&
-				isStandalone &&
-				!thread &&
-				!workspace.error &&
-				(!processState ||
-					processState.status === 'starting' ||
-					processState.status === 'ready')),
-	);
+	const arrivingStandalone = isArrivingStandalone({
+		infoLoaded: info !== null,
+		recoveredDatabase: Boolean(info?.recoveredDatabase),
+		runtimeLoaded: runtime !== null,
+		autoArrivalSupported: standaloneAutoArrivalSupported,
+		projectsLoaded: projectControls.loaded,
+		projectsLoadFailed: projectControls.feedback?.status === 'failed',
+		projectCount: projectControls.projects.length,
+		standaloneAvailable: projectControls.standalone !== null,
+		autoArrived: autoArrived.current,
+		projectPending: projectControls.pending,
+		projectId,
+		isStandalone,
+		hasThread: thread !== null,
+		hasWorkspaceError: Boolean(workspace.error),
+		processStatus: processState?.status ?? null,
+	});
 	const connect = async () => {
 		setConnecting(true);
 		setOpened(null);
@@ -1115,18 +1113,18 @@ export function App() {
 	};
 	const showPanel = useCallback(
 		(tab: WorkbenchTab) => {
-			if (isStandalone) return false;
+			if (!folderProjectId) return false;
 			setSearchReturn(null);
 			return setInspector(tab);
 		},
-		[isStandalone, setInspector],
+		[folderProjectId, setInspector],
 	);
 	const {open: openBrowserAddress} = browser;
 	const {openInProject: openReviewFile} = reviewPanel;
 	const {openInProject: openFilePreview} = files;
 	const openInBrowser = useCallback(
 		(url: string) => {
-			if (isStandalone) return;
+			if (!folderProjectId) return;
 			const state = currentTabs.current;
 			const target =
 				state.active === 'new'
@@ -1145,7 +1143,7 @@ export function App() {
 		[
 			browserOpen,
 			browser.controller,
-			isStandalone,
+			folderProjectId,
 			openBrowserAddress,
 			showPanel,
 		],
@@ -1441,7 +1439,9 @@ export function App() {
 		if (action === 'new') onNew();
 		else if (action === 'archives') {
 			archiveOpener.current = document.querySelector<HTMLButtonElement>(
-				'.project-switch ~ .project-actions',
+				isStandalone
+					? '.threads-archives'
+					: '.project-switch ~ .project-actions',
 			);
 			setImportFor(null);
 			setArchiveFor(projectId);
@@ -1812,6 +1812,8 @@ export function App() {
 		<RecoveryTools
 			state={processState}
 			turnFailure={processState?.status === 'ready' ? null : turnFailure}
+			standalone={isStandalone}
+			standaloneRoot={projectControls.standalone?.canonicalRoot ?? null}
 			onRetry={async id => {
 				retryFocus.current = true;
 				retryScope.current = scopeKey;
@@ -1905,7 +1907,9 @@ export function App() {
 			acp: processBadge,
 			runtime,
 			processState,
-			projectRoot: currentProject?.canonicalRoot ?? null,
+			projectRoot: isStandalone
+				? 'Standalone (no project folder)'
+				: (folderProject?.canonicalRoot ?? null),
 			gates: gates[projectId ?? ''] ?? null,
 			diagnosticsBusy: review.busy,
 			diagnosticsMessage: review.message,
@@ -2080,7 +2084,7 @@ export function App() {
 						]
 					: []),
 				...importPalette({
-					ready: !isStandalone && sessionImports.ready,
+					ready: Boolean(folderProjectId) && sessionImports.ready,
 					disabledReason: isStandalone
 						? 'open a project folder to import saved sessions'
 						: undefined,
@@ -2355,7 +2359,7 @@ export function App() {
 											setTabs(next);
 										}}
 										onOpenUrl={openInBrowser}
-										projectRoot={currentProject?.canonicalRoot}
+										projectRoot={folderProject?.canonicalRoot}
 										onCopy={copy}
 										terminal={
 											(terminalOpen || keepTerminal) &&
@@ -2384,7 +2388,9 @@ export function App() {
 										tab={inspector ?? lastWorkbenchTab.current}
 										bindings={keyboardBindings}
 										mac={mac}
-										searchProjectId={currentProject?.trusted ? projectId : null}
+										searchProjectId={
+											folderProject?.trusted ? folderProject.id : null
+										}
 										searchInput={searchInput}
 										searchOrigin={searchReturn?.panel ?? null}
 										onSearchBlur={() => setSearchReturn(null)}
@@ -2455,21 +2461,20 @@ export function App() {
 					<>
 						<ProjectSwitch
 							tasks={
-								currentProject &&
-								!isStandalone && (
+								folderProject && (
 									<TaskCentre
-										key={currentProject.id + currentProject.canonicalRoot}
+										key={folderProject.id + folderProject.canonicalRoot}
 										state={localTasks}
 										children={
 											<CompareRuns
-												project={currentProject}
+												project={folderProject}
 												projects={projectControls.projects}
 												state={comparison}
 											/>
 										}
 										contextPanel={close => (
 											<TaskContext
-												projectId={currentProject.id}
+												projectId={folderProject.id}
 												context={transcript.context}
 												attachments={chips(attached)}
 												commands={transcript.commands ?? []}
@@ -2494,10 +2499,10 @@ export function App() {
 												}}
 											/>
 										)}
-										project={currentProject}
+										project={folderProject}
 										projects={projectControls.projects}
 										onProject={id => {
-											if (id !== currentProject.id) projectControls.onOpen(id);
+											if (id !== folderProject.id) projectControls.onOpen(id);
 										}}
 										onThread={id => void openThread(id)}
 									/>
@@ -2506,9 +2511,9 @@ export function App() {
 							standalone={projectControls.standalone}
 							standaloneCount={
 								isStandalone
-									? workspace.threads.filter(
-											row => row.archiveState === 'active',
-										).length
+									? threadGroups(projectId, workspace.threads, new Date())
+											.filter(group => group.id !== 'archived')
+											.reduce((count, group) => count + group.threads.length, 0)
 									: undefined
 							}
 							onOpenStandalone={threadId => {
@@ -2637,6 +2642,11 @@ export function App() {
 								onConnect={() => {
 									void connect();
 								}}
+								onStandalone={
+									isStandalone && currentProject?.availability === 'available'
+										? () => projectControls.onStandalone()
+										: undefined
+								}
 								onOpen={projectControls.onOpen}
 								onLocate={projectControls.onLocate}
 								onRuntime={() => openDialog('runtime')}
@@ -2735,9 +2745,9 @@ export function App() {
 								}
 								emptyThread={centredComposer}
 								scope={
-									centredComposer && projectId
+									centredComposer && currentProject
 										? {
-												value: projectId,
+												value: currentProject.id,
 												disabled: connecting || projectControls.pending,
 												options: [
 													...(projectControls.standalone
@@ -2749,7 +2759,11 @@ export function App() {
 															]
 														: []),
 													...projectControls.projects
-														.filter(p => p.availability === 'available')
+														.filter(
+															p =>
+																p.scope === 'project' &&
+																p.availability === 'available',
+														)
 														.map(p => ({
 															value: p.id,
 															label: p.displayName,
@@ -2757,19 +2771,12 @@ export function App() {
 														})),
 												],
 												onChange: targetId => {
-													if (targetId === projectId) return;
+													if (targetId === currentProject.id) return;
 													setCollapsedProject(null);
 													if (targetId === projectControls.standalone?.id) {
-														projectControls.onStandalone(id => {
-															setDestination({projectId: id, action: 'new'});
-														});
+														projectControls.onStandalone();
 													} else {
-														projectControls.onOpen(targetId, () => {
-															setDestination({
-																projectId: targetId,
-																action: 'new',
-															});
-														});
+														projectControls.onOpen(targetId);
 													}
 												},
 												onAddFolder: projectControls.onAdd,
@@ -2778,7 +2785,7 @@ export function App() {
 										: undefined
 								}
 								onOpenFiles={
-									isStandalone ? undefined : () => showPanel('files')
+									folderProjectId ? () => showPanel('files') : undefined
 								}
 								filesDisabledReason={
 									isStandalone
@@ -2933,16 +2940,22 @@ export function App() {
 							recoveryInFailure ? (
 								recoveryTools
 							) : processState?.status === 'ready' && turnFailure ? (
-								<TurnFailureNotice reason={turnFailure} />
+								<TurnFailureNotice
+									reason={sanitiseStandaloneReason(
+										turnFailure,
+										isStandalone,
+										projectControls.standalone?.canonicalRoot,
+									)}
+								/>
 							) : undefined
 						}
 						running={sending}
-						onOpenLocalUrl={isStandalone ? undefined : openInBrowser}
+						onOpenLocalUrl={folderProjectId ? openInBrowser : undefined}
 						onOpenFile={
 							folderProjectId && projectTrusted ? openProjectFile : undefined
 						}
 						onReviewFile={
-							attachReason || isStandalone ? undefined : openFromFilePicker
+							attachReason || !folderProjectId ? undefined : openFromFilePicker
 						}
 						onCopy={copy}
 						showTokenUsage={workspaceSettings.settings.showTokenUsage}

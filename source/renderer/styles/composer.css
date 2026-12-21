@@ -512,7 +512,6 @@
 }
 
 .composer-scope-folder:disabled {
-	opacity: 0.55;
 	cursor: default;
 }
 

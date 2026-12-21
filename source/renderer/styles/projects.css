@@ -30,6 +30,18 @@
 .welcome-setup-reason {
 	overflow-wrap: anywhere;
 }
+.welcome-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 10px;
+}
+.welcome-standalone {
+	min-height: 38px;
+	gap: 8px;
+	padding: 5px 11px;
+	font-size: 14px;
+}
 .welcome-open {
 	min-height: 38px;
 	gap: 8px;

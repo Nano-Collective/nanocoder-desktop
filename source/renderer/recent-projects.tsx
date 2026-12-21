@@ -77,9 +77,20 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				<div className="standalone-section" aria-label="Standalone threads">
 					<div className="threads-heading">
 						<h2>Threads</h2>
-						{props.standaloneCount !== undefined && (
-							<span className="threads-count">{props.standaloneCount}</span>
-						)}
+						{props.standaloneCount !== undefined &&
+							props.standaloneCount > 0 && (
+								<span className="threads-count">{props.standaloneCount}</span>
+							)}
+						<button
+							type="button"
+							className="threads-archives"
+							aria-label="Archived standalone threads"
+							title="Archived standalone threads"
+							disabled={props.pending}
+							onClick={event => props.onArchives(event.currentTarget)}
+						>
+							<Icon name="archive" size={14} />
+						</button>
 					</div>
 					<div className="standalone-threads">{props.children}</div>
 				</div>
@@ -199,6 +210,16 @@ function StandalonePreview({
 			<div className="threads-heading">
 				<h2>Threads</h2>
 				<span className="threads-count">{chats.length}</span>
+				<button
+					type="button"
+					className="threads-archives"
+					aria-label="Archived standalone threads"
+					title="Archived standalone threads"
+					disabled={pending}
+					onClick={() => onOpen('archives')}
+				>
+					<Icon name="archive" size={14} />
+				</button>
 			</div>
 			<div className="standalone-threads">
 				<ol className="thread-list">

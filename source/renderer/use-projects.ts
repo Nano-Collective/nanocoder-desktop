@@ -4,6 +4,7 @@ import {
 	restoredProject,
 	subscribeProjectRefresh,
 } from '@/renderer/project-refresh';
+import {sanitiseStandaloneReason} from '@/renderer/recovery-tools';
 import type {ProjectFeedback} from '@/renderer/trust-feedback';
 import type {IpcResult, ProjectChoiceResult, ProjectInfo} from '@/shared/ipc';
 
@@ -70,10 +71,27 @@ export function useProjects(onOpened?: () => void) {
 		};
 	}, [refresh]);
 
-	const open = async (projectId: string, quiet = false, after?: () => void) => {
+	const open = async (
+		projectId: string,
+		quiet = false,
+		after?: () => void,
+		standaloneRoot?: string | null,
+	) => {
 		const result = await window.desktop.openProject({projectId});
 		if (quiet && !(result.ok && result.value.status === 'opened')) return;
-		if (!result.ok) report({status: 'failed', message: result.error.message});
+		const hiddenRoot =
+			standaloneRoot ??
+			(projectId === standalone?.id ? standalone.canonicalRoot : null);
+		const isStandaloneTarget = hiddenRoot !== null;
+		if (!result.ok)
+			report({
+				status: 'failed',
+				message: sanitiseStandaloneReason(
+					result.error.message,
+					isStandaloneTarget,
+					hiddenRoot,
+				),
+			});
 		else if (result.value.status === 'opened') {
 			if (mounted.current) {
 				if (!quiet) hidden.update(projectId, false);
@@ -93,7 +111,11 @@ export function useProjects(onOpened?: () => void) {
 		} else if (result.value.status === 'untrusted') {
 			report({
 				status: 'untrusted',
-				message: `not opened. ${result.value.message}`,
+				message: `not opened. ${sanitiseStandaloneReason(
+					result.value.message,
+					isStandaloneTarget,
+					hiddenRoot,
+				)}`,
 			});
 		} else report({status: 'cancelled', message: 'project opening cancelled'});
 	};
@@ -158,7 +180,10 @@ export function useProjects(onOpened?: () => void) {
 					return;
 				}
 				const id = known ?? result?.value.id;
-				if (id) await open(id, false, () => after?.(id));
+				const root = result?.ok
+					? result.value.canonicalRoot
+					: standalone?.canonicalRoot;
+				if (id) await open(id, false, () => after?.(id), root ?? null);
 			});
 		},
 		onLocate: (id: string) => {

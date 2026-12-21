@@ -6,6 +6,8 @@ import type {IpcResult, SupervisorState} from '@/shared/ipc';
 interface RecoveryProps {
 	state: SupervisorState | null;
 	turnFailure?: string | null;
+	standalone?: boolean;
+	standaloneRoot?: string | null;
 	onRetry(projectId: string): Promise<IpcResult<SupervisorState>>;
 	onDiagnostics(): void;
 	diagnosticsBusy: boolean;
@@ -21,6 +23,25 @@ interface RecoveryProps {
 
 const FAILED_STATUSES = ['failed', 'untrusted', 'unsupported'];
 const SETTLED_STATUSES = ['ready', 'starting', 'stopping', 'untrusted'];
+
+const TRUST_REFUSAL_DIRECTORY =
+	/\bDirectory\s+.+?\s+(is not trusted|changed since you trusted it|needs re-approval after the upgrade)\b/g;
+
+// Keep the app-owned standalone folder path out of visible notices (DEC-62).
+export function sanitiseStandaloneReason(
+	message: string,
+	standalone: boolean,
+	hiddenRoot?: string | null,
+): string {
+	if (!standalone) return message;
+	let next = message.replace(
+		TRUST_REFUSAL_DIRECTORY,
+		'The standalone workspace $1',
+	);
+	if (hiddenRoot)
+		next = next.replaceAll(hiddenRoot, 'the standalone workspace');
+	return next;
+}
 
 // Only a project that never resolved a runtime is blocked on installing one.
 function needsRuntimeSetup(
@@ -103,6 +124,8 @@ function SetupNeeded({
 // Declining Nanocoder's trust prompt is the user's choice, not a failure.
 function NotTrusted({
 	state,
+	standalone,
+	reason,
 	busy,
 	folderPending,
 	turnFailure,
@@ -110,6 +133,8 @@ function NotTrusted({
 	onChooseFolder,
 }: {
 	state: SupervisorState;
+	standalone: boolean;
+	reason: string | null;
 	busy: boolean;
 	folderPending: boolean;
 	turnFailure: string | null;
@@ -124,12 +149,13 @@ function NotTrusted({
 				</div>
 			) : (
 				<p role="status">
-					<span aria-hidden="true">○</span> folder not trusted
+					<span aria-hidden="true">○</span>{' '}
+					{standalone
+						? 'standalone workspace not trusted'
+						: 'folder not trusted'}
 				</p>
 			)}
-			{state.reason && state.reason !== turnFailure && (
-				<p role="status">{state.reason}</p>
-			)}
+			{reason && reason !== turnFailure && <p role="status">{reason}</p>}
 			<div className="nc-recovery-actions">
 				{state.retry !== false && (
 					<Button onClick={onRetry} disabled={busy}>
@@ -138,7 +164,7 @@ function NotTrusted({
 				)}
 				{onChooseFolder && (
 					<Button onClick={onChooseFolder} disabled={busy || folderPending}>
-						choose another folder
+						{standalone ? 'open a project folder' : 'choose another folder'}
 					</Button>
 				)}
 			</div>
@@ -148,6 +174,8 @@ function NotTrusted({
 
 function ProcessRecovery({
 	state,
+	standalone,
+	reason,
 	busy,
 	newPending,
 	folderPending,
@@ -160,6 +188,8 @@ function ProcessRecovery({
 	onChooseFolder,
 }: {
 	state: SupervisorState;
+	standalone: boolean;
+	reason: string | null;
 	busy: boolean;
 	newPending: boolean;
 	folderPending: boolean;
@@ -179,6 +209,8 @@ function ProcessRecovery({
 		return (
 			<NotTrusted
 				state={state}
+				standalone={standalone}
+				reason={reason}
 				busy={busy}
 				folderPending={folderPending}
 				turnFailure={turnFailure}
@@ -220,9 +252,7 @@ function ProcessRecovery({
 								: 'Nanocoder is not ready'}
 				</p>
 			)}
-			{state.reason && state.reason !== turnFailure && (
-				<p role="status">{state.reason}</p>
-			)}
+			{reason && reason !== turnFailure && <p role="status">{reason}</p>}
 			{state.exit && (
 				<p>
 					{state.exit.signal
@@ -267,6 +297,8 @@ function ProcessRecovery({
 export function RecoveryTools({
 	state,
 	turnFailure = null,
+	standalone = false,
+	standaloneRoot = null,
 	onRetry,
 	onDiagnostics,
 	diagnosticsBusy,
@@ -290,11 +322,19 @@ export function RecoveryTools({
 		setMessage('');
 		setBusy(false);
 	}, [projectId]);
+	const safeTurnFailure =
+		turnFailure === null
+			? null
+			: sanitiseStandaloneReason(turnFailure, standalone, standaloneRoot);
+	const safeReason =
+		state?.reason == null
+			? null
+			: sanitiseStandaloneReason(state.reason, standalone, standaloneRoot);
 	const processFailed =
 		state !== null && FAILED_STATUSES.includes(state.status);
 	const notice =
-		turnFailure && !processFailed ? (
-			<TurnFailureNotice reason={turnFailure} />
+		safeTurnFailure && !processFailed ? (
+			<TurnFailureNotice reason={safeTurnFailure} />
 		) : null;
 	if (!state) return notice;
 
@@ -306,7 +346,13 @@ export function RecoveryTools({
 		try {
 			const result = await onRetry(state.projectId);
 			if (selected === generation.current && !result.ok)
-				setMessage(result.error.message);
+				setMessage(
+					sanitiseStandaloneReason(
+						result.error.message,
+						standalone,
+						standaloneRoot,
+					),
+				);
 		} catch {
 			if (selected === generation.current)
 				setMessage('the request could not finish');
@@ -320,10 +366,12 @@ export function RecoveryTools({
 			{notice}
 			<ProcessRecovery
 				state={state}
+				standalone={standalone}
+				reason={safeReason}
 				busy={busy || diagnosticsBusy}
 				newPending={newPending}
 				folderPending={folderPending}
-				turnFailure={turnFailure}
+				turnFailure={safeTurnFailure}
 				setup={setup}
 				onRetry={() => {
 					void retry();

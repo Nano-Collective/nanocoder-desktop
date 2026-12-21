@@ -151,12 +151,22 @@ test('standalone active puts Threads above Projects, keeps folder rows visible a
 	);
 	t.true(emptyFolders.includes('standalone rail fixture'));
 	t.true(emptyFolders.includes('<span class="threads-count">2</span>'));
+	t.regex(
+		emptyFolders,
+		/class="threads-archives" aria-label="Archived standalone threads"/,
+	);
 	t.false(emptyFolders.includes('Choose a project'));
 	t.false(emptyFolders.includes('project-switch-name">Standalone<'));
 	t.regex(
 		emptyFolders,
 		/class="projects-open-folder" data-empty="true"[^>]*>[\s\S]*?Open a project folder/,
 	);
+
+	const zeroCount = renderToStaticMarkup(
+		createElement(ProjectSwitch, {...base, standaloneCount: 0, projects: []}),
+	);
+	t.false(zeroCount.includes('threads-count'));
+	t.true(zeroCount.includes('Archived standalone threads'));
 
 	const withFolders = renderToStaticMarkup(
 		createElement(ProjectSwitch, {...base, projects: [available]}),

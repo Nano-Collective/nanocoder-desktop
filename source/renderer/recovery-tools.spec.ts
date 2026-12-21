@@ -1,7 +1,11 @@
 import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {blockedSendReason, RecoveryTools} from '@/renderer/recovery-tools';
+import {
+	blockedSendReason,
+	RecoveryTools,
+	sanitiseStandaloneReason,
+} from '@/renderer/recovery-tools';
 import type {SupervisorState} from '@/shared/ipc';
 
 const failure = 'redacted turn error';
@@ -254,4 +258,65 @@ test('the composer names the step that unblocks sending (ACP-20, CHAT-15)', t =>
 		'Nanocoder is disconnected.',
 	);
 	t.is(blockedSendReason(null, null, false), 'Connecting to Nanocoder…');
+});
+
+test('DEC-62 standalone recovery and trust notices never disclose the internal standalone directory', t => {
+	const hiddenRoot = '/tmp/user-data/profile/standalone';
+	t.is(
+		sanitiseStandaloneReason(
+			`Directory ${hiddenRoot} is not trusted.`,
+			true,
+			hiddenRoot,
+		),
+		'The standalone workspace is not trusted.',
+	);
+	t.is(
+		sanitiseStandaloneReason(
+			`Directory ${hiddenRoot} changed since you trusted it.`,
+			true,
+			hiddenRoot,
+		),
+		'The standalone workspace changed since you trusted it.',
+	);
+	t.is(
+		sanitiseStandaloneReason(
+			'Directory ~/profile/standalone needs re-approval after the upgrade.',
+			true,
+		),
+		'The standalone workspace needs re-approval after the upgrade.',
+	);
+	t.is(
+		sanitiseStandaloneReason(
+			`Directory ${hiddenRoot} is not trusted.`,
+			false,
+			hiddenRoot,
+		),
+		`Directory ${hiddenRoot} is not trusted.`,
+	);
+
+	const untrustedHtml = renderState(
+		{
+			...supervisor('untrusted'),
+			reason: `Directory ${hiddenRoot} is not trusted.`,
+		},
+		{standalone: true, standaloneRoot: hiddenRoot},
+	);
+	t.true(untrustedHtml.includes('standalone workspace not trusted'));
+	t.true(untrustedHtml.includes('The standalone workspace is not trusted.'));
+	t.true(untrustedHtml.includes('>open a project folder</button>'));
+	t.false(untrustedHtml.includes(hiddenRoot));
+
+	const failedHtml = renderState(
+		{
+			...supervisor('failed'),
+			reason: `Could not launch in ${hiddenRoot}`,
+		},
+		{
+			standalone: true,
+			standaloneRoot: hiddenRoot,
+			turnFailure: `Failed inside ${hiddenRoot}`,
+		},
+	);
+	t.false(failedHtml.includes(hiddenRoot));
+	t.true(failedHtml.includes('the standalone workspace'));
 });
