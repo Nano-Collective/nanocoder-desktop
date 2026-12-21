@@ -5,7 +5,7 @@ import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 type ProjectOwner = Pick<
 	ProjectInfo,
 	'canonicalRoot' | 'sessionCwd' | 'trusted'
->;
+> & {scope?: ProjectInfo['scope']};
 type ThreadOwner = Pick<ThreadInfo, 'sessionCwd' | 'nanocoderSessionId'>;
 
 const access = Symbol('project-operation-access');
@@ -68,6 +68,11 @@ const unavailable = () =>
 		'The project operation is no longer active',
 	);
 const denied = () => new IpcFailure('DENIED', 'The project session changed');
+const standaloneMoved = () =>
+	new IpcFailure(
+		'DENIED',
+		'This thread ran in an earlier standalone folder; start a new standalone thread',
+	);
 const observe = (pending: Promise<unknown>) =>
 	pending.then(
 		() => undefined,
@@ -162,7 +167,9 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			lease[access] === 'execution' &&
 			thread.sessionCwd !== lease.canonicalRoot
 		)
-			throw denied();
+			throw options.getProject(lease.projectId)?.scope === 'standalone'
+				? standaloneMoved()
+				: denied();
 		state.thread = {...thread, id: threadId};
 	};
 	const run = async <T>(
@@ -290,9 +297,9 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			pending: PendingProjectOperationLease,
 		): ProjectOperationLease => {
 			const state = confirmationState(pending);
-			projectOwner(pending.projectId);
+			const project = projectOwner(pending.projectId);
 			if (state.thread && state.thread.sessionCwd !== pending.canonicalRoot)
-				throw denied();
+				throw project.scope === 'standalone' ? standaloneMoved() : denied();
 			const lease: ProjectOperationLease = Object.freeze({
 				...pending,
 				[access]: 'execution' as const,

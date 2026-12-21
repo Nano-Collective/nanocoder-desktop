@@ -83,12 +83,19 @@ export interface ProjectActivity {
 	lastActivityAt: number;
 }
 
+export interface ProjectLaunchPolicy {
+	verifyLaunch(): Promise<void>;
+	confirmTrust(
+		ask: (refusal: TrustRefusal, canonicalRoot: string) => Promise<boolean>,
+	): (refusal: TrustRefusal, canonicalRoot: string) => Promise<boolean>;
+}
+
 interface SupervisorOptions {
 	resolveRuntime(root: string, signal: AbortSignal): Promise<Resolution>;
 	clientInfo: ConnectOptions['clientInfo'];
 	confirmTrust(refusal: TrustRefusal, canonicalRoot: string): Promise<boolean>;
-	// Checked before every launch of Nanocoder, including the one that saves trust.
-	verifyLaunch?(project: ProjectInfo): Promise<void>;
+	// Per-launch check and trust wrapper, created fresh for each launch attempt.
+	prepareLaunch?(project: ProjectInfo): ProjectLaunchPolicy;
 	env?: NodeJS.ProcessEnv;
 	homeDir?: string;
 	connect?: typeof connectProject;
@@ -575,6 +582,10 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			project,
 			abort: {signal},
 		} = entry;
+		const launchPolicy = this.options.prepareLaunch?.(project);
+		const confirmTrust = launchPolicy
+			? launchPolicy.confirmTrust(this.options.confirmTrust)
+			: this.options.confirmTrust;
 		const validateRoot = async () => {
 			const root = await untilAborted(
 				canonicalPath(project.canonicalRoot),
@@ -591,8 +602,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					'The canonical project root changed; locate and trust the folder again',
 				);
 			}
-			if (this.options.verifyLaunch)
-				await untilAborted(this.options.verifyLaunch(project), signal);
+			if (launchPolicy) await untilAborted(launchPolicy.verifyLaunch(), signal);
 			return root;
 		};
 		try {
@@ -628,7 +638,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				stderr: entry.stderr,
 				mcpServers: this.options.mcpServers?.(project.id),
 				disabledTools: this.options.disabledTools,
-				confirmTrust: refusal => this.options.confirmTrust(refusal, root),
+				confirmTrust: refusal => confirmTrust(refusal, root),
 				beforeLaunch: async () => {
 					await validateRoot();
 					const paths = await untilAborted(

@@ -920,6 +920,7 @@ export function createThreadService(
 				row?.runState === 'new' &&
 				row.archiveState === 'active' &&
 				row.nanocoderSessionId === null &&
+				row.sessionCwd === project.sessionCwd &&
 				row.mode === startMode &&
 				row.title === 'new thread' &&
 				pending.get(projectId) !== row.id &&

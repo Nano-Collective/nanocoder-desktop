@@ -797,7 +797,11 @@ test('DEC-62 opening the standalone workspace takes the same trust probe and re-
 	rmSync(workspace.canonicalRoot, {recursive: true});
 	const elsewhere = path.join(root, 'elsewhere');
 	mkdirSync(elsewhere);
-	symlinkSync(elsewhere, workspace.canonicalRoot);
+	symlinkSync(
+		elsewhere,
+		workspace.canonicalRoot,
+		process.platform === 'win32' ? 'junction' : 'dir',
+	);
 	await t.throwsAsync(service.openProject({projectId: workspace.id}), {
 		code: 'DENIED',
 	});

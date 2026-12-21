@@ -7480,6 +7480,13 @@ test('DEC-62 a standalone thread from an earlier app data folder asks for a new 
 	}).project();
 	t.is(next.id, workspace.id);
 	f.store.projects.save({...next, trusted: true});
+	// A stale draft from the earlier folder is never reused after relocation.
+	const replacement = await f.service.createThread({
+		projectId: workspace.id,
+		reuseDraftId: thread.id,
+	});
+	t.not(replacement.id, thread.id);
+	t.is(replacement.sessionCwd, next.canonicalRoot);
 	await t.throwsAsync(
 		f.service.openThread({
 			projectId: workspace.id,
@@ -7494,7 +7501,7 @@ test('DEC-62 a standalone thread from an earlier app data folder asks for a new 
 			threadId: thread.id,
 			text: 'hello',
 		}),
-		{code: 'DENIED'},
+		{code: 'DENIED', message: /earlier standalone folder/},
 	);
 	t.deepEqual(f.calls, []);
 });

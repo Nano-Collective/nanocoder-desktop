@@ -83,11 +83,14 @@ posix(
 );
 
 posix(
-	'DEC-62 loose permissions on an existing standalone folder are tightened',
+	'DEC-62 loose or overly strict permissions on an existing standalone folder are restored to 0700',
 	async t => {
 		const f = await fixture(t);
 		mkdirSync(f.folder);
 		chmodSync(f.folder, 0o777);
+		t.is(await prepareStandaloneFolder(f.userData), f.folder);
+		t.is(statSync(f.folder).mode & 0o777, 0o700);
+		chmodSync(f.folder, 0o500);
 		t.is(await prepareStandaloneFolder(f.userData), f.folder);
 		t.is(statSync(f.folder).mode & 0o777, 0o700);
 	},
@@ -251,10 +254,12 @@ test('DEC-62 the empty standalone folder is trusted without asking; anything els
 	const f = await fixture(t);
 	const project = await f.workspace.project();
 	const asked: string[] = [];
-	const confirm = f.workspace.confirmTrust(async (_refusal, root) => {
-		asked.push(root);
-		return false;
-	});
+	const confirm = f.workspace
+		.forLaunch(project)
+		.confirmTrust(async (_refusal, root) => {
+			asked.push(root);
+			return false;
+		});
 	t.true(await confirm(refusal('not-trusted'), project.canonicalRoot));
 	t.deepEqual(asked, []);
 	const user = temp(t, 'nd-standalone-user-');
@@ -277,7 +282,9 @@ test('DEC-62 the empty standalone folder is trusted without asking; anything els
 test('DEC-62 the answer to the native question is kept for folders that ask', async t => {
 	const f = await fixture(t);
 	const user = temp(t, 'nd-standalone-user-');
-	const confirm = f.workspace.confirmTrust(async () => true);
+	const confirm = f.workspace
+		.forLaunch(userProject(user))
+		.confirmTrust(async () => true);
 	t.true(await confirm(refusal('not-trusted'), user));
 	t.deepEqual(f.store.projects.list(), []);
 	t.false(existsSync(f.folder));
@@ -291,7 +298,7 @@ posix(
 		rmSync(f.folder, {recursive: true});
 		symlinkSync(temp(t, 'nd-standalone-swap-'), f.folder);
 		let asked = 0;
-		const confirm = f.workspace.confirmTrust(async () => {
+		const confirm = f.workspace.forLaunch(project).confirmTrust(async () => {
 			asked++;
 			return false;
 		});
@@ -334,9 +341,11 @@ posix(
 			f.store.projects.list().map(project => project.id),
 			[user.id],
 		);
-		await t.throwsAsync(f.workspace.verifyLaunch(user), {code: 'DENIED'});
+		await t.throwsAsync(f.workspace.forLaunch(user).verifyLaunch(), {
+			code: 'DENIED',
+		});
 		const elsewhere = userProject(temp(t, 'nd-standalone-elsewhere-'));
-		await t.notThrowsAsync(f.workspace.verifyLaunch(elsewhere));
+		await t.notThrowsAsync(f.workspace.forLaunch(elsewhere).verifyLaunch());
 	},
 );
 
@@ -345,19 +354,107 @@ posix(
 	async t => {
 		const f = await fixture(t);
 		const project = await f.workspace.project();
-		const confirm = f.workspace.confirmTrust(async () => false);
+		const launch = f.workspace.forLaunch(project);
+		const confirm = launch.confirmTrust(async () => false);
 		t.true(await confirm(refusal('not-trusted'), project.canonicalRoot));
 		writeFileSync(path.join(f.folder, '.env'), 'A=1\n');
-		await t.throwsAsync(f.workspace.verifyLaunch(project), {code: 'DENIED'});
+		await t.throwsAsync(launch.verifyLaunch(), {code: 'DENIED'});
 		rmSync(path.join(f.folder, '.env'));
 		t.true(await confirm(refusal('not-trusted'), project.canonicalRoot));
 		renameSync(f.folder, `${f.folder}-previous`);
 		mkdirSync(f.folder, {mode: 0o700});
-		await t.throwsAsync(f.workspace.verifyLaunch(project), {code: 'DENIED'});
+		await t.throwsAsync(launch.verifyLaunch(), {code: 'DENIED'});
 		t.true(await confirm(refusal('not-trusted'), project.canonicalRoot));
-		await t.notThrowsAsync(f.workspace.verifyLaunch(project));
+		await t.notThrowsAsync(launch.verifyLaunch());
 		// The check is used once: later launches see the files Nanocoder wrote.
 		writeFileSync(path.join(f.folder, 'notes.md'), 'draft\n');
-		await t.notThrowsAsync(f.workspace.verifyLaunch(project));
+		await t.notThrowsAsync(launch.verifyLaunch());
+	},
+);
+
+posix(
+	'DEC-62 a concurrent folder confirmation never clears another launch automatic trust re-check',
+	async t => {
+		const f = await fixture(t);
+		const standalone = await f.workspace.project();
+		const folder = temp(t, 'nd-standalone-other-project-');
+		const other = userProject(folder);
+		const launchA = f.workspace.forLaunch(standalone);
+		const launchB = f.workspace.forLaunch(other);
+		t.true(
+			await launchA.confirmTrust(async () => false)(
+				refusal('not-trusted'),
+				standalone.canonicalRoot,
+			),
+		);
+		// Interleave another project's trust confirmation before launch A reaches pre-grant verifyLaunch.
+		t.true(
+			await launchB.confirmTrust(async () => true)(
+				refusal('not-trusted'),
+				other.canonicalRoot,
+			),
+		);
+		renameSync(f.folder, `${f.folder}-swapped`);
+		mkdirSync(f.folder, {mode: 0o700});
+		await t.throwsAsync(launchA.verifyLaunch(), {code: 'DENIED'});
+	},
+);
+
+posix(
+	'DEC-62 runtime discovery awaits standalone relocation and surfaces genuine preparation failures',
+	async t => {
+		const f = await fixture(t);
+		const first = await f.workspace.project();
+		// Remove the old standalone folder as if userData moved to a new directory.
+		rmSync(f.folder, {recursive: true});
+		const movedUserData = temp(t, 'nd-standalone-moved-');
+		const movedWorkspace = createStandaloneWorkspace({
+			store: f.store,
+			userData: movedUserData,
+		});
+		const runtimeDir = temp(t, 'nd-standalone-runtime-');
+		const dist = path.join(runtimeDir, 'dist');
+		const cli = path.join(dist, 'cli.js');
+		const node = path.join(runtimeDir, 'node');
+		mkdirSync(dist);
+		writeFileSync(
+			path.join(runtimeDir, 'package.json'),
+			JSON.stringify({
+				name: '@nanocollective/nanocoder',
+				version: '1.32.0',
+				bin: {nanocoder: 'dist/cli.js'},
+			}),
+		);
+		writeFileSync(cli, '#!/usr/bin/env node\n');
+		writeFileSync(node, '#!/bin/sh\n');
+		chmodSync(node, 0o755);
+		// Fire relocation and immediately request lookupRoots without waiting for relocation first.
+		const moving = movedWorkspace.relocate();
+		const roots = await movedWorkspace.lookupRoots();
+		await moving;
+		const expectedMoved = path.join(movedUserData, 'standalone');
+		t.deepEqual(roots, [expectedMoved]);
+		t.is(f.store.projects.get(first.id)?.canonicalRoot, expectedMoved);
+		const resolved = await resolveNanocoder({
+			env: {NANOCODER_DESKTOP_CLI: cli, NANOCODER_DESKTOP_NODE: node},
+			platform: process.platform,
+			untrustedRoots: roots,
+			readNodeVersion: async () => 'v22.20.0',
+		});
+		t.true(resolved.ok);
+
+		// A genuine preparation failure (symlink at the new location) rejects distinctly even when the old folder still exists.
+		const brokenUserData = temp(t, 'nd-standalone-broken-');
+		const brokenStandalone = path.join(brokenUserData, 'standalone');
+		symlinkSync(temp(t, 'nd-standalone-target-'), brokenStandalone);
+		const brokenWorkspace = createStandaloneWorkspace({
+			store: f.store,
+			userData: brokenUserData,
+		});
+		void brokenWorkspace.relocate().catch(() => undefined);
+		await t.throwsAsync(brokenWorkspace.lookupRoots(), {code: 'DENIED'});
+		// Removing the symlink lets a later lookup recover and relocate cleanly.
+		rmSync(brokenStandalone);
+		t.deepEqual(await brokenWorkspace.lookupRoots(), [brokenStandalone]);
 	},
 );

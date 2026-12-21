@@ -72,6 +72,7 @@ import {
 	createStandaloneWorkspace,
 	folderProject,
 	runtimeLookupRoots,
+	type StandaloneWorkspace,
 } from '@/main/projects/standalone';
 import {isAllowedOrigin} from '@/main/security';
 import {AgentCommandObserver} from '@/main/terminal/agent-command';
@@ -100,18 +101,22 @@ const bundledRuntime = () =>
 	app.isPackaged
 		? bundledRuntimePaths(process.resourcesPath, process.platform)
 		: undefined;
-const lookupRuntime = createLookup(() =>
-	resolveNanocoder({
+let standalone: StandaloneWorkspace | undefined;
+const lookupRuntime = createLookup(async () => {
+	const untrustedRoots = standalone
+		? await untilAborted(standalone.lookupRoots(), runtimeDiscovery.signal)
+		: runtimeLookupRoots(
+				workspaceServices.store?.projects.list() ?? [],
+				app.getPath('userData'),
+			);
+	return resolveNanocoder({
 		env: process.env,
 		platform: process.platform,
 		bundled: bundledRuntime(),
-		untrustedRoots: runtimeLookupRoots(
-			workspaceServices.store?.projects.list() ?? [],
-			app.getPath('userData'),
-		),
+		untrustedRoots,
 		signal: runtimeDiscovery.signal,
-	}),
-);
+	});
+});
 let supervisor: ProjectSupervisor | undefined;
 let activeProjectId: string | undefined;
 let rendererAttachment = new AbortController();
@@ -418,20 +423,14 @@ export function registerIpcHandlers(
 	promptRecallKey?: Uint8Array,
 ): void {
 	appOrigins = allowedOrigins;
-	const standalone = services.store
+	standalone = services.store
 		? createStandaloneWorkspace({
 				store: services.store,
 				userData: app.getPath('userData'),
 			})
 		: undefined;
-	// A moved app data folder moves the standalone project before the runtime lookup needs its folder.
-	if (
-		standalone &&
-		services.store?.projects
-			.list()
-			.some(project => project.scope === 'standalone')
-	)
-		void standalone.project().catch(() => undefined);
+	// A moved app data folder starts moving here; runtime discovery awaits the same relocation.
+	if (standalone) void standalone.relocate().catch(() => undefined);
 	if (services.store) {
 		const store = services.store;
 		const sites = new SiteAccess({
@@ -517,10 +516,8 @@ export function registerIpcHandlers(
 					version: app.getVersion(),
 				},
 				homeDir: homedir(),
-				confirmTrust: standalone
-					? standalone.confirmTrust(confirmTrust)
-					: confirmTrust,
-				verifyLaunch: standalone?.verifyLaunch,
+				confirmTrust,
+				prepareLaunch: standalone?.forLaunch,
 				mcpServers: projectId =>
 					folderProject(services.store?.projects.get(projectId))
 						? browserServer?.forProject(projectId)

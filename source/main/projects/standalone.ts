@@ -49,7 +49,7 @@ export async function prepareStandaloneFolder(
 				const info = await handle.stat();
 				if (!info.isDirectory() || info.uid !== process.getuid?.())
 					throw unsafe();
-				if ((info.mode & 0o077) !== 0) await handle.chmod(0o700);
+				if ((info.mode & 0o777) !== 0o700) await handle.chmod(0o700);
 			} finally {
 				await handle.close();
 			}
@@ -98,20 +98,30 @@ export function runtimeLookupRoots(
 	}
 	return projects.map(project => project.canonicalRoot);
 }
+
 type TrustConfirmation = (
 	refusal: TrustRefusal,
 	root: string,
 ) => Promise<boolean>;
 
+export interface StandaloneLaunch {
+	// Runs before every Nanocoder launch, including the one that saves trust.
+	verifyLaunch(): Promise<void>;
+	// Wraps the native question: only this launch's own empty standalone folder skips it (DEC-62).
+	confirmTrust(ask: TrustConfirmation): TrustConfirmation;
+}
+
 export interface StandaloneWorkspace {
 	project(): Promise<ProjectInfo>;
 	verify(project: ProjectInfo): Promise<void>;
-	// Runs before every Nanocoder launch, including the one that saves trust.
-	verifyLaunch(project: ProjectInfo): Promise<void>;
+	// Bound to one launch attempt so concurrent projects cannot clear or reuse automatic trust (DEC-62).
+	forLaunch(project: ProjectInfo): StandaloneLaunch;
+	// Relocates an existing standalone row when userData moved; lookupRoots awaits the same move.
+	relocate(): Promise<void>;
+	// Awaits any relocation before returning untrusted roots for runtime discovery.
+	lookupRoots(): Promise<string[]>;
 	// The app's folder and anything inside it, whether or not its project exists yet.
 	reserves(root: string): boolean;
-	// Wraps the native question: only the app's own empty folder skips it (DEC-62).
-	confirmTrust(ask: TrustConfirmation): TrustConfirmation;
 }
 
 interface AutoTrust {
@@ -125,8 +135,7 @@ export function createStandaloneWorkspace(options: {
 	userData: string;
 }): StandaloneWorkspace {
 	let queue: Promise<unknown> = Promise.resolve();
-	// The folder trusted without asking, checked again just before trust is saved.
-	let autoTrusted: AutoTrust | undefined;
+	let relocation: Promise<void> | undefined;
 	const serial = <T>(work: () => Promise<T>): Promise<T> => {
 		const next = queue.then(work, work);
 		queue = next.catch(() => undefined);
@@ -153,14 +162,12 @@ export function createStandaloneWorkspace(options: {
 		if ((await readdir(root)).length !== 0) return undefined;
 		return {root, dev: info.dev, ino: info.ino};
 	};
-	const verify = async (project: ProjectInfo) => {
+	const verify = async (project: ProjectInfo, pending?: AutoTrust) => {
 		const changed = new IpcFailure(
 			'DENIED',
 			'The standalone workspace changed; open it again',
 		);
 		if (project.scope !== 'standalone') throw changed;
-		const pending = autoTrusted;
-		autoTrusted = undefined;
 		const folder = await prepareStandaloneFolder(options.userData);
 		const current = stored();
 		if (
@@ -179,78 +186,122 @@ export function createStandaloneWorkspace(options: {
 		)
 			throw changed;
 	};
-	return {
-		project: () =>
-			serial(async () => {
-				let expected: string;
-				try {
-					expected = path.join(await canonicalPath(options.userData), FOLDER);
-				} catch {
-					throw unsafe();
-				}
-				// Checked before preparing, so a project's own folder is never tightened.
-				if (
-					options.store.projects
-						.list()
-						.some(
-							project =>
-								project.scope === 'project' &&
-								isInside(project.canonicalRoot, [expected]),
-						)
-				)
-					throw new IpcFailure(
-						'DENIED',
-						'A project already uses the standalone workspace folder',
-					);
-				const folder = await prepareStandaloneFolder(options.userData);
-				const existing = stored();
-				if (existing?.canonicalRoot === folder) return existing;
-				if (existing)
-					return saved({
-						...existing,
-						canonicalRoot: folder,
-						sessionCwd: folder,
-						trusted: false,
-					});
-				const now = new Date().toISOString();
+	const ensureProject = (createIfMissing: boolean) =>
+		serial(async () => {
+			if (!createIfMissing && !stored()) return undefined;
+			let expected: string;
+			try {
+				expected = path.join(await canonicalPath(options.userData), FOLDER);
+			} catch {
+				throw unsafe();
+			}
+			// Checked before preparing, so a project's own folder is never tightened.
+			if (
+				options.store.projects
+					.list()
+					.some(
+						project =>
+							project.scope === 'project' &&
+							isInside(project.canonicalRoot, [expected]),
+					)
+			)
+				throw new IpcFailure(
+					'DENIED',
+					'A project already uses the standalone workspace folder',
+				);
+			const folder = await prepareStandaloneFolder(options.userData);
+			const existing = stored();
+			if (existing?.canonicalRoot === folder) return existing;
+			if (existing)
 				return saved({
-					id: randomUUID(),
+					...existing,
 					canonicalRoot: folder,
 					sessionCwd: folder,
-					displayName: 'Standalone',
 					trusted: false,
-					defaultMode: options.store.getSettings().defaultMode,
-					lastOpenedAt: now,
-					createdAt: now,
-					availability: 'available',
-					scope: 'standalone',
 				});
-			}),
-		confirmTrust: ask => async (refusal, root) => {
-			autoTrusted = undefined;
-			// Only a folder Nanocoder has never trusted, never one that changed or needs re-approval.
-			if (
-				refusal.reason === 'not-trusted' &&
-				refusal.reviewed?.status === 'not-trusted' &&
-				stored()?.canonicalRoot === root
-			) {
-				try {
-					const folder = await prepareStandaloneFolder(options.userData);
-					const empty = folder === root ? await emptyFolder(folder) : undefined;
-					if (empty) {
-						autoTrusted = empty;
-						return true;
-					}
-				} catch {
-					// An unusable folder falls back to the question.
-				}
-			}
-			return ask(refusal, root);
+			if (!createIfMissing) return undefined;
+			const now = new Date().toISOString();
+			return saved({
+				id: randomUUID(),
+				canonicalRoot: folder,
+				sessionCwd: folder,
+				displayName: 'Standalone',
+				trusted: false,
+				defaultMode: options.store.getSettings().defaultMode,
+				lastOpenedAt: now,
+				createdAt: now,
+				availability: 'available',
+				scope: 'standalone',
+			});
+		});
+	const relocate = (): Promise<void> => {
+		const current = stored();
+		if (!current || current.canonicalRoot === expectedFolder(options.userData))
+			return Promise.resolve();
+		if (!relocation) {
+			const pending = ensureProject(false)
+				.then(() => undefined)
+				.finally(() => {
+					if (relocation === pending) relocation = undefined;
+				});
+			// Keep the rejection for awaiting lookups while avoiding unhandled startup rejections.
+			pending.catch(() => undefined);
+			relocation = pending;
+		}
+		return relocation;
+	};
+	return {
+		project: async () => {
+			const project = await ensureProject(true);
+			if (!project) throw unsafe();
+			return project;
 		},
-		verify,
-		verifyLaunch: async project => {
-			if (project.scope === 'standalone') return verify(project);
-			if (reserves(project.canonicalRoot)) throw reservedFolder();
+		verify: project => verify(project),
+		forLaunch: project => {
+			let autoTrusted: AutoTrust | undefined;
+			return {
+				confirmTrust: ask => async (refusal, root) => {
+					autoTrusted = undefined;
+					// Only a standalone launch whose empty folder Nanocoder has never trusted skips the prompt (DEC-62).
+					if (
+						project.scope === 'standalone' &&
+						project.canonicalRoot === root &&
+						refusal.reason === 'not-trusted' &&
+						refusal.reviewed?.status === 'not-trusted' &&
+						stored()?.canonicalRoot === root
+					) {
+						try {
+							const folder = await prepareStandaloneFolder(options.userData);
+							const empty =
+								folder === root ? await emptyFolder(folder) : undefined;
+							if (empty) {
+								autoTrusted = empty;
+								return true;
+							}
+						} catch {
+							// An unusable folder falls back to the question.
+						}
+					}
+					return ask(refusal, root);
+				},
+				verifyLaunch: async () => {
+					if (project.scope !== 'standalone') {
+						if (reserves(project.canonicalRoot)) throw reservedFolder();
+						return;
+					}
+					const pending = autoTrusted;
+					autoTrusted = undefined;
+					await verify(project, pending);
+				},
+			};
+		},
+		relocate,
+		lookupRoots: async () => {
+			await relocate();
+			return runtimeLookupRoots(
+				options.store.projects.list(),
+				options.userData,
+			);
 		},
 		reserves,
 	};
