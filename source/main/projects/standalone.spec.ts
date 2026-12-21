@@ -12,6 +12,7 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from 'node:fs';
+import {lstat, mkdir, open} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test, {type ExecutionContext} from 'ava';
@@ -500,5 +501,62 @@ posix(
 		});
 		await t.throwsAsync(uncreatedWorkspace.verify(previous), {code: 'DENIED'});
 		t.false(existsSync(path.join(uncreatedUserData, 'standalone')));
+	},
+);
+
+posix(
+	'DEC-62 a case-insensitive Standalone folder is detected before changing permissions',
+	async t => {
+		const f = await fixture(t);
+		const actual = path.join(f.userData, 'Standalone');
+		mkdirSync(actual, {mode: 0o755});
+		chmodSync(actual, 0o755);
+		const mapAlias = (file: string) =>
+			file === f.folder || file.startsWith(`${f.folder}${path.sep}`)
+				? `${actual}${file.slice(f.folder.length)}`
+				: file;
+		const caseInsensitiveFs = {
+			canonicalPath: (file: string) =>
+				Promise.resolve(realpathSync.native(mapAlias(file))),
+			canonicalPathSync: (file: string) => realpathSync.native(mapAlias(file)),
+			lstat: (file: string) => lstat(mapAlias(file)),
+			lstatSync: (file: string) => lstatSync(mapAlias(file)),
+			mkdir: (file: string, options?: {mode?: number}) =>
+				mkdir(mapAlias(file), options),
+			open: (file: string, flags: number) => open(mapAlias(file), flags),
+		};
+		const workspace = createStandaloneWorkspace({
+			store: f.store,
+			userData: f.userData,
+			fs: caseInsensitiveFs,
+		});
+		// Unregistered case-alias folder is refused without changing its permissions.
+		await t.throwsAsync(
+			prepareStandaloneFolder(f.userData, caseInsensitiveFs),
+			{
+				code: 'DENIED',
+			},
+		);
+		t.is(statSync(actual).mode & 0o777, 0o755);
+
+		// Reservation and collision checks also see the native casing of the existing folder.
+		t.true(workspace.reserves(actual));
+		t.true(workspace.reserves(path.join(actual, 'nested')));
+		const existing = userProject(actual);
+		f.store.projects.save(existing);
+		await t.throwsAsync(workspace.project(), {
+			code: 'DENIED',
+			message: 'A project already uses the standalone workspace folder',
+		});
+		t.is(statSync(actual).mode & 0o777, 0o755);
+		await t.throwsAsync(workspace.forLaunch(existing).verifyLaunch(), {
+			code: 'DENIED',
+		});
+
+		// A symlink at the standalone path never reserves its target outside userData.
+		const linkFixture = await fixture(t);
+		const outside = temp(t, 'nd-standalone-link-outside-');
+		symlinkSync(outside, linkFixture.folder);
+		t.false(linkFixture.workspace.reserves(outside));
 	},
 );

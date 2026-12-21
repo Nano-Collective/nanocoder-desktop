@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {constants, mkdirSync} from 'node:fs';
-import {lstat, mkdir, open, readdir} from 'node:fs/promises';
+import {constants, lstatSync, mkdirSync, type Stats} from 'node:fs';
+import {type FileHandle, lstat, mkdir, open, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {ProjectLaunchPolicy} from '@/main/nanocoder/supervisor';
@@ -19,9 +19,58 @@ export const reservedFolder = () =>
 		'This folder is kept for standalone threads; choose another folder',
 	);
 
-const expectedFolder = (userData: string) => {
+interface StandaloneFs {
+	canonicalPath: (file: string) => Promise<string>;
+	canonicalPathSync: (file: string) => string;
+	lstat: (file: string) => Promise<Stats>;
+	lstatSync: (file: string) => Stats;
+	mkdir: (file: string, options?: {mode?: number}) => Promise<unknown>;
+	open: (file: string, flags: number) => Promise<FileHandle>;
+}
+
+const defaultFs: StandaloneFs = {
+	canonicalPath,
+	canonicalPathSync,
+	lstat,
+	lstatSync,
+	mkdir,
+	open,
+};
+
+const existingNative = async (
+	folder: string,
+	fsOps: Pick<StandaloneFs, 'canonicalPath' | 'lstat'>,
+): Promise<string | undefined> => {
 	try {
-		return path.join(canonicalPathSync(userData), FOLDER);
+		if ((await fsOps.lstat(folder)).isSymbolicLink()) return undefined;
+		return await fsOps.canonicalPath(folder);
+	} catch {
+		return undefined;
+	}
+};
+
+const existingNativeSync = (
+	folder: string,
+	fsOps: Pick<StandaloneFs, 'canonicalPathSync' | 'lstatSync'>,
+): string | undefined => {
+	try {
+		if (fsOps.lstatSync(folder).isSymbolicLink()) return undefined;
+		return fsOps.canonicalPathSync(folder);
+	} catch {
+		return undefined;
+	}
+};
+
+const expectedRootsSync = (
+	userData: string,
+	fsOps: Pick<StandaloneFs, 'canonicalPathSync' | 'lstatSync'> = defaultFs,
+): {expected: string; roots: string[]} | undefined => {
+	try {
+		const expected = path.join(fsOps.canonicalPathSync(userData), FOLDER);
+		const existing = existingNativeSync(expected, fsOps);
+		const roots =
+			existing && existing !== expected ? [expected, existing] : [expected];
+		return {expected, roots};
 	} catch {
 		return undefined;
 	}
@@ -30,18 +79,24 @@ const expectedFolder = (userData: string) => {
 // Standalone threads run in an empty folder the app owns inside its data folder (DEC-62).
 export async function prepareStandaloneFolder(
 	userData: string,
+	fs?: Partial<StandaloneFs>,
 ): Promise<string> {
+	const fsOps: StandaloneFs = {...defaultFs, ...fs};
 	try {
-		const folder = path.join(await canonicalPath(userData), FOLDER);
-		await mkdir(folder, {mode: 0o700}).catch((error: unknown) => {
+		const folder = path.join(await fsOps.canonicalPath(userData), FOLDER);
+		// Refuse an existing case alias (such as "Standalone" on macOS) before touching permissions.
+		const existing = await existingNative(folder, fsOps);
+		if (existing !== undefined && existing !== folder) throw unsafe();
+		await fsOps.mkdir(folder, {mode: 0o700}).catch((error: unknown) => {
 			if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 		});
+		if ((await fsOps.canonicalPath(folder)) !== folder) throw unsafe();
 		if (process.platform === 'win32') {
-			const info = await lstat(folder);
+			const info = await fsOps.lstat(folder);
 			if (!info.isDirectory() || info.isSymbolicLink()) throw unsafe();
 		} else {
 			// Opened without following links, so the checks and the chmod hit the same folder.
-			const handle = await open(
+			const handle = await fsOps.open(
 				folder,
 				constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
 			);
@@ -49,12 +104,13 @@ export async function prepareStandaloneFolder(
 				const info = await handle.stat();
 				if (!info.isDirectory() || info.uid !== process.getuid?.())
 					throw unsafe();
+				if ((await fsOps.canonicalPath(folder)) !== folder) throw unsafe();
 				if ((info.mode & 0o777) !== 0o700) await handle.chmod(0o700);
 			} finally {
 				await handle.close();
 			}
 		}
-		if ((await canonicalPath(folder)) !== folder) throw unsafe();
+		if ((await fsOps.canonicalPath(folder)) !== folder) throw unsafe();
 		return folder;
 	} catch (error) {
 		throw error instanceof IpcFailure ? error : unsafe();
@@ -81,22 +137,26 @@ export const insideStandalone = (
 export function runtimeLookupRoots(
 	projects: readonly ProjectInfo[],
 	userData: string,
+	fs?: Partial<StandaloneFs>,
 ): string[] {
-	const expected = expectedFolder(userData);
+	const fsOps: StandaloneFs = {...defaultFs, ...fs};
+	const resolved = expectedRootsSync(userData, fsOps);
 	if (
-		expected &&
+		resolved &&
+		resolved.roots.length === 1 &&
 		projects.some(
 			project =>
-				project.scope === 'standalone' && project.canonicalRoot === expected,
+				project.scope === 'standalone' &&
+				project.canonicalRoot === resolved.expected,
 		) &&
 		!projects.some(
 			project =>
 				project.scope === 'project' &&
-				isInside(project.canonicalRoot, [expected]),
+				isInside(project.canonicalRoot, resolved.roots),
 		)
 	) {
 		try {
-			mkdirSync(expected, {mode: 0o700});
+			mkdirSync(resolved.expected, {mode: 0o700});
 		} catch {
 			// Already there, or the lookup reports the folder as unavailable.
 		}
@@ -126,7 +186,9 @@ interface AutoTrust {
 export function createStandaloneWorkspace(options: {
 	store: DesktopStore;
 	userData: string;
+	fs?: Partial<StandaloneFs>;
 }): StandaloneWorkspace {
+	const fsOps: StandaloneFs = {...defaultFs, ...options.fs};
 	let queue: Promise<unknown> = Promise.resolve();
 	let relocation: Promise<void> | undefined;
 	const serial = <T>(work: () => Promise<T>): Promise<T> => {
@@ -143,32 +205,38 @@ export function createStandaloneWorkspace(options: {
 		return options.store.projects.get(project.id) ?? project;
 	};
 	const reserves = (root: string) => {
-		const expected = expectedFolder(options.userData);
+		const resolved = expectedRootsSync(options.userData, fsOps);
 		return (
 			insideStandalone(root, options.store.projects.list()) ||
-			(expected !== undefined && isInside(root, [expected]))
+			(resolved !== undefined && isInside(root, resolved.roots))
 		);
 	};
 	const emptyFolder = async (root: string) => {
-		const info = await lstat(root);
+		const info = await fsOps.lstat(root);
 		if (!info.isDirectory() || info.isSymbolicLink()) return undefined;
 		if ((await readdir(root)).length !== 0) return undefined;
 		return {root, dev: info.dev, ino: info.ino};
 	};
-	const expectedPath = async () => {
+	const expectedRoots = async () => {
 		try {
-			return path.join(await canonicalPath(options.userData), FOLDER);
+			const expected = path.join(
+				await fsOps.canonicalPath(options.userData),
+				FOLDER,
+			);
+			const existing = await existingNative(expected, fsOps);
+			const roots =
+				existing && existing !== expected ? [expected, existing] : [expected];
+			return {expected, roots};
 		} catch {
 			throw unsafe();
 		}
 	};
-	const occupiedByProject = (expected: string) =>
+	const occupiedByProject = (roots: readonly string[]) =>
 		options.store.projects
 			.list()
 			.some(
 				project =>
-					project.scope === 'project' &&
-					isInside(project.canonicalRoot, [expected]),
+					project.scope === 'project' && isInside(project.canonicalRoot, roots),
 			);
 	const verify = async (project: ProjectInfo, pending?: AutoTrust) => {
 		const changed = new IpcFailure(
@@ -176,7 +244,7 @@ export function createStandaloneWorkspace(options: {
 			'The standalone workspace changed; open it again',
 		);
 		if (project.scope !== 'standalone') throw changed;
-		const expected = await expectedPath();
+		const {expected, roots} = await expectedRoots();
 		const current = stored();
 		if (
 			current?.id !== project.id ||
@@ -186,12 +254,12 @@ export function createStandaloneWorkspace(options: {
 		)
 			throw changed;
 		// Checked before preparing, so a colliding project's folder is never tightened.
-		if (occupiedByProject(expected))
+		if (occupiedByProject(roots))
 			throw new IpcFailure(
 				'DENIED',
 				'A project already uses the standalone workspace folder',
 			);
-		const folder = await prepareStandaloneFolder(options.userData);
+		const folder = await prepareStandaloneFolder(options.userData, fsOps);
 		const after = stored();
 		if (
 			after?.id !== project.id ||
@@ -212,14 +280,14 @@ export function createStandaloneWorkspace(options: {
 	const ensureProject = (createIfMissing: boolean) =>
 		serial(async () => {
 			if (!createIfMissing && !stored()) return undefined;
-			const expected = await expectedPath();
+			const {roots} = await expectedRoots();
 			// Checked before preparing, so a project's own folder is never tightened.
-			if (occupiedByProject(expected))
+			if (occupiedByProject(roots))
 				throw new IpcFailure(
 					'DENIED',
 					'A project already uses the standalone workspace folder',
 				);
-			const folder = await prepareStandaloneFolder(options.userData);
+			const folder = await prepareStandaloneFolder(options.userData, fsOps);
 			const existing = stored();
 			if (existing?.canonicalRoot === folder) return existing;
 			if (existing)
@@ -246,7 +314,8 @@ export function createStandaloneWorkspace(options: {
 		});
 	const relocate = (): Promise<void> => {
 		const current = stored();
-		if (!current || current.canonicalRoot === expectedFolder(options.userData))
+		const resolved = expectedRootsSync(options.userData, fsOps);
+		if (!current || current.canonicalRoot === resolved?.expected)
 			return Promise.resolve();
 		if (!relocation) {
 			const pending = ensureProject(false)
@@ -281,9 +350,12 @@ export function createStandaloneWorkspace(options: {
 						stored()?.canonicalRoot === root
 					) {
 						try {
-							const expected = await expectedPath();
-							if (expected === root && !occupiedByProject(expected)) {
-								const folder = await prepareStandaloneFolder(options.userData);
+							const {expected, roots} = await expectedRoots();
+							if (expected === root && !occupiedByProject(roots)) {
+								const folder = await prepareStandaloneFolder(
+									options.userData,
+									fsOps,
+								);
 								const empty =
 									folder === root ? await emptyFolder(folder) : undefined;
 								if (empty) {
@@ -314,6 +386,7 @@ export function createStandaloneWorkspace(options: {
 			return runtimeLookupRoots(
 				options.store.projects.list(),
 				options.userData,
+				fsOps,
 			);
 		},
 		reserves,
