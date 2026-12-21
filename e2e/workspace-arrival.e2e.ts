@@ -332,6 +332,15 @@ test('a clean launch lands on a standalone empty thread with Threads above Proje
 	if (!threadsBox || !projectsBox)
 		throw new Error('Missing sidebar headings for standalone arrival');
 	expect(threadsBox.y).toBeLessThan(projectsBox.y);
+	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
+		0,
+	);
+	await expect(
+		page.getByRole('button', {
+			name: 'Archived standalone threads',
+			exact: true,
+		}),
+	).toBeVisible();
 	await expect(openProjectFolderButton(page)).toHaveAttribute(
 		'data-empty',
 		'true',
@@ -366,6 +375,14 @@ test('a clean launch lands on a standalone empty thread with Threads above Proje
 		details.getByRole('heading', {name: 'Checkpoints', exact: true}),
 	).toHaveCount(0);
 	await page.keyboard.press('Escape');
+
+	const runtimePanel = await openRuntimeSettings(page);
+	await expect(runtimePanel).toContainText('Standalone (no project folder)');
+	await expect(runtimePanel).not.toContainText(path.join(work, 'profile'));
+	await page.keyboard.press('Escape');
+	await expect(
+		page.getByRole('dialog', {name: 'settings', exact: true}),
+	).toHaveCount(0);
 
 	for (const theme of ['dark', 'light'] as const) {
 		await page.evaluate(value => {
@@ -424,6 +441,82 @@ test('standalone threads stay above Projects, scope switching moves between Stan
 	await expect(
 		page.locator('.standalone-section .thread-open', {
 			hasText: 'standalone note',
+		}),
+	).toBeVisible();
+});
+
+test('switching between standalone and a folder preserves unsent drafts in each workspace', async () => {
+	await message().fill('draft kept in standalone');
+	await openProjectFolderButton(page).click();
+	await expect(message()).toBeEnabled();
+	await expect(message()).toHaveValue('');
+	await message().fill('draft kept in folder');
+
+	const scopeSelect = page.getByRole('combobox', {
+		name: 'Workspace for this thread',
+		exact: true,
+	});
+	await expect(scopeSelect).toHaveText('project');
+	await scopeSelect.click();
+	await page.getByRole('option', {name: 'Standalone', exact: true}).click();
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(message()).toHaveValue('draft kept in standalone');
+
+	await scopeSelect.click();
+	await page.getByRole('option', {name: /project/}).click();
+	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
+	await expect(message()).toHaveValue('draft kept in folder');
+});
+
+test('archived standalone threads can be viewed and unarchived from the Threads heading', async () => {
+	await message().fill('standalone archive check');
+	await message().press('Enter');
+	await expect(
+		page.getByRole('heading', {name: 'standalone archive check', exact: true}),
+	).toBeVisible();
+	await expect(page.locator('.standalone-section .threads-count')).toHaveText(
+		'1',
+	);
+
+	await page.getByRole('button', {name: 'thread actions', exact: true}).click();
+	await page
+		.getByRole('dialog', {name: 'thread actions', exact: true})
+		.getByRole('button', {name: 'archive thread…', exact: true})
+		.click();
+	const confirm = page.getByRole('dialog', {
+		name: 'archive thread',
+		exact: true,
+	});
+	await confirm
+		.getByRole('button', {name: 'archive thread', exact: true})
+		.click();
+	await expect(confirm).toHaveCount(0);
+	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
+		0,
+	);
+
+	const archiveTrigger = page.getByRole('button', {
+		name: 'Archived standalone threads',
+		exact: true,
+	});
+	await archiveTrigger.click();
+	const archivePage = page.getByRole('region', {
+		name: 'archived threads',
+		exact: true,
+	});
+	await expect(archivePage).toContainText('standalone archive check');
+	await archivePage
+		.getByRole('button', {name: 'Unarchive standalone archive check'})
+		.click();
+	await archivePage.getByRole('button', {name: 'Back to conversation'}).click();
+	await expect(archivePage).toHaveCount(0);
+	await expect(archiveTrigger).toBeFocused();
+	await expect(page.locator('.standalone-section .threads-count')).toHaveText(
+		'1',
+	);
+	await expect(
+		page.locator('.standalone-section .thread-open', {
+			hasText: 'standalone archive check',
 		}),
 	).toBeVisible();
 });

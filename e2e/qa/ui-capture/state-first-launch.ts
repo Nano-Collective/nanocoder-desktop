@@ -69,25 +69,33 @@ export const states: CaptureState[] = [
 		stem: 'welcome-main',
 		manifestId: 'welcome-main',
 		fixture: 'fake mode untrusted for both folders, no edits',
-		how: 'picked atlas-notes then tide (recents list newest first) with the folder picker and answered Cancel on the native trust prompt each time (a trusted open restores the project and its thread after restart, so the welcome screen would not show), then restarted on the same profile; the welcome screen lists both as recent projects with no project selected',
+		how: 'picked atlas-notes then tide (recents list newest first) with the folder picker and answered Cancel on the native trust prompt each time, cleared activeProjectId so standalone does not reopen, then restarted on the same profile; the welcome screen lists both as recent projects with no project selected',
 		async reach(capture) {
 			await capture.nativeAnswer(1);
 			const recents = () =>
 				capture.page.getByRole('region', {name: 'recent folders on welcome'});
+			const sidebar = capture.page.getByRole('region', {name: 'projects'});
 			for (const name of ['atlas-notes', 'tide']) {
 				await capture.openProject(capture.project(name, 'untrusted'));
-				await expect(recents()).toContainText(name);
+				await expect(sidebar).toContainText(name);
 				await expect(openProjectFolderButton(capture.page)).toBeEnabled();
 			}
+			await capture.page.evaluate(async () => {
+				const result = await window.desktop.updateUiState({
+					patch: {activeProjectId: null},
+				});
+				if (!result.ok) throw new Error(result.error.message);
+			});
 			await capture.restart();
 			await expect(
 				capture.page.getByRole('region', {name: 'get started'}),
 			).toBeVisible();
 			await expect(recents()).toContainText('atlas-notes');
 			await expect(recents()).toContainText('tide');
-			await expect(capture.page.locator('.project-switch-name')).toContainText(
-				'Choose a project',
-			);
+			await expect(capture.page.locator('.project-switch')).toHaveCount(0);
+			await expect(
+				capture.page.locator('.project-other .project-switch-name'),
+			).toHaveText(['atlas-notes', 'tide']);
 		},
 	},
 	{
