@@ -1,6 +1,10 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
-import {threadGroups, threadStateLabel} from '@/renderer/thread-rail-model';
+import {
+	compactAge,
+	threadGroups,
+	threadStateLabel,
+} from '@/renderer/thread-rail-model';
 import {Button} from '@/renderer/ui';
 import {useProjectIds} from '@/renderer/use-projects';
 import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
@@ -8,6 +12,9 @@ import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 interface ProjectSwitchProps {
 	tasks?: React.ReactNode;
 	selected: ProjectInfo | undefined;
+	standalone?: ProjectInfo | null;
+	standaloneCount?: number;
+	onOpenStandalone?(threadId?: string): void;
 	expanded: boolean;
 	pending: boolean;
 	importReady: boolean;
@@ -32,22 +39,31 @@ interface ProjectSwitchProps {
 export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 	const {ids: pins, update} = useProjectIds('pinned-projects');
 	const manage = React.useRef<HTMLButtonElement>(null);
-	const projects = props.selected
+	const standaloneActive = props.selected?.scope === 'standalone';
+	const activeFolder =
+		props.selected?.scope !== 'standalone' ? props.selected : undefined;
+	const folderProjects = activeFolder
 		? [
-				props.selected,
-				...(props.projects ?? []).filter(p => p.id !== props.selected?.id),
+				activeFolder,
+				...(props.projects ?? []).filter(
+					p => p.scope !== 'standalone' && p.id !== activeFolder.id,
+				),
 			]
-		: [];
-	projects.sort(
+		: (props.projects ?? []).filter(p => p.scope !== 'standalone');
+	folderProjects.sort(
 		(a, b) =>
 			Number(pins.includes(b.id)) - Number(pins.includes(a.id)) ||
 			a.createdAt.localeCompare(b.createdAt) ||
 			a.id.localeCompare(b.id),
 	);
+	const visibleProjects = folderProjects.filter(
+		project => !props.hidden?.includes(project.id),
+	);
 	return (
 		<section className="project-navigation" aria-label="projects">
 			<Button
 				className="thread-new"
+				data-region-focus-target={standaloneActive ? '' : undefined}
 				disabled={!props.selected || props.pending}
 				title={!props.selected ? 'select a project first' : undefined}
 				aria-label="new thread"
@@ -57,6 +73,25 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 			>
 				<Icon name="newThread" /> New thread
 			</Button>
+			{standaloneActive ? (
+				<div className="standalone-section" aria-label="Standalone threads">
+					<div className="threads-heading">
+						<h2>Threads</h2>
+						{props.standaloneCount !== undefined && (
+							<span className="threads-count">{props.standaloneCount}</span>
+						)}
+					</div>
+					<div className="standalone-threads">{props.children}</div>
+				</div>
+			) : (
+				props.standalone && (
+					<StandalonePreview
+						standalone={props.standalone}
+						pending={props.pending}
+						onOpen={id => props.onOpenStandalone?.(id)}
+					/>
+				)
+			)}
 			<div className="projects-heading">
 				<h2>Projects</h2>
 				{props.tasks}
@@ -82,29 +117,124 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				</button>
 			</div>
 
-			{projects.length === 0 && <ProjectRow {...props} active />}
-			{projects
-				.filter(project => !props.hidden?.includes(project.id))
-				.map(project => {
-					const active = props.selected?.id === project.id;
-					const pinned = pins.includes(project.id);
-					return (
-						<ProjectRow
-							{...props}
-							key={project.id}
-							active={active}
-							selected={project}
-							pinned={pinned}
-							onPin={() => update(project.id, !pinned)}
-							remove={() => {
-								update(project.id, false);
-								props.onHide?.(project.id);
-								manage.current?.focus();
-							}}
-						/>
-					);
-				})}
+			{!props.selected && visibleProjects.length === 0 && (
+				<ProjectRow {...props} active />
+			)}
+			{visibleProjects.map(project => {
+				const active = activeFolder?.id === project.id;
+				const pinned = pins.includes(project.id);
+				return (
+					<ProjectRow
+						{...props}
+						key={project.id}
+						active={active}
+						selected={project}
+						pinned={pinned}
+						onPin={() => update(project.id, !pinned)}
+						remove={() => {
+							update(project.id, false);
+							props.onHide?.(project.id);
+							manage.current?.focus();
+						}}
+					/>
+				);
+			})}
+			{props.selected && props.onAddFolder && (
+				<button
+					type="button"
+					className="projects-open-folder"
+					data-empty={visibleProjects.length === 0 || undefined}
+					title={props.addFolderReason}
+					disabled={props.addFolderReason !== undefined}
+					onClick={props.onAddFolder}
+				>
+					<Icon name="folderAdd" size={15} />
+					<span>Open a project folder</span>
+				</button>
+			)}
 		</section>
+	);
+}
+
+function StandalonePreview({
+	standalone,
+	pending,
+	onOpen,
+}: {
+	standalone: ProjectInfo;
+	pending: boolean;
+	onOpen(threadId: string): void;
+}) {
+	const [rows, setRows] = React.useState<ThreadInfo[] | null>(null);
+	const [all, setAll] = React.useState(false);
+	React.useEffect(() => {
+		let disposed = false;
+		const load = async () => {
+			const result = await window.desktop.listThreads({
+				projectId: standalone.id,
+				archiveState: 'active',
+			});
+			if (!disposed) setRows(result.ok ? result.value : []);
+		};
+		void load();
+		const unsubscribe = window.desktop.onProjectEvent(event => {
+			if (
+				event.projectId === standalone.id &&
+				(event.type === 'thread' || event.type === 'thread-removed')
+			)
+				void load();
+		});
+		return () => {
+			disposed = true;
+			unsubscribe();
+		};
+	}, [standalone.id]);
+	const now = new Date();
+	const chats = threadGroups(standalone.id, rows ?? [], now).flatMap(
+		group => group.threads,
+	);
+	if (chats.length === 0) return null;
+	return (
+		<div className="standalone-section" aria-label="Standalone threads">
+			<div className="threads-heading">
+				<h2>Threads</h2>
+				<span className="threads-count">{chats.length}</span>
+			</div>
+			<div className="standalone-threads">
+				<ol className="thread-list">
+					{chats.slice(0, all ? undefined : 5).map(chat => (
+						<li key={chat.id} className="thread-row">
+							<button
+								type="button"
+								className="thread-open"
+								disabled={pending}
+								aria-label={`Open ${chat.title} · ${threadStateLabel(chat.runState)}`}
+								title={`${chat.title} · ${threadStateLabel(chat.runState)}`}
+								onClick={() => onOpen(chat.id)}
+							>
+								<span className="thread-copy">
+									<span className="thread-title" data-run-state={chat.runState}>
+										{chat.title}
+									</span>
+								</span>
+								<time className="thread-age" dateTime={chat.lastActivityAt}>
+									{compactAge(chat.lastActivityAt, now)}
+								</time>
+							</button>
+						</li>
+					))}
+				</ol>
+				{chats.length > 5 && (
+					<button
+						type="button"
+						className="standalone-more"
+						onClick={() => setAll(!all)}
+					>
+						{all ? 'Show less' : 'Show more'}
+					</button>
+				)}
+			</div>
+		</div>
 	);
 }
 function ProjectRow(
