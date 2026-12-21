@@ -428,15 +428,30 @@ test('ordinary reopen preserves the existing conversation when no replay is prod
 		.press('2');
 	await expect(turnEnded(page)).toBeVisible();
 	const conversation = page.getByRole('list', {name: 'conversation'});
-	// The author label is a row of its own, so compare messages, not rows.
-	const messages = conversation.locator(':scope > li');
-	const expected = [
-		/fixture conversation$/,
-		/^Working on it\.\s+\d{1,2}:\d{2} [AP]M$/,
-		/execute_bash: echo hi\s+failed$/,
-		/^Tool denied\.\s+\d{1,2}:\d{2} [AP]M$/,
-	];
-	await expect(messages).toHaveText(expected, {useInnerText: true});
+	const checkConversation = async () => {
+		await expect(conversation.locator(':scope > li')).toHaveText(
+			[
+				/fixture conversation$/,
+				/^Worked for /,
+				/^Tool denied\.\s+\d{1,2}:\d{2} [AP]M$/,
+			],
+			{useInnerText: true},
+		);
+		const work = conversation.locator('.stream-work');
+		const summary = work.locator('details > summary').first();
+		const tool = work.locator('.gate-message-tool');
+		await expect(tool).toBeHidden();
+		await summary.click();
+		await expect(work.getByText('Working on it.', {exact: true})).toBeVisible();
+		await expect(tool.locator('.stream-tool-name')).toHaveText(
+			'execute_bash: echo hi',
+		);
+		await expect(tool.getByText('failed', {exact: true})).toBeVisible();
+		await expect(work.locator('.stream-message-actions')).toHaveCount(0);
+		await summary.click();
+		await expect(tool).toBeHidden();
+	};
+	await checkConversation();
 	const before = await conversation.innerText();
 	await page.evaluate(async projectId => {
 		await (window as unknown as {desktop: DesktopApi}).desktop.stopProject({
@@ -444,7 +459,7 @@ test('ordinary reopen preserves the existing conversation when no replay is prod
 		});
 	}, projectId);
 	await open();
-	await expect(messages).toHaveText(expected, {useInnerText: true});
+	await checkConversation();
 	await expect(conversation).toHaveText(before, {useInnerText: true});
 });
 
