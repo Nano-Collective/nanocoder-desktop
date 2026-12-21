@@ -23,6 +23,13 @@ async function findFolderCommand(page: Page) {
 	return {palette, search};
 }
 
+// The sidebar entry for picking a project folder once the workspace is shown.
+export function openProjectFolderButton(page: Page) {
+	return page
+		.getByRole('region', {name: 'projects'})
+		.getByRole('button', {name: 'Open a project folder', exact: true});
+}
+
 // Starts the open-folder command from the header palette and waits for the palette to close.
 // The welcome button exists only before a thread is open, so the palette is the entry in a thread.
 export async function startFolderFromPalette(page: Page): Promise<void> {

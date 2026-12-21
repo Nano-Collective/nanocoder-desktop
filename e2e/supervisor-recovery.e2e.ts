@@ -19,7 +19,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import type {ProjectEvent} from '@/shared/ipc';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openFolderFromPalette} from './qa/open-folder';
+import {openFolderFromPalette, openProjectFolderButton} from './qa/open-folder';
 import {openRuntimeSettings, runtimePanel} from './qa/runtime-settings';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
@@ -78,15 +78,18 @@ async function open(mode = 'ok'): Promise<string> {
 	await expect(
 		page.getByRole('textbox', {name: 'message', exact: true}),
 	).toBeEnabled();
-	return page.evaluate(() => {
+	return page.evaluate(folder => {
 		const events = (window as unknown as {recoveryEvents: ProjectEvent[]})
 			.recoveryEvents;
-		const event = events.find(
-			event => event.type === 'supervisor' && event.state.status === 'ready',
+		const event = events.findLast(
+			event =>
+				event.type === 'supervisor' &&
+				event.state.status === 'ready' &&
+				event.state.agent?.root === folder,
 		);
 		if (!event) throw new Error('Missing ready state');
 		return event.projectId;
-	});
+	}, root);
 }
 
 for (const theme of ['dark', 'light'] as const) {
@@ -492,7 +495,7 @@ for (const {failure, action} of [
 				.getByRole('button', {name: /add project folder/})
 				.click();
 		} else {
-			await page.getByRole('button', {name: action, exact: true}).click();
+			await openProjectFolderButton(page).click();
 		}
 		const declined = failure === 'untrusted';
 		const recovery = page
@@ -857,7 +860,7 @@ test('startup shows one compact status above the draft until Nanocoder connects'
 		page.getByRole('button', {name: 'send', exact: true}),
 	).toBeDisabled();
 	const indicator = await status.boundingBox();
-	const project = await page.locator('.composer-project').boundingBox();
+	const project = await page.locator('.composer-surface').boundingBox();
 	if (!indicator || !project)
 		throw new Error('Missing startup indicator or draft header');
 	expect(indicator.height).toBeLessThanOrEqual(24);

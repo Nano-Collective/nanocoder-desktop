@@ -18,6 +18,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {choose, expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 import {visibleTextContrast} from './qa/ui-contrast';
 
 const LOGO = path.resolve(
@@ -103,7 +104,7 @@ async function expectReadableInBothThemes(page: Page) {
 }
 
 const workspace = (page: Page) =>
-	page.getByRole('heading', {name: 'Open a workspace', exact: true});
+	page.getByRole('heading', {name: 'What should we work on?', exact: true});
 const progress = (page: Page) =>
 	page.getByRole('progressbar', {name: 'setup progress'});
 
@@ -274,7 +275,7 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 			filePaths: [root],
 		})) as typeof dialog.showOpenDialog;
 	}, folder);
-	await again.page.getByRole('button', {name: 'open a project folder'}).click();
+	await openProjectFolderButton(again.page).click();
 	await expect(
 		again.page.getByRole('textbox', {name: 'message', exact: true}),
 	).toBeEnabled();

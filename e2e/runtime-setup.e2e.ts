@@ -16,6 +16,7 @@ import {
 } from '@playwright/test';
 import {childEnv} from '@/main/nanocoder/launch';
 import {electron} from './qa/electron';
+import {openProjectFolderButton} from './qa/open-folder';
 import {runtimePanel} from './qa/runtime-settings';
 
 const work = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-e2e-')));
@@ -125,9 +126,7 @@ test('a missing runtime offers its setup step on every project entry point, and 
 	).toHaveCount(0);
 	await page.keyboard.press('Escape');
 	await expect(panel).toBeHidden();
-	await expect(
-		welcome.getByRole('button', {name: 'open a project folder'}),
-	).toBeEnabled();
+	await expect(openProjectFolderButton(page)).toBeEnabled();
 	await expect(setup).toHaveCount(0);
 	await expect(rail.getByRole('alert')).toHaveCount(0);
 });

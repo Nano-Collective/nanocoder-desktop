@@ -17,6 +17,7 @@ import {
 import {expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 import {openRuntimeSettings} from './qa/runtime-settings';
 
 let work: string;
@@ -62,7 +63,7 @@ test.beforeEach(async ({}, testInfo) => {
 			filePaths: [root],
 		})) as typeof dialog.showOpenDialog;
 	}, root);
-	await page.getByRole('button', {name: 'open a project folder'}).click();
+	await openProjectFolderButton(page).click();
 	await expect(message()).toBeEnabled();
 });
 
