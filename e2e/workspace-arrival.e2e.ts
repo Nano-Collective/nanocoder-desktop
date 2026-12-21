@@ -45,10 +45,11 @@ test.beforeEach(async ({}, testInfo) => {
 			bin: {nanocoder: 'dist/cli.js'},
 		}),
 	);
-	writeFileSync(
-		path.join(root, '.fake-nanocoder'),
-		testInfo.title.includes('no provider') ? 'wizard-empty' : 'start-models',
-	);
+	const scenario = testInfo.title.includes('no provider')
+		? 'wizard-empty'
+		: 'start-models';
+	writeFileSync(path.join(root, '.fake-nanocoder'), scenario);
+	writeFileSync(path.join(path.dirname(cli), '.fake-nanocoder'), scenario);
 	copyFileSync(
 		'source/main/nanocoder/fixtures/fake-control-nanocoder.mjs',
 		cli,
@@ -495,10 +496,18 @@ test('archived standalone threads can be viewed and unarchived from the Threads 
 		0,
 	);
 
+	// Switching to a folder when only archived standalone threads remain keeps the archive trigger reachable.
+	await openProjectFolderButton(page).click();
+	await expect(message()).toBeEnabled();
+	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
+	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
+		0,
+	);
 	const archiveTrigger = page.getByRole('button', {
 		name: 'Archived standalone threads',
 		exact: true,
 	});
+	await expect(archiveTrigger).toBeVisible();
 	await archiveTrigger.click();
 	const archivePage = page.getByRole('region', {
 		name: 'archived threads',
@@ -511,6 +520,7 @@ test('archived standalone threads can be viewed and unarchived from the Threads 
 	await archivePage.getByRole('button', {name: 'Back to conversation'}).click();
 	await expect(archivePage).toHaveCount(0);
 	await expect(archiveTrigger).toBeFocused();
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
 	await expect(page.locator('.standalone-section .threads-count')).toHaveText(
 		'1',
 	);
@@ -519,4 +529,40 @@ test('archived standalone threads can be viewed and unarchived from the Threads 
 			hasText: 'standalone archive check',
 		}),
 	).toBeVisible();
+});
+
+test('standalone arrival with no provider shows the provider strip and hands focus to the draft after adding one', async () => {
+	await app.evaluate(({dialog}) => {
+		dialog.showMessageBox = (async options => ({
+			response: JSON.stringify(options).includes('count towards usage') ? 1 : 0,
+			checkboxChecked: false,
+		})) as typeof dialog.showMessageBox;
+	});
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(strip()).toBeVisible();
+	await expect(
+		page.getByRole('button', {name: '+ Add provider', exact: true}),
+	).toBeVisible();
+
+	await strip().click();
+	const setup = page.getByRole('dialog', {name: 'Add provider'});
+	await expect(setup).toBeVisible();
+	await setup.getByRole('button', {name: 'OpenAI'}).click();
+	const key = setup.getByLabel('API key');
+	await key.fill('sample-password');
+	await key.press('Enter');
+	await expect(setup.getByRole('status')).toContainText(
+		'ready with first-default',
+	);
+	await setup.getByRole('button', {name: 'Done'}).click();
+	await expect(setup).toHaveCount(0);
+	await expect(strip()).toHaveCount(0);
+	await expect(message()).toBeFocused();
+	await expectValue(
+		page.getByRole('combobox', {
+			name: 'provider for this standalone thread',
+			exact: true,
+		}),
+		'OpenAI',
+	);
 });

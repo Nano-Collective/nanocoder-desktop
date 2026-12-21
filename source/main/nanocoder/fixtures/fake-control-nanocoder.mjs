@@ -1,10 +1,18 @@
 import {appendFileSync, existsSync, readFileSync, watch} from 'node:fs';
+import path from 'node:path';
 import {createInterface} from 'node:readline';
 
 let scenario = '';
 try {
 	scenario = readFileSync('.fake-nanocoder', 'utf8').trim();
-} catch {}
+} catch {
+	try {
+		scenario = readFileSync(
+			path.join(import.meta.dirname, '.fake-nanocoder'),
+			'utf8',
+		).trim();
+	} catch {}
+}
 const wizard = scenario === 'wizard' || scenario === 'wizard-empty';
 // Like Nanocoder with graphical setup and no provider configured yet.
 const noProviders = scenario === 'wizard-empty';
