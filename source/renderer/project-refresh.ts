@@ -86,6 +86,25 @@ export function isScopeReady(input: {
 	);
 }
 
+// Same-project openProject is only a no-op when the active project is already trusted, available and ready.
+export function shouldConfirmProjectSwitch(input: {
+	activeProjectId: string | null;
+	targetProjectId: string;
+	relocate: boolean;
+	activeProject: ProjectInfo | undefined;
+	processStatus: SupervisorState['status'] | null;
+	connecting: boolean;
+}): boolean {
+	if (input.relocate) return input.targetProjectId === input.activeProjectId;
+	if (input.targetProjectId !== input.activeProjectId) return true;
+	return !(
+		input.activeProject?.trusted === true &&
+		input.activeProject.availability === 'available' &&
+		input.processStatus === 'ready' &&
+		!input.connecting
+	);
+}
+
 // Suppresses the welcome screen only while initial metadata or an active standalone arrival is in flight.
 export function isArrivingStandalone(input: {
 	infoLoaded: boolean;

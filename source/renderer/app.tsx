@@ -80,6 +80,7 @@ import {
 	isScopeReady,
 	readNanocoderRuntime,
 	resolveActiveProject,
+	shouldConfirmProjectSwitch,
 	supportsStandaloneAutoArrival,
 } from '@/renderer/project-refresh';
 import {extractPromptHistory} from '@/renderer/prompt-history';
@@ -447,7 +448,17 @@ export function App() {
 			(projectTrusted && tabs.tabs.includes('files') && inspectorOpen),
 	);
 	beforeProjectSwitch.current = (targetId, relocate = false) => {
-		if (relocate ? targetId !== projectId : targetId === projectId) return true;
+		if (
+			!shouldConfirmProjectSwitch({
+				activeProjectId: projectId,
+				targetProjectId: targetId,
+				relocate,
+				activeProject: currentProject,
+				processStatus: processState?.status ?? null,
+				connecting,
+			})
+		)
+			return true;
 		if (!files.confirmDiscard()) return false;
 		for (const guard of editorGuards.current.values()) {
 			if (!guard.confirm()) return false;

@@ -571,6 +571,97 @@ test('FILE-13 unsent side-chat drafts ask before switching workspaces or relocat
 	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
 });
 
+test('FILE-13 declining a same-project reopen after an ACP stop preserves unsaved edits and side-chat drafts', async () => {
+	await start();
+	await openFiles();
+	await item('README.md').click();
+	const preview = page.getByRole('region', {name: 'preview of README.md'});
+	const editor = preview.locator('.cm-content');
+	await expect(editor).toBeVisible();
+	await editor.click();
+	await editor.press('End');
+	await page.keyboard.type('unsaved reopen edit');
+	await expect(page.getByRole('button', {name: 'save file'})).toBeVisible();
+
+	await page.evaluate(() => {
+		const state = window as unknown as {
+			confirmPrompts: string[];
+			confirmAnswer: boolean;
+		};
+		state.confirmPrompts = [];
+		state.confirmAnswer = false;
+		window.confirm = (message?: string) => {
+			state.confirmPrompts.push(String(message ?? ''));
+			return state.confirmAnswer;
+		};
+	});
+	const prompts = () =>
+		page.evaluate(
+			() => (window as unknown as {confirmPrompts: string[]}).confirmPrompts,
+		);
+
+	await app.evaluate(({dialog}, folder) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [folder],
+		})) as typeof dialog.showOpenDialog;
+	}, project);
+
+	const addFolder = page.getByRole('button', {
+		name: 'Add a project folder',
+		exact: true,
+	});
+	// While the active project is already ready, re-selecting it is a no-op with no prompt.
+	await addFolder.click();
+	await expect(
+		page.getByRole('status', {name: 'project trust feedback'}),
+	).toContainText('project ready: project');
+	expect(await prompts()).toEqual([]);
+	await expect(editor).toContainText('unsaved reopen edit');
+
+	// Stop the active project's ACP process so reopening triggers a trust-clearing probe.
+	const projectId = await page.evaluate(async () => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		const listed = await desktop.listProjects({});
+		if (!listed.ok || !listed.value[0])
+			throw new Error('expected active project');
+		await desktop.stopProject({projectId: listed.value[0].id});
+		return listed.value[0].id;
+	});
+	await expect(
+		page.getByRole('button', {name: 'Reconnect', exact: true}),
+	).toBeVisible();
+
+	// Declining the same-project reopen keeps trust intact and preserves the unsaved file edit.
+	await addFolder.click();
+	await expect.poll(async () => (await prompts()).length).toBe(1);
+	expect((await prompts())[0]).toContain('README.md');
+	await expect(editor).toContainText('unsaved reopen edit');
+	const afterEditRefusal = await page.evaluate(async id => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		const listed = await desktop.listProjects({});
+		return listed.ok
+			? listed.value.find(item => item.id === id)?.trusted
+			: null;
+	}, projectId);
+	expect(afterEditRefusal).toBe(true);
+
+	// Save the file, open a side chat with an unsent draft, and verify declining the same-project reopen protects it too.
+	await page.getByRole('button', {name: 'save file'}).click();
+	await expect(page.getByRole('button', {name: 'save file'})).toHaveCount(0);
+	await page.getByRole('button', {name: 'New tab', exact: true}).click();
+	await page.locator('.launch-actions').getByText('Side chat').click();
+	const sideInput = page
+		.locator('.side-chat')
+		.getByRole('textbox', {name: 'Side chat message'});
+	await sideInput.fill('unsent side reopen draft');
+
+	await addFolder.click();
+	await expect.poll(async () => (await prompts()).length).toBe(2);
+	expect((await prompts())[1]).toContain('Side chat 1');
+	await expect(sideInput).toHaveValue('unsent side reopen draft');
+});
+
 test('SP-07 FILE-11 the tree is fully operable from the keyboard with tree semantics', async () => {
 	await start();
 	await openFiles();

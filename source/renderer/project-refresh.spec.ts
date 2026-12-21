@@ -6,6 +6,7 @@ import {
 	readRecentProjects,
 	resolveActiveProject,
 	restoredProject,
+	shouldConfirmProjectSwitch,
 	subscribeProjectRefresh,
 	supportsStandaloneAutoArrival,
 } from '@/renderer/project-refresh';
@@ -588,4 +589,95 @@ test('a rejected runtime lookup becomes a retryable failure until a later check 
 	const recovered = await readNanocoderRuntime(desktop);
 	t.true(recovered.ok);
 	if (recovered.ok) t.is(recovered.value.version, '1.32.0');
+});
+
+test('FILE-13 reopening the active project asks to confirm unsaved work whenever it is not already ready', t => {
+	const trustedProject: ProjectInfo = {...project, trusted: true};
+	const otherId = '33333333-3333-4333-8333-333333333333';
+
+	// Already-ready active project re-activation is a no-op in main, so no discard prompt.
+	t.false(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: trustedProject.id,
+			relocate: false,
+			activeProject: trustedProject,
+			processStatus: 'ready',
+			connecting: false,
+		}),
+	);
+
+	// Reopening the active project after an ACP stop/failure or while untrusted/connecting must confirm.
+	t.true(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: trustedProject.id,
+			relocate: false,
+			activeProject: trustedProject,
+			processStatus: 'failed',
+			connecting: false,
+		}),
+	);
+	t.true(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: trustedProject.id,
+			relocate: false,
+			activeProject: trustedProject,
+			processStatus: 'stopped',
+			connecting: false,
+		}),
+	);
+	t.true(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: trustedProject.id,
+			relocate: false,
+			activeProject: {...trustedProject, trusted: false},
+			processStatus: 'ready',
+			connecting: false,
+		}),
+	);
+	t.true(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: trustedProject.id,
+			relocate: false,
+			activeProject: trustedProject,
+			processStatus: 'ready',
+			connecting: true,
+		}),
+	);
+
+	// Switching to another project or relocating the active project always confirms; relocating another project does not.
+	t.true(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: otherId,
+			relocate: false,
+			activeProject: trustedProject,
+			processStatus: 'ready',
+			connecting: false,
+		}),
+	);
+	t.true(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: trustedProject.id,
+			relocate: true,
+			activeProject: trustedProject,
+			processStatus: 'ready',
+			connecting: false,
+		}),
+	);
+	t.false(
+		shouldConfirmProjectSwitch({
+			activeProjectId: trustedProject.id,
+			targetProjectId: otherId,
+			relocate: true,
+			activeProject: trustedProject,
+			processStatus: 'ready',
+			connecting: false,
+		}),
+	);
 });
