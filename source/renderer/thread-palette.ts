@@ -5,6 +5,7 @@ import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 interface ThreadControls {
 	projectId: string | null;
 	projectName?: string;
+	standalone?: boolean;
 	newShortcut?: string;
 	thread: ThreadInfo | null;
 	pending: boolean;
@@ -17,6 +18,7 @@ interface ThreadControls {
 
 export function importPalette(controls: {
 	ready: boolean;
+	disabledReason?: string;
 	onImport(): void;
 }): PaletteAction[] {
 	return [
@@ -27,7 +29,8 @@ export function importPalette(controls: {
 			keywords: 'resume history saved metadata',
 			disabledReason: controls.ready
 				? undefined
-				: 'select a project and wait for Nanocoder to be ready',
+				: (controls.disabledReason ??
+					'select a project and wait for Nanocoder to be ready'),
 			run: controls.onImport,
 		},
 	];
@@ -110,9 +113,11 @@ export function threadPalette(controls: ThreadControls): PaletteAction[] {
 	return [
 		{
 			id: 'thread-new',
-			label: controls.projectName
-				? `new thread in ${controls.projectName}`
-				: 'new thread',
+			label: controls.standalone
+				? 'new standalone thread'
+				: controls.projectName
+					? `new thread in ${controls.projectName}`
+					: 'new thread',
 			icon: 'newThread',
 			keywords: 'new chat session',
 			shortcut: controls.newShortcut,

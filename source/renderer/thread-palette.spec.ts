@@ -141,6 +141,18 @@ test('import saved sessions moves to the rail list only when it is shown (E-11)'
 	t.truthy(waiting?.disabledReason);
 	t.false(runAction(waiting));
 	t.is(imports, 1);
+	const [standalone] = importPalette({
+		ready: false,
+		disabledReason: 'open a project folder to import saved sessions',
+		onImport: () => imports++,
+	});
+	t.is(
+		standalone?.disabledReason,
+		'open a project folder to import saved sessions',
+	);
+	t.false(runAction(standalone));
+	const standaloneActions = fixture({standalone: true}).actions;
+	t.is(standaloneActions[0]?.label, 'new standalone thread');
 });
 
 test('rename receives only the thread id, never palette focus or thread authority', t => {

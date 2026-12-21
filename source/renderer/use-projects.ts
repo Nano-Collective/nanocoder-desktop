@@ -81,13 +81,15 @@ export function useProjects(onOpened?: () => void) {
 				onOpened?.();
 				after?.();
 			}
-			report({
-				status: 'ready',
-				message:
-					result.value.project.scope === 'standalone'
-						? 'standalone threads ready'
-						: `project ready: ${result.value.project.displayName}`,
-			});
+			if (!quiet) {
+				report({
+					status: 'ready',
+					message:
+						result.value.project.scope === 'standalone'
+							? 'standalone threads ready'
+							: `project ready: ${result.value.project.displayName}`,
+				});
+			}
 		} else if (result.value.status === 'untrusted') {
 			report({
 				status: 'untrusted',
@@ -140,6 +142,10 @@ export function useProjects(onOpened?: () => void) {
 		},
 		onOpen: (id: string, after?: () => void) => {
 			void run(() => open(id, false, after));
+		},
+		onArriveStandalone: () => {
+			if (!standalone) return;
+			void run(() => open(standalone.id, true));
 		},
 		onStandalone: (after?: (projectId: string) => void) => {
 			void run(async () => {

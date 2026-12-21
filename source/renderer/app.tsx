@@ -73,6 +73,7 @@ import {controlsForThread} from '@/renderer/project-controls';
 import {projectPalette} from '@/renderer/project-palette';
 import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
+import {shortRoot} from '@/renderer/recency';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
 	blockedSendReason,
@@ -224,6 +225,12 @@ export function App() {
 	);
 	const selectedProject = useRef<string | null>(null);
 	const projectId = attemptedProjectId ?? projectControls.activeProjectId;
+	const currentProject =
+		projectControls.standalone?.id === projectId
+			? projectControls.standalone
+			: projectControls.projects.find(project => project.id === projectId);
+	const isStandalone = currentProject?.scope === 'standalone';
+	const folderProjectId = isStandalone ? null : projectId;
 	const activeProjectRef = useRef<string | null>(projectId);
 	activeProjectRef.current = projectId;
 	const workspaceSettings = useSettings();
@@ -233,7 +240,7 @@ export function App() {
 		workspaceSettings.settings.theme,
 		workspaceSettings.loaded,
 	);
-	const terminal = useTerminal(projectId);
+	const terminal = useTerminal(folderProjectId);
 	const branches = useThreadBranches(projectId);
 
 	const selected = supervisors[projectId ?? ''];
@@ -242,8 +249,9 @@ export function App() {
 	const undoThreadAction = controls.undo;
 	const {workspace, conversation} = controls;
 	const sessionImports = useSessionImports(
-		projectId,
-		processState?.status === 'ready' &&
+		folderProjectId,
+		!isStandalone &&
+			processState?.status === 'ready' &&
 			processState.gates?.features.list.enabled === true,
 		workspace.threads,
 	);
@@ -349,9 +357,10 @@ export function App() {
 			processState.gates?.features.startModels.enabled === true &&
 			thread?.nanocoderSessionId === null,
 	);
-	const currentProject = projectControls.projects.find(
-		project => project.id === projectId,
-	);
+	const projectTrusted = currentProject?.trusted === true && !isStandalone;
+	const activeDefaultMode = isStandalone
+		? workspaceSettings.settings.defaultMode
+		: currentProject?.defaultMode;
 	const configUncertain =
 		modelControls.controls?.modelGate.reason === CONFIG_UNCERTAINTY_REASON;
 	const [tabs, setTabs] = useState<TabState>({tabs: [], active: null});
@@ -389,31 +398,29 @@ export function App() {
 			switched.state.active ?? switched.state.tabs.at(-1) ?? 'new';
 		setTabs(switched.state);
 	}
-	const browserTabOpen = isBrowserTab(inspector) && projectId !== null;
+	const browserTabOpen = isBrowserTab(inspector) && folderProjectId !== null;
 	const filesTabOpen =
 		(inspector === 'files' || inspector === 'review') &&
-		projectId !== null &&
+		folderProjectId !== null &&
 		!projectControls.pending &&
-		currentProject?.trusted === true;
-	const terminalOpen = inspector === 'terminal' && projectId !== null;
+		projectTrusted;
+	const terminalOpen = inspector === 'terminal' && folderProjectId !== null;
 	const keepTerminal =
-		terminal.snapshot?.status === 'running' && currentProject?.trusted === true;
+		terminal.snapshot?.status === 'running' && projectTrusted;
 	const extraOpen =
 		inspector !== null &&
 		!isTool(inspector) &&
-		!!projectId &&
-		(inspector === 'new' || !!currentProject?.trusted);
+		!!folderProjectId &&
+		(inspector === 'new' || projectTrusted);
 	const inspectorOpen =
 		browserTabOpen || filesTabOpen || terminalOpen || extraOpen;
 	const files = useFiles(
-		projectId,
+		folderProjectId,
 		filesTabOpen ||
-			(!!currentProject?.trusted &&
-				tabs.tabs.includes('files') &&
-				inspectorOpen),
+			(projectTrusted && tabs.tabs.includes('files') && inspectorOpen),
 	);
 	const reviewPanel = useReview(
-		projectId,
+		folderProjectId,
 		filesTabOpen,
 		inspector === 'review',
 	);
@@ -428,7 +435,7 @@ export function App() {
 		if (panelFull) setPanelFull(false);
 		if (takeover && inspectorOpen) setInspector(null);
 	};
-	const browser = useBrowser(projectId, {
+	const browser = useBrowser(folderProjectId, {
 		settings: workspaceSettings.settings,
 		updateSettings: workspaceSettings.update,
 	});
@@ -643,6 +650,7 @@ export function App() {
 		opener: HTMLElement | null;
 	} | null>(null);
 	const openFileSearch = () => {
+		if (isStandalone) return;
 		if (document.activeElement !== searchInput.current)
 			setSearchReturn({panel: inspector, opener: focusedElement()});
 		setInspector('files');
@@ -664,7 +672,7 @@ export function App() {
 		const allowed = canTriggerFilePicker({
 			modalOpen: modalOpen || dialogOpen,
 			inTerminal: detectFindFocusContext(event.target).inTerminal,
-			hasTrustedProject: Boolean(projectId && currentProject?.trusted),
+			hasTrustedProject: Boolean(folderProjectId && projectTrusted),
 		});
 		if (!allowed) return false;
 		openFileSearch();
@@ -675,6 +683,13 @@ export function App() {
 		++fileOpenToken.current;
 		setSearchReturn(null);
 	}, [projectId]);
+	const allSearchProjects = useMemo(
+		() =>
+			projectControls.standalone
+				? [projectControls.standalone, ...projectControls.projects]
+				: projectControls.projects,
+		[projectControls.projects, projectControls.standalone],
+	);
 	// What is happening in other projects, kept apart from the one in view (CHAT-22).
 	const activity = useProjectActivity(id => {
 		if (id !== selectedProject.current) projectControls.onOpen(id);
@@ -683,8 +698,8 @@ export function App() {
 	const comparison = useComparison();
 	const localTasks = useLocalTasks(projectControls.projects, activity);
 	const background = useMemo(
-		() => backgroundItems(activity, projectControls.projects, projectId),
-		[activity, projectControls.projects, projectId],
+		() => backgroundItems(activity, allSearchProjects, projectId),
+		[activity, allSearchProjects, projectId],
 	);
 	useBackgroundAnnouncements(background, message =>
 		overlays.current?.notify(message),
@@ -939,6 +954,44 @@ export function App() {
 	useEffect(() => {
 		if (resolvedCli && runtimeFailed) checkRuntime();
 	}, [resolvedCli, runtimeFailed, checkRuntime]);
+	const autoArrived = useRef(false);
+	useEffect(() => {
+		if (
+			autoArrived.current ||
+			!runtime?.ok ||
+			!info ||
+			info.recoveredDatabase ||
+			!projectControls.loaded ||
+			projectControls.pending ||
+			connecting ||
+			projectId !== null ||
+			projectControls.projects.length > 0 ||
+			!projectControls.standalone
+		)
+			return;
+		autoArrived.current = true;
+		projectControls.onArriveStandalone();
+	}, [
+		connecting,
+		info,
+		projectControls.loaded,
+		projectControls.onArriveStandalone,
+		projectControls.pending,
+		projectControls.projects.length,
+		projectControls.standalone,
+		projectId,
+		runtime?.ok,
+	]);
+	const arrivingStandalone = Boolean(
+		!projectId &&
+			runtime?.ok &&
+			info &&
+			!info.recoveredDatabase &&
+			projectControls.projects.length === 0 &&
+			(!projectControls.loaded ||
+				(projectControls.standalone !== null &&
+					(!autoArrived.current || projectControls.pending))),
+	);
 	const connect = async () => {
 		setConnecting(true);
 		setOpened(null);
@@ -1044,17 +1097,18 @@ export function App() {
 	};
 	const showPanel = useCallback(
 		(tab: WorkbenchTab) => {
+			if (isStandalone) return false;
 			setSearchReturn(null);
 			return setInspector(tab);
 		},
-		[setInspector],
+		[isStandalone, setInspector],
 	);
 	const {open: openBrowserAddress} = browser;
 	const {openInProject: openReviewFile} = reviewPanel;
 	const {openInProject: openFilePreview} = files;
-	const projectTrusted = currentProject?.trusted === true;
 	const openInBrowser = useCallback(
 		(url: string) => {
+			if (isStandalone) return;
 			const state = currentTabs.current;
 			const target =
 				state.active === 'new'
@@ -1070,12 +1124,18 @@ export function App() {
 			);
 			void openBrowserAddress(url);
 		},
-		[browserOpen, browser.controller, openBrowserAddress, showPanel],
+		[
+			browserOpen,
+			browser.controller,
+			isStandalone,
+			openBrowserAddress,
+			showPanel,
+		],
 	);
 	const openProjectFile = useCallback(
 		(location: ProjectFileLocation) => {
-			if (!projectId || !projectTrusted) return;
-			const targetProject = projectId;
+			if (!folderProjectId || !projectTrusted) return;
+			const targetProject = folderProjectId;
 			const token = ++fileOpenToken.current;
 			void window.desktop.review
 				.status({projectId: targetProject})
@@ -1106,13 +1166,19 @@ export function App() {
 						openFilePreview(targetProject, location.path, location.line);
 				});
 		},
-		[projectId, projectTrusted, openReviewFile, openFilePreview, showPanel],
+		[
+			folderProjectId,
+			projectTrusted,
+			openReviewFile,
+			openFilePreview,
+			showPanel,
+		],
 	);
 	const openFromFilePicker = (filePath: string) => {
 		setSearchReturn(null);
-		if (!projectId || !currentProject?.trusted) return;
+		if (!folderProjectId || !projectTrusted) return;
 		++fileOpenToken.current;
-		files.openInProject(projectId, filePath);
+		files.openInProject(folderProjectId, filePath);
 		requestAnimationFrame(() =>
 			document
 				.querySelector<HTMLElement>('#workbench-panel-files .file-preview')
@@ -1128,18 +1194,20 @@ export function App() {
 		return result.ok ? null : (result.error?.message ?? 'the request failed');
 	};
 	const openInEditor = (path: string, line?: number) =>
-		projectId
+		folderProjectId
 			? editorFailure(
 					window.desktop.files.openInEditor({
-						projectId,
+						projectId: folderProjectId,
 						path,
 						...(line ? {line} : {}),
 					}),
 				)
 			: Promise.resolve('open a project first');
 	const reveal = (path: string) =>
-		projectId
-			? editorFailure(window.desktop.files.reveal({projectId, path}))
+		folderProjectId
+			? editorFailure(
+					window.desktop.files.reveal({projectId: folderProjectId, path}),
+				)
 			: Promise.resolve('open a project first');
 	const showChat = () => {
 		revealChat();
@@ -1268,7 +1336,7 @@ export function App() {
 			reuse &&
 			thread.nanocoderSessionId &&
 			thread.title === 'new thread' &&
-			thread.mode === currentProject?.defaultMode
+			thread.mode === activeDefaultMode
 		) {
 			composerInput.current?.focus();
 			return;
@@ -1279,7 +1347,7 @@ export function App() {
 					row =>
 						row.projectId === projectId &&
 						row.id !== thread?.id &&
-						untouchedThread(row, currentProject?.defaultMode) &&
+						untouchedThread(row, activeDefaultMode) &&
 						!controls.readDraft(projectId, row.id).text,
 				)?.id;
 		const request = {};
@@ -1304,7 +1372,7 @@ export function App() {
 			setLoadingAllThreads(false);
 			return;
 		}
-		const others = projectControls.projects.filter(
+		const others = allSearchProjects.filter(
 			project => project.id !== projectId,
 		);
 		if (others.length === 0) {
@@ -1342,7 +1410,7 @@ export function App() {
 			openPaletteThread(threadId);
 			return;
 		}
-		const target = projectControls.projects.find(
+		const target = allSearchProjects.find(
 			project => project.id === targetProjectId,
 		);
 		if (!target || target.availability !== 'available') return;
@@ -1858,7 +1926,7 @@ export function App() {
 			onUpdateSettings: async patch =>
 				(await workspaceSettings.update(patch)).ok,
 			browser: {
-				projectId,
+				projectId: folderProjectId,
 				setProfile: onBrowserSetProfile,
 				createProfile: browser.createProfile,
 				deleteProfile: onBrowserDeleteProfile,
@@ -1934,9 +2002,7 @@ export function App() {
 				)
 			}
 			threadScopeProjectName={currentProject?.displayName}
-			canSearchAllProjects={
-				Boolean(projectId) && projectControls.projects.length > 1
-			}
+			canSearchAllProjects={Boolean(projectId) && allSearchProjects.length > 1}
 			loadingAllThreads={loadingAllThreads}
 			onThreadSearchScopeChange={onThreadSearchScopeChange}
 			threads={threadSearchPalette({
@@ -1947,7 +2013,7 @@ export function App() {
 				onOpen: openPaletteThread,
 			})}
 			allThreads={allProjectsThreadSearchPalette({
-				projects: projectControls.projects,
+				projects: allSearchProjects,
 				threads: [
 					...workspace.threads,
 					...allProjectThreads.filter(row => row.projectId !== projectId),
@@ -1961,6 +2027,7 @@ export function App() {
 				...threadPalette({
 					projectId,
 					projectName: currentProject?.displayName,
+					standalone: isStandalone,
 					newShortcut,
 					thread,
 					pending,
@@ -1972,8 +2039,33 @@ export function App() {
 					onRename,
 					onArchive,
 				}),
+				...(!isStandalone && projectControls.standalone
+					? [
+							{
+								id: 'new-standalone-thread',
+								label: 'new standalone thread',
+								icon: 'newThread' as const,
+								keywords: 'standalone quick chat without folder',
+								disabledReason:
+									connecting || projectControls.pending
+										? 'another project request or native dialog is pending'
+										: !runtime?.ok
+											? 'Nanocoder runtime is not available'
+											: undefined,
+								run: () => {
+									setCollapsedProject(null);
+									projectControls.onStandalone(id => {
+										setDestination({projectId: id, action: 'new'});
+									});
+								},
+							},
+						]
+					: []),
 				...importPalette({
-					ready: sessionImports.ready,
+					ready: !isStandalone && sessionImports.ready,
+					disabledReason: isStandalone
+						? 'open a project folder to import saved sessions'
+						: undefined,
 					onImport: () => openImportPage(paletteTrigger.current),
 				}),
 				{
@@ -1982,8 +2074,9 @@ export function App() {
 					icon: 'file',
 					shortcut: formatKeyboardChord('Mod+P', mac),
 					keywords: 'open quick file search path preview',
-					disabledReason:
-						projectId && currentProject?.trusted
+					disabledReason: isStandalone
+						? 'open a project folder to browse files'
+						: folderProjectId && projectTrusted
 							? undefined
 							: 'open a trusted project first',
 					run: openFileSearch,
@@ -2000,8 +2093,11 @@ export function App() {
 						tab === 'files'
 							? 'browse tree folder preview'
 							: 'git diff changes staged unstaged comment',
-					disabledReason:
-						projectId && currentProject?.trusted
+					disabledReason: isStandalone
+						? tab === 'files'
+							? 'open a project folder to browse files'
+							: 'open a project folder to review changes'
+						: folderProjectId && projectTrusted
 							? undefined
 							: 'open a trusted project first',
 					run: () => togglePanel(tab),
@@ -2014,7 +2110,11 @@ export function App() {
 					icon: 'browser',
 					shortcut: formatKeyboardChord(keyboardBindings.browser, mac),
 					keywords: 'preview localhost web page url address',
-					disabledReason: projectId ? undefined : 'open a project first',
+					disabledReason: isStandalone
+						? 'open a project folder to use the in-app browser'
+						: folderProjectId
+							? undefined
+							: 'open a project first',
 					run: () => togglePanel('browser'),
 				},
 				{
@@ -2053,7 +2153,11 @@ export function App() {
 					icon: 'terminal',
 					shortcut: terminalShortcut,
 					keywords: 'shell pty',
-					disabledReason: projectId ? undefined : 'open a project first',
+					disabledReason: isStandalone
+						? 'open a project folder to use the terminal'
+						: folderProjectId
+							? undefined
+							: 'open a project first',
 					run: toggleTerminal,
 				},
 				{
@@ -2087,6 +2191,9 @@ export function App() {
 						: importOpen
 							? 'saved sessions'
 							: thread?.title
+				}
+				threadScope={
+					isStandalone && readingChat && thread ? 'standalone' : undefined
 				}
 				onOpenThreadMenu={
 					readingChat && thread
@@ -2151,7 +2258,7 @@ export function App() {
 									}}
 								/>
 							)}
-						{projectId && (
+						{folderProjectId && (
 							<Button
 								ref={workbenchTrigger}
 								className="workspace-tool-button"
@@ -2178,13 +2285,13 @@ export function App() {
 					</>
 				}
 				workbench={
-					inspectorOpen ||
-					keepTerminal ||
-					(projectId &&
-						currentProject?.trusted &&
-						tabs.tabs.some(
-							id => id.startsWith('chat:') || id.startsWith('file:'),
-						))
+					folderProjectId &&
+					(inspectorOpen ||
+						keepTerminal ||
+						(projectTrusted &&
+							tabs.tabs.some(
+								id => id.startsWith('chat:') || id.startsWith('file:'),
+							)))
 						? {
 								hidden: !inspectorOpen,
 								title: terminalOpen
@@ -2330,7 +2437,8 @@ export function App() {
 					<>
 						<ProjectSwitch
 							tasks={
-								currentProject && (
+								currentProject &&
+								!isStandalone && (
 									<TaskCentre
 										key={currentProject.id + currentProject.canonicalRoot}
 										state={localTasks}
@@ -2377,6 +2485,21 @@ export function App() {
 									/>
 								)
 							}
+							standalone={projectControls.standalone}
+							standaloneCount={
+								isStandalone
+									? workspace.threads.filter(
+											row => row.archiveState === 'active',
+										).length
+									: undefined
+							}
+							onOpenStandalone={threadId => {
+								setCollapsedProject(null);
+								projectControls.onStandalone(id => {
+									if (threadId)
+										setDestination({projectId: id, action: threadId});
+								});
+							}}
 							hidden={projectControls.hidden}
 							onHide={projectControls.hide}
 							projects={projectControls.projects}
@@ -2484,7 +2607,7 @@ export function App() {
 							!recoveryInFailure &&
 							!startingAtInput &&
 							recoveryTools}
-						{!thread && readingChat && (
+						{!thread && readingChat && !arrivingStandalone && (
 							<WelcomePage
 								logoSrc={logoUrl}
 								projects={projectControls.projects}
@@ -2581,6 +2704,7 @@ export function App() {
 									/>
 								)}
 							<ConnectedComposer
+								standalone={isStandalone}
 								startupStatus={startingAtInput ? recoveryTools : undefined}
 								loadingConversation={loadingConversation}
 								onEditImage={
@@ -2592,11 +2716,58 @@ export function App() {
 									!attachReason && !sending ? reviewPicture : undefined
 								}
 								emptyThread={centredComposer}
-								onOpenFiles={() => showPanel('files')}
+								scope={
+									centredComposer && projectId
+										? {
+												value: projectId,
+												disabled: connecting || projectControls.pending,
+												options: [
+													...(projectControls.standalone
+														? [
+																{
+																	value: projectControls.standalone.id,
+																	label: 'Standalone',
+																},
+															]
+														: []),
+													...projectControls.projects
+														.filter(p => p.availability === 'available')
+														.map(p => ({
+															value: p.id,
+															label: p.displayName,
+															description: shortRoot(p.canonicalRoot),
+														})),
+												],
+												onChange: targetId => {
+													if (targetId === projectId) return;
+													setCollapsedProject(null);
+													if (targetId === projectControls.standalone?.id) {
+														projectControls.onStandalone(id => {
+															setDestination({projectId: id, action: 'new'});
+														});
+													} else {
+														projectControls.onOpen(targetId, () => {
+															setDestination({
+																projectId: targetId,
+																action: 'new',
+															});
+														});
+													}
+												},
+												onAddFolder: projectControls.onAdd,
+												addFolderReason: openFolderReason,
+											}
+										: undefined
+								}
+								onOpenFiles={
+									isStandalone ? undefined : () => showPanel('files')
+								}
 								filesDisabledReason={
-									projectId && currentProject?.trusted
-										? undefined
-										: 'open a trusted project first'
+									isStandalone
+										? (attachReason ?? undefined)
+										: folderProjectId && projectTrusted
+											? undefined
+											: 'open a trusted project first'
 								}
 								subscribeDraft={controls.subscribeDraft}
 								getDraft={controls.getDraft}
@@ -2631,7 +2802,7 @@ export function App() {
 								projectName={currentProject?.displayName ?? 'selected project'}
 								projectControls={composerControls}
 								mode={thread.mode}
-								defaultMode={currentProject?.defaultMode ?? 'normal'}
+								defaultMode={activeDefaultMode ?? 'normal'}
 								modePending={thread.nanocoderSessionId === null}
 								running={sending}
 								waitingForDecision={waitingForDecision}
@@ -2675,11 +2846,15 @@ export function App() {
 								onMode={mode => {
 									void controls.setMode(thread.id, mode);
 								}}
-								onDefault={mode => {
-									void modelControls.setDefault(mode).then(result => {
-										if (result) void projectControls.refresh();
-									});
-								}}
+								onDefault={
+									isStandalone
+										? undefined
+										: mode => {
+												void modelControls.setDefault(mode).then(result => {
+													if (result) void projectControls.refresh();
+												});
+											}
+								}
 								onConfig={(id, value) => {
 									if (startModels.controls)
 										void startModels.setConfig(id, value);
@@ -2744,11 +2919,13 @@ export function App() {
 							) : undefined
 						}
 						running={sending}
-						onOpenLocalUrl={openInBrowser}
+						onOpenLocalUrl={isStandalone ? undefined : openInBrowser}
 						onOpenFile={
-							projectId && currentProject?.trusted ? openProjectFile : undefined
+							folderProjectId && projectTrusted ? openProjectFile : undefined
 						}
-						onReviewFile={attachReason ? undefined : openFromFilePicker}
+						onReviewFile={
+							attachReason || isStandalone ? undefined : openFromFilePicker
+						}
 						onCopy={copy}
 						showTokenUsage={workspaceSettings.settings.showTokenUsage}
 						find={
