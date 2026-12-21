@@ -983,14 +983,28 @@ export function App() {
 		runtime?.ok,
 	]);
 	const arrivingStandalone = Boolean(
-		!projectId &&
-			runtime?.ok &&
-			info &&
-			!info.recoveredDatabase &&
-			projectControls.projects.length === 0 &&
-			(!projectControls.loaded ||
-				(projectControls.standalone !== null &&
-					(!autoArrived.current || projectControls.pending))),
+		!info ||
+			!runtime ||
+			(runtime.ok &&
+				!info.recoveredDatabase &&
+				projectControls.projects.length === 0 &&
+				((!projectId &&
+					(!projectControls.loaded ||
+						(projectControls.standalone !== null &&
+							(!autoArrived.current || projectControls.pending)))) ||
+					(isStandalone &&
+						!thread &&
+						!workspace.error &&
+						(!processState ||
+							processState.status === 'starting' ||
+							processState.status === 'ready')))) ||
+			(projectId !== null &&
+				isStandalone &&
+				!thread &&
+				!workspace.error &&
+				(!processState ||
+					processState.status === 'starting' ||
+					processState.status === 'ready')),
 	);
 	const connect = async () => {
 		setConnecting(true);

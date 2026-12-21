@@ -888,7 +888,7 @@ export function Composer(props: ComposerProps) {
 								title={props.scope.addFolderReason}
 								onClick={props.scope.onAddFolder}
 							>
-								<Icon name="folderAdd" size={14} />
+								<Icon name="folder" size={14} />
 								<span>Open a project folder</span>
 							</button>
 						)}

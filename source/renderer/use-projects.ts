@@ -81,7 +81,7 @@ export function useProjects(onOpened?: () => void) {
 				onOpened?.();
 				after?.();
 			}
-			if (!quiet) {
+			if (!(quiet && result.value.project.scope === 'standalone')) {
 				report({
 					status: 'ready',
 					message:
