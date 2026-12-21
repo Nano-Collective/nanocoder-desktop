@@ -17,6 +17,7 @@ const project: ProjectInfo = {
 	availability: 'available',
 	createdAt: '',
 	lastOpenedAt: '',
+	scope: 'project',
 };
 const ui = (activeProjectId: string | null): UiState => ({
 	window: {width: 1240, height: 900, x: null, y: null, maximised: false},
@@ -48,25 +49,44 @@ function reader() {
 	const state = {
 		projects: [] as ProjectInfo[],
 		activeProjectId: null as string | null,
+		standalone: null as ProjectInfo | null,
 		errors: [] as string[],
 	};
+	const loads: unknown[][] = [];
 	return {
 		state,
+		loads,
 		unmount: () => {
 			mounted = false;
 		},
-		refresh: (desktop: Pick<DesktopApi, 'listProjects' | 'getUiState'>) => {
+		refresh: (
+			desktop: Pick<DesktopApi, 'listProjects' | 'getUiState'> &
+				Partial<Pick<DesktopApi, 'getStandaloneProject'>>,
+		) => {
 			const request = ++sequence;
-			return readRecentProjects(desktop, {
-				current: () => mounted && request === sequence,
-				projects: value => {
-					state.projects = value;
+			return readRecentProjects(
+				{
+					getStandaloneProject: async () => ({
+						ok: false,
+						error: {code: 'UNAVAILABLE', message: 'unset', retryable: false},
+					}),
+					...desktop,
 				},
-				activeProject: value => {
-					state.activeProjectId = value;
+				{
+					current: () => mounted && request === sequence,
+					projects: value => {
+						state.projects = value;
+					},
+					activeProject: value => {
+						state.activeProjectId = value;
+					},
+					standalone: value => {
+						state.standalone = value;
+					},
+					failed: message => state.errors.push(message),
+					loaded: (...args) => loads.push(args),
 				},
-				failed: message => state.errors.push(message),
-			});
+			);
 		},
 	};
 }
@@ -224,4 +244,55 @@ test('the saved active project is reopened at start-up only while it is trusted 
 		restoredProject([trusted], '22222222-2222-4222-8222-222222222222'),
 		null,
 	);
+});
+
+const standalone: ProjectInfo = {
+	...project,
+	id: '33333333-3333-4333-8333-333333333333',
+	canonicalRoot: '/data/standalone',
+	sessionCwd: '/data/standalone',
+	displayName: 'Standalone',
+	trusted: true,
+	scope: 'standalone',
+};
+
+test('DEC-62 a refresh reports the standalone project the list leaves out, and a refused read keeps the last one quietly', async t => {
+	const {state, refresh, loads} = reader();
+	await refresh({
+		listProjects: async () => ({ok: true, value: [project]}),
+		getUiState: async () => ({ok: true, value: ui(standalone.id)}),
+		getStandaloneProject: async () => ({ok: true, value: standalone}),
+	});
+	t.deepEqual(state.projects, [project]);
+	t.deepEqual(state.standalone, standalone);
+	t.is(state.activeProjectId, standalone.id);
+	t.deepEqual(loads, [[[project], standalone.id, standalone]]);
+	await refresh({
+		listProjects: async () => ({ok: true, value: [project]}),
+		getUiState: async () => ({ok: true, value: ui(project.id)}),
+		getStandaloneProject: async () => ({
+			ok: false,
+			error: {code: 'UNAVAILABLE', message: 'no folder', retryable: false},
+		}),
+	});
+	t.deepEqual(state.standalone, standalone);
+	t.deepEqual(state.errors, []);
+	t.deepEqual(loads[1], [[project], project.id, null]);
+});
+
+test('DEC-62 the saved standalone scope is reopened at start-up under the same trust and availability rule', t => {
+	t.is(restoredProject([project], standalone.id, standalone), standalone.id);
+	t.is(
+		restoredProject([project], standalone.id, {...standalone, trusted: false}),
+		null,
+	);
+	t.is(
+		restoredProject([project], standalone.id, {
+			...standalone,
+			availability: 'changed',
+		}),
+		null,
+	);
+	t.is(restoredProject([project], standalone.id, null), null);
+	t.is(restoredProject([project], standalone.id), null);
 });

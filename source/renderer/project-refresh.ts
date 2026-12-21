@@ -5,41 +5,58 @@ interface RefreshTarget {
 	current(): boolean;
 	projects(value: ProjectInfo[]): void;
 	activeProject(value: string | null): void;
+	standalone?(value: ProjectInfo): void;
 	failed(message: string): void;
-	loaded?(projects: ProjectInfo[], activeProjectId: string | null): void;
+	loaded?(
+		projects: ProjectInfo[],
+		activeProjectId: string | null,
+		standalone: ProjectInfo | null,
+	): void;
 }
 
 // Main activates the terminal and browser only through openProject.
 export function restoredProject(
 	projects: readonly ProjectInfo[],
 	activeProjectId: string | null,
+	standalone?: ProjectInfo | null,
 ): string | null {
-	const project = projects.find(item => item.id === activeProjectId);
+	const project = [...projects, ...(standalone ? [standalone] : [])].find(
+		item => item.id === activeProjectId,
+	);
 	return project?.trusted && project.availability === 'available'
 		? project.id
 		: null;
 }
 
 export async function readRecentProjects(
-	desktop: Pick<DesktopApi, 'listProjects' | 'getUiState'>,
+	desktop: Pick<
+		DesktopApi,
+		'listProjects' | 'getUiState' | 'getStandaloneProject'
+	>,
 	target: RefreshTarget,
 ): Promise<void> {
 	try {
-		const [result, ui] = await Promise.all([
+		const [result, ui, standalone] = await Promise.all([
 			desktop.listProjects({}),
 			desktop.getUiState({}),
+			// The project list leaves standalone out, and without it only standalone threads are missing (DEC-62).
+			desktop.getStandaloneProject({}).catch(() => null),
 		]);
 		if (!target.current()) return;
 		if (ui.ok) target.activeProject(ui.value.activeProjectId);
+		if (standalone?.ok) target.standalone?.(standalone.value);
 		if (result.ok) target.projects(result.value);
 		else target.failed(result.error.message);
 		if (result.ok && ui.ok)
-			target.loaded?.(result.value, ui.value.activeProjectId);
+			target.loaded?.(
+				result.value,
+				ui.value.activeProjectId,
+				standalone?.ok ? standalone.value : null,
+			);
 	} catch {
 		if (target.current()) target.failed('recent projects are unavailable');
 	}
 }
-
 export function subscribeProjectRefresh(
 	desktop: Pick<DesktopApi, 'onProjectEvent'>,
 	refresh: () => Promise<void>,

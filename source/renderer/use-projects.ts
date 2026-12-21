@@ -30,6 +30,8 @@ export function useProjectIds(key: string) {
 export function useProjects(onOpened?: () => void) {
 	const hidden = useProjectIds('hidden-projects');
 	const [projects, setProjects] = useState<ProjectInfo[]>([]);
+	const [standalone, setStandalone] = useState<ProjectInfo | null>(null);
+	const [loaded, setLoaded] = useState(false);
 	const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<ProjectFeedback | null>(null);
 	const [pending, setPending] = useState(false);
@@ -47,11 +49,13 @@ export function useProjects(onOpened?: () => void) {
 			current: () => mounted.current && sequence === refreshSequence.current,
 			projects: setProjects,
 			activeProject: setActiveProjectId,
+			standalone: setStandalone,
 			failed: message => report({status: 'failed', message}),
-			loaded: (list, activeId) => {
+			loaded: (list, activeId, standaloneProject) => {
 				if (!restorePending.current) return;
 				restorePending.current = false;
-				const id = restoredProject(list, activeId);
+				setLoaded(true);
+				const id = restoredProject(list, activeId, standaloneProject);
 				if (id) restore.current(id);
 			},
 		});
@@ -79,7 +83,10 @@ export function useProjects(onOpened?: () => void) {
 			}
 			report({
 				status: 'ready',
-				message: `project ready: ${result.value.project.displayName}`,
+				message:
+					result.value.project.scope === 'standalone'
+						? 'standalone threads ready'
+						: `project ready: ${result.value.project.displayName}`,
 			});
 		} else if (result.value.status === 'untrusted') {
 			report({
@@ -119,6 +126,8 @@ export function useProjects(onOpened?: () => void) {
 		hidden: hidden.ids,
 		hide: (id: string) => hidden.update(id, true),
 		projects,
+		standalone,
+		loaded,
 		activeProjectId,
 		pending,
 		feedback,
@@ -131,6 +140,20 @@ export function useProjects(onOpened?: () => void) {
 		},
 		onOpen: (id: string, after?: () => void) => {
 			void run(() => open(id, false, after));
+		},
+		onStandalone: (after?: (projectId: string) => void) => {
+			void run(async () => {
+				const known = standalone?.id;
+				const result = known
+					? null
+					: await window.desktop.getStandaloneProject({});
+				if (result && !result.ok) {
+					report({status: 'failed', message: result.error.message});
+					return;
+				}
+				const id = known ?? result?.value.id;
+				if (id) await open(id, false, () => after?.(id));
+			});
 		},
 		onLocate: (id: string) => {
 			void run(async () =>
