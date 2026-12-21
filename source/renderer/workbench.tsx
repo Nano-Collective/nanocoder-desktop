@@ -14,7 +14,7 @@ import {labelFor} from '@/renderer/attachments';
 import type {BrowserController} from '@/renderer/browser-controller';
 import type {CopyText} from '@/renderer/copy-button';
 import {Dropdown} from '@/renderer/dropdown';
-import {EditorTab} from '@/renderer/editor-tab';
+import {type EditorGuard, EditorTab} from '@/renderer/editor-tab';
 import {useFileMenu} from '@/renderer/file-menu';
 import {
 	FilePreview,
@@ -182,6 +182,7 @@ export interface WorkbenchProps {
 	onReveal(path: string): Promise<string | null>;
 	// Lets the host search the open diff.
 	reviewRef?: React.Ref<ReviewPanelHandle>;
+	editorGuards?: Map<string, EditorGuard>;
 	browserController: BrowserController | null;
 	browser: React.ReactNode;
 	terminal: React.ReactNode;
@@ -216,6 +217,7 @@ export function Workbench({
 	onOpenEditor,
 	onReveal,
 	reviewRef,
+	editorGuards,
 	terminal,
 	browserController,
 	browser,
@@ -243,9 +245,10 @@ export function Workbench({
 	}, [previewOpen]);
 	const tabs = React.useRef(new Map<WorkbenchTab, HTMLElement>());
 	const availableTabs = openTabs.map(describeTab);
-	const guards = React.useRef(new Map<string, () => boolean>());
+	const localGuards = React.useRef(new Map<string, EditorGuard>());
+	const guards = editorGuards ?? localGuards.current;
 	const close = (id: WorkbenchTab) => {
-		if (id.startsWith('file:') && guards.current.get(id.slice(5))?.() === false)
+		if (id.startsWith('file:') && guards.get(id.slice(5))?.close() === false)
 			return;
 		const restoreFocus =
 			id === tab &&
@@ -513,7 +516,7 @@ export function Workbench({
 								<EditorTab
 									projectId={searchProjectId}
 									path={id.slice(5)}
-									guards={guards.current}
+									guards={guards}
 									attachReason={attachReason}
 									onAttach={onAttachFile}
 									onOpenEditor={editor}

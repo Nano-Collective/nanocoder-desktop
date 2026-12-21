@@ -1,5 +1,9 @@
 import type {DropdownOption} from '@/renderer/dropdown';
-import type {ProjectConfigSelect, ProjectControls} from '@/shared/ipc';
+import type {
+	ProjectConfigSelect,
+	ProjectControls,
+	SupervisorState,
+} from '@/shared/ipc';
 
 export interface ModelControl {
 	id: ProjectConfigSelect['id'];
@@ -67,4 +71,16 @@ export function needsProviderSetup(
 		controls.revision === '' &&
 		controls.configOptions.length === 0
 	);
+}
+
+/** Nanocoder is ready, has no graphical provider or pre-session model API, and has no loaded models yet. */
+export function needsTerminalProviderGuidance(
+	processState: SupervisorState | null,
+	controls: ProjectControls | null | undefined,
+): boolean {
+	if (processState?.status !== 'ready') return false;
+	if (processState.gates?.features.startModels.enabled !== false) return false;
+	const capabilities = processState.agent?.capabilities;
+	if (capabilities?.providerSetup || capabilities?.addProvider) return false;
+	return (controls?.configOptions.length ?? 0) === 0;
 }

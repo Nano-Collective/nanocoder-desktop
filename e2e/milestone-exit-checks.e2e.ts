@@ -177,7 +177,7 @@ test('five fresh processes expose a usable project list within the startup media
 			...machine,
 			method: 'fresh process/profile to empty recents and focusable add button',
 			build: 'unpackaged production build; OS filesystem cache not flushed',
-			nanocoder: 'not started',
+			nanocoder: 'standalone auto-arrival',
 			samplesMs,
 			medianMs,
 		}),
@@ -199,6 +199,9 @@ test('records open-action to rendered ACP ready without claiming spawn breakdown
 		}));
 		const start = performance.now();
 		await open.press('Enter');
+		await expect(
+			page.getByRole('button', {name: /project threads for/}),
+		).toBeVisible();
 		await expect(page.getByRole('textbox', {name: 'message'})).toBeEnabled();
 		const openToReadyMs = performance.now() - start;
 		console.info(

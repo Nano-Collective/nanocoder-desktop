@@ -360,9 +360,12 @@ test('a clean launch lands on a standalone empty thread with Threads above Proje
 	).toBeEnabled();
 
 	await page.getByRole('button', {name: 'Add attachment'}).click();
-	await expect(page.getByRole('menuitem', {name: 'Attach file'})).toHaveCount(
-		0,
-	);
+	await expect(
+		page.getByRole('button', {name: 'Attach picture', exact: true}),
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', {name: 'Attach file', exact: true}),
+	).toHaveCount(0);
 	await page.keyboard.press('Escape');
 
 	await page.getByRole('button', {name: 'Thread details', exact: true}).click();
@@ -547,6 +550,23 @@ test('standalone arrival with no provider shows the provider strip and hands foc
 	await strip().click();
 	const setup = page.getByRole('dialog', {name: 'Add provider'});
 	await expect(setup).toBeVisible();
+	await setup.getByRole('button', {name: 'Custom Provider'}).click();
+	const availability = setup.getByRole('combobox', {
+		name: 'Availability',
+		exact: true,
+	});
+	await availability.click();
+	await expect(
+		setup.getByRole('option', {name: 'All projects', exact: true}),
+	).toBeVisible();
+	await expect(
+		setup.getByRole('option', {name: 'Until Nanocoder stops', exact: true}),
+	).toBeVisible();
+	await expect(
+		setup.getByRole('option', {name: 'This project', exact: true}),
+	).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await setup.getByRole('button', {name: 'Back', exact: true}).click();
 	await setup.getByRole('button', {name: 'OpenAI'}).click();
 	const key = setup.getByLabel('API key');
 	await key.fill('sample-password');

@@ -779,3 +779,60 @@ test('CHAT-10 provider setup exposes templates without sending credentials back 
 	);
 	t.false(String(error).includes('do-not-echo'));
 });
+
+test('DEC-62 standalone projects refuse project-scoped provider setup before confirmation', async t => {
+	let confirmations = 0;
+	const f = fixture(false, async () => {
+		confirmations++;
+		return true;
+	});
+	f.projects.set(f.project.id, {...f.project, scope: 'standalone'});
+	let setupCalls = 0;
+	f.connection.providerSetup = async req => {
+		setupCalls++;
+		if (req.action === 'templates') return {templates: []};
+		return {models: [], added: 'Demo'};
+	};
+	for (const action of ['discover', 'save'] as const) {
+		await t.throwsAsync(
+			f.controls.providerSetup({
+				projectId: f.project.id,
+				request: {
+					action,
+					template: 'custom',
+					scope: 'project',
+					answers: {
+						providerName: 'Demo',
+						baseUrl: 'http://localhost:1234',
+						model: 'm',
+					},
+				},
+			}),
+			{instanceOf: IpcFailure, code: 'DENIED'},
+		);
+	}
+	t.is(confirmations, 0);
+	t.is(setupCalls, 0);
+	t.deepEqual(
+		await f.controls.providerSetup({
+			projectId: f.project.id,
+			request: {action: 'templates'},
+		}),
+		{templates: []},
+	);
+	await f.controls.providerSetup({
+		projectId: f.project.id,
+		request: {
+			action: 'save',
+			template: 'custom',
+			scope: 'user',
+			answers: {
+				providerName: 'Demo',
+				baseUrl: 'http://localhost:1234',
+				model: 'm',
+			},
+		},
+	});
+	t.is(confirmations, 1);
+	t.is(setupCalls, 2);
+});

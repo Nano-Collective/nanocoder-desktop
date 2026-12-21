@@ -39,6 +39,7 @@ import {
 	startDraftAction,
 	stashOverLimitMessage,
 } from '@/renderer/draft-stash';
+import type {EditorGuard} from '@/renderer/editor-tab';
 import {canTriggerFilePicker} from '@/renderer/file-picker-controller';
 import {FindBar} from '@/renderer/find-bar';
 import {
@@ -55,7 +56,10 @@ import {
 import {Icon} from '@/renderer/icons';
 import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
 import {inspectorPersistence} from '@/renderer/inspector-persistence';
-import {needsProviderSetup} from '@/renderer/model-controls';
+import {
+	needsProviderSetup,
+	needsTerminalProviderGuidance,
+} from '@/renderer/model-controls';
 
 import {
 	focusReturn,
@@ -213,16 +217,24 @@ const noItems = (): TranscriptItem[] => [];
 
 export function App() {
 	const [info, setInfo] = useState<AppInfo | null>(null);
+	const [infoLoaded, setInfoLoaded] = useState(false);
 	const [runtime, setRuntime] = useState<IpcResult<NanocoderRuntime> | null>(
 		null,
 	);
+	const [runtimeLoaded, setRuntimeLoaded] = useState(false);
 	const [connecting, setConnecting] = useState(false);
 	const [opened, setOpened] = useState<IpcResult<ConnectResult> | null>(null);
 	const fileOpenToken = useRef(0);
-	const projectControls = useProjects(() => {
-		setOpened(null);
-		++fileOpenToken.current;
-	});
+	const beforeProjectSwitch = useRef<(targetId: string) => boolean>(() => true);
+	const editorGuards = useRef(new Map<string, EditorGuard>());
+	const projectControls = useProjects(
+		() => {
+			setOpened(null);
+			setCollapsedProject(null);
+			++fileOpenToken.current;
+		},
+		targetId => beforeProjectSwitch.current(targetId),
+	);
 	const [agents, setAgents] = useState<Record<string, ConnectedAgent>>({});
 	const [gates, setGates] = useState<Record<string, CapabilityGates>>({});
 	const [supervisors, setSupervisors] = useState<SupervisorIndex>({});
@@ -415,7 +427,6 @@ export function App() {
 	const filesTabOpen =
 		(inspector === 'files' || inspector === 'review') &&
 		folderProjectId !== null &&
-		!projectControls.pending &&
 		projectTrusted;
 	const terminalOpen = inspector === 'terminal' && folderProjectId !== null;
 	const keepTerminal =
@@ -432,6 +443,14 @@ export function App() {
 		filesTabOpen ||
 			(projectTrusted && tabs.tabs.includes('files') && inspectorOpen),
 	);
+	beforeProjectSwitch.current = targetId => {
+		if (targetId === projectId) return true;
+		if (!files.confirmDiscard()) return false;
+		for (const guard of editorGuards.current.values()) {
+			if (!guard.confirm()) return false;
+		}
+		return true;
+	};
 	const reviewPanel = useReview(
 		folderProjectId,
 		filesTabOpen,
@@ -953,12 +972,20 @@ export function App() {
 	}, [controls.reload, projectControls.refresh]);
 
 	const checkRuntime = useCallback(() => {
-		void window.desktop.getNanocoderRuntime().then(setRuntime);
+		void window.desktop
+			.getNanocoderRuntime()
+			.then(setRuntime)
+			.catch(() => null)
+			.finally(() => setRuntimeLoaded(true));
 	}, []);
 	useEffect(() => {
-		void window.desktop.getAppInfo().then(result => {
-			if (result.ok) setInfo(result.value);
-		});
+		void window.desktop
+			.getAppInfo()
+			.then(result => {
+				if (result.ok) setInfo(result.value);
+			})
+			.catch(() => null)
+			.finally(() => setInfoLoaded(true));
 		checkRuntime();
 	}, [checkRuntime]);
 	const resolvedCli = processState?.runtime?.cliPath;
@@ -999,9 +1026,10 @@ export function App() {
 		standaloneAutoArrivalSupported,
 	]);
 	const arrivingStandalone = isArrivingStandalone({
-		infoLoaded: info !== null,
+		infoLoaded,
+		infoAvailable: info !== null,
 		recoveredDatabase: Boolean(info?.recoveredDatabase),
-		runtimeLoaded: runtime !== null,
+		runtimeLoaded,
 		autoArrivalSupported: standaloneAutoArrivalSupported,
 		projectsLoaded: projectControls.loaded,
 		projectsLoadFailed: projectControls.loadFailed,
@@ -1437,7 +1465,6 @@ export function App() {
 			project => project.id === targetProjectId,
 		);
 		if (!target || target.availability !== 'available') return;
-		setCollapsedProject(null);
 		projectControls.onOpen(targetProjectId, () => {
 			setDestination({projectId: targetProjectId, action: threadId});
 		});
@@ -2082,7 +2109,6 @@ export function App() {
 											? 'Nanocoder runtime is not available'
 											: undefined,
 								run: () => {
-									setCollapsedProject(null);
 									projectControls.onStandalone(id => {
 										setDestination({projectId: id, action: 'new'});
 									});
@@ -2196,7 +2222,7 @@ export function App() {
 					keywords: 'add directory',
 					disabledReason: openFolderReason,
 					run: () => {
-						void connect();
+						projectControls.onAdd();
 					},
 				},
 				{
@@ -2405,6 +2431,7 @@ export function App() {
 										onSearchEscape={leaveFileSearch}
 										onTab={showPanel}
 										reviewRef={reviewPanelRef}
+										editorGuards={editorGuards.current}
 										files={files}
 										review={reviewPanel}
 										attachReason={attachReason}
@@ -2524,7 +2551,6 @@ export function App() {
 									: undefined
 							}
 							onOpenStandalone={threadId => {
-								setCollapsedProject(null);
 								projectControls.onStandalone(id => {
 									if (threadId)
 										setDestination({projectId: id, action: threadId});
@@ -2538,7 +2564,6 @@ export function App() {
 									projectControls.onLocate(project.id);
 									return;
 								}
-								setCollapsedProject(null);
 								projectControls.onOpen(project.id, () => {
 									if (action) setDestination({projectId: project.id, action});
 								});
@@ -2678,6 +2703,10 @@ export function App() {
 												}
 											: undefined
 									}
+									terminalProviderSetup={needsTerminalProviderGuidance(
+										processState,
+										composerControls,
+									)}
 								/>
 							)
 						: undefined
@@ -2734,6 +2763,7 @@ export function App() {
 									<ProviderDialog
 										key={threadScope}
 										controls={composerControls}
+										standalone={isStandalone}
 										onAdded={startModels.reload}
 										onClose={() => setStripSetup(null)}
 									/>
@@ -2779,7 +2809,6 @@ export function App() {
 												],
 												onChange: targetId => {
 													if (targetId === currentProject.id) return;
-													setCollapsedProject(null);
 													if (targetId === projectControls.standalone?.id) {
 														projectControls.onStandalone();
 													} else {

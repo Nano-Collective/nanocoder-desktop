@@ -684,6 +684,29 @@ test('FILE-13 leaving a file with unsaved edits asks first and stays when refuse
 	t.is(f.controller.getState().preview?.path, 'b.ts');
 });
 
+test('FILE-13 confirmDiscardPreview prompts only when dirty and keeps the preview open', async t => {
+	let answer = false;
+	const asked: string[] = [];
+	const f = fixture(
+		{'': listing('', [entry('a.ts')])},
+		{confirm: path => (asked.push(path), answer)},
+	);
+	f.previews.set('a.ts', ok(text('a.ts', 'one')));
+	f.controller.select('p');
+	await f.flush();
+	t.true(f.controller.confirmDiscardPreview());
+	await f.controller.open('a.ts');
+	t.true(f.controller.confirmDiscardPreview());
+	t.deepEqual(asked, []);
+	f.controller.edit(true);
+	t.false(f.controller.confirmDiscardPreview());
+	t.is(f.controller.getState().preview?.path, 'a.ts');
+	answer = true;
+	t.true(f.controller.confirmDiscardPreview());
+	t.is(f.controller.getState().preview?.path, 'a.ts');
+	t.deepEqual(asked, ['a.ts', 'a.ts']);
+});
+
 test('FILE-13 a save sends the version that was read and shows a refusal', async t => {
 	const sent: unknown[] = [];
 	let result: IpcResult<FilePreview> = fail('DENIED', 'changed on disk');

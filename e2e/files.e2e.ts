@@ -23,7 +23,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {choose} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openProjectFolder} from './qa/open-folder';
+import {openProjectFolder, openProjectFolderButton} from './qa/open-folder';
 import {visibleTextContrast} from './qa/ui-contrast';
 import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
@@ -399,6 +399,62 @@ test('FILE-04 FILE-13 a preview stays beside chat and retains edits across full 
 	await expect(page.getByRole('button', {name: 'save file'})).toHaveCount(0);
 	await page.getByRole('button', {name: 'close preview'}).click();
 	await expect(preview).toHaveCount(0);
+});
+
+test('FILE-13 cancelling a folder picker or declining a workspace switch preserves unsaved file edits', async () => {
+	await start();
+	await openFiles();
+	await item('README.md').click();
+	const preview = page.getByRole('region', {name: 'preview of README.md'});
+	const editor = preview.locator('.cm-content');
+	await editor.press('End');
+	await page.keyboard.type('unsaved guard edit');
+	await expect(page.getByRole('button', {name: 'save file'})).toBeVisible();
+
+	await app.evaluate(({dialog}) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: true,
+			filePaths: [],
+		})) as typeof dialog.showOpenDialog;
+	});
+	await openProjectFolderButton(page).click();
+	await expect(preview).toBeVisible();
+	await expect(editor).toContainText('unsaved guard edit');
+	await expect(page.getByRole('button', {name: 'save file'})).toBeVisible();
+
+	await page.evaluate(() => {
+		const state = window as unknown as {
+			confirmPrompts: string[];
+			confirmAnswer: boolean;
+		};
+		state.confirmPrompts = [];
+		state.confirmAnswer = false;
+		window.confirm = (message?: string) => {
+			state.confirmPrompts.push(String(message ?? ''));
+			return state.confirmAnswer;
+		};
+	});
+	const prompts = () =>
+		page.evaluate(
+			() => (window as unknown as {confirmPrompts: string[]}).confirmPrompts,
+		);
+	const scope = page.getByRole('combobox', {
+		name: 'Workspace for this thread',
+		exact: true,
+	});
+	await choose(scope, {label: 'Standalone'});
+	await expect.poll(async () => (await prompts()).length).toBe(1);
+	expect((await prompts())[0]).toContain('README.md');
+	await expect(preview).toBeVisible();
+	await expect(editor).toContainText('unsaved guard edit');
+	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
+
+	await page.evaluate(() => {
+		(window as unknown as {confirmAnswer: boolean}).confirmAnswer = true;
+	});
+	await choose(scope, {label: 'Standalone'});
+	await expect.poll(async () => (await prompts()).length).toBe(2);
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
 });
 
 test('SP-07 FILE-11 the tree is fully operable from the keyboard with tree semantics', async () => {

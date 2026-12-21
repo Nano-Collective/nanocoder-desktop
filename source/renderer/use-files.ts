@@ -56,6 +56,10 @@ export function useFiles(projectId: string | null, enabled: boolean) {
 			},
 			[],
 		),
+		confirmDiscard: useCallback(
+			() => controller.current?.confirmDiscardPreview() ?? true,
+			[],
+		),
 		closePreview: useCallback(
 			() => controller.current?.closePreview() ?? true,
 			[],

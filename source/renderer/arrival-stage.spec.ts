@@ -42,6 +42,27 @@ test('with no provider yet, a quiet strip offers to connect one through the prov
 	t.notRegex(marks ?? '', /alt="[^"]/, 'marks are decorative');
 });
 
+test('without interactive provider setup, terminal guidance stays quiet and non-interactive', t => {
+	const html = renderToStaticMarkup(
+		createElement(ArrivalStage, {composer, terminalProviderSetup: true}),
+	).replaceAll('<!-- -->', '');
+	t.false(html.includes('<button'));
+	t.true(
+		html.includes(
+			'<p class="arrival-provider-note">Need a provider? Run <code>nanocoder</code> in a terminal and enter <code>/settings providers</code>.</p>',
+		),
+	);
+	const withStrip = renderToStaticMarkup(
+		createElement(ArrivalStage, {
+			composer,
+			onAddProvider() {},
+			terminalProviderSetup: true,
+		}),
+	);
+	t.true(withStrip.includes('class="provider-strip"'));
+	t.false(withStrip.includes('arrival-provider-note'));
+});
+
 test('the heading pairs the official logo with one plain question and no prompt starters', t => {
 	const html = renderToStaticMarkup(
 		createElement(ArrivalHeading, {logoSrc: 'app://logo.png'}),

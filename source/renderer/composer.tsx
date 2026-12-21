@@ -354,6 +354,7 @@ export function Composer(props: ComposerProps) {
 				<ProviderDialog
 					key={props.historyScope}
 					controls={projectControls}
+					standalone={props.standalone}
 					onAdded={props.onProviderAdded}
 					onClose={() => setSetup(null)}
 				/>

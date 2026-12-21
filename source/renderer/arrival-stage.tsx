@@ -17,16 +17,25 @@ const STAGE_GLOW = 0.45;
 export function ArrivalStage({
 	composer,
 	onAddProvider,
+	terminalProviderSetup,
 }: {
 	composer: React.RefObject<HTMLElement | null>;
 	onAddProvider?(opener: HTMLElement): void;
+	terminalProviderSetup?: boolean;
 }) {
 	const strip = React.useRef<HTMLButtonElement>(null);
+	const guidance = React.useRef<HTMLParagraphElement>(null);
 	const noteId = React.useId();
 	const hasStrip = onAddProvider !== undefined;
+	const hasGuidance = !hasStrip && Boolean(terminalProviderSetup);
 	const quiet = React.useMemo(
-		() => (hasStrip ? [composer, strip] : [composer]),
-		[composer, hasStrip],
+		() =>
+			hasStrip
+				? [composer, strip]
+				: hasGuidance
+					? [composer, guidance]
+					: [composer],
+		[composer, hasStrip, hasGuidance],
 	);
 	return (
 		<>
@@ -39,7 +48,7 @@ export function ArrivalStage({
 				/>
 				<Crosshairs />
 			</div>
-			{onAddProvider && (
+			{onAddProvider ? (
 				<button
 					ref={strip}
 					type="button"
@@ -61,7 +70,12 @@ export function ArrivalStage({
 						</span>
 					</span>
 				</button>
-			)}
+			) : hasGuidance ? (
+				<p ref={guidance} className="arrival-provider-note">
+					Need a provider? Run <code>nanocoder</code> in a terminal and enter{' '}
+					<code>/settings providers</code>.
+				</p>
+			) : null}
 		</>
 	);
 }

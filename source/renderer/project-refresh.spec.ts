@@ -348,6 +348,7 @@ test('DEC-62 active scope resolution fails closed when an activeProjectId is unr
 test('DEC-62 standalone arrival suppresses welcome only while startup or launch is in flight, never after refused restoration', t => {
 	const base = {
 		infoLoaded: true,
+		infoAvailable: true,
 		recoveredDatabase: false,
 		runtimeLoaded: true,
 		autoArrivalSupported: true,
@@ -373,6 +374,7 @@ test('DEC-62 standalone arrival suppresses welcome only while startup or launch 
 	};
 
 	t.true(isArrivingStandalone({...base, infoLoaded: false}));
+	t.false(isArrivingStandalone({...base, infoAvailable: false}));
 	t.true(isArrivingStandalone({...base, runtimeLoaded: false}));
 	t.true(isArrivingStandalone({...base, projectsLoaded: false}));
 	t.false(

@@ -65,6 +65,7 @@ export function isScopeReady(input: {
 // Suppresses the welcome screen only while initial metadata or an active standalone arrival is in flight.
 export function isArrivingStandalone(input: {
 	infoLoaded: boolean;
+	infoAvailable: boolean;
 	recoveredDatabase: boolean;
 	runtimeLoaded: boolean;
 	autoArrivalSupported: boolean;
@@ -82,6 +83,7 @@ export function isArrivingStandalone(input: {
 }): boolean {
 	if (!input.infoLoaded || !input.runtimeLoaded) return true;
 	if (
+		input.infoAvailable &&
 		input.autoArrivalSupported &&
 		!input.recoveredDatabase &&
 		input.projectCount === 0 &&

@@ -342,6 +342,16 @@ export function createProjectControls(options: ProjectControlOptions) {
 		},
 		async providerSetup(input: WorkspaceRequests['providerSetup']) {
 			const {projectId, request} = input;
+			const owner = project(projectId);
+			if (
+				owner.scope === 'standalone' &&
+				request.action !== 'templates' &&
+				request.scope === 'project'
+			)
+				throw new IpcFailure(
+					'DENIED',
+					'Standalone threads cannot save project-scoped providers.',
+				);
 			const connection = options.getConnection(projectId);
 			if (!connection?.providerSetup || !readyForSetup(projectId, connection))
 				throw new IpcFailure(

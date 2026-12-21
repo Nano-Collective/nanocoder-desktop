@@ -6,6 +6,11 @@ import {
 } from '@/renderer/file-preview';
 import {useFiles, useFilesView} from '@/renderer/use-files';
 
+export interface EditorGuard {
+	close(): boolean;
+	confirm(): boolean;
+}
+
 export function EditorTab({
 	projectId,
 	path,
@@ -23,9 +28,9 @@ export function EditorTab({
 	onOpenEditor(path: string, line?: number): void;
 	onReveal(path: string): void;
 	onClose(): void;
-	guards: Map<string, () => boolean>;
+	guards: Map<string, EditorGuard>;
 }) {
-	const {controller, open, save, edit, closePreview} = useFiles(
+	const {controller, open, save, edit, closePreview, confirmDiscard} = useFiles(
 		projectId,
 		true,
 	);
@@ -36,11 +41,11 @@ export function EditorTab({
 		open(path);
 	}, [path, open]);
 	React.useEffect(() => {
-		guards.set(path, closePreview);
+		guards.set(path, {close: closePreview, confirm: confirmDiscard});
 		return () => {
 			guards.delete(path);
 		};
-	}, [path, guards, closePreview]);
+	}, [path, guards, closePreview, confirmDiscard]);
 	if (!state.preview) return null;
 	return (
 		<>

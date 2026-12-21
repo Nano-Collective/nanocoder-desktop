@@ -113,3 +113,17 @@
 	font-size: var(--typography-label-inline-font-size);
 	line-height: 16px;
 }
+
+.arrival-provider-note {
+	max-width: 100%;
+	margin-block: var(--spacing-xxl);
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-label-inline-font-size);
+	line-height: 18px;
+	text-align: center;
+}
+
+.arrival-provider-note code {
+	color: var(--colors-on-surface);
+	font-family: var(--typography-code-sm-font-family);
+}

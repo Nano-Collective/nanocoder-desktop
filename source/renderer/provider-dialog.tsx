@@ -16,6 +16,7 @@ const presets: Record<Preset, string> = {
 
 interface Props {
 	controls: ProjectControls;
+	standalone?: boolean;
 	onClose(): void;
 	onAdded?(preset: string, model?: string): Promise<string | null>;
 }

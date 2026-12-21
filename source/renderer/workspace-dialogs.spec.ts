@@ -481,16 +481,45 @@ test('#204 a dialog opened over settings keeps settings mounted and hidden under
 	t.true(settings.includes('<div class="settings-host">'));
 });
 
-test('runtime settings say where providers and models are set up, and that keys stay out of the desktop', t => {
-	const html = renderToStaticMarkup(
+test('runtime settings say where providers and models are set up, and match advertised provider capabilities', t => {
+	const baseHtml = renderToStaticMarkup(
 		createElement(WorkspaceDialogs, dialogs('runtime')),
 	).replaceAll('<!-- -->', '');
-	const heading = html.indexOf('<h4>Providers and models</h4>');
-	t.true(heading > html.indexOf('<h4>Agent connection</h4>'));
-	const note = html.slice(heading);
-	t.true(note.includes('Nanocoder keeps your providers, models and keys.'));
-	t.true(note.includes('The desktop never stores a key.'));
-	t.true(note.includes('<strong>+ Add provider</strong>'));
-	t.true(note.includes('<code>nanocoder</code>'));
-	t.true(note.includes('<code>/settings providers</code>'));
+	const heading = baseHtml.indexOf('<h4>Providers and models</h4>');
+	t.true(heading > baseHtml.indexOf('<h4>Agent connection</h4>'));
+	const baseNote = baseHtml.slice(heading);
+	t.true(baseNote.includes('Nanocoder keeps your providers, models and keys.'));
+	t.true(baseNote.includes('The desktop never stores a key.'));
+	t.false(baseNote.includes('<strong>+ Add provider</strong>'));
+	t.true(baseNote.includes('<code>nanocoder</code>'));
+	t.true(baseNote.includes('<code>/settings providers</code>'));
+
+	const baseDialogs = dialogs('runtime');
+	const withSetup = renderToStaticMarkup(
+		createElement(WorkspaceDialogs, {
+			...baseDialogs,
+			runtime: {
+				...baseDialogs.runtime,
+				processState: {
+					projectId: gates.projectId,
+					status: 'ready',
+					reason: null,
+					runtime,
+					agent: {
+						...agent,
+						capabilities: {...agent.capabilities, providerSetup: true},
+					},
+					gates,
+					activeThreadId: null,
+					exit: null,
+					restart: {attempt: 0, limit: 3, nextDelayMs: null, exhausted: false},
+				},
+			},
+		}),
+	).replaceAll('<!-- -->', '');
+	const setupNote = withSetup.slice(
+		withSetup.indexOf('<h4>Providers and models</h4>'),
+	);
+	t.true(setupNote.includes('<strong>+ Add provider</strong>'));
+	t.true(setupNote.includes('<code>/settings providers</code>'));
 });
