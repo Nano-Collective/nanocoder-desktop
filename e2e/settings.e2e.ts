@@ -20,6 +20,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {choose, expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 import {visibleTextContrast} from './qa/ui-contrast';
 import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
@@ -89,9 +90,7 @@ test.beforeAll(async () => {
 	});
 	page = await app.firstWindow();
 	// The workspace mounts after the first-run check, and only then hears project events.
-	await expect(
-		page.getByRole('button', {name: 'open a project folder', exact: true}),
-	).toBeVisible();
+	await expect(openProjectFolderButton(page)).toBeEnabled();
 	await app.evaluate(
 		({dialog}, root) => {
 			dialog.showOpenDialog = (async () => ({

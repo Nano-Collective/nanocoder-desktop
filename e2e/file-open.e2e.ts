@@ -18,6 +18,7 @@ import {
 } from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {visibleTextContrast} from './qa/ui-contrast';
 import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
@@ -118,12 +119,7 @@ async function start({outsideLink = false} = {}) {
 			checkboxChecked: false,
 		})) as typeof dialog.showMessageBox;
 	}, project);
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
-	await expect(
-		page.getByRole('textbox', {name: 'message', exact: true}),
-	).toBeEnabled();
+	await openProjectFolder(page, project);
 }
 
 test.afterEach(async () => {

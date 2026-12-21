@@ -22,6 +22,7 @@ import {
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {openWorkbenchTab} from './qa/workbench';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -162,11 +163,8 @@ test.beforeEach(async () => {
 			checkboxChecked: false,
 		})) as typeof dialog.showMessageBox;
 	}, project);
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
+	await openProjectFolder(page, project);
 	const composer = page.getByRole('textbox', {name: 'message', exact: true});
-	await expect(composer).toBeEnabled();
 	await composer.fill('hello');
 	await page.getByRole('button', {name: 'send', exact: true}).click();
 	await expect.poll(() => existsSync(record())).toBe(true);

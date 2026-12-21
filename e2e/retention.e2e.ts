@@ -17,6 +17,7 @@ import {
 } from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 
 let work: string;
 let root: string;
@@ -78,9 +79,8 @@ test.afterEach(async () => {
 
 test('a chat Nanocoder may delete soon says so in the thread list and is announced once, and a pinned chat does not (CHAT-23 DEC-45)', async () => {
 	let page = await launch();
-	await page.getByRole('button', {name: 'open a project folder'}).click();
+	await openProjectFolder(page);
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
-	await expect(input).toBeEnabled();
 	await input.fill('a chat to age');
 	await input.press('Enter');
 	await expect(input).toHaveValue('');

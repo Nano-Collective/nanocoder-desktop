@@ -10,6 +10,7 @@ import path from 'node:path';
 import {expect, test} from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 
 test('quiet launch and macOS activation keep native windows and Dock hidden without faking DOM focus', async () => {
 	test.skip(
@@ -54,7 +55,7 @@ test('quiet launch and macOS activation keep native windows and Dock hidden with
 				};
 			}),
 		).toEqual({visible: false, focused: false, dock: false, events: []});
-		const open = page.getByRole('button', {name: 'open a project folder'});
+		const open = openProjectFolderButton(page);
 		await open.focus();
 		await page.keyboard.press('Tab');
 		expect(
@@ -62,7 +63,9 @@ test('quiet launch and macOS activation keep native windows and Dock hidden with
 		).toBe(false);
 		const paletteKey = process.platform === 'darwin' ? 'Meta+k' : 'Control+k';
 		await page.keyboard.press(paletteKey);
-		const search = page.getByRole('combobox');
+		const search = page
+			.getByRole('dialog', {name: 'command palette'})
+			.getByRole('combobox');
 		await expect(search).toBeFocused();
 		await search.pressSequentially('switch');
 		await expect(search).toHaveValue('switch');

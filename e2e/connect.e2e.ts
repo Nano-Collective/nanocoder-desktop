@@ -260,7 +260,7 @@ test('refuses a prompt for an unknown project or thread', async () => {
 		}),
 	);
 	expect(result.ok).toBe(false);
-	expect(result.error?.code).toBe('NOT_FOUND');
+	if (!result.ok) expect(result.error.code).toBe('NOT_FOUND');
 });
 
 test('initialises a trusted folder without eagerly creating a session or asking', async () => {

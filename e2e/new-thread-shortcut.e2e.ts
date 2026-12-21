@@ -12,12 +12,13 @@ import {expect, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 
 import {turnEnded} from './qa/turn-state';
 
 const newThreadKey = process.platform === 'darwin' ? 'Meta+n' : 'Control+n';
 
-test('the new thread shortcut refuses without a project and focuses the inline draft with one', async () => {
+test('the new thread shortcut focuses the standalone draft on arrival and the inline draft in a project', async () => {
 	const root = path.resolve(import.meta.dirname, '..');
 	const work = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-new-thread-shortcut-')),
@@ -47,13 +48,11 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 	});
 	try {
 		const page = await app.firstWindow();
-		await expect(
-			page.getByRole('button', {name: 'open a project folder', exact: true}),
-		).toBeVisible();
+		await expect(openProjectFolderButton(page)).toBeEnabled();
 		await page.keyboard.press(newThreadKey);
-		await expect(page.locator('.overlay-toast')).toContainText(
-			'select a project first',
-		);
+		await expect(
+			page.getByRole('textbox', {name: 'message', exact: true}),
+		).toBeFocused();
 		const dialog = page.getByRole('dialog', {name: 'new thread', exact: true});
 		await expect(dialog).toHaveCount(0);
 
@@ -63,9 +62,7 @@ test('the new thread shortcut refuses without a project and focuses the inline d
 				filePaths: [folder],
 			})) as typeof dialog.showOpenDialog;
 		}, project);
-		await page
-			.getByRole('button', {name: 'open a project folder', exact: true})
-			.click();
+		await openProjectFolderButton(page).click();
 		await expect(
 			page.getByRole('textbox', {name: 'message', exact: true}),
 		).toBeEnabled();

@@ -11,6 +11,7 @@ import path from 'node:path';
 import {expect, test} from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 
 const newThreadKey = process.platform === 'darwin' ? 'Meta+n' : 'Control+n';
 
@@ -49,12 +50,7 @@ test('the header thread actions button gets its focus back after a dialog replac
 				filePaths: [folder],
 			})) as typeof dialog.showOpenDialog;
 		}, project);
-		await page
-			.getByRole('button', {name: 'open a project folder', exact: true})
-			.click();
-		await expect(
-			page.getByRole('textbox', {name: 'message', exact: true}),
-		).toBeEnabled();
+		await openProjectFolder(page, project);
 
 		await page.keyboard.press(newThreadKey);
 		await expect(

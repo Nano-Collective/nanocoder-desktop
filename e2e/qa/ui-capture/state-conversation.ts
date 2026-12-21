@@ -1,6 +1,7 @@
 import {writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {expect, type Page} from '@playwright/test';
+import {openProjectFolderButton} from '../open-folder';
 import {turnEnded} from '../turn-state';
 import type {Capture, CaptureState, FixtureEdit} from './harness';
 
@@ -452,10 +453,7 @@ async function openViewOnly(capture: Capture, folder: string): Promise<void> {
 		.filter({hasText: 'earlier export research'})
 		.locator('.thread-open');
 	await expect(
-		notice
-			.or(thread)
-			.or(capture.page.getByRole('button', {name: 'open a project folder'}))
-			.first(),
+		notice.or(thread).or(openProjectFolderButton(capture.page)).first(),
 	).toBeVisible();
 	if (!(await notice.isVisible())) {
 		if (!(await thread.isVisible())) await capture.openProject(folder);

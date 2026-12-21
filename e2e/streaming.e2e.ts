@@ -19,6 +19,7 @@ import {
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
 import {openWorkbenchTab} from './qa/workbench';
@@ -111,12 +112,7 @@ test.beforeEach(async () => {
 			Object.assign(globalThis, {fixtureClipboard: text});
 		};
 	});
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
-	await expect(
-		page.getByRole('textbox', {name: 'message', exact: true}),
-	).toBeEnabled();
+	await openProjectFolder(page, project);
 });
 
 test.afterEach(async () => {

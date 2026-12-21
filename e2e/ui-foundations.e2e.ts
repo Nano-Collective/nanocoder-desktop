@@ -17,7 +17,7 @@ import {
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openFolderFromPalette} from './qa/open-folder';
+import {openFolderFromPalette, openProjectFolderButton} from './qa/open-folder';
 import {expectRuntimeProcess, openRuntimeSettings} from './qa/runtime-settings';
 import {turnEnded} from './qa/turn-state';
 import {contrast, themedColor, visibleTextContrast} from './qa/ui-contrast';
@@ -193,7 +193,7 @@ test('both themes apply and keep the technical gate readable at all three widths
 });
 
 test('keyboard focus is visible on buttons and the message input', async () => {
-	const open = page.getByRole('button', {name: 'open a project folder'});
+	const open = openProjectFolderButton(page);
 	await open.focus();
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Shift+Tab');
@@ -201,6 +201,15 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 	await expect(open).toHaveCSS('outline-style', 'solid');
 	await expect(open).toHaveCSS('outline-width', '2px');
 	await page.keyboard.press('Enter');
+	await expect(
+		page.locator('button.project-switch'),
+	).toHaveAccessibleDescription(project);
+	await expect(page.getByRole('textbox', {name: 'message'})).toBeEnabled();
+	const dismissNotice = page.getByRole('button', {
+		name: 'dismiss notice',
+		exact: true,
+	});
+	if (await dismissNotice.isVisible()) await dismissNotice.click();
 	await expectRuntimeProcess(page, '✓ ACP connected');
 	const switcher = page.getByRole('button', {
 		name: 'Manage projects',
@@ -246,7 +255,7 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 		page.getByRole('button', {name: 'Collapse project threads'}),
 		page.getByRole('button', {name: 'Project actions'}),
 		page.locator('.project-compose'),
-
+		openProjectFolderButton(page),
 		page.getByRole('button', {name: /profile settings$/}),
 		page.getByRole('button', {name: 'usage and stats', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
@@ -317,7 +326,7 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		page.getByRole('button', {name: 'Project actions'}),
 		page.locator('.project-compose'),
 		rail.locator('.thread-open'),
-
+		openProjectFolderButton(page),
 		page.getByRole('button', {name: /profile settings$/}),
 		page.getByRole('button', {name: 'usage and stats', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),

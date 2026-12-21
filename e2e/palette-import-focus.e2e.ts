@@ -11,6 +11,7 @@ import path from 'node:path';
 import {expect, test} from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 
 test('palette import saved sessions focuses the first offered row, then refresh when none remain', async () => {
 	const root = path.resolve(import.meta.dirname, '..');
@@ -52,12 +53,7 @@ test('palette import saved sessions focuses the first offered row, then refresh 
 				filePaths: [folder],
 			})) as typeof dialog.showOpenDialog;
 		}, project);
-		await page
-			.getByRole('button', {name: 'open a project folder', exact: true})
-			.click();
-		await expect(
-			page.getByRole('textbox', {name: 'message', exact: true}),
-		).toBeEnabled();
+		await openProjectFolder(page, project);
 
 		const imports = page.getByRole('region', {
 			name: 'import saved sessions',

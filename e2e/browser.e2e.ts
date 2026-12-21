@@ -24,6 +24,7 @@ import type {IpcResult} from '@/shared/ipc';
 import {choose, expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 import {openWorkbenchTab} from './qa/workbench';
 
 const probe = `<!doctype html><title>pending</title><script>
@@ -175,9 +176,7 @@ test.beforeEach(async () => {
 	});
 	page = await app.firstWindow();
 	// The workspace mounts after the first-run check, and only then hears project events.
-	await expect(
-		page.getByRole('button', {name: 'open a project folder', exact: true}),
-	).toBeVisible();
+	await expect(openProjectFolderButton(page)).toBeEnabled();
 	await app.evaluate(
 		({dialog}, root) => {
 			dialog.showOpenDialog = (async () => ({

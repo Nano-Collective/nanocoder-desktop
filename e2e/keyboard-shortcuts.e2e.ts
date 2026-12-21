@@ -19,6 +19,7 @@ import {
 } from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {turnEnded} from './qa/turn-state';
 import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
@@ -123,9 +124,7 @@ const test = base.extend<{workspace: Workspace}>({
 					checkboxChecked: false,
 				})) as typeof dialog.showMessageBox;
 			}, project);
-			await workspace.page
-				.getByRole('button', {name: 'open a project folder', exact: true})
-				.click();
+			await openProjectFolder(workspace.page, project);
 			await expectWorkspaceReady(workspace.page);
 			await use(workspace);
 		} finally {

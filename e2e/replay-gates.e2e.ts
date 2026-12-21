@@ -15,6 +15,7 @@ import type {IpcResult, SupervisorState, ThreadReplay} from '@/shared/ipc';
 import {choose, expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {turnEnded} from './qa/turn-state';
 
 const failed = 'Nanocoder could not resume the session';
@@ -75,11 +76,8 @@ for (const outcome of ['complete', 'fail', 'missing'] as const) {
 					filePaths: [project],
 				})) as typeof dialog.showOpenDialog;
 			}, project);
-			await page
-				.getByRole('button', {name: 'open a project folder', exact: true})
-				.click();
+			await openProjectFolder(page, project);
 			const input = page.getByRole('textbox', {name: 'message', exact: true});
-			await expect(input).toBeEnabled();
 			await input.fill('initial replay gate fixture');
 			await input.press('Enter');
 			await expect(turnEnded(page)).toBeVisible();

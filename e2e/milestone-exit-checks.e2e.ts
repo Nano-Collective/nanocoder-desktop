@@ -17,6 +17,7 @@ import {
 import {setupProject} from '@/main/nanocoder/fixtures/real-nanocoder';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 import {expectRuntimeProcess, openRuntimeSettings} from './qa/runtime-settings';
 import {turnEnded} from './qa/turn-state';
 
@@ -165,7 +166,7 @@ test('five fresh processes expose a usable project list within the startup media
 				const add = projects.getByRole('button', {name: 'add project folder'});
 				await add.press('Enter');
 				await expect(projects).toBeHidden();
-				await expectRuntimeProcess(page, '○ not started');
+				await expectRuntimeProcess(page, '✓ ACP connected');
 			}),
 		);
 	}
@@ -188,10 +189,7 @@ test('records open-action to rendered ACP ready without claiming spawn breakdown
 	const realCli = process.env.NANOCODER_EXIT_CHECK_CLI?.trim() || undefined;
 	await fixture(async (app, page, project) => {
 		await selectFolder(app, project);
-		const open = page.getByRole('button', {
-			name: 'open a project folder',
-			exact: true,
-		});
+		const open = openProjectFolderButton(page);
 		await expect(open).toBeEnabled();
 		await open.focus();
 		const versions = await app.evaluate(() => ({
@@ -233,9 +231,7 @@ test('empty and whitespace exit-check overrides select only the fake runtime', a
 			await page.keyboard.press('Escape');
 			await expect(setup).toBeHidden();
 			await selectFolder(app, project);
-			await page
-				.getByRole('button', {name: 'open a project folder', exact: true})
-				.click();
+			await openProjectFolderButton(page).click();
 			await expectRuntimeProcess(page, '✓ ACP connected');
 		}, realCli);
 	}

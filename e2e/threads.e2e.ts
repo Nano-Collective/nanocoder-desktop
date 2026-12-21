@@ -18,7 +18,7 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import type {IpcResult, ProjectEvent, ThreadSnapshot} from '@/shared/ipc';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openFolderFromPalette} from './qa/open-folder';
+import {openFolderFromPalette, openProjectFolder} from './qa/open-folder';
 import {showDraftInRail} from './qa/rail-draft';
 import {turnCancelled, turnEnded} from './qa/turn-state';
 
@@ -91,7 +91,7 @@ test('connecting initialises Nanocoder without creating or resuming a session (C
 
 test('long thread titles stay inside the rail with selection rule and keyboard focus at every width and theme (U.3)', async () => {
 	await page.emulateMedia({reducedMotion: 'reduce'});
-	await page.getByRole('button', {name: 'open a project folder'}).click();
+	await openProjectFolder(page);
 	const selected = await showDraftInRail(page);
 	const title = 'waiting-approval fixture '.repeat(7).trim();
 	const renamed = await page.evaluate(async title => {
@@ -173,7 +173,7 @@ for (const [state, label] of [
 		const root = path.join(work, 'project');
 		if (state === 'running' || state === 'interrupted')
 			writeFileSync(path.join(root, '.fake-nanocoder'), 'wait-for-cancel');
-		await page.getByRole('button', {name: 'open a project folder'}).click();
+		await openProjectFolder(page);
 		const selected = page.locator('.thread-row[data-selected="true"]');
 		if (state === 'new') await showDraftInRail(page);
 		else {
@@ -343,7 +343,7 @@ test('thread actions keep keyboard focus as running and idle commands change', a
 		path.join(work, 'project', '.fake-nanocoder'),
 		'wait-for-cancel',
 	);
-	await page.getByRole('button', {name: 'open a project folder'}).click();
+	await openProjectFolder(page);
 	await expect(page.getByRole('textbox', {name: 'message'})).toBeEnabled();
 	const scope = await page.evaluate(async () => {
 		const {desktop} = window as unknown as {desktop: DesktopApi};
@@ -389,9 +389,7 @@ test('thread actions keep keyboard focus as running and idle commands change', a
 });
 
 test('rename uses the shared dialog and preserves keyboard focus, draft and thread identity', async () => {
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
+	await openProjectFolder(page);
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	await expect(input).toBeEnabled();
 	const row = await showDraftInRail(page);
@@ -501,9 +499,7 @@ async function openThreadActions(action: string) {
 }
 
 async function openUndoFixture() {
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
+	await openProjectFolder(page);
 	const selected = await showDraftInRail(page);
 	const id = await selected.getAttribute('data-thread-id');
 	if (!id) throw new Error('Missing fixture thread');

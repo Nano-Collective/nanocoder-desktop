@@ -30,6 +30,25 @@ export function openProjectFolderButton(page: Page) {
 		.getByRole('button', {name: 'Open a project folder', exact: true});
 }
 
+// Opens a stubbed project folder from the sidebar and waits for it to become active and ready.
+export async function openProjectFolder(
+	page: Page,
+	folder?: string,
+): Promise<void> {
+	const button = openProjectFolderButton(page);
+	await expect(button).toBeEnabled();
+	await button.click();
+	const switcher = page.locator('button.project-switch');
+	if (folder)
+		await expect(switcher).toHaveAccessibleDescription(
+			realpathSync.native(folder),
+		);
+	else await expect(switcher).toBeVisible();
+	await expect(
+		page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeEnabled();
+}
+
 // Starts the open-folder command from the header palette and waits for the palette to close.
 // The welcome button exists only before a thread is open, so the palette is the entry in a thread.
 export async function startFolderFromPalette(page: Page): Promise<void> {

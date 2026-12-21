@@ -17,6 +17,7 @@ import {
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 
 const paletteKey = process.platform === 'darwin' ? 'Meta+k' : 'Control+k';
 let work: string;
@@ -121,12 +122,7 @@ test.beforeEach(async () => {
 			checkboxChecked: false,
 		})) as typeof dialog.showMessageBox;
 	}, project);
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
-	await expect(
-		page.getByRole('textbox', {name: 'message', exact: true}),
-	).toBeEnabled();
+	await openProjectFolder(page, project);
 });
 
 test.afterEach(async () => {
@@ -618,7 +614,7 @@ test('empty queries hide threads and command names work without selected-title k
 		exact: true,
 	});
 	const input = palette.getByRole('combobox');
-	await expect(palette.getByRole('group')).toHaveCount(0);
+	await expect(palette.getByRole('listbox').getByRole('group')).toHaveCount(0);
 	await expect(palette.locator('.palette-group-heading')).toHaveCount(0);
 	await expect(palette.getByRole('option').first()).toContainText('new thread');
 	await input.fill('keyboard current');

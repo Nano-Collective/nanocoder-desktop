@@ -23,6 +23,7 @@ import {
 } from './qa/accessibility';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {openWorkbenchTab} from './qa/workbench';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -90,12 +91,7 @@ test.beforeEach(async () => {
 			checkboxChecked: false,
 		})) as typeof dialog.showMessageBox;
 	}, project);
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
-	await expect(
-		page.getByRole('textbox', {name: 'message', exact: true}),
-	).toBeEnabled();
+	await openProjectFolder(page, project);
 });
 
 test.afterEach(async () => {

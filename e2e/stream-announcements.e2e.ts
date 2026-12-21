@@ -15,9 +15,10 @@ import {
 	test,
 } from '@playwright/test';
 import {build} from 'vite';
+import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openFolderFromPalette} from './qa/open-folder';
+import {openFolderFromPalette, openProjectFolderButton} from './qa/open-folder';
 import type {announcementHarness} from './qa/stream-announcement-harness';
 
 interface HarnessWindow extends Window {
@@ -81,6 +82,22 @@ test.beforeAll(async () => {
 		env: qaEnvironment(process.env, {cliPath: cli, nodePath: process.execPath}),
 	});
 	page = await app.firstWindow();
+	await expect(openProjectFolderButton(page)).toBeEnabled();
+	const stub = path.join(work, 'welcome-stub');
+	mkdirSync(stub);
+	await app.evaluate(({dialog}, folder) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: false,
+			filePaths: [folder],
+		})) as typeof dialog.showOpenDialog;
+	}, stub);
+	await page.evaluate(async () => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		await desktop.addProject({});
+		await desktop.updateUiState({patch: {activeProjectId: null}});
+	});
+	await page.reload();
+	await expect(page.getByRole('region', {name: 'get started'})).toBeVisible();
 	await page.evaluate(code);
 });
 

@@ -20,7 +20,11 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import {choose, expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openFolderFromPalette, startFolderFromPalette} from './qa/open-folder';
+import {
+	openFolderFromPalette,
+	openProjectFolderButton,
+	startFolderFromPalette,
+} from './qa/open-folder';
 import {expectRuntimeProcess, openRuntimeSettings} from './qa/runtime-settings';
 import type {mountShellFixture} from './qa/shell-harness';
 import {turnEnded} from './qa/turn-state';
@@ -582,7 +586,7 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 					'.project-navigation-row:has(.project-switch) .project-compose',
 				),
 				...(await rail.locator('.thread-open').all()),
-
+				openProjectFolderButton(page),
 				page.getByRole('button', {name: /profile settings$/}),
 				page.getByRole('button', {name: 'usage and stats', exact: true}),
 				page.getByRole('button', {name: 'settings', exact: true}),

@@ -13,6 +13,7 @@ import {expect, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 import {contrast, visibleTextContrast} from './qa/ui-contrast';
 
 const work = realpathSync.native(
@@ -114,7 +115,9 @@ test('no results remain keyboard safe', async () => {
 	});
 	const input = palette.getByRole('combobox');
 	await input.fill('no-matching-action');
-	await expect(palette.getByText('No matches', {exact: true})).toBeVisible();
+	await expect(
+		palette.getByText('No matches in Standalone', {exact: true}),
+	).toBeVisible();
 	await expect(palette.locator('.overlay-hint')).toHaveCount(0);
 	await expect(input).toBeFocused();
 	await expect(input).toHaveAttribute('aria-expanded', 'false');
@@ -164,9 +167,7 @@ test('open-folder command calls the existing picker and cancellation preserves f
 		.fill('open a project folder');
 	await page.keyboard.press('Enter');
 	await expect(page.getByRole('dialog')).toBeHidden();
-	await expect(
-		page.getByRole('button', {name: 'open a project folder'}),
-	).toBeEnabled();
+	await expect(openProjectFolderButton(page)).toBeEnabled();
 	await expect(trigger).toBeFocused();
 });
 

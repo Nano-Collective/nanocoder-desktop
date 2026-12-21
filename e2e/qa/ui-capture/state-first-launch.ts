@@ -1,5 +1,6 @@
 import {rmSync} from 'node:fs';
 import {expect} from '@playwright/test';
+import {openProjectFolderButton} from '../open-folder';
 import {
 	type Capture,
 	type CaptureState,
@@ -76,12 +77,7 @@ export const states: CaptureState[] = [
 			for (const name of ['atlas-notes', 'tide']) {
 				await capture.openProject(capture.project(name, 'untrusted'));
 				await expect(recents()).toContainText(name);
-				await expect(
-					capture.page.getByRole('button', {
-						name: 'open a project folder',
-						exact: true,
-					}),
-				).toBeEnabled();
+				await expect(openProjectFolderButton(capture.page)).toBeEnabled();
 			}
 			await capture.restart();
 			await expect(

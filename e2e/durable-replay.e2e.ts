@@ -13,6 +13,7 @@ import {type ElectronApplication, expect, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
 
@@ -90,15 +91,7 @@ test('CHAT-08 SUB-05 whole-app restart reuses live execution UUIDs without inven
 				filePaths: [project],
 			})) as typeof dialog.showOpenDialog;
 		}, project);
-		await page
-			.getByRole('button', {
-				name: 'open a project folder',
-				exact: true,
-			})
-			.click();
-		await expect(
-			page.getByRole('textbox', {name: 'message', exact: true}),
-		).toBeEnabled();
+		await openProjectFolder(page, project);
 		const scope = await page.evaluate(async () => {
 			const {desktop} = window as unknown as {desktop: DesktopApi};
 			const ui = await desktop.getUiState({});

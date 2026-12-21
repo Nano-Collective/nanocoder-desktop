@@ -21,6 +21,7 @@ import {
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
 import {openWorkbenchTab} from './qa/workbench';
@@ -114,10 +115,7 @@ async function openSession(
 			checkboxChecked: false,
 		})) as typeof dialog.showMessageBox;
 	}, project);
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
-	await expect(composer(page)).toBeEnabled();
+	await openProjectFolder(page, project);
 	return {app, page, work};
 }
 

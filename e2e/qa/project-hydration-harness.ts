@@ -49,7 +49,11 @@ export const projectHydrationHarness = {
 		let first = controlled;
 		const bridge: Pick<
 			DesktopApi,
-			'listProjects' | 'getUiState' | 'openProject' | 'onProjectEvent'
+			| 'listProjects'
+			| 'getUiState'
+			| 'getStandaloneProject'
+			| 'openProject'
+			| 'onProjectEvent'
 		> = {
 			listProjects(request) {
 				if (!first) return desktop.listProjects(request);
@@ -62,6 +66,7 @@ export const projectHydrationHarness = {
 				initialUi ??= result;
 				return result;
 			},
+			getStandaloneProject: request => desktop.getStandaloneProject(request),
 			openProject: request => desktop.openProject(request),
 			onProjectEvent: listener => desktop.onProjectEvent(listener),
 		};

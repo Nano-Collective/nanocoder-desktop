@@ -12,6 +12,7 @@ import path from 'node:path';
 import {expect, test} from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 import {openWorkbenchTab} from './qa/workbench';
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -86,12 +87,7 @@ test('GIT-04 measure first render and keyboard scrolling on the 5,000-row fixtur
 				checkboxChecked: false,
 			})) as typeof dialog.showMessageBox;
 		}, project);
-		await page
-			.getByRole('button', {name: 'open a project folder', exact: true})
-			.click();
-		await expect(
-			page.getByRole('textbox', {name: 'message', exact: true}),
-		).toBeEnabled();
+		await openProjectFolder(page, project);
 		await page.getByRole('button', {name: 'Toggle workbench'}).click();
 		await openWorkbenchTab(page, 'review');
 		const largeFile = page

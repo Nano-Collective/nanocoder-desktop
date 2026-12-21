@@ -32,6 +32,7 @@ import {
 } from '@/shared/ipc';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 import type {projectHydrationHarness} from './qa/project-hydration-harness';
 import {activeThreadId, showDraftInRail} from './qa/rail-draft';
 import {
@@ -199,12 +200,12 @@ test('direct bridge additions refresh empty recents without reload or project ac
 	).toBeEnabled();
 	await expect(recent.locator('.projects-dialog-meta')).toHaveText(root);
 	await expect(recent).not.toContainText('no recent projects');
-	await expect(page.locator('button.project-switch')).toHaveText(
-		'Choose a project',
-	);
+	await expect(page.locator('button.project-switch')).toHaveCount(0);
+	const standalone = await call('getStandaloneProject', {});
+	expect(standalone.ok).toBe(true);
 	expect(await call('getUiState', {})).toMatchObject({
 		ok: true,
-		value: {activeProjectId: null},
+		value: {activeProjectId: standalone.ok ? standalone.value.id : null},
 	});
 	expect(
 		await call('getSupervisorState', {projectId: project.id}),
@@ -494,6 +495,8 @@ async function closeDialog(dialog: Locator) {
 
 for (const ordering of ['initial empty', 'delayed empty'] as const) {
 	test(`recents stay coherent after ${ordering} hydration and the seeded helper opens a closed compact switcher`, async () => {
+		await expect(openProjectFolderButton(page)).toBeEnabled();
+		await call('updateUiState', {patch: {activeProjectId: null}});
 		const code = await hydrationFixtureCode();
 		await mountHydrationFixture(code, true);
 		await page.evaluate(() =>
@@ -689,7 +692,10 @@ test('browsing another project keeps the conversation until a chat or New thread
 	await add(first);
 	await add(second);
 	await picker(first);
-	await page.getByRole('button', {name: 'open a project folder'}).click();
+	await page
+		.getByRole('button', {name: 'Add a project folder', exact: true})
+		.click();
+	await expect(page.locator('.project-switch')).toHaveText('first-project');
 	const input = page.getByRole('textbox', {name: 'message'});
 	await expect(input).toBeEnabled();
 	await showDraftInRail(page, 'First conversation');
@@ -763,8 +769,9 @@ test('opening a recent project exposes only its own thread and restores each pro
 	await add(second);
 	await picker(first);
 	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
+		.getByRole('button', {name: 'Add a project folder', exact: true})
 		.click();
+	await expect(page.locator('.project-switch')).toHaveText('first-project');
 	await expect(page.getByRole('textbox', {name: 'message'})).toBeVisible();
 	const input = page.getByRole('textbox', {name: 'message'});
 	await input.fill('first project private draft');
@@ -835,9 +842,7 @@ test('opening a folder through the legacy action refreshes the active recent pro
 	const root = path.join(work, 'current-project');
 	mkdirSync(root);
 	await picker(root);
-	await page
-		.getByRole('button', {name: 'open a project folder', exact: true})
-		.click();
+	await openProjectFolderButton(page).click();
 	await expect(page.getByRole('textbox', {name: 'message'})).toBeVisible();
 	await showProjects();
 	await expect(projectsRecent().locator('[aria-current="true"]')).toContainText(
@@ -845,16 +850,16 @@ test('opening a folder through the legacy action refreshes the active recent pro
 	);
 });
 
-test('welcome keeps runtime details quiet and keyboard inspectable before any project starts', async () => {
+test('arrival keeps runtime details quiet and keyboard inspectable before any project starts', async () => {
+	await expect(
+		page.getByRole('heading', {name: 'What should we work on?', exact: true}),
+	).toBeVisible();
 	for (const theme of ['dark', 'light'] as const) {
 		await page.evaluate(theme => {
 			document.documentElement.dataset.theme = theme;
 		}, theme);
 		for (const width of [1240, 1020, 840]) {
 			await page.setViewportSize({width, height: 900});
-			await expect(
-				page.getByRole('region', {name: 'get started'}),
-			).toBeVisible();
 			const trigger = page.getByRole('button', {
 				name: 'settings',
 				exact: true,
@@ -876,16 +881,6 @@ test('welcome keeps runtime details quiet and keyboard inspectable before any pr
 			await page.keyboard.press('Escape');
 			await expect(dialog).toBeHidden();
 			await expect(trigger).toBeFocused();
-			const row = page.getByRole('button', {
-				name: 'runtime and setup details',
-				exact: true,
-			});
-			await row.focus();
-			await page.keyboard.press('Enter');
-			await expect(dialog).toBeVisible();
-			await page.keyboard.press('Escape');
-			await expect(dialog).toBeHidden();
-			await expect(row).toBeFocused();
 			expect(await visibleTextContrast(page, theme)).toEqual([]);
 		}
 	}
@@ -898,6 +893,7 @@ test('welcome with two recent projects fits an 800 px window without a scrollbar
 		mkdirSync(root);
 		await add(root);
 	}
+	await call('updateUiState', {patch: {activeProjectId: null}});
 	await page.reload();
 	await expect(
 		page.getByRole('region', {name: 'get started', exact: true}),
@@ -938,6 +934,7 @@ test('long welcome recent paths give actions their full width without dropping p
 	);
 	mkdirSync(root);
 	await add(root);
+	await call('updateUiState', {patch: {activeProjectId: null}});
 	await page.reload();
 	const recents = page.getByRole('region', {
 		name: 'recent folders on welcome',

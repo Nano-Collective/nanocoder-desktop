@@ -19,6 +19,7 @@ import {choose, expectValue} from './qa/dropdown';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {createDraftThread} from './qa/new-thread';
+import {openProjectFolder} from './qa/open-folder';
 import {turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
 
@@ -59,10 +60,7 @@ test.beforeEach(async () => {
 			filePaths: [root],
 		})) as typeof dialog.showOpenDialog;
 	}, root);
-	await page.getByRole('button', {name: 'open a project folder'}).click();
-	await expect(
-		page.getByRole('textbox', {name: 'message', exact: true}),
-	).toBeEnabled();
+	await openProjectFolder(page, root);
 });
 
 test.afterEach(async () => {

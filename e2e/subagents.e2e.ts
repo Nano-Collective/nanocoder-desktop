@@ -19,6 +19,7 @@ import {build} from 'vite';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
 import {createDraftThread} from './qa/new-thread';
+import {openProjectFolder} from './qa/open-folder';
 import type {subagentHarness} from './qa/subagent-harness';
 import {turnCancelled, turnEnded} from './qa/turn-state';
 import {visibleTextContrast} from './qa/ui-contrast';
@@ -79,10 +80,7 @@ test.describe('fc01-shaped delegation cards', () => {
 				filePaths: [folder],
 			})) as typeof dialog.showOpenDialog;
 		}, project);
-		await page
-			.getByRole('button', {name: 'open a project folder', exact: true})
-			.click();
-		await expect(input()).toBeEnabled();
+		await openProjectFolder(page, project);
 	});
 
 	test('flat cards retain task and reported progress with one attributed approval queue (SUB-01/02/03)', async () => {

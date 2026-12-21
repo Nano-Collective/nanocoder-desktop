@@ -81,12 +81,14 @@ async function open(mode = 'ok'): Promise<string> {
 	return page.evaluate(folder => {
 		const events = (window as unknown as {recoveryEvents: ProjectEvent[]})
 			.recoveryEvents;
-		const event = events.findLast(
-			event =>
-				event.type === 'supervisor' &&
-				event.state.status === 'ready' &&
-				event.state.agent?.root === folder,
-		);
+		const event = [...events]
+			.reverse()
+			.find(
+				event =>
+					event.type === 'supervisor' &&
+					event.state.status === 'ready' &&
+					event.state.agent?.root === folder,
+			);
 		if (!event) throw new Error('Missing ready state');
 		return event.projectId;
 	}, root);
@@ -860,7 +862,7 @@ test('startup shows one compact status above the draft until Nanocoder connects'
 		page.getByRole('button', {name: 'send', exact: true}),
 	).toBeDisabled();
 	const indicator = await status.boundingBox();
-	const project = await page.locator('.composer-surface').boundingBox();
+	const project = await page.locator('form.composer').boundingBox();
 	if (!indicator || !project)
 		throw new Error('Missing startup indicator or draft header');
 	expect(indicator.height).toBeLessThanOrEqual(24);
