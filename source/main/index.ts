@@ -15,6 +15,7 @@ import {resolveAppIconPath, setDevelopmentDockIcon} from '@/main/app-icon';
 import {isBrowserSession} from '@/main/browser/electron-view';
 import {createExitGuard} from '@/main/exit-guard';
 import {createExitPrompt} from '@/main/exit-prompt';
+import {skipFirstRunForTests} from '@/main/first-run';
 import {
 	closeNanocoder,
 	notifyWindowFocused,
@@ -251,6 +252,7 @@ void app
 			databasePath: path.join(app.getPath('userData'), 'desktop.sqlite'),
 			driver: createNodeSqliteDriver(),
 		});
+		skipFirstRunForTests(store, app.isPackaged, process.argv);
 		const promptRecallKey = await loadPromptKey(
 			app.getPath('userData'),
 			safeStorage,

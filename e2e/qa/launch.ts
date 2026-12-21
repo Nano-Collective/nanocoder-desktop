@@ -37,19 +37,22 @@ copyFileSync(
 	fakeCli,
 );
 
-const app = await electron.launch({
-	cwd: root,
-	args: [
-		root,
-		'--remote-debugging-address=127.0.0.1',
-		'--remote-debugging-port=9333',
-		`--user-data-dir=${path.join(work, 'profile')}`,
-	],
-	env: qaEnvironment(process.env, {
-		cliPath: fakeCli,
-		nodePath: process.execPath,
-	}),
-});
+const app = await electron.launch(
+	{
+		cwd: root,
+		args: [
+			root,
+			'--remote-debugging-address=127.0.0.1',
+			'--remote-debugging-port=9333',
+			`--user-data-dir=${path.join(work, 'profile')}`,
+		],
+		env: qaEnvironment(process.env, {
+			cliPath: fakeCli,
+			nodePath: process.execPath,
+		}),
+	},
+	{firstRun: process.env.NANOCODER_QA_FIRST_RUN === '1'},
+);
 const closed = app.waitForEvent('close', {timeout: 0});
 
 let closing = false;
@@ -66,16 +69,27 @@ const onSignal = () => {
 process.once('SIGINT', onSignal);
 process.once('SIGTERM', onSignal);
 try {
-	await app.evaluate(({dialog}, folder) => {
-		dialog.showOpenDialog = (async () => ({
-			canceled: false,
-			filePaths: [folder],
-		})) as typeof dialog.showOpenDialog;
-		dialog.showMessageBox = (async () => ({
-			response: 0,
-			checkboxChecked: false,
-		})) as typeof dialog.showMessageBox;
-	}, project);
+	await app.evaluate(
+		({dialog}, {folder, image}) => {
+			dialog.showOpenDialog = (async (...args: unknown[]) => {
+				const options = args.at(-1) as {properties?: string[]} | undefined;
+				// The avatar picker asks for a file; every other picker here chooses the project.
+				const file = options?.properties?.includes('openFile');
+				return {canceled: false, filePaths: [file ? image : folder]};
+			}) as typeof dialog.showOpenDialog;
+			dialog.showMessageBox = (async () => ({
+				response: 0,
+				checkboxChecked: false,
+			})) as typeof dialog.showMessageBox;
+		},
+		{
+			folder: project,
+			image: path.join(
+				root,
+				'source/renderer/assets/nano-collective-avatar.png',
+			),
+		},
+	);
 	await app.firstWindow();
 	console.info('QA ready: agent-browser connect 9333 (fake Nanocoder only)');
 	console.info(

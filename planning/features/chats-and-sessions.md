@@ -3,7 +3,7 @@
 Projects, threads, durable resume, view-only threads, approvals, and model and mode controls.
 
 - Status: Draft
-- Last updated: 2026-12-02
+- Last updated: 2026-12-20
 - Drafted by: @akramcodez
 
 ## Purpose
@@ -24,7 +24,7 @@ Let the user add a project, start or resume durable Nanocoder chats, follow each
 | CHAT-08 | After the app and Nanocoder restart, opening a thread resumes it with `session/resume` and the next prompt continues with the model context intact (`SP-06`). | Decided ([whitepaper][wp-resume]) |
 | CHAT-09 | A thread whose session is missing becomes view-only: it shows desktop metadata (title, last activity, touched files), says why, and offers "＋ new thread in {project}", "retry this same thread" and "remove from desktop". Retry re-runs the explicit same-thread resume with no new authority; if Nanocoder still cannot find the session, the thread stays view-only. | Decided ([whitepaper][wp-states]); actions decided in `DEC-42` |
 | CHAT-10 | Model, provider and reasoning effort controls use Nanocoder's config options (effort only when Nanocoder offers its `thought_level` option for the current model; the provider picker lists configured providers and the model picker includes effort when available), are disabled while any turn in the project runs, and are labelled for what a change reaches: this thread when Nanocoder advertises per-session model state, otherwise the whole project (`ACP-14`). | Decided that model state was process-global ([whitepaper][wp-risks]); the per-session label is `DEC-51`, Proposed (awaiting @will-lamerton); the guard is Suggestion (not discussed) |
-| CHAT-11 | A mode control offers Nanocoder's five modes, is set on every new or resumed session, and changes only between turns (`ACP-13`). New threads start in the project default, `normal` unless the user chose another with "Use as this project's default". `yolo` needs a confirmation and is never a default or restored ([Session mode](../acp-integration.md#session-mode)). | Proposed (awaiting @will-lamerton) (`DEC-31`) |
+| CHAT-11 | A mode control offers Nanocoder's five modes, is set on every new or resumed session, and changes only between turns (`ACP-13`). New threads start in the project default: `normal`, unless the user chose another default mode in the first-run preferences before adding the project or later picked "Use as this project's default". `yolo` needs a confirmation and is never a default or restored ([Session mode](../acp-integration.md#session-mode)). | Proposed (awaiting @will-lamerton) (`DEC-31`) |
 | CHAT-12 | Titles come from `_nanocoder/sessionTitleChanged`; the user can rename through `renameSession` when available. | Suggestion (not discussed), based on [#122][pr122] |
 | CHAT-13 | Archive and unarchive are desktop metadata only. Archive asks for confirmation in the renderer first, with cancel holding initial focus and Escape cancelling. | Decided ([whitepaper][wp-states]); confirmation per `DEC-41` |
 | CHAT-14 | "Remove from desktop" removes desktop rows, after a renderer confirmation with cancel holding initial focus. "Delete chat history" also calls `session/delete`, after a separate native confirmation. | Suggestion (not discussed); confirmations per `DEC-41` |

@@ -38,7 +38,7 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | | `session_cwd` | text | Directory passed to ACP. Equal to the root in v1 (`DEC-30`). |
 | | `display_name` | text | |
 | | `trusted` | integer (boolean) | Desktop trust flag. Gates Git and watchers; Nanocoder's own store gates Nanocoder, and one prompt sets both (`CHAT-02`, `DEC-30`). |
-| | `default_mode` | text: `normal`, `auto-accept`, `plan`, `architect` | Added: the mode new threads start in, changed only on purpose. Never `yolo` (`DEC-31`). |
+| | `default_mode` | text: `normal`, `auto-accept`, `plan`, `architect` | Added: the mode new threads start in, taken from the app's default mode when the project is added and changed only on purpose. Never `yolo` (`DEC-31`). |
 | | `last_opened_at` | text (ISO 8601) | Indexed for the recent list. |
 | | `created_at` | text | Added. |
 | `thread` | `id` | text, primary key | |

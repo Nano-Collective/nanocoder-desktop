@@ -254,7 +254,7 @@ export function registerProject(
 		sessionCwd: root,
 		displayName: path.basename(root) || root,
 		trusted: false,
-		defaultMode: 'normal',
+		defaultMode: store.getSettings().defaultMode,
 		lastOpenedAt: now,
 		createdAt: now,
 		availability: 'available',

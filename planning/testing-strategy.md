@@ -3,7 +3,7 @@
 How each part of the plan is tested, the measurable targets results are judged against, and the cross-platform CI that runs them.
 
 - Status: Draft
-- Last updated: 2026-12-02
+- Last updated: 2026-12-20
 - Drafted by: @akramcodez
 
 ## Conventions
@@ -73,7 +73,7 @@ The scripted version of the gate in [`roadmap.md`](roadmap.md#technical-gate), r
 
 Run `pnpm build`, then `pnpm qa:launch`. The test-only launcher at `e2e/qa/launch.ts` uses the built app, a copied fake Nanocoder fixture, a separate profile and project under git-ignored `.qa/`, and Playwright-only native dialog stubs. It uses the built renderer even when a development-server environment variable is inherited.
 
-All end-to-end tests and the QA launcher use `e2e/qa/electron.ts`. By default it adds `--force-device-scale-factor=1`, because the suite compares computed styles with whole CSS pixels and so needs a display scale of 1, and `--nanocoder-e2e-hidden`: development main keeps `show: false`, suppresses native restore/show/focus on startup, activation and second-instance requests, and uses a prohibited macOS activation policy with the Dock hidden before readiness. Startup error dialogs also stay hidden. Packaged apps ignore the switch, and normal unflagged launches retain their native presentation policy. No renderer capability, IPC, CSP or sandbox setting changes.
+All end-to-end tests and the QA launcher use `e2e/qa/electron.ts`. By default it adds `--force-device-scale-factor=1`, because the suite compares computed styles with whole CSS pixels and so needs a display scale of 1, and `--nanocoder-e2e-hidden`: development main keeps `show: false`, suppresses native restore/show/focus on startup, activation and second-instance requests, and uses a prohibited macOS activation policy with the Dock hidden before readiness. Startup error dialogs also stay hidden. Packaged apps ignore the switch, and normal unflagged launches retain their native presentation policy. No renderer capability, IPC, CSP or sandbox setting changes. It also adds `--nanocoder-e2e-onboarded`, which development main uses to mark first-run onboarding as done before the window opens, so tests start on the workspace. `e2e/onboarding.e2e.ts` launches with `{firstRun: true}` instead, and `NANOCODER_QA_FIRST_RUN=1 pnpm qa:launch` does the same for a QA profile that has not finished onboarding. Packaged apps ignore this switch too.
 
 Hidden renderers still paint, but Chromium throttles undrawn frames to one per second after three outstanding frames. For hidden development Linux/Windows runs only, `e2e/qa/hidden-frame-sink.ts` starts a 1×1 CDP screencast so real compositor frames are consumed (`PERF-03`, `PERF-04`). Frames are immediately acknowledged and discarded in memory, never read, logged, written or attached to artifacts; capture stops before app close. macOS needs no frame sink and retains its existing path. Packaged and unswitched runs never start a sink. The product main process and its default scheduling remain unchanged. Tests check actual frame cadence, native visibility, scope guards and frame disposal.
 

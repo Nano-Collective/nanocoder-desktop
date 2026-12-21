@@ -3,7 +3,7 @@
 Implementation notes for U.2 from [work list #17](https://github.com/Nano-Collective/nanocoder-desktop/issues/17).
 
 - Status: Draft
-- Last updated: 2026-11-04
+- Last updated: 2026-12-20
 
 Visual decisions remain in [`DESIGN.md`](../DESIGN.md). The M1 workspace follows the user-approved revision-4 overhaul (`DEC-40`).
 
@@ -14,6 +14,10 @@ Visual decisions remain in [`DESIGN.md`](../DESIGN.md). The M1 workspace follows
 The compact project switcher retains recent-root, add and locate actions. While a project is open, a small "in the background" section appears under the thread rail only when another project is running, needs approval, has finished or has failed. Each row opens that project, and the section is not there otherwise (`CHAT-22`). Thread-title search remains a labelled new idea, not part of M1. Today/earlier ordering stays last activity; archive stays separate. The selected thread reports its state in words as well as a glyph.
 
 At 1240, 1020 and 840 CSS pixels the default sidebar measures 260, 232 and 212 pixels. The rail background extends into a 5px gutter around the rounded conversation pane and between the two panes in split view. When the space inside those gutters has room for a 280px panel and a 420px conversation, the workbench occupies a full-height column alongside the chat header, notices, conversation and terminal. At 840px and below the panel occupies the conversation canvas. The same takeover applies above 840px when the sidebar leaves too little room. The terminal shares the chat column and fits the available height. Navigation commands reveal the requested destination in either layout.
+
+## First run
+
+`source/renderer/onboarding.tsx` shows three skippable steps in place of the workspace while `onboardingCompleted` is false and no project exists: welcome, preferences (theme, body font and default mode, saved as they change; a project added later starts in that mode) and profile (avatar, name and optional role through the local profile; the avatar and role save as they change, the name on finishing, and skipping drops a typed name). A returning profile reads only its settings before the workspace opens. Finishing or skipping saves the flag, and migration 018 sets it for a profile that already has a project, a saved setting or a filled-in local profile (a name, a role or an uploaded image). Enter takes each step's main action unless focus is on a control. The background is the NC mark as an ordered-dither glow on a canvas (`halftone.ts`), dimmed behind the step content so text there only ever sits on the surface or primary soft. It holds still under reduced motion.
 
 ## ACP status
 

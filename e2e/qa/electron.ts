@@ -11,8 +11,9 @@ const rawLaunch = _electron.launch.bind(_electron);
 export const electron = {
 	async launch(
 		options: Parameters<typeof rawLaunch>[0] = {},
+		{firstRun = false}: {firstRun?: boolean} = {},
 	): Promise<ElectronApplication> {
-		const args = e2eArguments(options.args ?? []);
+		const args = e2eArguments(options.args ?? [], undefined, firstRun);
 		const app = await rawLaunch({...options, args});
 		const isPackaged = await app.evaluate(({app}) => app.isPackaged);
 		if (!hiddenTestWindows(isPackaged, args)) return app;

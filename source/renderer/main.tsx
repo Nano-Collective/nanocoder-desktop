@@ -1,6 +1,7 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App} from '@/renderer/app';
+import {FirstRun} from '@/renderer/onboarding';
 import {PanelSizesProvider} from '@/renderer/resize-handle';
 import '@/renderer/styles/recovery-tools.css';
 import '@xterm/xterm/css/xterm.css';
@@ -27,6 +28,7 @@ import '@/renderer/styles/runtime-dialogs.css';
 import '@/renderer/styles/terminal.css';
 import '@/renderer/styles/browser.css';
 import '@/renderer/styles/zoom-indicator.css';
+import '@/renderer/styles/onboarding.css';
 import {ZoomWatcher} from '@/renderer/zoom-indicator';
 
 const root = document.getElementById('root');
@@ -65,9 +67,11 @@ document.addEventListener(
 
 createRoot(root).render(
 	<StrictMode>
-		<PanelSizesProvider>
-			<App />
-		</PanelSizesProvider>
+		<FirstRun>
+			<PanelSizesProvider>
+				<App />
+			</PanelSizesProvider>
+		</FirstRun>
 		<ZoomWatcher />
 	</StrictMode>,
 );
