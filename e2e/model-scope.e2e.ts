@@ -151,3 +151,23 @@ test('CHAT-04 model changes and blank submissions stay out of the rail until the
 	await expect(titles).toHaveText(['First real question']);
 	await expectValue(model, 'confirmed');
 });
+
+test('CHAT-11 first send honours Plan chosen before opening the model picker', async () => {
+	const mode = page.getByRole('combobox', {
+		name: 'mode for this thread',
+		exact: true,
+	});
+	await choose(mode, 'plan');
+	await expectValue(mode, 'plan');
+	await page.getByRole('button', {name: /model and provider/}).click();
+	await expectValue(page.locator('.composer-model [role=combobox]'), 'old');
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('Inspect README.md without modifying files.');
+	await input.press('Enter');
+	await expect(page.locator('section.conversation-stream')).toHaveAttribute(
+		'data-stop-reason',
+		'end_turn',
+	);
+	await expectValue(mode, 'plan');
+	await expect(input).toHaveValue('');
+});

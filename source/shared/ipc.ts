@@ -229,12 +229,19 @@ export type TurnEvent = (
 	| ({
 			type: 'user';
 			text: string;
+			at?: number;
 			messageId?: string;
 			composerTurnToken?: string;
 			// Set on replayed user messages whose attachment provenance cannot be confirmed.
 			excludeFromHistory?: true;
 	  } & UserMessagePresentation)
-	| {type: 'text'; text: string; messageId?: string}
+	| {
+			type: 'text';
+			text: string;
+			messageId?: string;
+			at?: number;
+			lastActivityAt?: number;
+	  }
 	| {type: 'thought'; text: string; messageId?: string}
 	| {type: 'commands'; commands: StreamCommand[]}
 	| {type: 'metadata'; metadata: StreamMetadata}
@@ -295,7 +302,13 @@ export type StopReason =
 	| 'refusal'
 	| 'cancelled';
 
+export interface TurnTiming {
+	startedAt: number;
+	endedAt: number;
+}
+
 export interface TurnResult {
+	timing?: TurnTiming;
 	stopReason: StopReason;
 }
 

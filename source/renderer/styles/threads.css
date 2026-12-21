@@ -136,22 +136,36 @@
 
 .thread-title {
 	display: block;
+	width: fit-content;
+	max-width: 100%;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 
-.thread-glyph--primary {
+[data-run-state="running"] {
+	--activity-highlight: var(--colors-on-surface);
 	color: var(--colors-primary);
 }
-
-.thread-glyph--warning {
+[data-run-state="interrupted"] {
 	color: var(--colors-warning);
 }
-
-.thread-glyph--error {
+[data-run-state="waiting-approval"] {
+	color: var(--colors-warning);
+	text-decoration: underline dotted;
+	text-underline-offset: 3px;
+}
+[data-run-state="failed"] {
 	color: var(--colors-error);
+}
+@media (forced-colors: active) {
+	[data-run-state="running"] {
+		text-decoration: underline;
+	}
+	[data-run-state="interrupted"] {
+		text-decoration: underline dashed;
+	}
 }
 
 .thread-retention {
@@ -263,6 +277,10 @@
 	min-height: 32px;
 }
 
+.background-project .sidebar-recent-name {
+	flex: 0 1 auto;
+	margin-inline-end: auto;
+}
 .background-project-state {
 	white-space: nowrap;
 }
@@ -576,12 +594,12 @@
 	grid-template-columns: minmax(0, 1fr);
 }
 .project-preview button,
-.project-preview span,
+.project-preview > span,
 .thread-list > .thread-row:not([data-parent="true"]) > .thread-open {
 	padding-inline-start: 30px;
 }
 .project-preview button,
-.project-preview span {
+.project-preview > span {
 	text-align: left;
 	font-size: 13px;
 	line-height: 32px;

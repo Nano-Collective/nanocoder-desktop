@@ -53,6 +53,17 @@ test('composer names model/provider scope for every thread and explains missing 
 	t.is(calls, 0);
 });
 
+test('CHAT-06 a pending Side chat draft offers no queue shortcut or second stop', t => {
+	const html = render({
+		sideChat: true,
+		running: true,
+		waitingForDecision: true,
+	});
+	t.false(html.includes('enter queues'));
+	t.false(html.includes('Stop side chat'));
+	t.true(html.includes('Draft a follow-up'));
+});
+
 test('the attach-from-files control exposes the trusted-project requirement', t => {
 	const reason = 'open a trusted project first';
 	const html = render({onOpenFiles() {}, filesDisabledReason: reason});
@@ -218,7 +229,14 @@ test('composer shows one draft hint, help row and control note without a prompt 
 	t.true(running.includes('enter queues a follow-up for the next turn'));
 	t.false(running.includes('composer-hint-row'));
 	t.true(running.includes('write a follow-up for the next turn…'));
-	t.true(running.includes('composer-cancel">cancel turn</button>'));
+	t.regex(
+		running,
+		/<button[^>]*aria-label="cancel turn"[^>]*><svg[^>]*lucide-square/,
+	);
+	t.regex(
+		running,
+		/<button[^>]*aria-label="queue follow-up"[^>]*><svg[^>]*lucide-list-plus/,
+	);
 	t.true(
 		running.includes(
 			'model + mode locked until the project turn stops. model applies to every thread in fixture.',

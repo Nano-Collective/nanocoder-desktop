@@ -601,6 +601,7 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 					.all()),
 				...(await stream
 					.getByRole('button', {name: 'copy text', exact: true})
+					.or(stream.locator('.stream-work > details > summary'))
 					.all()),
 				input,
 				page.getByRole('button', {name: 'Add attachment'}),

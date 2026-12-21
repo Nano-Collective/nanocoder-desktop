@@ -1,8 +1,8 @@
 import test from 'ava';
 import {
 	compactAge,
-	threadAppearance,
 	threadGroups,
+	threadStateLabel,
 } from '@/renderer/thread-rail-model';
 import type {ThreadInfo} from '@/shared/ipc';
 
@@ -59,22 +59,10 @@ test('rail ages use compact units and stay empty for invalid dates (A-16)', t =>
 	t.is(compactAge('not a date', now), '');
 });
 
-test('rail state glyphs have words and the design tones (U.3)', t => {
-	for (const [state, glyph, tone, label] of [
-		['new', '◌', 'muted', 'new'],
-		['ready', '○', 'muted', 'ready'],
-		['running', '●', 'primary', 'running'],
-		['waiting-approval', '▲', 'warning', 'approval required'],
-		['interrupted', '◐', 'warning', 'interrupted'],
-		['failed', '✕', 'error', 'failed'],
-		['view-only', '◍', 'muted', 'view-only'],
-	] as const) {
-		t.deepEqual(threadAppearance({...thread, runState: state}), {
-			glyph,
-			tone,
-			label,
-		});
-	}
+test('rail names the required action for approvals and keeps the other session states (CHAT-22)', t => {
+	t.is(threadStateLabel('waiting-approval'), 'approval required');
+	t.is(threadStateLabel('running'), 'running');
+	t.is(threadStateLabel('interrupted'), 'interrupted');
 });
 
 test('rail leaves out a new thread nobody has written in yet (CHAT-03, CHAT-04)', t => {

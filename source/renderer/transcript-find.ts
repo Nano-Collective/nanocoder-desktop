@@ -102,13 +102,17 @@ function toolFields(item: ToolItem): SearchableField[] {
 			folded: true,
 		});
 	}
-	if (details.input !== undefined)
-		fields.push({field: 'tool-input', text: details.input, folded: true});
+	const input: SearchableField | undefined =
+		details.input === undefined
+			? undefined
+			: {field: 'tool-input', text: details.input, folded: true};
+	if (input && item.status !== 'failed') fields.push(input);
 	if (details.output !== undefined)
 		fields.push({field: 'tool-output', text: details.output, folded: true});
 	for (const [fieldIndex, text] of (details.content ?? []).entries()) {
 		fields.push({field: 'tool-content', fieldIndex, text, folded: true});
 	}
+	if (input && item.status === 'failed') fields.push(input);
 	return fields;
 }
 

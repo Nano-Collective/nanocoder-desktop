@@ -42,19 +42,16 @@ test('approval markup preserves every offered label and kind with scoped key hin
 	for (const key of ['1', '2', '3', '4'])
 		t.true(markup.includes(`aria-keyshortcuts="${key}"`));
 	t.true(markup.includes('role="alertdialog"'));
-	t.regex(
-		markup,
-		/<h2 [^>]*><span aria-hidden="true">▲ <\/span>approval required<\/h2>/,
-	);
+	t.regex(markup, /<h2 [^>]*>approval required<\/h2>/);
 	t.true(markup.includes('Nanocoder · normal mode'));
 	t.true(
 		markup.includes(
-			'your choice is sent to Nanocoder; nothing is selected by default. approval does not guarantee success.',
+			'Approval lets Nanocoder try this action. It may still fail.',
 		),
 	);
 	t.true(
 		markup.includes(
-			'&quot;allow always&quot; changes Nanocoder&#x27;s policy, not desktop trust.',
+			'“Allow always” changes Nanocoder’s policy. Desktop trust stays the same.',
 		),
 	);
 	t.false(/[✓✕]/.test(markup));
@@ -111,16 +108,14 @@ test('question requests render a modal choice dialog with only the offered numbe
 	t.false(markup.includes('▲'));
 	t.true(
 		markup.includes(
-			'ask_user · ACP supports selectable options only. no free-text answer is invented.',
+			'<span>ask_user</span>Choose an option or press its number.',
 		),
 	);
 	t.true(markup.includes(question.title));
 	t.true(
-		markup.includes(
-			'<span aria-hidden="true">1 · </span>current filtered rows',
-		),
+		markup.includes('current filtered rows<span aria-hidden="true">1</span>'),
 	);
-	t.true(markup.includes('<span aria-hidden="true">2 · </span>all rows'));
+	t.true(markup.includes('all rows<span aria-hidden="true">2</span>'));
 	t.is((markup.match(/class="question-choice"/g) ?? []).length, 2);
 	t.true(markup.includes('aria-label="close choice"'));
 	t.is((markup.match(/<button /g) ?? []).length, 3);
@@ -322,10 +317,7 @@ test('a question-shaped request without the main-process flag keeps the approval
 		t.false(markup.includes('<dialog'));
 		t.false(markup.includes('question-choice'));
 		t.false(markup.includes('Nanocoder needs a choice'));
-		t.regex(
-			markup,
-			/<h2 [^>]*><span aria-hidden="true">▲ <\/span>approval required<\/h2>/,
-		);
+		t.regex(markup, /<h2 [^>]*>approval required<\/h2>/);
 		t.true(
 			markup.includes('<code>which rows should the export include?</code>'),
 		);

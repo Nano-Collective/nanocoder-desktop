@@ -370,6 +370,13 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	}
 	await card.getByRole('radio', {name: 'Deny', exact: true}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
+	await page.getByRole('combobox', {name: 'mode for this thread'}).hover();
+	for (const theme of ['dark', 'light']) {
+		await page.evaluate(theme => {
+			document.documentElement.dataset.theme = theme;
+		}, theme);
+		expect(await visibleTextContrast(page, theme)).toEqual([]);
+	}
 });
 
 test('reduce motion stops spinner, cursor, approval pulse and colour transitions', async () => {
@@ -580,7 +587,7 @@ test('a child exit shows a failed turn without a stale ACP readiness claim in ei
 		);
 		await expect(selected).toHaveCSS('border-left-color', 'rgba(0, 0, 0, 0)');
 		const rendered = await selected
-			.locator('.thread-glyph')
+			.locator('.thread-title')
 			.evaluate(element => {
 				const style = getComputedStyle(element);
 				const rgb = (value: string) =>

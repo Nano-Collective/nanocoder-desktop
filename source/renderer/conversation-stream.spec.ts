@@ -47,12 +47,61 @@ test('user and assistant rows expose copy controls without changing message text
 				],
 			},
 			running: false,
-			onCopy() {},
+			onCopy: async () => true,
 		}),
 	);
 	t.is(first.match(/aria-label="copy text"/g)?.length, 2);
 	t.false(first.includes('aria-label="copy message"'));
 	t.false(first.includes('>copy<'));
+});
+
+test('CHAT-05 only a settled answer has a footer, including responses split across message IDs', t => {
+	const items: TranscriptItem[] = [
+		{kind: 'user', text: 'prompt'},
+		{kind: 'agent', text: 'Checking', at: 1000},
+		{
+			kind: 'tool',
+			id: 't',
+			status: 'failed',
+			title: 'Read file',
+			details: {output: 'error'},
+		},
+		{kind: 'agent', text: 'Trying again', at: 1500},
+		{kind: 'tool', id: 's', status: 'completed', title: 'Retry'},
+		{kind: 'agent', text: 'First part', messageId: 'first', at: 2000},
+		{
+			kind: 'agent',
+			text: '~~~sh\npnpm start\n~~~',
+			messageId: 'last',
+			at: 3000,
+		},
+	];
+	const draw = (running: boolean) =>
+		renderToStaticMarkup(
+			createElement(ConversationStream, {
+				transcript: {...emptyTranscript, items},
+				running,
+				onCopy: async () => true,
+			}),
+		);
+	const live = draw(true);
+	t.is(live.match(/aria-label="copy text"/g)?.length, 1);
+	t.false(live.includes('aria-label="copy code"'));
+	t.false(live.includes('stream-time'));
+	t.false(live.includes('<details open'));
+	const settled = draw(false);
+	t.is(settled.match(/aria-label="copy text"/g)?.length, 2);
+	t.is(settled.match(/class="stream-time"/g)?.length, 1);
+	t.true(settled.includes('aria-label="copy code"'));
+	t.false(settled.includes('<details open'));
+	t.false(
+		settled
+			.slice(
+				settled.indexOf('class="stream-work"'),
+				settled.indexOf('First part'),
+			)
+			.includes('stream-message-actions'),
+	);
 });
 
 test('empty streaming rows have no copy action and attachment summaries remain separate display text', t => {
@@ -70,7 +119,7 @@ test('empty streaming rows have no copy action and attachment summaries remain s
 				],
 			},
 			running: true,
-			onCopy() {},
+			onCopy: async () => true,
 		}),
 	);
 	t.is(html.match(/aria-label="copy text"/g)?.length, 1);
@@ -230,36 +279,39 @@ test('a cursor belongs only to the currently streaming last agent message (CHAT-
 });
 
 test('reasoning has its own label and tool details expand through native disclosure (CHAT-05)', t => {
-	const html = render([
-		{kind: 'thought', text: 'reasoning fixture'},
-		{
-			kind: 'tool',
-			id: 't',
-			title: 'fixture tool',
-			status: 'in_progress',
-			details: {input: '<script>fixture</script>', content: ['fixture result']},
-		},
-	]);
+	const html = render(
+		[
+			{kind: 'thought', text: 'reasoning fixture'},
+			{
+				kind: 'tool',
+				id: 't',
+				title: 'fixture tool',
+				status: 'in_progress',
+				details: {
+					input: '<script>fixture</script>',
+					content: ['fixture result'],
+				},
+			},
+		],
+		true,
+	);
 	t.true(html.includes('stream-reasoning'));
 	t.true(html.includes('reasoning fixture'));
 	t.true(html.includes('<details'));
 	t.true(html.includes('<summary'));
-	t.true(html.includes('spinner'));
+	t.true(html.includes('stream-action-icon'));
 	t.true(html.includes('running'));
 	t.true(html.includes('&lt;script&gt;fixture&lt;/script&gt;'));
 	t.notRegex(html, /<script\b/i);
 });
 
-test('tool status always has a word and a result glyph (CHAT-05)', t => {
-	for (const [status, glyph] of [
-		['completed', '✓'],
-		['failed', '✕'],
-		['pending', '○'],
-	]) {
-		const html = render([
-			{kind: 'tool', id: 't', title: 'fixture tool', status},
-		]);
-		t.true(html.includes(glyph));
+test('tool status always has a word and an action icon (CHAT-05)', t => {
+	for (const status of ['completed', 'failed', 'pending']) {
+		const html = render(
+			[{kind: 'tool', id: 't', title: 'fixture tool', status}],
+			true,
+		);
+		t.true(html.includes('stream-action-icon'));
 		t.true(html.includes(status));
 	}
 });
@@ -276,6 +328,32 @@ test('approval without a reported result has one spoken tool outcome', t => {
 	]);
 	t.true(html.includes('approved · execution result not reported'));
 	t.false(html.includes('>completed<'));
+});
+
+test('CHAT-05 plan steps keep their order and expose status and priority without duplicate markers', t => {
+	const plan: TranscriptItem = {
+		kind: 'plan',
+		id: null,
+		content: {
+			kind: 'items',
+			entries: [
+				{content: 'Read the report', status: 'completed', priority: 'high'},
+				{
+					content: 'Check the layout',
+					status: 'in_progress',
+					priority: 'medium',
+				},
+				{content: 'Verify the fix', status: 'pending', priority: 'low'},
+			],
+		},
+	};
+	const active = render([{kind: 'user', text: 'Check the issue'}, plan], true);
+	t.true(active.includes('<ol class="stream-plan"'));
+	t.is(active.match(/aria-current="step"/g)?.length, 1);
+	t.true(active.includes('in progress, medium priority'));
+	t.false(active.includes(' · medium'));
+	t.notRegex(active, /[●○◌]/);
+	t.false(render([plan]).includes('aria-current="step"'));
 });
 
 test('subagent and file-plan rows are inert truthful display, not child capabilities (ACP-12)', t => {
@@ -355,7 +433,7 @@ test('the agent footer shows the message time before copy, with no agent label (
 				],
 			},
 			running: false,
-			onCopy() {},
+			onCopy: async () => true,
 			now: () => new Date(2026, 9, 31, 12, 0).getTime(),
 		}),
 	);
@@ -429,27 +507,183 @@ test('the stop reason stays in a data attribute and shows a line only when it is
 	t.true(interrupted.includes('turn interrupted'));
 });
 
-test('consecutive tool calls share one panel with fold, status and verb rows (C-17 C-18 C-19)', t => {
+test('CHAT-05 only uninterrupted successful tools fold, with accurate file counts', t => {
+	const read = (
+		id: string,
+		path: string,
+	): Extract<TranscriptItem, {kind: 'tool'}> => ({
+		kind: 'tool',
+		id,
+		title: 'read ' + path,
+		status: 'completed',
+		toolKind: 'read',
+		details: {locations: [{path}]},
+	});
+	const a = read('a', 'a.ts');
+	const b = read('b', 'b.ts');
 	const html = render([
-		{
-			kind: 'tool',
-			id: 'a',
-			title: 'src/export.ts',
-			status: 'completed',
-			toolKind: 'read',
-		},
-		{
-			kind: 'tool',
-			id: 'b',
-			title: 'src/export.ts',
-			status: 'in_progress',
-			toolKind: 'edit',
-		},
+		a,
+		b,
+		{...b, id: 'error', status: 'failed'},
+		read('c', 'c.ts'),
+		read('d', 'c.ts'),
 	]);
-	t.true(html.includes('stream-tool-first'));
-	t.true(html.includes('stream-tool-last'));
+	t.is(html.match(/class="stream-tool-group"/g)?.length, 2);
+	t.true(html.includes('Read 2 files'));
+	t.true(html.includes('2 reads'));
+	t.false(html.includes('Read 1 file'));
+	t.regex(
+		html,
+		/<\/ol><\/details><\/li><li [^>]*data-status="failed"><details open/,
+	);
+	t.false(
+		render([a, {...b, approvalOnly: true}, a]).includes('stream-tool-group'),
+	);
+	t.false(
+		render([a, {kind: 'agent', text: 'update'}, b]).includes(
+			'stream-tool-group',
+		),
+	);
+	t.false(
+		render([a, {...b, toolKind: 'execute'}]).includes('stream-tool-group'),
+	);
+	t.false(render([a, {...b, toolKind: 'edit'}]).includes('stream-tool-group'));
+});
+
+test('CHAT-05 completed work folds per prompt, keeping final Markdown and later live work outside', t => {
+	const user: TranscriptItem = {kind: 'user', text: 'question'};
+	const tool: TranscriptItem = {
+		kind: 'tool',
+		id: 'read',
+		title: 'Read file',
+		status: 'failed',
+		details: {output: 'retry this file'},
+	};
+	const agent: TranscriptItem = {
+		kind: 'agent',
+		text: '**Answer**',
+		metadata: {durationMs: 62450, outcome: 'completed'},
+	};
+	const turn: TranscriptItem[] = [
+		user,
+		{kind: 'thought', text: 'Checking fixtures'},
+		{kind: 'agent', text: 'Reading the file'},
+		tool,
+		{kind: 'subagent', id: 'a', title: 'Explore', state: 'completed'},
+		agent,
+	];
+	const html = render([...turn, user, tool, agent], true, false);
+	t.is(html.match(/class="stream-work"/g)?.length, 1);
+	t.regex(html, /class="stream-work"><details><summary[^>]*>Worked for 1m 2s/);
+	t.regex(
+		html,
+		/Reading the file.*retry this file.*subagent-run-card.*<\/details><\/li><li class="gate-message-agent".*<strong>Answer<\/strong>/,
+	);
+	t.is(render([...turn, ...turn]).match(/class="stream-work"/g)?.length, 2);
+	t.false(render([user, agent]).includes('stream-work'));
+	t.false(render([user, tool]).includes('stream-work'));
+	t.false(
+		render([user, tool, agent, {kind: 'failure', text: 'failure'}]).includes(
+			'stream-work',
+		),
+	);
+	t.false(
+		render([user, tool, {...agent, metadata: {outcome: 'cancelled'}}]).includes(
+			'stream-work',
+		),
+	);
+	t.false(render([user, tool, agent], true).includes('stream-work'));
+	t.true(
+		render([user, tool, {kind: 'agent', text: 'Answer'}]).includes(
+			'Work details',
+		),
+	);
+	t.true(
+		render([
+			user,
+			tool,
+			{kind: 'agent', text: 'Answer'},
+			{kind: 'turn-metadata', metadata: {durationMs: 59}},
+		]).includes('Worked for &lt;1s'),
+	);
+});
+
+test('CHAT-05 cancelled and early turns keep their diagnostics visible', t => {
+	const items: TranscriptItem[] = [
+		{kind: 'user', text: 'question'},
+		{kind: 'tool', id: 'read', title: 'Read file', status: 'failed'},
+		{kind: 'agent', text: 'limit reached'},
+	];
+	for (const stopReason of [
+		'cancelled',
+		'max_turn_requests',
+		'max_tokens',
+		'refusal',
+	]) {
+		const html = renderToStaticMarkup(
+			createElement(ConversationStream, {
+				transcript: {...emptyTranscript, items},
+				running: false,
+				stopReason,
+			}),
+		);
+		t.false(html.includes('class="stream-work"'));
+	}
+});
+
+test('CHAT-05 find reveals a tool title inside a group even when the title itself is unfolded', t => {
+	const items: TranscriptItem[] = ['a', 'b'].map(id => ({
+		kind: 'tool',
+		id,
+		title: id,
+		status: 'completed',
+	}));
+	const html = renderToStaticMarkup(
+		createElement(ConversationStream, {
+			transcript: {...emptyTranscript, items},
+			running: false,
+			find: {
+				query: 'b',
+				activeId: 'tool:b:0:tool-title:0:0',
+				activeTarget: {
+					rowKey: 'tool:b:0',
+					itemIndex: 1,
+					field: 'tool-title',
+					fieldIndex: 0,
+					folded: false,
+				},
+				revision: 1,
+			},
+		}),
+	);
+	t.regex(html, /class="stream-tool-group"><details open/);
+});
+
+test('a live edit beside a completed read stays visible with its own status (C-17 C-18 C-19)', t => {
+	const html = render(
+		[
+			{
+				kind: 'tool',
+				id: 'a',
+				title: 'src/export.ts',
+				status: 'completed',
+				toolKind: 'read',
+			},
+			{
+				kind: 'tool',
+				id: 'b',
+				title: 'src/export.ts',
+				status: 'in_progress',
+				toolKind: 'edit',
+			},
+		],
+		true,
+	);
+	t.is(html.match(/class="gate-message-tool"/g)?.length, 2);
+	t.false(html.includes('stream-tool-group'));
+	t.true(html.includes('Editing '));
 	t.true(html.includes('running'));
-	t.true(html.includes('waiting for Nanocoder&#x27;s tool result'));
+	t.false(html.includes('waiting for Nanocoder'));
 	t.false(html.includes('tool <code'));
 	t.false(html.includes(': completed'));
 });
@@ -467,14 +701,12 @@ test('a running tool row shows its kind once and its reported title once (C-19)'
 		],
 		true,
 	);
-	t.true(html.includes('<span class="stream-tool-verb">execute </span>'));
-	t.regex(
-		html,
-		/<p class="stream-tool-detail" data-find-id="[^"]+">execute_bash: pnpm test:unit -- export<\/p>/,
-	);
-	t.false(html.includes('class="stream-tool-name"'));
+	t.true(html.includes('<span class="stream-tool-verb">Running </span>'));
+	t.true(html.includes('stream-tool-prefix'));
+	t.true(html.includes('lucide-square-terminal'));
+	t.is(html.match(/data-find-id="[^"]+tool-title:0"/g)?.length, 1);
+	t.false(html.includes('stream-tool-wait'));
 });
-
 test('a finished tool row shows its kind word once, dropping it when the title already has it', t => {
 	const kept = render([
 		{
@@ -485,7 +717,7 @@ test('a finished tool row shows its kind word once, dropping it when the title a
 			toolKind: 'read',
 		},
 	]);
-	t.true(kept.includes('<span class="stream-tool-verb">read </span>'));
+	t.true(kept.includes('<span class="stream-tool-verb">Read </span>'));
 	const once = render([
 		{
 			kind: 'tool',
@@ -495,7 +727,7 @@ test('a finished tool row shows its kind word once, dropping it when the title a
 			toolKind: 'read',
 		},
 	]);
-	t.false(once.includes('<span class="stream-tool-verb">read </span>'));
+	t.false(once.includes('<span class="stream-tool-verb">Read </span>'));
 	t.regex(
 		once,
 		/<code class="stream-tool-name" data-find-id="[^"]+">read src\/export\.ts<\/code>/,
@@ -637,4 +869,116 @@ test('the connected stream shows the transcript it reads from its store (CHAT-03
 		}),
 	);
 	t.true(html.includes('question from the store'));
+});
+
+test('CHAT-05 failed reads show the error first and keep the exact input available to find and copy', t => {
+	const html = renderToStaticMarkup(
+		createElement(ConversationStream, {
+			transcript: {
+				...emptyTranscript,
+				items: [
+					{
+						kind: 'tool',
+						id: 'call',
+						toolKind: 'read',
+						title: 'read_file: README.md',
+						status: 'failed',
+						details: {
+							input: '{"start_cell":0}',
+							output: 'Notebook fields are invalid.',
+						},
+					},
+				],
+			},
+			running: false,
+			onCopy: async () => true,
+		}),
+	);
+	t.is(html.match(/class="stream-tool-verb"/g)?.length, 1);
+	t.false(html.includes('Reading '));
+	t.true(
+		html.indexOf('Notebook fields are invalid.') < html.indexOf('start_cell'),
+	);
+	t.true(html.includes('aria-label="copy input"'));
+	t.true(html.includes('aria-label="copy output"'));
+	t.true(html.includes('data-find-id="tool:call:0:tool-input:0"'));
+	t.true(html.includes('data-find-id="tool:call:0:tool-output:0"'));
+});
+
+test('CHAT-05 FILE-08 early stop offers a file preview only for a failed local read in this turn', t => {
+	const prompt: TranscriptItem = {kind: 'user', text: 'read'};
+	const read: TranscriptItem = {
+		kind: 'tool',
+		id: 'call',
+		toolKind: 'read',
+		title: 'read_file: README.md',
+		status: 'failed',
+		details: {
+			locations: [{path: 'README.md', projectFile: {path: 'README.md'}}],
+		},
+	};
+	const stopped = (items: TranscriptItem[], stopReason = 'max_turn_requests') =>
+		renderToStaticMarkup(
+			createElement(ConversationStream, {
+				transcript: {...emptyTranscript, items},
+				running: false,
+				stopReason,
+				onReviewFile() {},
+			}),
+		).includes('Review README.md in Files');
+	t.true(stopped([prompt, read, {kind: 'agent', text: 'loop stopped'}]));
+	t.false(stopped([prompt, read, prompt]));
+	t.false(stopped([prompt, read, {...read, status: 'completed'}]));
+	t.false(
+		stopped([prompt, {...read, details: {locations: [{path: 'README.md'}]}}]),
+	);
+	t.false(stopped([prompt, read], 'cancelled'));
+});
+
+test('CHAT-07 unsettled tools in stopped turns never claim to be running', t => {
+	const item: TranscriptItem = {
+		kind: 'tool',
+		id: 'x',
+		title: 'execute_bash: check',
+		status: 'in_progress',
+		toolKind: 'execute',
+	};
+	for (const html of [
+		render([item]),
+		render([item, {kind: 'user', text: 'next'}], true),
+	]) {
+		t.false(html.includes('spinner'));
+		t.false(html.includes('>running<'));
+		t.true(html.includes('result not reported'));
+	}
+	const cancelled = renderToStaticMarkup(
+		createElement(ConversationStream, {
+			transcript: {...emptyTranscript, items: [item]},
+			running: false,
+			outcome: 'cancelled',
+		}),
+	);
+	t.true(cancelled.includes('interrupted'));
+	t.false(cancelled.includes('Ran '));
+});
+
+test('CHAT-08 a later timed reply never becomes the start of an older chat', t => {
+	const lastActivityAt = new Date(2026, 9, 31, 11, 16).getTime();
+	const html = renderToStaticMarkup(
+		createElement(ConversationStream, {
+			transcript: {
+				...emptyTranscript,
+				items: [
+					{kind: 'user', text: 'older question'},
+					{kind: 'agent', text: 'older reply'},
+					{kind: 'user', text: 'recent question', at: lastActivityAt - 60000},
+					{kind: 'agent', text: 'recent reply', at: lastActivityAt},
+				],
+			},
+			lastActivityAt: new Date(lastActivityAt).toISOString(),
+			running: false,
+			now: () => lastActivityAt,
+		}),
+	);
+	t.regex(html, /Last active · <time[^>]*>today · 11:16 AM<\/time>/);
 });

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
-import {threadGroups} from '@/renderer/thread-rail-model';
+import {threadGroups, threadStateLabel} from '@/renderer/thread-rail-model';
 import {Button} from '@/renderer/ui';
 import {useProjectIds} from '@/renderer/use-projects';
 import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
@@ -401,9 +401,13 @@ function ProjectPreview({
 					type="button"
 					disabled={pending}
 					aria-label={'Open ' + chat.title + ' in ' + project.displayName}
+					aria-description={threadStateLabel(chat.runState)}
+					title={`${chat.title} · ${threadStateLabel(chat.runState)}`}
 					onClick={() => choose(chat.id)}
 				>
-					{chat.title}
+					<span className="thread-title" data-run-state={chat.runState}>
+						{chat.title}
+					</span>
 				</button>
 			))}
 			{chats.length > 5 && (

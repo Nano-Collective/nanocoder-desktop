@@ -21,6 +21,7 @@ import {
 import type {TurnEvent} from '@/shared/ipc';
 
 interface ReplayShape {
+	answer?: Extract<TurnEvent, {type: 'text'}>;
 	user: Extract<TurnEvent, {type: 'user'}>;
 	tools: Array<{index: number; tool: Extract<TurnEvent, {type: 'tool'}>}>;
 }
@@ -99,8 +100,10 @@ function matchShortenedTurns(
 	return matches;
 }
 
-function markRecallablePrompts(
-	key: Uint8Array,
+function restorePromptMetadata(
+	key: Uint8Array | undefined,
+	lastActivityAt: number | undefined,
+	complete: boolean,
 	scope: ThreadHistoryScope,
 	history: ThreadHistory,
 	shapes: ReplayShape[],
@@ -114,25 +117,42 @@ function markRecallablePrompts(
 		(!history.complete &&
 			(turns.length >= THREAD_HISTORY_LIMIT ||
 				history.executions.length >= THREAD_HISTORY_LIMIT)) ||
-		(shapes.length === turns.length && !sameLayout) ||
 		turns.some((turn, index) => turn.ordinal !== index)
 	)
 		return;
-	const shortened = sameLayout
-		? null
-		: matchShortenedTurns(history, shapes, byTurn);
+	const shortened =
+		shapes.length < turns.length
+			? matchShortenedTurns(history, shapes, byTurn)
+			: null;
 	for (const [index, shape] of shapes.entries()) {
 		const turn = shortened ? shortened.get(shape) : turns[index];
-		if (
-			turn?.promptTag &&
-			promptTagMatches(
-				key,
-				{...scope, turnId: turn.id},
-				shape.user.text,
-				turn.promptTag,
-			)
-		)
+		if (!turn) continue;
+		const matched =
+			key && turn.promptTag
+				? promptTagMatches(
+						key,
+						{...scope, turnId: turn.id},
+						shape.user.text,
+						turn.promptTag,
+					)
+				: undefined;
+		if (complete && matched && (sameLayout || shortened))
 			delete shape.user.excludeFromHistory;
+		if (matched === false || (!matched && !sameLayout && !shortened)) continue;
+		if (turn.timing) {
+			shape.user.at = turn.timing.startedAt;
+			if (shape.answer) shape.answer.at = turn.timing.endedAt;
+		} else if (
+			shape.answer &&
+			!shortened &&
+			index === turns.length - 1 &&
+			turn.outcome === 'completed' &&
+			!history.lastTurnInterrupted &&
+			lastActivityAt !== undefined &&
+			Number.isFinite(lastActivityAt)
+		) {
+			shape.answer.lastActivityAt = lastActivityAt;
+		}
 	}
 }
 
@@ -144,6 +164,7 @@ export function mapThreadReplay(input: {
 	epoch: string;
 	events: TurnEvent[];
 	promptKey?: Uint8Array;
+	lastActivityAt?: number;
 }) {
 	const scope = validate(threadHistoryScopeSchema, input.scope);
 	const epoch = validate(z.uuid(), input.epoch);
@@ -179,8 +200,15 @@ export function mapThreadReplay(input: {
 		if (event.type === 'user') {
 			// Fail closed: replayed prompts are excluded until proven typed-only.
 			event.excludeFromHistory = true;
+			delete event.at;
 			if (!event.text.trim()) complete = false;
 			shapes.push({user: event, tools: []});
+		} else if (event.type === 'text') {
+			delete event.at;
+			delete event.lastActivityAt;
+			const shape = shapes.at(-1);
+			if (!shape && event.text.length) complete = false;
+			if (shape && /\S/.test(event.text)) shape.answer = event;
 		} else if (event.type === 'tool') {
 			validate(boundedIdentity(512), event.id);
 			delete event.approvalOnly;
@@ -190,6 +218,7 @@ export function mapThreadReplay(input: {
 			const shape = shapes.at(-1);
 			if (!shape || toolIds.has(event.id)) complete = false;
 			toolIds.add(event.id);
+			if (shape) delete shape.answer;
 			shape?.tools.push({index, tool: event});
 		} else if (
 			event.type === 'permission' ||
@@ -197,9 +226,7 @@ export function mapThreadReplay(input: {
 		) {
 			throw new IpcFailure('DENIED', 'The replay contains live-only updates');
 		} else if (
-			((event.type === 'text' || event.type === 'thought') &&
-				event.text.length > 0 &&
-				!shapes.length) ||
+			(event.type === 'thought' && event.text.length > 0 && !shapes.length) ||
 			[
 				'subagent',
 				'session-message',
@@ -214,15 +241,16 @@ export function mapThreadReplay(input: {
 	if (input.history) {
 		const byTurn = groupExecutions(input.history);
 		sameLayout = exactTurnLayout(input.history, shapes, byTurn);
-		if (complete && input.promptKey)
-			markRecallablePrompts(
-				input.promptKey,
-				scope,
-				input.history,
-				shapes,
-				sameLayout,
-				byTurn,
-			);
+		restorePromptMetadata(
+			input.promptKey,
+			input.lastActivityAt,
+			complete,
+			scope,
+			input.history,
+			shapes,
+			sameLayout,
+			byTurn,
+		);
 	}
 	if (input.history && (!input.history.complete || !sameLayout))
 		complete = false;

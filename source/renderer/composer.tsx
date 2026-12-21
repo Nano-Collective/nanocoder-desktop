@@ -1,4 +1,11 @@
-import {FilePlus, ImagePlus, Pencil} from 'lucide-react';
+import {
+	FilePlus,
+	ImagePlus,
+	ListPlus,
+	Pencil,
+	Replace,
+	Square,
+} from 'lucide-react';
 import * as React from 'react';
 import type {AttachmentChip, EditableImage} from '@/renderer/attachments';
 import {composerEnter} from '@/renderer/composer-key';
@@ -98,9 +105,13 @@ export function Composer(props: ComposerProps) {
 	React.useLayoutEffect(() => {
 		const element = input.current;
 		if (props.sideChat || !element || element.value !== props.draft) return;
+		if (!props.draft || props.waitingForDecision) {
+			element.style.height = '';
+			return;
+		}
 		element.style.height = 'auto';
 		element.style.height = `${Math.min(element.scrollHeight, 160)}px`;
-	}, [input, props.draft, props.sideChat]);
+	}, [input, props.draft, props.sideChat, props.waitingForDecision]);
 	const attachmentList = React.useRef<HTMLUListElement>(null);
 	const attachmentCount = props.attachments?.length ?? 0;
 	const lastAttachment = props.attachments?.at(-1);
@@ -238,6 +249,11 @@ export function Composer(props: ComposerProps) {
 				? `message is over ${MAX_PROMPT_LENGTH.toLocaleString('en-US')} characters · shorten it to send`
 				: null);
 	const emptyDraft = !props.draft.trim();
+	const cancelLabel = props.stopping
+		? 'cancelling turn'
+		: props.sideChat
+			? 'Stop side chat'
+			: 'cancel turn';
 	const queueLabel = props.followUp ? 'replace follow-up' : 'queue follow-up';
 	const voice = useDictation(
 		input,
@@ -273,7 +289,11 @@ export function Composer(props: ComposerProps) {
 		editable: props.editable,
 		draftOverLimit,
 	});
-	const hint = statusCopy.hint;
+	const draftOnly = props.running && props.sideChat && !props.onQueueFollowUp;
+	const hint =
+		draftOnly && !blockedReason
+			? 'You can send this draft once the turn ends.'
+			: statusCopy.hint;
 	const idleEmpty =
 		!props.running && !blockedReason && emptyDraft && !props.followUp;
 	const description = idleEmpty ? `${hint}; enter a message to send` : hint;
@@ -339,6 +359,7 @@ export function Composer(props: ComposerProps) {
 			<form
 				className={props.sideChat ? 'composer' : 'gate-composer composer'}
 				aria-label={props.sideChat ? 'Side chat composer' : 'composer'}
+				data-decision-draft={props.waitingForDecision || undefined}
 				data-unavailable={!props.editable || undefined}
 				onSubmit={event => {
 					event.preventDefault();
@@ -523,9 +544,13 @@ export function Composer(props: ComposerProps) {
 							}
 						}}
 						disabled={!props.editable}
-						placeholder={statusCopy.placeholder}
+						placeholder={
+							props.waitingForDecision
+								? 'Draft a follow-up…'
+								: statusCopy.placeholder
+						}
 						aria-describedby={`${descriptionId} ${helpId}`}
-						rows={props.sideChat ? 1 : 2}
+						rows={props.sideChat || props.running ? 1 : 2}
 					/>
 				</label>
 				<SlashSuggestions
@@ -606,7 +631,14 @@ export function Composer(props: ComposerProps) {
 							aria-describedby={noteId}
 							value={props.mode}
 							disabled={!!modeReason}
-							options={modes.map(mode => ({value: mode, label: mode}))}
+							options={modes.map(mode => ({
+								value: mode,
+								label: mode,
+								select:
+									mode === props.mode && mode !== 'yolo'
+										? () => props.onMode(mode)
+										: undefined,
+							}))}
 							onChange={value => props.onMode(value as NanocoderMode)}
 						/>
 						<button
@@ -727,14 +759,15 @@ export function Composer(props: ComposerProps) {
 						)}
 						<div className="composer-turn-actions">
 							{voice.buttons}
-							{props.running && (
+							{props.running && !props.waitingForDecision && (
 								<Button
 									className="composer-cancel"
-									aria-label={props.sideChat ? 'Stop side chat' : undefined}
+									aria-label={cancelLabel}
+									title={cancelLabel}
 									disabled={props.stopping}
 									onClick={props.onCancel}
 								>
-									{props.stopping ? 'cancelling turn' : 'cancel turn'}
+									<Square size={14} fill="currentColor" aria-hidden="true" />
 								</Button>
 							)}
 							{(!props.sideChat || !props.running || props.onQueueFollowUp) && (
@@ -765,7 +798,13 @@ export function Composer(props: ComposerProps) {
 									disabled={!(canSend || canQueue)}
 									aria-describedby={descriptionId}
 								>
-									{props.running ? queueLabel : <Icon name="send" size={18} />}
+									{!props.running ? (
+										<Icon name="send" size={18} />
+									) : props.followUp ? (
+										<Replace size={17} aria-hidden="true" />
+									) : (
+										<ListPlus size={18} aria-hidden="true" />
+									)}
 								</Button>
 							)}
 						</div>
@@ -774,7 +813,11 @@ export function Composer(props: ComposerProps) {
 				<p id={helpId} className="sr-only composer-help">
 					<span>
 						{keyHint(
-							props.running ? '↵ queue · ⇧↵ newline' : '↵ send · ⇧↵ newline',
+							draftOnly
+								? '⇧↵ newline'
+								: props.running
+									? '↵ queue · ⇧↵ newline'
+									: '↵ send · ⇧↵ newline',
 						)}
 					</span>
 					{props.commands.length > 0 && <span>/ advertised commands</span>}

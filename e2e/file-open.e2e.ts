@@ -137,23 +137,27 @@ const fileSearch = () =>
 		exact: true,
 	});
 
-async function sendMessage(text: string) {
+async function sendAndExpandWork(text: string) {
 	const showChat = page.getByRole('button', {
 		name: 'exit full screen',
 		exact: true,
 	});
 	if (await showChat.isVisible()) await showChat.click();
+	const work = page.locator('.stream-work > details');
+	const previous = await work.count();
 	const box = page.getByRole('textbox', {name: 'message'});
 	await box.fill(text);
 	await box.press('Enter');
-	await expect(page.getByRole('textbox', {name: 'message'})).toBeEnabled();
+	await expect(work).toHaveCount(previous + 1);
+	await expect(work.last()).not.toHaveAttribute('open');
+	await work.last().locator(':scope > summary').click();
 }
 
 test('FILE-03 transcript tool locations open preview at line or review diff, and outside paths stay plain', async () => {
 	await start();
 
 	// Unchanged file tool location opens File preview scrolled/highlighted at line 45.
-	await sendMessage('read src/long.ts:45');
+	await sendAndExpandWork('read src/long.ts:45');
 	await expect(
 		page
 			.getByRole('list', {name: 'conversation'})
@@ -188,7 +192,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	await expect(preview.locator('.cm-target-line')).toContainText('line45');
 
 	// Plan file URI inside the project opens preview at its line; external URI stays plain.
-	await sendMessage('plan docs/plan.md:4');
+	await sendAndExpandWork('plan docs/plan.md:4');
 	const openPlan = page.getByRole('button', {
 		name: 'open docs/plan.md at line 4',
 	});
@@ -202,7 +206,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	await expect(page.locator('.file-preview-meta')).toContainText('line 4');
 
 	// Changed file tool location opens Review diff instead of plain preview.
-	await sendMessage('edit src/a.ts');
+	await sendAndExpandWork('edit src/a.ts');
 	await page
 		.locator('details summary', {hasText: 'edit_file: src/a.ts'})
 		.click();
@@ -218,7 +222,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	const readASummaries = page.locator('details summary', {
 		hasText: 'read_file: src/a.ts',
 	});
-	await sendMessage('read src/a.ts:99');
+	await sendAndExpandWork('read src/a.ts:99');
 	await expect(readASummaries).toHaveCount(1);
 	await readASummaries.last().click();
 	await page.getByRole('button', {name: 'open src/a.ts at line 99'}).click();
@@ -230,7 +234,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 	);
 
 	// A new-side line inside the diff focuses its row and clears the fallback notice.
-	await sendMessage('read src/a.ts:2');
+	await sendAndExpandWork('read src/a.ts:2');
 	await expect(readASummaries).toHaveCount(2);
 	await readASummaries.last().click();
 	await page.getByRole('button', {name: 'open src/a.ts at line 2'}).click();
@@ -264,7 +268,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 			),
 		].join('\n') + '\n',
 	);
-	await sendMessage('read src/a.ts:202');
+	await sendAndExpandWork('read src/a.ts:202');
 	await expect(readASummaries).toHaveCount(3);
 	await readASummaries.last().click();
 	await page.getByRole('button', {name: 'open src/a.ts at line 202'}).click();
@@ -305,7 +309,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 			(_, i) => `export const big${i + 1} = ${i + 1};`,
 		).join('\n') + '\n',
 	);
-	await sendMessage('read src/big.ts:202');
+	await sendAndExpandWork('read src/big.ts:202');
 	const readBig = page.locator('details summary', {
 		hasText: 'read_file: src/big.ts',
 	});
@@ -531,7 +535,12 @@ test('UI-10 inline search keeps the explorer beside a long nested preview', asyn
 			}),
 		)
 		.toBeLessThanOrEqual(1);
-	// The open file fills the window, so a short window is what makes its details scroll.
+	await expect(page.locator('.shell-chat-column')).toBeVisible();
+	const tree = page.locator('.files-explorer');
+	const top = await preview.boundingBox();
+	const above = await tree.boundingBox();
+	expect(above && top && above.y + above.height <= top.y).toBe(true);
+	await page.getByRole('button', {name: 'full screen panel'}).click();
 	await page.setViewportSize({width: 900, height: 240});
 	const details = page.getByLabel(`file details for ${name}`, {exact: true});
 	await details.press('Enter');
@@ -608,7 +617,7 @@ test('FILE-05 collapsed folders refresh when re-expanded after on-disk changes',
 
 test('A11Y-01 transcript file buttons and file picker pass contrast in both themes', async () => {
 	await start();
-	await sendMessage('read src/long.ts:45');
+	await sendAndExpandWork('read src/long.ts:45');
 	await page
 		.locator('details summary', {hasText: 'read_file: src/long.ts'})
 		.click();

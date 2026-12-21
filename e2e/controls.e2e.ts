@@ -570,3 +570,30 @@ test('an unprompted current config notification updates the mounted selection an
 		),
 	).toBe(0);
 });
+
+test('CHAT-11 selecting the checked Plan option renews a draft choice after restart', async () => {
+	const mode = page.getByRole('combobox', {
+		name: 'mode for this thread',
+		exact: true,
+	});
+	await choose(mode, 'plan');
+	await expectValue(mode, 'plan');
+	const restarted = await page.evaluate(async () => {
+		const {desktop} = window as unknown as {desktop: DesktopApi};
+		const ui = await desktop.getUiState({});
+		if (!ui.ok || !ui.value.activeProjectId) throw new Error('fixture scope');
+		return desktop.restartProject({projectId: ui.value.activeProjectId});
+	});
+	expect(restarted.ok && restarted.value.status).toBe('ready');
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('Read README.md');
+	await input.press('Enter');
+	await expect(page.getByText(/pending mode choice expired/)).toBeVisible();
+	await expect(input).toHaveValue('Read README.md');
+	await expectValue(mode, 'plan');
+	await choose(mode, 'plan');
+	await expect(mode).toBeEnabled();
+	await input.press('Enter');
+	await expect(turnEnded(page)).toBeVisible();
+	await expectValue(mode, 'plan');
+});

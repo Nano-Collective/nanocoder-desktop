@@ -13,8 +13,10 @@ import {
 } from '@/renderer/attachments';
 import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
+import type {CopyText} from '@/renderer/copy-button';
 import {FileSearch} from '@/renderer/file-search';
 import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
+import {followWorkDisclosure} from '@/renderer/transcript-follow';
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useStartModels} from '@/renderer/use-start-models';
 import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
@@ -41,16 +43,22 @@ export function SideChat({
 	parentId: string | null;
 	onBranch(child: string, parent: string): void;
 	active: boolean;
-	onCopy(text: string): void;
+	onCopy: CopyText;
 }) {
 	const parent = React.useRef(parentId);
 	const controls = useThreads(projectId, false, true);
-	const {workspace} = controls;
+	const {
+		workspace,
+		conversation: {turn},
+	} = controls;
 	const transcript = React.useSyncExternalStore(
 		controls.subscribeTranscript,
 		controls.getTranscript,
 	);
 	const [draft, setDraft] = React.useState('');
+	const waitingForDecision = transcript.permissions.length > 0;
+	const [showDraft, setShowDraft] = React.useState(false);
+	if (showDraft && !waitingForDecision) setShowDraft(false);
 	const [sending, setSending] = React.useState(false);
 	const [error, setError] = React.useState('');
 	const input = React.useRef<HTMLTextAreaElement>(null);
@@ -61,9 +69,14 @@ export function SideChat({
 		return () => reportDraftPresence(input, false);
 	}, [hasDraft]);
 	const stream = React.useRef<HTMLDivElement>(null);
+	const following = React.useRef(true);
 	const id = workspace.activeThreadId;
 	const thread = workspace.threads.find(item => item.id === id);
-	const running = sending || thread?.runState === 'running';
+	const running =
+		sending ||
+		thread?.runState === 'running' ||
+		thread?.runState === 'waiting-approval';
+	const stopping = !!id && workspace.cancellingThreadIds.includes(id);
 	const [preparing, setPreparing] = React.useState(false);
 	const draftKey = React.useId();
 	const start = useStartModels(
@@ -140,6 +153,7 @@ export function SideChat({
 	};
 	const send = async () => {
 		if (!draft.trim() || locked || picking || picture) return;
+		following.current = true;
 		setSending(true);
 		setError('');
 		try {
@@ -173,20 +187,51 @@ export function SideChat({
 		}
 	};
 	React.useEffect(() => {
-		if (active) input.current?.focus();
+		if (active && !waitingForDecision) input.current?.focus();
+	}, [active, waitingForDecision]);
+	React.useLayoutEffect(() => {
+		const node = stream.current;
+		if (!active || !node) return;
+		const follow = () => {
+			if (following.current) node.scrollTop = node.scrollHeight;
+		};
+		follow();
+		const observer = new ResizeObserver(follow);
+		observer.observe(node);
+		if (node.firstElementChild) observer.observe(node.firstElementChild);
+		return () => observer.disconnect();
 	}, [active]);
-	React.useEffect(() => {
-		if (active && transcript.items.length && stream.current)
-			stream.current.scrollTop = stream.current.scrollHeight;
-	}, [active, transcript.items]);
 	return (
 		<div className="side-chat">
-			<div className="side-chat-stream" ref={stream}>
+			<div
+				className="side-chat-stream"
+				ref={stream}
+				onClickCapture={event => {
+					followWorkDisclosure(event.target, event.currentTarget, atBottom => {
+						following.current = atBottom;
+					});
+				}}
+				onScroll={({currentTarget: node}) => {
+					if (active)
+						following.current =
+							node.scrollHeight - node.clientHeight - node.scrollTop <= 2;
+				}}
+			>
 				<ConversationStream
+					lastActivityAt={thread?.lastActivityAt}
 					transcript={transcript}
 					running={running}
 					onCopy={onCopy}
 					onStopTurn={cancel}
+					stopping={stopping}
+					stopReason={!running && turn?.ok ? turn.value.stopReason : undefined}
+					outcome={
+						thread?.runState === 'interrupted'
+							? 'cancelled'
+							: thread?.runState === 'failed'
+								? 'failed'
+								: undefined
+					}
 				/>
 			</div>
 			{active && thread && (
@@ -195,9 +240,9 @@ export function SideChat({
 					mode={thread.mode}
 					busy={running}
 					fallbackFocus={input}
-					showDraft={false}
-					onToggleDraft={() => {}}
-					stopping={workspace.cancellingThreadIds.includes(thread.id)}
+					showDraft={showDraft}
+					onToggleDraft={() => setShowDraft(value => !value)}
+					stopping={stopping}
 					onCancel={() => void cancel()}
 					onAnswer={(requestId, optionId) =>
 						controls.answer(thread.id, requestId, optionId)
@@ -233,6 +278,7 @@ export function SideChat({
 			)}
 			<Composer
 				sideChat
+				waitingForDecision={waitingForDecision}
 				active={active}
 				inputRef={input}
 				historyScope={draftKey}
@@ -259,7 +305,7 @@ export function SideChat({
 				commands={transcript.commands ?? []}
 				context={transcript.context}
 				running={running}
-				stopping={!!id && workspace.cancellingThreadIds.includes(id)}
+				stopping={stopping}
 				onSend={() => void send()}
 				onCancel={() => void cancel()}
 				attachments={chips(attached)}

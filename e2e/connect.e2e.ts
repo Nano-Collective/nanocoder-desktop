@@ -491,19 +491,31 @@ test('allow once: the tool runs and the turn ends', async () => {
 
 test('reject once: the tool is marked failed and the turn goes on', async () => {
 	await startTurn('reject-once');
+	const conversation = page.getByRole('list', {name: 'Conversation'});
+	const tool = conversation.locator('.gate-message-tool');
+	const work = conversation.locator('.stream-work > details > summary');
+	await expect(tool).toBeVisible();
+	await expect(work).toHaveCount(0);
 	await page
 		.getByRole('region', {name: 'Permission request'})
 		.getByRole('radio', {name: 'Deny'})
 		.press('2');
 
-	const conversation = page.getByRole('list', {name: 'Conversation'});
-	const tool = conversation.locator('.gate-message-tool');
+	await expect(turnEnded(page)).toBeVisible();
+	await expect(
+		conversation.getByText('Tool denied.', {exact: true}),
+	).toBeVisible();
+	await expect(work).toBeVisible();
+	await expect(tool).toBeHidden();
+	await work.press('Enter');
+	await expect(tool).toBeVisible();
 	await expect(tool.locator('.stream-tool-name')).toHaveText(
 		'execute_bash: echo hi',
 	);
 	await expect(tool.getByText('failed', {exact: true})).toHaveCount(1);
-	await expect(conversation).toContainText('Tool denied.');
-	await expect(turnEnded(page)).toBeVisible();
+	await work.press('Space');
+	await expect(work).toBeFocused();
+	await expect(tool).toBeHidden();
 	// Nanocoder confirms the mode set when the session opened (nanocoder#1912); that adds no line to the stream.
 	await expect(
 		page.locator('.stream-session', {hasText: 'reported mode'}),

@@ -8,6 +8,7 @@ import {
 	carryFailureRows,
 	carryMessageRows,
 	carryMessageTimes,
+	currentTurnStart,
 	type EvictedThreadMemory,
 	emptyTranscript,
 	extractEvictedThread,
@@ -59,6 +60,48 @@ const isPreDispatchResult = (
 
 // A write that touches only these fields leaves the shared state unchanged.
 const DRAFT_ONLY = new Set(['draft', 'unconfirmedFailure']);
+
+function settleTurn(
+	transcript: Transcript,
+	result: IpcResult<TurnResult>,
+	endedAt?: number,
+): Transcript {
+	if (!result.ok) return settleSubagentTurn(transcript, 'failed');
+	const {stopReason, timing} = result.value;
+	const settled = settleSubagentTurn(
+		transcript,
+		stopReason === 'cancelled' ? 'cancelled' : 'completed',
+	);
+	const start = currentTurnStart(settled.items);
+	const prompt = settled.items[start];
+	if (
+		prompt?.kind !== 'user' ||
+		(!timing && prompt.turnStopReason !== undefined)
+	)
+		return settled;
+	const items = [...settled.items];
+	const sent = timing?.startedAt ?? prompt.at;
+	const finished = timing?.endedAt ?? endedAt;
+	if (timing) {
+		for (let index = items.length - 1; index > start; index--) {
+			const item = items[index];
+			if (item.kind === 'agent' && /\S/.test(item.text)) {
+				items[index] = {...item, at: timing.endedAt};
+				break;
+			}
+		}
+	}
+	items[start] = {
+		...prompt,
+		...(timing && {at: timing.startedAt}),
+		turnStopReason: stopReason,
+		...(stopReason === 'end_turn' &&
+			finished !== undefined &&
+			sent !== undefined &&
+			finished >= sent && {elapsedMs: finished - sent}),
+	};
+	return {...settled, items};
+}
 
 export function createThreadConversations(options: {
 	onChange(state: ThreadConversationState): void;
@@ -184,15 +227,12 @@ export function createThreadConversations(options: {
 	const terminal = (
 		transcript: Transcript,
 		result: IpcResult<TurnResult>,
-		anchored = true,
+		source: 'live' | 'snapshot' | 'pre-dispatch',
 	): Pick<View, 'turn' | 'transcript'> => {
-		const settled = settleSubagentTurn(
+		const settled = settleTurn(
 			transcript,
-			result.ok
-				? result.value.stopReason === 'cancelled'
-					? 'cancelled'
-					: 'completed'
-				: 'failed',
+			result,
+			source === 'live' ? now() : undefined,
 		);
 		if (result.ok) return {turn: result, transcript: settled};
 		const items = settled.items;
@@ -218,7 +258,11 @@ export function createThreadConversations(options: {
 		}
 		return {
 			turn: result,
-			transcript: appendFailure(settled, result.error.message, anchored),
+			transcript: appendFailure(
+				settled,
+				result.error.message,
+				source !== 'pre-dispatch',
+			),
 		};
 	};
 	const applyPreDispatchRollback = (
@@ -260,7 +304,7 @@ export function createThreadConversations(options: {
 			draft,
 			pendingPreDispatch: keepPending ? ticket : undefined,
 			unconfirmedFailure: undefined,
-			...terminal(transcript, result, false),
+			...terminal(transcript, result, 'pre-dispatch'),
 		});
 	};
 	// The command reply can arrive before the accepted user row. Remove the
@@ -397,12 +441,16 @@ export function createThreadConversations(options: {
 						else
 							put(
 								event.threadId,
-								terminal(currentView.transcript, event.result, false),
+								terminal(currentView.transcript, event.result, 'pre-dispatch'),
 							);
 					} else {
 						put(event.threadId, {
 							pendingPreDispatch: undefined,
-							...terminal(view(event.threadId).transcript, event.result),
+							...terminal(
+								view(event.threadId).transcript,
+								event.result,
+								'live',
+							),
 						});
 					}
 				}
@@ -466,7 +514,7 @@ export function createThreadConversations(options: {
 						pendingPreDispatch: undefined,
 					}),
 				...(snapshot.result
-					? terminal(transcript, snapshot.result)
+					? terminal(transcript, snapshot.result, 'snapshot')
 					: {transcript, turn: moved ? next.turn : null}),
 			});
 			return true;
@@ -557,14 +605,7 @@ export function createThreadConversations(options: {
 				.includes(ticket.text);
 			const transcript =
 				result && displayed
-					? settleSubagentTurn(
-							current.transcript,
-							result.ok
-								? result.value.stopReason === 'cancelled'
-									? 'cancelled'
-									: 'completed'
-								: 'failed',
-						)
+					? settleTurn(current.transcript, result, now())
 					: current.transcript;
 			const withFailure =
 				result && !result.ok

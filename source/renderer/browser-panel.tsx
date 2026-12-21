@@ -141,6 +141,12 @@ function useViewportBounds(
 			watchSiblings();
 			schedule();
 		});
+		if (pane)
+			mutations.observe(pane, {
+				subtree: true,
+				attributes: true,
+				attributeFilter: ['data-open'],
+			});
 		if (parent)
 			mutations.observe(parent, {
 				childList: true,

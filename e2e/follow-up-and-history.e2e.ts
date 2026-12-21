@@ -649,6 +649,46 @@ const replayPrompts: FixtureEdit = {
 	if (mode === 'replay-foreign')`,
 };
 
+test('CHAT-05 CHAT-08 a restart keeps the first prompt time and each answer time beside Copy', async () => {
+	await withProject(
+		'composer-replay',
+		async (capture, folder) => {
+			const clocks = (page: Page) =>
+				page.locator(
+					'.stream-day-label time, .gate-message-agent .stream-message-actions time:has(+ button[aria-label="copy text"])',
+				);
+			const values = (page: Page) =>
+				clocks(page).evaluateAll(nodes =>
+					nodes.map(node => node.getAttribute('datetime')),
+				);
+			const {page} = capture;
+			for (const prompt of ['Review the build', 'Review the tests']) {
+				await enter(page, prompt);
+				await expect(userMessages(page, prompt)).toHaveCount(1);
+				await expect(turnEnded(page)).toBeVisible();
+			}
+			const heading = page.locator('.stream-day-label');
+			await expect(heading).toBeVisible();
+			const label = await heading.innerText();
+			await expect(clocks(page)).toHaveCount(3);
+			const before = await values(page);
+			await capture.restart();
+			await openSeededProject(capture.page, folder, async () => {});
+			await capture.page
+				.getByRole('region', {name: 'project threads'})
+				.getByRole('button', {name: /^Review the build/})
+				.click();
+			await expect(capture.page.locator('.gate-message-agent')).toHaveCount(2);
+			await expect(capture.page.locator('.stream-day-label')).toHaveText(label);
+			await expect(clocks(capture.page)).toHaveCount(3);
+			expect(await values(capture.page)).toEqual(before);
+			for (const time of await clocks(capture.page).all())
+				await expect(time).toBeVisible();
+		},
+		{edits: [savePrompts, replayPrompts]},
+	);
+});
+
 test('CHAT-08 CHAT-16 recall after prefix removal requires a surviving tool anchor for each prompt', async () => {
 	await withProject(
 		'composer-replay',
@@ -932,3 +972,264 @@ test('CHAT-16 CHAT-17 attachments added during a turn survive completion and can
 		{edits: [holdFilesTurn]},
 	);
 });
+
+test('CHAT-05 Side chat shows and copies the entire numeric answer at both widths', async () => {
+	await withProject('echo-text', async ({app, page}) => {
+		await app.evaluate(({clipboard}) => {
+			clipboard.writeText = async text => {
+				Reflect.set(globalThis, 'fixtureClipboard', text);
+			};
+		});
+		await workbenchToggle(page).click();
+		await page.locator('.launch-actions').getByText('Side chat').click();
+		const side = page.locator('.side-chat');
+		const input = side.getByRole('textbox', {name: 'Side chat message'});
+		for (const value of ['105.', '120.']) {
+			await input.fill(value);
+			await input.press('Enter');
+			const reply = side.locator('.gate-message-agent').last();
+			await expect(reply.locator('.stream-markdown p')).toHaveText(value);
+			const copy = reply.getByRole('button', {name: 'copy text'});
+			await copy.click();
+			await expect(copy.locator('.lucide-check')).toHaveCount(1);
+			await expect(page.locator('.overlay-toast')).toHaveCount(0);
+			await expect
+				.poll(() =>
+					app.evaluate(() => Reflect.get(globalThis, 'fixtureClipboard')),
+				)
+				.toBe(value);
+			if (value === '105.')
+				await page.getByRole('button', {name: 'full screen panel'}).click();
+		}
+	});
+});
+
+test('CHAT-05 multiple response parts have one final Copy with the whole Markdown answer', async () => {
+	const parts = ['**First part**', 'Second part.'];
+	await withProject(
+		'echo-text',
+		async ({page, app}) => {
+			await app.evaluate(({clipboard}) => {
+				clipboard.writeText = async text => {
+					Reflect.set(globalThis, 'copiedAnswer', text);
+				};
+			});
+			const chat = page.locator('.shell-chat-column');
+			for (let count = 1; count <= 2; count++) {
+				await enter(page, 'Check the answer ' + count);
+				const buttons = chat.locator(
+					'.gate-message-agent .stream-message-actions button',
+				);
+				await expect(buttons).toHaveCount(count);
+				await buttons.last().click();
+				await expect(buttons.last().locator('.lucide-check')).toHaveCount(1);
+				expect(
+					await app.evaluate(() => Reflect.get(globalThis, 'copiedAnswer')),
+				).toBe(parts.join('\n\n'));
+			}
+		},
+		{
+			edits: [
+				{
+					from: 'say(sessionId, params.prompt[0].text);',
+					to: `for(const [index,text] of ${JSON.stringify(parts)}.entries()) notify('session/update', {sessionId,update:{sessionUpdate:'agent_message_chunk',messageId:params.prompt[0].text+index,content:{type:'text',text}}});`,
+				},
+			],
+		},
+	);
+});
+
+test('CHAT-05 FILE-08 failed reads wrap in place and offer review before attachment', async () => {
+	await withProject('read-error', async ({page, app}, folder) => {
+		await app.evaluate(({clipboard}) => {
+			clipboard.writeText = async text => {
+				Reflect.set(globalThis, 'fixtureClipboard', text);
+			};
+		});
+		writeFileSync(path.join(folder, 'README.md'), '# Example');
+		await enter(page, 'Inspect the README');
+		const detail = page.locator('.stream-tool-details');
+		await expect(detail.getByText(/Cell range arguments/)).toBeVisible();
+		await detail.locator('summary').click();
+		const snippets = detail.locator('pre');
+		await expect(snippets).toHaveCount(2);
+		for (const snippet of await snippets.all()) {
+			await expect(snippet).toBeVisible();
+			expect(
+				await snippet.evaluate(node => node.scrollWidth - node.clientWidth),
+			).toBe(0);
+		}
+		const copy = detail.getByRole('button', {name: 'copy output'});
+		await copy.click();
+		await expect(copy.locator('.lucide-check')).toHaveCount(1);
+		expect(
+			await app.evaluate(() => Reflect.get(globalThis, 'fixtureClipboard')),
+		).toBe(await snippets.first().textContent());
+		await expect(page.locator('.overlay-toast')).toHaveCount(0);
+		await page.getByRole('button', {name: 'Review README.md in Files'}).click();
+		await expect(page.locator('.cm-content')).toHaveText('# Example');
+		await expect(page.locator('.composer-chip')).toHaveCount(0);
+		await page.getByRole('button', {name: 'attach to chat'}).click();
+		await expect(page.locator('.composer-chip')).toContainText('README.md');
+		await expect(message(page)).toHaveValue('');
+	});
+});
+
+for (const side of [false, true]) {
+	test(`CHAT-05 live activity follows reported steps in ${side ? 'side' : 'main'} chat`, async () => {
+		await withProject('flow-steps', async ({page}, folder) => {
+			const next = (step: string) =>
+				writeFileSync(path.join(folder, '.fake-flow-' + step), '');
+			if (side) {
+				await workbenchToggle(page).click();
+				await page.locator('.launch-actions').getByText('Side chat').click();
+				const input = page.getByRole('textbox', {name: 'Side chat message'});
+				await input.fill('Check the file preview tests');
+				await input.press('Enter');
+			} else await enter(page, 'Check the file preview tests');
+			const chat = page.locator(side ? '.side-chat' : '.shell-chat-column');
+			await page.emulateMedia({reducedMotion: 'no-preference'});
+			const current = chat.locator('[data-live] .stream-action-text');
+			const thought = chat.locator('.stream-reasoning');
+			await expect(thought.locator('p')).toBeVisible();
+			await expect(thought.locator('summary')).toHaveText('Thinking');
+			await expect(current).toHaveCSS('animation-name', 'activity-sweep');
+			const plan = chat.locator('.stream-plan');
+			await expect(plan.locator('li')).toHaveCount(3);
+			await expect(plan.locator('[aria-current="step"]')).toContainText(
+				'Check the file preview',
+			);
+			await expect(plan).toHaveCSS('list-style-type', 'none');
+			expect(
+				await plan.evaluate(node => node.scrollWidth - node.clientWidth),
+			).toBe(0);
+			next('read');
+			await expect(thought.locator('p')).toBeHidden();
+			const group = chat.locator('.stream-tool-group');
+			const summary = group.locator(':scope > details > summary');
+			await expect(summary).toHaveText('Read 3 files');
+			const titles = group.locator('.stream-tool-name');
+			await expect(titles.first()).toBeHidden();
+			await summary.press('Enter');
+			await expect(titles).toHaveText([
+				'read_file: README.md',
+				'read_file: package.json',
+				'read_file: src/index.ts',
+			]);
+			await expect(titles.last()).toBeVisible();
+			const heading = await summary.boundingBox();
+			const firstRow = await titles.first().boundingBox();
+			expect(
+				heading && firstRow && firstRow.y >= heading.y + heading.height,
+			).toBe(true);
+			await summary.press('Space');
+			await expect(titles.last()).toBeHidden();
+			next('command');
+			const command = chat.locator('.gate-message-tool').last();
+			const footers = chat.locator(
+				'.gate-message-agent .stream-message-actions',
+			);
+			await expect(command.locator('summary')).toContainText('Running');
+			await expect(footers).toHaveCount(0);
+			await expect(command.locator('summary svg')).toHaveClass(
+				/lucide-square-terminal/,
+			);
+			await expect(command.locator('pre')).toBeHidden();
+			await expect(command.locator('summary')).toHaveText(
+				/Running pnpm test preview/,
+				{useInnerText: true},
+			);
+			await expect(current).toHaveCSS('animation-name', 'activity-sweep');
+			await page.emulateMedia({reducedMotion: 'reduce'});
+			await expect(current).toHaveCSS('animation-name', 'none');
+			await page.emulateMedia({
+				reducedMotion: 'no-preference',
+				forcedColors: 'active',
+			});
+			await expect(current).toHaveCSS('animation-name', 'none');
+			await page.emulateMedia({forcedColors: 'none'});
+			await command.locator('summary').press('Enter');
+			await expect(command.locator('pre')).toContainText('pnpm test preview');
+			next('compact');
+			await expect(current).toHaveText('Compacting context');
+			await expect(current).toHaveCSS('animation-name', 'activity-sweep');
+			next('write');
+			await expect(chat.locator('.gate-message-compaction')).toHaveText(
+				'Context compacted',
+			);
+			await expect(current).toHaveCount(0);
+			await expect(command.locator('summary')).toHaveText(
+				/Ran pnpm test preview/,
+				{useInnerText: true},
+			);
+			const writing = chat.locator('.stream-cursor');
+			await expect(writing).toHaveText('All 12 preview tests passed.');
+			const scroller = chat.locator('.side-chat-stream');
+			if (side) {
+				await page.setViewportSize({width: 1150, height: 440});
+				await expect
+					.poll(() =>
+						scroller.evaluate(node => node.scrollHeight - node.clientHeight),
+					)
+					.toBeGreaterThan(80);
+				await scroller.evaluate(node => {
+					node.scrollTop = 0;
+				});
+				await expect(thought).toBeInViewport();
+			}
+			next('more');
+			await expect(writing).toContainText('return to chat.');
+			if (side) await expect(thought).toBeInViewport();
+			await expect(chat.locator('.stream-work')).toHaveCount(0);
+			next('finish');
+			await expect(plan.locator('li[data-status="completed"]')).toHaveCount(3);
+			await expect(plan.locator('[aria-current="step"]')).toHaveCount(0);
+			await expect(writing).toHaveCount(0);
+			await expect(chat.locator('.turn-activity')).toHaveCount(0);
+			await expect(chat.locator('.gate-message-agent').last()).toContainText(
+				'All 12 preview tests passed. The file stays open when you return to chat.',
+			);
+			await expect(footers).toHaveCount(1);
+			const work = chat.locator('.stream-work > details');
+			const disclosure = work.locator(':scope > summary');
+			await expect(disclosure).toHaveText(/^Worked for (<1|\d+)s$/);
+			await expect(work).not.toHaveAttribute('open');
+			await expect(plan).toBeHidden();
+			await expect(command).toBeHidden();
+			await expect(chat.locator('.gate-message-agent').last()).toBeVisible();
+			if (!side) await page.setViewportSize({width: 850, height: 485});
+			const frame = () =>
+				page.evaluate(
+					() =>
+						new Promise<void>(resolve =>
+							requestAnimationFrame(() =>
+								requestAnimationFrame(() => resolve()),
+							),
+						),
+				);
+			await frame();
+			const before = await disclosure.boundingBox();
+			await disclosure.press('Enter');
+			await expect(plan).toBeVisible();
+			await expect(work.locator('.stream-message-actions')).toHaveCount(0);
+			await frame();
+			expect((await disclosure.boundingBox())?.y).toBe(before?.y);
+			await expect(disclosure).toBeInViewport();
+			await disclosure.press('Space');
+			await expect(plan).toBeHidden();
+			if (side) return;
+			await message(page).press(
+				process.platform === 'darwin' ? 'Meta+f' : 'Control+f',
+			);
+			const find = page.getByRole('searchbox', {name: 'find in conversation'});
+			await find.fill('Contents of package.json');
+			await expect(
+				group.locator('pre').filter({hasText: 'Contents of package.json'}),
+			).toBeVisible();
+			await find.fill('execute_bash');
+			await expect(command.locator('summary')).toContainText('execute_bash', {
+				useInnerText: true,
+			});
+		});
+	});
+}

@@ -167,3 +167,22 @@ test('many bracket-prefixed lines without closing brackets stay fast to search',
 	const items: TranscriptItem[] = [{kind: 'agent', text: lines.join('\n')}];
 	t.is(findTranscriptMatches(items, 'line 1999').length, 1);
 });
+
+test('CHAT-05 find follows the visible output before input on failed calls', t => {
+	const matches = findTranscriptMatches(
+		[
+			{
+				kind: 'tool',
+				id: 'read',
+				status: 'failed',
+				title: 'read',
+				details: {input: 'README.md', output: 'failed: README.md'},
+			},
+		],
+		'README',
+	);
+	t.deepEqual(
+		matches.map(match => match.target.field),
+		['tool-output', 'tool-input'],
+	);
+});

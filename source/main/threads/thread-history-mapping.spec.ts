@@ -579,3 +579,56 @@ test('CHAT-08 CHAT-16 a reused tool ID cannot borrow another prompt’s anchor',
 	input.events.push({type: 'tool', id: 'reused-tool'});
 	t.deepEqual(recallFlags(mapThreadReplay(input)), [undefined, true]);
 });
+
+test('CHAT-08 legacy activity belongs only to the final verified local answer', t => {
+	const input = replayPrompts(['one', 'two'], ['one', 'two']);
+	const events: TurnEvent[] = [
+		input.events[0],
+		{type: 'text', text: 'first'},
+		input.events[1],
+		{type: 'text', text: 'second'},
+	];
+	const lastActivityAt = Date.parse('2026-12-21T12:11:00Z');
+	const mapped = mapThreadReplay({...input, events, lastActivityAt});
+	t.deepEqual(mapped.events, [
+		...events.slice(0, 3),
+		{...events[3], lastActivityAt},
+	]);
+	const changed = mapThreadReplay({
+		...input,
+		lastActivityAt,
+		events: [
+			...events.slice(0, 2),
+			{type: 'user', text: 'a new question', at: 7},
+			{type: 'text', text: 'a different answer', at: 9},
+		],
+	});
+	t.deepEqual(changed.events.slice(2), [
+		{type: 'user', text: 'a new question', excludeFromHistory: true},
+		{type: 'text', text: 'a different answer'},
+	]);
+});
+
+test('CHAT-08 a changed prompt cannot borrow the timestamps of a matching tool layout', t => {
+	const input = replayPrompts(['one', 'two'], ['one', 'changed']);
+	for (const turn of input.history.turns)
+		turn.timing = {
+			startedAt: 1000 + turn.ordinal,
+			endedAt: 2000 + turn.ordinal,
+		};
+	const mapped = mapThreadReplay({
+		...input,
+		events: [
+			input.events[0],
+			{type: 'text', text: 'first'},
+			input.events[1],
+			{type: 'text', text: 'different'},
+		],
+	});
+	t.deepEqual(mapped.events, [
+		{type: 'user', text: 'one', at: 1000},
+		{type: 'text', text: 'first', at: 2000},
+		{type: 'user', text: 'changed', excludeFromHistory: true},
+		{type: 'text', text: 'different'},
+	]);
+});

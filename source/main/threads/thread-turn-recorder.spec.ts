@@ -9,12 +9,16 @@ import type {ProjectEvent, ThreadInfo, TurnEvent} from '@/shared/ipc';
 
 const lease = () => ({}) as unknown as ProjectOperationLease;
 
-function recorderFixture(t: Parameters<typeof threadHistoryFixture>[0]) {
+function recorderFixture(
+	t: Parameters<typeof threadHistoryFixture>[0],
+	now?: () => number,
+) {
 	const f = threadHistoryFixture(t);
 	const events: ProjectEvent[] = [];
 	// `failAt` makes the nth ownership check fail, as a lease that went stale would.
 	const control = {calls: 0, failAt: 0};
 	const recorder = createTurnRecorder({
+		now,
 		store: {
 			threadHistory: f.repository,
 			agentRuns: agentRunRepository(f.database),
@@ -141,6 +145,31 @@ test('CHAT-07 a cancelled result only counts for the lease that owns the turn', 
 			),
 		{code: 'DENIED'},
 	);
+});
+
+test('CHAT-05 CHAT-08 replay restores the observed prompt and completion times', t => {
+	let clock = Date.parse('2026-12-20T23:59:59Z');
+	const f = recorderFixture(t, () => clock);
+	const events: TurnEvent[] = [user('check'), {type: 'text', text: 'done'}];
+	const owner = lease();
+	const startedAt = clock;
+	f.recorder.startTurn(f.thread, f.scope.sessionId, owner, true);
+	f.recorder.append(f.thread, events);
+	clock += 62000;
+	const endedAt = clock;
+	f.recorder.append(f.thread, [], {ok: true, value: {stopReason: 'end_turn'}});
+	f.recorder.endTurn(f.thread.id, owner);
+	t.deepEqual(f.repository.read(f.scope)?.turns[0].timing, {
+		startedAt,
+		endedAt,
+	});
+	clock += 3600000;
+	f.recorder.commitReplay(f.thread, events, lease(), randomUUID(), () =>
+		t.fail(),
+	);
+	const replay = f.recorder.log(f.thread.id)?.events;
+	t.like(replay?.[0], {at: startedAt});
+	t.like(replay?.[1], {at: endedAt});
 });
 
 test('CHAT-05 a live turn stores the history it records and keeps its observer', t => {
@@ -307,4 +336,22 @@ test('ACP-07 a replay that cannot finish reports it and leaves the log as it was
 	);
 	// A thread with no session fails before the commit starts, so nothing is reported.
 	t.is(failed, 1);
+});
+
+test('CHAT-05 the next prompt preserves earlier clocks in the in-memory snapshot', t => {
+	let clock = 1000;
+	const f = recorderFixture(t, () => clock);
+	const owner = lease();
+	f.recorder.startTurn(f.thread, f.scope.sessionId, owner, true);
+	f.recorder.append(f.thread, [user('first'), {type: 'text', text: 'reply'}]);
+	clock = 1500;
+	f.recorder.append(f.thread, [], {ok: true, value: {stopReason: 'end_turn'}});
+	f.recorder.endTurn(f.thread.id, owner);
+	f.recorder.startTurn(f.thread, f.scope.sessionId, lease(), false);
+	f.recorder.append(f.thread, [user('second')]);
+	t.deepEqual(f.recorder.log(f.thread.id)?.events, [
+		{type: 'user', text: 'first', at: 1000},
+		{type: 'text', text: 'reply', at: 1500},
+		user('second'),
+	]);
 });

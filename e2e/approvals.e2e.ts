@@ -164,7 +164,7 @@ test('permission takes focus, supports only its offered numbered choices and res
 	await expect(dialogs()).toBeFocused();
 	await expect(dialogs()).toHaveAccessibleName('approval required');
 	await expect(dialogs()).toHaveAccessibleDescription(
-		/^Nanocoder · execute_bash · normal mode .+ approval does not guarantee success\.$/,
+		/^Nanocoder · execute_bash · normal mode .+ Approval lets Nanocoder try this action. It may still fail\.$/,
 	);
 	await expect(cards().getByRole('radio').nth(0)).toHaveAccessibleName('Allow');
 	await expect(cards().getByRole('radio').nth(1)).toHaveAccessibleName('Deny');
@@ -254,13 +254,11 @@ test('ask_user presents only Nanocoder question options and sends the selected a
 		question.getByRole('button', {name: 'close choice', exact: true}),
 	).toBeFocused();
 	await expect(question).toContainText('Which fixture option?');
-	await expect(question).toContainText(
-		'ask_user · ACP supports selectable options only. no free-text answer is invented.',
-	);
+	await expect(question).toContainText('Choose an option or press its number.');
 	await expect(question.getByRole('textbox')).toHaveCount(0);
-	await expect(question.locator('.question-choice')).toHaveText([
-		'1 · First choice',
-		'2 · Second choice',
+	await expect(question.locator('.question-choice > span')).toHaveText([
+		'1',
+		'2',
 	]);
 	await expect(
 		question.locator('.question-choice').nth(0),
@@ -403,6 +401,58 @@ test('queued requests preserve edited drafts and restore composer focus after th
 	await expect(cards()).toHaveCount(0);
 	await expect(input()).toBeFocused();
 });
+
+for (const side of [false, true]) {
+	test(`CHAT-06 CHAT-21 decisions and drafts share a short ${side ? 'Side chat' : 'main chat'} without hiding controls`, async () => {
+		await open(side ? 'ask-user' : 'all-permissions');
+		await page.setViewportSize({width: 880, height: 520});
+		if (side) {
+			await page.getByRole('button', {name: 'Toggle workbench'}).click();
+			await page.locator('.launch-actions').getByText('Side chat').click();
+		}
+		const chat = page.locator(side ? '.side-chat' : '.shell-chat-column');
+		const draft = chat.getByRole('textbox', {
+			name: side ? 'Side chat message' : 'message',
+			exact: true,
+		});
+		await draft.fill('Check the changes');
+		await draft.press('Enter');
+		if (side) {
+			await expect(chat.locator('.question-dialog')).toBeVisible();
+			await page.keyboard.press('Escape');
+		}
+		await expect(dialogs()).toBeFocused();
+		await expect(draft).toBeHidden();
+		const show = chat.getByRole('button', {name: 'Show saved draft'});
+		await show.press('1');
+		await expect(dialogs()).toBeVisible();
+		await show.click();
+		await expect(draft).toBeFocused();
+		await draft.fill('Keep this draft');
+		await draft.press('2');
+		await expect(draft).toHaveValue('Keep this draft2');
+		const stop = chat.getByRole('button', {name: /cancel turn|Stop side chat/});
+		await expect(stop).toHaveCount(1);
+		for (const control of [
+			stop,
+			chat.getByRole('button', {name: 'Confirm'}),
+			draft,
+			...(await chat.locator('.approval-option').all()),
+		]) {
+			await expect(control).toBeInViewport({ratio: 1});
+		}
+		await chat.getByRole('button', {name: 'Hide saved draft'}).click();
+		await expect(draft).toBeHidden();
+		await expect(cards().getByRole('radio', {checked: true})).toHaveCount(0);
+		await cards().getByRole('radio').last().check();
+		await cards().getByRole('button', {name: 'Confirm'}).click();
+		await expect(draft).toBeFocused();
+		await expect(draft).toHaveValue('Keep this draft2');
+		if (side)
+			await page.getByRole('button', {name: 'Toggle workbench'}).click();
+		await page.setViewportSize({width: 1240, height: 900});
+	});
+}
 
 test('focused approvals stay fully visible across turns and widths in both themes', async () => {
 	await page.emulateMedia({reducedMotion: 'no-preference'});

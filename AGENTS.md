@@ -53,7 +53,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/renderer/` | The React UI: `app.tsx` and `app-shell.tsx` compose it; `*-controller.ts` and `use-*.ts` hold scoped state with stale-result guards; components take plain props |
 | `source/renderer/workbench.tsx`, `workbench-tabs.ts` | Project tools, editor and side chat tabs, with a shared new tab launcher and a bounded tab list |
 | `source/renderer/use-local-tasks.ts`, `task-centre.tsx` | Session-only plan scheduling, notes and project activity inbox (`DEC-58`) |
-| `source/renderer/turn-rail.tsx`, `turn-activity.tsx` | Prompt navigation, session bookmarks and live progress from transcript events |
+| `source/renderer/turn-rail.tsx`, `turn-activity.tsx`, `tool-activity.tsx`, `turn-work.ts` | Prompt navigation, session bookmarks, live progress, grouped tool calls and completed work summaries |
 | `source/renderer/onboarding.tsx`, `halftone.ts` | First-run steps shown in place of the workspace until finished or skipped (`onboardingCompleted`), over a dithered canvas of the NC mark |
 | `source/renderer/compare-runs.tsx` | Explicit normal-mode runs across two trusted worktrees |
 | `source/renderer/image-markup.tsx`, `image-edits.ts`, `image-canvas.ts` | Draft image editing, pixel operations and local export for both chats and browser captures |

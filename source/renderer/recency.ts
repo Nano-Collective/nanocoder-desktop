@@ -1,17 +1,17 @@
 const DAY_MS = 86_400_000;
 
-function startOfDay(date: Date): number {
-	return new Date(
-		date.getFullYear(),
-		date.getMonth(),
-		date.getDate(),
-	).getTime();
+function localDayNumber(date: Date): number {
+	return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS;
+}
+
+export function calendarDaysSince(iso: string, now: Date): number | null {
+	const days = localDayNumber(now) - localDayNumber(new Date(iso));
+	return Number.isNaN(days) ? null : days;
 }
 
 export function dayAge(iso: string, now: Date): string | null {
-	const then = new Date(iso);
-	if (Number.isNaN(then.getTime())) return null;
-	const days = Math.round((startOfDay(now) - startOfDay(then)) / DAY_MS);
+	const days = calendarDaysSince(iso, now);
+	if (days === null) return null;
 	if (days <= 0) return 'today';
 	if (days === 1) return 'yesterday';
 	return `${days} days ago`;

@@ -94,7 +94,12 @@ export function CodeView({
 		>
 			<div ref={host} className="code-view-host" hidden={!ready} />
 			{!ready && (
-				<pre className="code-view-plain" tabIndex={0} aria-label={label}>
+				<pre
+					className="code-view-plain"
+					data-wrap={wrap}
+					tabIndex={0}
+					aria-label={label}
+				>
 					{text}
 				</pre>
 			)}

@@ -522,19 +522,24 @@ test('transcript follows only at the end and copies exact message and fence text
 	});
 	await expect(copyMessage).toHaveCount(2);
 	const toast = page.locator('.overlay-toast');
-	await copyMessage.first().click();
-	await expect(toast).toHaveText('copied');
-	await expect(toast).toHaveCount(1);
-	expect(
-		await app.evaluate(
-			() =>
-				(globalThis as unknown as {fixtureClipboard: string}).fixtureClipboard,
-		),
-	).toBe(prompt);
+	const first = copyMessage.first();
+	await first.scrollIntoViewIfNeeded();
+	await expect(latest).toBeVisible();
+	const before = await scroller.boundingBox();
+	const button = await first.boundingBox();
+	await first.click();
+	await expect
+		.poll(() => app.evaluate(() => Reflect.get(globalThis, 'fixtureClipboard')))
+		.toBe(prompt);
+	expect(await scroller.boundingBox()).toEqual(before);
+	await expect(first.locator('.lucide-check')).toHaveCount(1);
+	expect(await first.boundingBox()).toEqual(button);
+	await expect(copyMessage.last().locator('.lucide-check')).toHaveCount(0);
 	await expect(toast).toHaveCount(0);
+	await expect(first.locator('.lucide-copy')).toHaveCount(1);
 
 	await copyMessage.nth(1).click();
-	await expect(toast).toHaveText('copied');
+	await expect(copyMessage.nth(1).locator('.lucide-check')).toHaveCount(1);
 	const expectedAgent = `${'# streamed fixture\n\n[fixture link](https://fixture.invalid) ![fixture image](https://fixture.invalid/image)\n\n<script>fixture</script>\n\n```ts\nconst fakeFixture = 67;\n```\n\n'}${Array.from(
 		{length: 300},
 		(_, index) => `item ${index + 1}\n\n`,
@@ -551,7 +556,9 @@ test('transcript follows only at the end and copies exact message and fence text
 	await expect(copyCode).toHaveCount(1);
 	await copyCode.focus();
 	await page.keyboard.press('Enter');
-	await expect(toast).toHaveText('copied');
+	await expect(copyCode.locator('.lucide-check')).toHaveCount(1);
+	await expect(copyCode).toBeFocused();
+	await expect(toast).toHaveCount(0);
 	expect(
 		await app.evaluate(
 			() =>
@@ -583,6 +590,23 @@ test('transcript follows only at the end and copies exact message and fence text
 	).toHaveText(prompt);
 });
 
+test('CHAT-05 a refused clipboard write never confirms success', async () => {
+	await app.evaluate(({clipboard}) => {
+		clipboard.writeText = () => {
+			throw new Error('refused');
+		};
+	});
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('clipboard refusal');
+	await input.press('Enter');
+	const copy = page.locator('.gate-message-user .stream-copy');
+	await copy.click();
+	await expect(page.locator('.overlay-toast')).toContainText(
+		'clipboard access was refused',
+	);
+	await expect(copy.locator('.lucide-copy')).toHaveCount(1);
+});
+
 test('fenced copy stays outside long code at narrow widths and after horizontal scrolling', async () => {
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	await input.fill('long fenced code fixture');
@@ -609,9 +633,11 @@ test('fenced copy stays outside long code at narrow widths and after horizontal 
 			const text = await code.boundingBox();
 			expect(control).not.toBeNull();
 			expect(text).not.toBeNull();
-			expect((control?.y ?? 0) + (control?.height ?? 0)).toBeLessThanOrEqual(
-				text?.y ?? 0,
+			expect((text?.x ?? 0) + (text?.width ?? 0)).toBeLessThanOrEqual(
+				control?.x ?? 0,
 			);
+			expect(control?.y).toBeGreaterThanOrEqual(text?.y ?? 0);
+			expect(control?.y).toBeLessThan((text?.y ?? 0) + (text?.height ?? 0));
 		}
 	}
 	await page.emulateMedia({forcedColors: 'active'});
@@ -637,14 +663,25 @@ test('stream semantics keyboard disclosure reduced motion and both themes at thr
 	await expect(page.locator('.stream-cursor')).toBeVisible();
 	const signal = page.locator('.turn-activity .turn-signal i').first();
 	await page.emulateMedia({reducedMotion: 'no-preference'});
+	const phase = page.locator('.turn-activity strong');
+	await expect(phase).toHaveCSS('animation-name', 'turn-phase');
 	await expect(signal).toHaveCSS('animation-name', 'turn-wave');
+	expect(
+		await page
+			.locator('.turn-signal i')
+			.evaluateAll(dots =>
+				dots.map(dot => getComputedStyle(dot).animationDelay),
+			),
+	).toEqual(['0s', '0.12s', '0.24s']);
 	await page.emulateMedia({reducedMotion: 'reduce'});
+	await expect(phase).toHaveCSS('animation-name', 'none');
 	await expect(signal).toHaveCSS('animation-name', 'none');
 	await expect(page.locator('.stream-cursor')).toHaveCSS(
 		'animation-name',
 		'none',
 	);
-	await expect(page.locator('.gate-message-tool .spinner')).toHaveCSS(
+	await expect(page.locator('.gate-message-tool .spinner')).toHaveCount(0);
+	await expect(phase.locator('.stream-action-text')).toHaveCSS(
 		'animation-name',
 		'none',
 	);
@@ -666,6 +703,9 @@ test('stream semantics keyboard disclosure reduced motion and both themes at thr
 	);
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(page.locator('.stream-cursor')).toHaveCount(0);
+	const workSummary = page.locator('.stream-work > details > summary');
+	await expect(workSummary).toHaveCount(2);
+	await workSummary.last().press('Enter');
 	const reasoning = page.locator('.stream-reasoning').last();
 	await expect(reasoning).not.toHaveAttribute('open');
 	const reasoningSummary = reasoning.locator('summary');

@@ -3,8 +3,8 @@ import * as React from 'react';
 import {retentionLabel} from '@/renderer/retention-notice';
 import {
 	compactAge,
-	threadAppearance,
 	threadGroups,
+	threadStateLabel,
 } from '@/renderer/thread-rail-model';
 import type {ThreadInfo} from '@/shared/ipc';
 import type {RetentionWarning} from '@/shared/retention';
@@ -44,7 +44,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 		const sessions = children.get(thread.id);
 		const open = expanded.has(thread.id);
 
-		const status = threadAppearance(thread);
+		const status = threadStateLabel(thread.runState);
 		const selected = thread.id === props.activeThreadId;
 		const risk = props.retention?.byThread.get(thread.id);
 		const riskLabel = risk ? retentionLabel(risk) : null;
@@ -82,10 +82,12 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 				<button
 					type="button"
 					className="thread-open"
-					aria-label={`${thread.title} · ${status.label}${riskLabel ? `, ${riskLabel}` : ''}`}
+					aria-label={`${thread.title} · ${status}${riskLabel ? `, ${riskLabel}` : ''}`}
 					aria-current={selected ? 'true' : undefined}
 					title={
-						riskLabel ? `${riskLabel}. ${props.retention?.hint}` : undefined
+						riskLabel
+							? `${riskLabel}. ${props.retention?.hint}`
+							: `${thread.title} · ${status}`
 					}
 					disabled={props.pending}
 					onContextMenu={event => {
@@ -95,16 +97,10 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 					}}
 					onClick={() => props.onOpen(thread.id)}
 				>
-					{thread.runState !== 'ready' && thread.runState !== 'new' && (
-						<span
-							aria-hidden="true"
-							className={`thread-glyph thread-glyph--${status.tone}`}
-						>
-							{status.glyph}
-						</span>
-					)}
 					<span className="thread-copy">
-						<span className="thread-title">{thread.title}</span>
+						<span className="thread-title" data-run-state={thread.runState}>
+							{thread.title}
+						</span>
 						{riskLabel && <span className="thread-retention">{riskLabel}</span>}
 					</span>
 					{age}

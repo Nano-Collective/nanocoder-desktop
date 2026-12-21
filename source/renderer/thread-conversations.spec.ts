@@ -1179,6 +1179,73 @@ test('live user and first agent chunks take the injected clock time when applied
 	]);
 });
 
+test('CHAT-05 the first live end fixes elapsed time through snapshots and eviction', t => {
+	let clock = 1000;
+	const {conversations} = fixture(undefined, () => clock, 1);
+	const events: TurnEvent[] = [
+		{type: 'user', text: 'check the session'},
+		{type: 'tool', id: 'read', status: 'completed'},
+		{type: 'text', text: 'answer'},
+	];
+	const result = {ok: true, value: {stopReason: 'end_turn'}} as const;
+	conversations.receive(turn(events));
+	conversations.flush();
+	const before = conversations.getTranscript().items[0];
+	clock = 63_000;
+	conversations.receive({...turn([]), result});
+	const timing = {turnStopReason: 'end_turn', elapsedMs: 62_000};
+	t.like(conversations.getTranscript().items[0], timing);
+	t.false(Object.hasOwn(before, 'elapsedMs'));
+	t.false(Object.hasOwn(conversations.getTranscript().items[2], 'elapsedMs'));
+	clock += 30_000;
+	conversations.receive({...turn([]), result});
+	t.like(conversations.getTranscript().items[0], timing);
+	conversations.snapshot({...snapshot('a', events), result});
+	t.like(conversations.getTranscript().items[0], timing);
+	conversations.selectThread('b');
+	conversations.snapshot(snapshot('b'));
+	conversations.selectThread('a');
+	conversations.snapshot(snapshot('a', events));
+	t.like(conversations.getTranscript().items[0], timing);
+});
+
+test('CHAT-05 the prompt reply can settle the clock while early stops keep only their reason', t => {
+	let clock = 500;
+	const {conversations} = fixture(undefined, () => clock);
+	for (const stopReason of [
+		'max_turn_requests',
+		'cancelled',
+		'end_turn',
+	] as const) {
+		const ticket = conversations.beginTurn('a', stopReason);
+		if (!ticket) return t.fail('Expected a live turn');
+		conversations.receive(turn([{type: 'user', text: stopReason}]));
+		conversations.flush();
+		clock += 1250;
+		conversations.finishTurn(ticket, {ok: true, value: {stopReason}});
+	}
+	const [limited, cancelled, finished] = conversations.getTranscript().items;
+	t.like(limited, {turnStopReason: 'max_turn_requests'});
+	t.like(cancelled, {turnStopReason: 'cancelled'});
+	t.false(Object.hasOwn(limited, 'elapsedMs'));
+	t.false(Object.hasOwn(cancelled, 'elapsedMs'));
+	t.like(finished, {turnStopReason: 'end_turn', elapsedMs: 1250});
+});
+
+test('CHAT-08 a snapshot result cannot measure a turn that ended out of view', t => {
+	let clock = 50;
+	const {conversations} = fixture(undefined, () => clock);
+	const events: TurnEvent[] = [{type: 'user', text: 'prompt'}];
+	conversations.receive(turn(events));
+	conversations.flush();
+	clock += 60_000;
+	conversations.snapshot({
+		...snapshot('a', [...events, {type: 'text', text: 'answered'}]),
+		result: {ok: true, value: {stopReason: 'end_turn'}},
+	});
+	t.false(Object.hasOwn(conversations.getTranscript().items[0], 'elapsedMs'));
+});
+
 test('replay markers flush live content first and keep replayed messages unstamped until replay completes', t => {
 	const {conversations} = fixture(undefined, () => 5);
 	conversations.receive(turn([{type: 'user', text: 'live before'}]));

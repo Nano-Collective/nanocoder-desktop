@@ -224,6 +224,28 @@ test('plan snapshots replace in place and removal removes only that plan (ACP-12
 	t.deepEqual(transcript.items, [settled]);
 });
 
+test('anonymous plan updates and removal stay in their own turn (CHAT-05, ACP-12)', t => {
+	const plan = (text: string) => ({
+		type: 'plan' as const,
+		id: null,
+		content: {kind: 'markdown' as const, text},
+	});
+	const first = applyEvents(emptyTranscript, [
+		{type: 'user', text: 'first'},
+		plan('earlier plan'),
+		{type: 'text', text: 'first answer'},
+		{type: 'user', text: 'second'},
+	]);
+	const next = applyEvents(first, [plan('new plan'), plan('updated plan')]);
+	t.deepEqual(next.items.slice(0, 4), first.items);
+	t.is(next.items.length, 5);
+	t.like(next.items[4], {kind: 'plan', content: {text: 'updated plan'}});
+	t.deepEqual(
+		applyEvent(next, {type: 'plan', id: null, content: null}).items,
+		first.items,
+	);
+});
+
 test('compaction patches preserve omissions, clear null and append chunks in order (ACP-12)', t => {
 	let transcript = applyEvent(emptyTranscript, {
 		type: 'compaction-chunk',

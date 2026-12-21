@@ -1,5 +1,6 @@
 import {
 	ChevronDown,
+	ChevronRight,
 	ExternalLink,
 	FolderOpen,
 	Paperclip,
@@ -8,6 +9,7 @@ import {
 	X,
 } from 'lucide-react';
 import * as React from 'react';
+import {languageKey} from '@/renderer/code-languages';
 import {CodeView} from '@/renderer/code-view';
 import {formatSize} from '@/renderer/file-tree';
 import {FileTypeIcon} from '@/renderer/file-type-icon';
@@ -55,6 +57,15 @@ function scrollMetadata(event: React.KeyboardEvent<HTMLDivElement>): void {
 	if (region.scrollTop !== previousTop) event.preventDefault();
 }
 
+export function useFileWrap(path: string) {
+	const kind = languageKey(path) === 'markdown' ? 'markdown' : 'code';
+	const [wrap, setWrap] = React.useState({markdown: true, code: false});
+	return {
+		wrap: wrap[kind],
+		onWrap: () => setWrap(current => ({...current, [kind]: !current[kind]})),
+	};
+}
+
 export function FilePreviewHeader({
 	wrap,
 	onWrap,
@@ -78,6 +89,17 @@ export function FilePreviewHeader({
 }): React.ReactElement {
 	const value = preview.value;
 	const name = previewName(preview);
+	const folders = displayName(preview.path).split('/').slice(0, -1);
+	const openEditor = (
+		<Button
+			aria-label="open in editor"
+			title="open in editor"
+			onClick={() => onOpenEditor(preview.path, preview.line)}
+		>
+			<ExternalLink size={14} aria-hidden="true" />
+			<span>Open in editor</span>
+		</Button>
+	);
 	return (
 		<header className="file-preview-header">
 			<details key={preview.path} className="file-preview-info">
@@ -85,10 +107,18 @@ export function FilePreviewHeader({
 					data-file-path={preview.path}
 					aria-haspopup="menu"
 					aria-label={`file details for ${name}${preview.dirty ? ', unsaved changes' : ''}`}
-					title="full path and file details"
+					title={`${displayName(preview.path)} · File details and actions`}
 				>
 					<FileTypeIcon path={preview.path} />
-					<span>{name}</span>
+					{folders.length > 0 && (
+						<>
+							<span className="file-preview-parents" dir="auto">
+								{folders.join(' › ')}
+							</span>
+							<ChevronRight size={12} aria-hidden="true" />
+						</>
+					)}
+					<span dir="auto">{name}</span>
 					{preview.dirty && (
 						<span
 							className="file-preview-dirty"
@@ -120,6 +150,17 @@ export function FilePreviewHeader({
 								` · ${commandModifier(navigator.platform ?? '')}S to save`}
 						</p>
 					)}
+					<div className="file-more-actions">
+						{value?.kind !== 'metadata' && openEditor}
+						<Button
+							aria-label="reveal"
+							title="reveal in file manager"
+							onClick={() => onReveal(preview.path)}
+						>
+							<FolderOpen size={15} aria-hidden="true" />
+							<span>Reveal in folder</span>
+						</Button>
+					</div>
 				</div>
 			</details>
 			<div
@@ -127,22 +168,16 @@ export function FilePreviewHeader({
 				role="group"
 				aria-label="file actions"
 			>
-				<Button
-					aria-label="open in editor"
-					title="open in editor"
-					onClick={() => onOpenEditor(preview.path, preview.line)}
-				>
-					<ExternalLink size={14} aria-hidden="true" />
-					<span>Open</span>
-				</Button>
+				{value?.kind === 'metadata' && openEditor}
 				{value?.kind === 'text' && (
 					<Button
 						aria-label="wrap lines"
 						aria-pressed={wrap}
-						title="wrap lines"
+						title={wrap ? 'Turn off line wrapping' : 'Wrap long lines'}
 						onClick={onWrap}
 					>
 						<WrapText size={15} aria-hidden="true" />
+						<span>Wrap</span>
 					</Button>
 				)}
 				{preview.dirty && (
@@ -165,13 +200,6 @@ export function FilePreviewHeader({
 					onClick={() => onAttach(preview.path)}
 				>
 					<Paperclip size={15} aria-hidden="true" />
-				</Button>
-				<Button
-					aria-label="reveal"
-					title="reveal in file manager"
-					onClick={() => onReveal(preview.path)}
-				>
-					<FolderOpen size={15} aria-hidden="true" />
 				</Button>
 				<Button
 					aria-label="close preview"

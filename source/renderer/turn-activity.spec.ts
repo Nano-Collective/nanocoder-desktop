@@ -106,3 +106,17 @@ test('CHAT-05 active tools take priority over pending work, with bounded preview
 		}).includes('waiting for your answer'),
 	);
 });
+
+test('CHAT-05 ACP-12 compaction starts and ends with the reported events', t => {
+	const step: TranscriptItem = {
+		kind: 'compaction',
+		status: 'started',
+		id: 'context',
+	};
+	t.true(activity([prompt, step]).includes('compacting context'));
+	t.false(
+		activity([prompt, {...step, status: 'done'}]).includes(
+			'compacting context',
+		),
+	);
+});

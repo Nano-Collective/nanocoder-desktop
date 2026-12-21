@@ -12,6 +12,7 @@ import {
 	nanocoderSessionIdSchema,
 	validate,
 } from '@/main/store/validation';
+import type {TurnTiming} from '@/shared/ipc';
 
 export interface ThreadHistoryScope {
 	projectId: string;
@@ -30,6 +31,7 @@ export interface TurnIdentity {
 	ordinal: number;
 	outcome: IdentityOutcome;
 	promptTag?: string;
+	timing?: TurnTiming;
 }
 
 export interface ExecutionIdentity {
@@ -83,10 +85,12 @@ const scopeSchema = z.strictObject({
 	sessionId: nanocoderSessionIdSchema,
 });
 const outcomeSchema = z.enum(['unknown', 'completed', 'failed', 'interrupted']);
+const clockTime = counter.max(8640000000000000);
 const turnSchema = z.strictObject({
 	id: z.uuid(),
 	ordinal: counter.max(THREAD_HISTORY_LIMIT - 1),
 	outcome: outcomeSchema,
+	timing: z.strictObject({startedAt: clockTime, endedAt: clockTime}).optional(),
 	promptTag: z
 		.string()
 		.regex(/^[a-f0-9]{64}$/)
@@ -168,13 +172,22 @@ export function threadHistoryRepository(
 					if (!row) return undefined;
 					const turns = database
 						.prepare(
-							'SELECT * FROM thread_turn_identity WHERE thread_id=? AND session_id=? ORDER BY ordinal LIMIT 10001',
+							`SELECT t.*, s.started_at, s.ended_at FROM thread_turn_identity t
+					LEFT JOIN turn_summary s ON s.id=t.id AND s.thread_id=t.thread_id
+					WHERE t.thread_id=? AND t.session_id=? ORDER BY t.ordinal LIMIT 10001`,
 						)
 						.all(scope.threadId, scope.sessionId)
 						.map(turn => ({
 							id: turn.id,
 							ordinal: Number(turn.ordinal),
 							outcome: turn.outcome,
+							...(typeof turn.started_at === 'string' &&
+								typeof turn.ended_at === 'string' && {
+									timing: {
+										startedAt: Date.parse(turn.started_at),
+										endedAt: Date.parse(turn.ended_at),
+									},
+								}),
 							...(typeof turn.prompt_tag === 'string'
 								? {promptTag: turn.prompt_tag}
 								: {}),
@@ -291,6 +304,19 @@ export function threadHistoryRepository(
 							outcome,
 							promptTag,
 						);
+					if (patch.source === 'live' && turn.timing && outcome !== 'unknown')
+						database
+							.prepare(
+								`INSERT INTO turn_summary (id,thread_id,status,touched_files,started_at,ended_at)
+							VALUES (?,?,?,'[]',?,?) ON CONFLICT(id) DO NOTHING`,
+							)
+							.run(
+								turn.id,
+								scope.threadId,
+								outcome === 'interrupted' ? 'cancelled' : outcome,
+								new Date(turn.timing.startedAt).toISOString(),
+								new Date(turn.timing.endedAt).toISOString(),
+							);
 				}
 				for (const execution of patch.executions) {
 					const existing = database

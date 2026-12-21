@@ -128,6 +128,35 @@ async function startTurn() {
 const rail = () =>
 	page.getByRole('region', {name: 'projects in the background'});
 
+test('CHAT-22 the title keeps sweeping in the background and stops on cancellation', async () => {
+	await launch();
+	await page.emulateMedia({reducedMotion: 'no-preference'});
+	const folder = project('alpha-running');
+	writeFileSync(path.join(folder, '.fake-nanocoder'), 'wait-for-cancel');
+	await openFolder(folder);
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('Check the workspace for recent changes');
+	await input.press('Enter');
+	await expect(page.getByText('Working on it.', {exact: true})).toBeVisible();
+	await openFolder(project('beta-viewing'));
+	const marker = rail().getByRole('button', {
+		name: 'alpha-running · running · open',
+	});
+	await expect(marker).toHaveText('alpha-running');
+	await expect(marker.locator('.sidebar-recent-name')).toHaveCSS(
+		'animation-name',
+		'activity-sweep',
+	);
+	await marker.click();
+	const title = page.locator('.thread-row[data-selected="true"] .thread-title');
+	await expect(title).toHaveCSS('animation-name', 'activity-sweep');
+	const before = await title.boundingBox();
+	await page.getByRole('button', {name: 'cancel turn', exact: true}).click();
+	await expect(page.getByText('turn interrupted')).toBeVisible();
+	await expect(title).toHaveCSS('animation-name', 'none');
+	expect(await title.boundingBox()).toEqual(before);
+});
+
 test('CHAT-22 a turn waiting for approval in another project is marked in the rail, stays unanswered, and the marker opens it', async () => {
 	await launch();
 	await openFolder(project('alpha-project'));

@@ -21,9 +21,16 @@ function toolActivity(tool: Tool) {
 			detail: title.replace(/^execute_bash:\s*/u, ''),
 		};
 	const label = toolLabels.get(tool.toolKind ?? '');
-	return {label: label ?? 'running tool', detail: title};
+	return {
+		label: label ?? 'running tool',
+		detail:
+			tool.toolKind === 'read' ? title.replace(/^read_file:\s*/u, '') : title,
+	};
 }
 
+export function compactingContext(status: string) {
+	return status === 'in_progress' || status === 'started';
+}
 function summarise(
 	{items, permissions}: Transcript,
 	start: number,
@@ -50,7 +57,7 @@ function summarise(
 			)
 				tool = item;
 		}
-		if (item.kind === 'compaction' && item.status === 'in_progress')
+		if (item.kind === 'compaction' && compactingContext(item.status))
 			compacting = true;
 		if (item.kind === 'plan') {
 			const entries = item.content.kind === 'items' ? item.content.entries : [];
@@ -105,11 +112,13 @@ function Elapsed({start, now}: {start: number; now: () => number}) {
 }
 
 export function TurnActivity({
+	inline,
 	transcript,
 	start,
 	stopping,
 	now,
 }: {
+	inline: boolean;
 	transcript: Transcript;
 	start: number;
 	stopping: boolean;
@@ -137,10 +146,10 @@ export function TurnActivity({
 					<i />
 					<i />
 					<i />
-					<i />
-					<i />
 				</span>
-				<strong>{label}</strong>
+				<strong key={label} className={inline ? 'sr-only' : undefined}>
+					<span className="stream-action-text">{label}</span>
+				</strong>
 				{prompt?.kind === 'user' && prompt.at !== undefined && (
 					<Elapsed key={prompt.at} start={prompt.at} now={now} />
 				)}
@@ -166,7 +175,11 @@ export function TurnActivity({
 					</span>
 				)}
 			</div>
-			{detail && <bdi dir="auto">{detail}</bdi>}
+			{detail && (
+				<bdi dir="auto" className={inline ? 'sr-only' : undefined}>
+					{detail}
+				</bdi>
+			)}
 		</section>
 	);
 }

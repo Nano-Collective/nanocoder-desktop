@@ -8,6 +8,7 @@ import {
 } from '@/renderer/capabilities-dialog';
 import {DiagnosticsDialogBody} from '@/renderer/diagnostics-dialog';
 import type {WorkspaceDialog} from '@/renderer/overlay-model';
+import {dayAge} from '@/renderer/recency';
 import {RuntimeDialogBody} from '@/renderer/runtime-dialog';
 import {defaultWorkspaceSettings} from '@/renderer/settings-controller';
 import {WorkspaceDialogs} from '@/renderer/workspace-dialogs';
@@ -211,14 +212,50 @@ test('capabilities name the connected agent, ACP version and session mode', t =>
 });
 
 test('archive ages are compact and never invented', t => {
-	const now = new Date('2026-03-20T12:00:00.000Z');
-	t.is(archivedAge('2026-03-20T08:00:00.000Z', now), 'today');
-	t.is(archivedAge('2026-03-19T11:00:00.000Z', now), '1 day ago');
-	t.is(archivedAge('2026-03-16T12:00:00.000Z', now), '4 days ago');
-	t.is(archivedAge('2026-03-13T12:00:00.000Z', now), '1 week ago');
-	t.is(archivedAge('2026-02-20T12:00:00.000Z', now), '4 weeks ago');
+	const now = new Date('2026-03-20T12:00');
+	t.is(archivedAge('2026-03-20T08:00', now), 'today');
+	t.is(archivedAge('2026-03-21T08:00', now), 'today');
+	t.is(archivedAge('2026-03-19T11:00', now), '1 day ago');
+	t.is(archivedAge('2026-03-16T12:00', now), '4 days ago');
+	t.is(archivedAge('2026-03-13T23:55', now), '1 week ago');
+	t.is(archivedAge('2026-02-20T12:00', now), '4 weeks ago');
 	t.is(archivedAge('not a date', now), 'time unknown');
+	t.is(archivedAge('2026-03-19T11:00', new Date(NaN)), 'time unknown');
 });
+
+test('CHAT-03 archive ages change at local midnight across days, months and years', t => {
+	for (const [from, to] of [
+		['2026-01-01', '2026-01-02'],
+		['2026-01-31', '2026-02-01'],
+		['2026-12-31', '2027-01-01'],
+	]) {
+		const last = new Date(`${from}T23:55`).toISOString();
+		const now = new Date(`${to}T00:05`);
+		t.is(archivedAge(last, new Date(`${from}T23:59`)), 'today');
+		t.is(archivedAge(last, now), '1 day ago');
+		t.is(dayAge(last, now), 'yesterday');
+	}
+});
+
+test.serial(
+	'CHAT-03 archive ages count local days through both daylight saving changes',
+	t => {
+		const previous = process.env.TZ;
+		t.teardown(() => {
+			if (previous === undefined) delete process.env.TZ;
+			else process.env.TZ = previous;
+		});
+		process.env.TZ = 'America/New_York';
+		t.is(
+			archivedAge('2026-03-08T05:00Z', new Date('2026-03-09T04:00Z')),
+			'1 day ago',
+		);
+		t.is(
+			archivedAge('2026-11-01T04:00Z', new Date('2026-11-02T04:55Z')),
+			'today',
+		);
+	},
+);
 
 test('archived rows escape titles and offer unarchive without selection wording', t => {
 	const html = renderToStaticMarkup(

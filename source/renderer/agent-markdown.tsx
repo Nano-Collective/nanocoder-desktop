@@ -1,17 +1,14 @@
 import * as React from 'react';
 import Markdown, {type Components, type ExtraProps} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import {CopyButton, CopyContext} from '@/renderer/copy-button';
 import {
 	fencedCodeText,
 	isFenceClose,
 	matchFenceOpen,
 } from '@/renderer/copy-content';
-import {Icon} from '@/renderer/icons';
 import {findLocalUrls} from '@/shared/local-url';
 
-export const CopyContext = React.createContext<
-	((text: string) => void) | undefined
->(undefined);
 const MarkdownSource = React.createContext('');
 
 export const LocalUrlContext = React.createContext<
@@ -75,16 +72,7 @@ function MarkdownPre({
 	return (
 		<div className="stream-code-block">
 			{copy && text !== undefined && text.length > 0 && (
-				<button
-					type="button"
-					className="stream-copy stream-code-copy"
-					aria-label="copy code"
-					title="copy code"
-					onClick={() => copy(text)}
-				>
-					<Icon name="copy" size={14} />
-					copy
-				</button>
+				<CopyButton copy={copy} label="code" text={text} />
 			)}
 			<pre>{children}</pre>
 		</div>
@@ -190,6 +178,8 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
 }: {
 	text: string;
 }) {
+	// CommonMark treats a bare number and full stop as an empty list item.
+	if (/^ {0,3}\d{1,9}\.[ \t\r\n]*$/.test(text)) return <p>{text.trim()}</p>;
 	return (
 		<MarkdownSource.Provider value={text}>
 			<Markdown

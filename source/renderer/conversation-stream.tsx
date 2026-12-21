@@ -1,14 +1,16 @@
+import {FoldVertical, Lightbulb} from 'lucide-react';
 import * as React from 'react';
-import {
-	AgentMarkdown,
-	CopyContext,
-	LocalUrlContext,
-} from '@/renderer/agent-markdown';
-import {Icon} from '@/renderer/icons';
+import {AgentMarkdown, LocalUrlContext} from '@/renderer/agent-markdown';
+import {CopyButton, CopyContext, type CopyText} from '@/renderer/copy-button';
 import {clockTime, dayLabel, timeStamp} from '@/renderer/message-time';
 import {SentAttachments} from '@/renderer/sent-attachments';
 import {StreamAnnouncements} from '@/renderer/stream-announcements';
 import {SubagentRunCard} from '@/renderer/subagent-run-card';
+import {
+	ToolGroupLabel,
+	type ToolItem,
+	ToolLine,
+} from '@/renderer/tool-activity';
 import {type Transcript, type TranscriptItem} from '@/renderer/transcript';
 import {
 	formatProjectFileLocation,
@@ -22,7 +24,8 @@ import {
 	clearTranscriptFind,
 	paintTranscriptFind,
 } from '@/renderer/transcript-highlights';
-import {TurnActivity} from '@/renderer/turn-activity';
+import {compactingContext, TurnActivity} from '@/renderer/turn-activity';
+import {type ActivityRow, groupTurnWork} from '@/renderer/turn-work';
 
 import {displayName} from '@/shared/files';
 import type {
@@ -72,34 +75,60 @@ function ReportedMetadata({metadata}: {metadata?: StreamMetadata}) {
 	);
 }
 
-function glyph(status: string) {
-	return status === 'completed'
-		? '✓'
-		: status === 'failed' || status === 'cancelled'
-			? '✕'
-			: status === 'in_progress'
-				? '●'
-				: status === 'pending'
-					? '○'
-					: '◌';
-}
-
-function toolWord(status: string) {
-	return status === 'completed'
-		? ''
-		: status === 'in_progress'
-			? 'running'
-			: status.replaceAll('_', ' ');
+function ToolSnippet({
+	label,
+	text,
+	fieldId,
+	folded = false,
+}: {
+	label: 'input' | 'output' | 'content';
+	text: string;
+	fieldId: string;
+	folded?: boolean;
+}) {
+	const copy = React.useContext(CopyContext);
+	const body = <pre data-find-id={fieldId}>{text}</pre>;
+	return (
+		<div className="stream-snippet">
+			{folded ? (
+				<details>
+					<summary>
+						<span className="stream-disclosure" aria-hidden="true" />
+						{label}
+					</summary>
+					{body}
+				</details>
+			) : (
+				<>
+					<span className="stream-snippet-label">{label}</span>
+					{body}
+				</>
+			)}
+			{copy && text && <CopyButton copy={copy} label={label} text={text} />}
+		</div>
+	);
 }
 
 function ToolDetails({
 	details,
 	rowKey,
+	failed,
+	findOpen,
 }: {
 	details: StreamToolDetails;
 	rowKey: string;
+	failed: boolean;
+	findOpen: boolean;
 }) {
 	const openFile = React.useContext(ProjectFileContext);
+	const input = details.input !== undefined && (
+		<ToolSnippet
+			label="input"
+			text={details.input}
+			fieldId={transcriptFieldId(rowKey, 'tool-input')}
+			folded={failed && !!details.output && !findOpen}
+		/>
+	);
 	return (
 		<div className="stream-tool-details">
 			{details.locations?.map((location, index) => {
@@ -124,30 +153,23 @@ function ToolDetails({
 					</p>
 				);
 			})}
-			{details.input !== undefined && (
-				<>
-					<p>input</p>
-					<pre data-find-id={transcriptFieldId(rowKey, 'tool-input')}>
-						{details.input}
-					</pre>
-				</>
-			)}
+			{!failed && input}
 			{details.output !== undefined && (
-				<>
-					<p>output</p>
-					<pre data-find-id={transcriptFieldId(rowKey, 'tool-output')}>
-						{details.output}
-					</pre>
-				</>
+				<ToolSnippet
+					label="output"
+					text={details.output}
+					fieldId={transcriptFieldId(rowKey, 'tool-output')}
+				/>
 			)}
 			{details.content?.map((text, index) => (
-				<pre
+				<ToolSnippet
 					key={index}
-					data-find-id={transcriptFieldId(rowKey, 'tool-content', index)}
-				>
-					{text}
-				</pre>
+					label="content"
+					text={text}
+					fieldId={transcriptFieldId(rowKey, 'tool-content', index)}
+				/>
 			))}
+			{failed && input}
 		</div>
 	);
 }
@@ -158,72 +180,84 @@ function isSubagentRun(item: TranscriptItem) {
 	);
 }
 
-function isPanelTool(item: TranscriptItem | undefined) {
-	return item?.kind === 'tool' && !item.delegation;
-}
-
-// One pass per change to the transcript: the turn start, run counts, row keys
-// and tool groups that the render reads by index.
-function indexStream(items: readonly TranscriptItem[]) {
+function indexStream(items: readonly TranscriptItem[], includeLast: boolean) {
 	const keys = transcriptRowKeys(items);
 	const runPositions: number[] = [];
-	const groups: (string | undefined)[] = [];
+	const rows: ActivityRow[] = [];
+	let consecutive: ToolItem[] | undefined;
 	let turnStart = -1;
+	let lastTool: ToolItem | undefined;
 	let lastFailure = -1;
 	let runs = 0;
 	let dayTime: number | undefined;
 	for (const [index, item] of items.entries()) {
 		if (isSubagentRun(item)) runs++;
 		runPositions.push(runs);
-		groups.push(toolGroup(items, index));
-		if (item.kind === 'failure') lastFailure = index;
-		if (item.kind === 'user') turnStart = index;
 		if (
-			dayTime === undefined &&
-			(item.kind === 'user' || item.kind === 'agent') &&
-			item.at !== undefined
-		)
-			dayTime = item.at;
+			item.kind === 'tool' &&
+			item.status === 'completed' &&
+			!item.delegation &&
+			!item.approvalOnly &&
+			!['edit', 'delete', 'move', 'switch_mode'].includes(item.toolKind ?? '')
+		) {
+			if (!consecutive || consecutive[0].toolKind !== item.toolKind) {
+				consecutive = [];
+				rows.push({index, tools: consecutive});
+			}
+			consecutive.push(item);
+		} else {
+			consecutive = undefined;
+			rows.push({index});
+		}
+		if (item.kind === 'failure') lastFailure = index;
+		if (item.kind === 'user') {
+			if (turnStart < 0) dayTime = item.at;
+			turnStart = index;
+			lastTool = undefined;
+		}
+		if (item.kind === 'tool') lastTool = item;
 	}
 	return {
 		turnStart,
+		failedRead:
+			lastTool?.toolKind === 'read' && lastTool.status === 'failed'
+				? lastTool.details?.locations?.[0]?.projectFile
+				: undefined,
 		lastFailure,
 		runCount: runs,
 		dayTime,
+		rows: groupTurnWork(items, rows, includeLast),
 		keys,
 		runPositions,
-		groups,
 	};
 }
 
-function toolGroup(items: readonly TranscriptItem[], index: number) {
-	if (!isPanelTool(items[index])) return undefined;
-	const first = index === 0 || !isPanelTool(items[index - 1]);
-	const last = !isPanelTool(items[index + 1]);
-	return first ? (last ? 'only' : 'first') : last ? 'last' : 'middle';
-}
-
-function CopyMessage({text, at}: {text: string; at?: number}) {
+function CopyMessage({
+	text,
+	at,
+	lastActivityAt,
+}: {
+	text: string;
+	at?: number;
+	lastActivityAt?: number;
+}) {
+	const time = at ?? lastActivityAt;
 	const copy = React.useContext(CopyContext);
 	const canCopy = copy !== undefined && text.length > 0;
-	if (!canCopy && at === undefined) return null;
+	if (!canCopy && time === undefined) return null;
 	return (
 		<div className="stream-message-actions">
-			{at !== undefined && (
-				<time className="stream-time" dateTime={timeStamp(at)}>
-					{clockTime(at)}
+			{time !== undefined && (
+				<time
+					className="stream-time"
+					dateTime={timeStamp(time)}
+					title={at === undefined ? 'Last active' : undefined}
+				>
+					{at === undefined && <span className="sr-only">Last active </span>}
+					{clockTime(time)}
 				</time>
 			)}
-			{canCopy && (
-				<button
-					type="button"
-					className="stream-copy"
-					aria-label="copy text"
-					onClick={() => copy(text)}
-				>
-					<Icon name="copy" size={14} />
-				</button>
-			)}
+			{canCopy && <CopyButton copy={copy} label="text" text={text} />}
 		</div>
 	);
 }
@@ -231,31 +265,36 @@ function CopyMessage({text, at}: {text: string; at?: number}) {
 const StreamRow = React.memo(function StreamRow({
 	rowKey,
 	item,
+	answerText,
+	inWork,
 	runPosition,
 	runCount,
 	streaming,
+	live,
 	active,
 	stopping,
 	onStopTurn,
 	outcome,
-	group,
 	notice,
 	findOpen,
 }: {
 	rowKey: string;
 	item: TranscriptItem;
+	answerText?: string;
+	inWork: boolean;
 	runPosition: number;
 	runCount: number;
 	streaming: boolean;
+	live: boolean;
 	active: boolean;
 	stopping: boolean;
 	onStopTurn?: () => void;
 	outcome?: 'completed' | 'failed' | 'cancelled';
-	group?: string;
 	notice?: React.ReactNode;
 	findOpen: boolean;
 }) {
 	const openFile = React.useContext(ProjectFileContext);
+	const copy = React.useContext(CopyContext);
 	let content: React.ReactNode;
 	switch (item.kind) {
 		case 'user': {
@@ -291,9 +330,17 @@ const StreamRow = React.memo(function StreamRow({
 						className={streaming ? 'stream-cursor' : undefined}
 						data-find-id={transcriptFieldId(rowKey, 'agent')}
 					>
-						<AgentMarkdown text={item.text} streaming={streaming} />
+						<CopyContext.Provider value={active ? undefined : copy}>
+							<AgentMarkdown text={item.text} streaming={streaming} />
+						</CopyContext.Provider>
 					</div>
-					{!streaming && <CopyMessage text={item.text} at={item.at} />}
+					{answerText !== undefined && (
+						<CopyMessage
+							text={answerText}
+							at={item.at}
+							lastActivityAt={item.lastActivityAt}
+						/>
+					)}
 				</>
 			);
 			break;
@@ -301,8 +348,14 @@ const StreamRow = React.memo(function StreamRow({
 			content = (
 				<details className="stream-reasoning" open={streaming || undefined}>
 					<summary>
+						<Lightbulb size={15} strokeWidth={1.75} aria-hidden="true" />
+						<span
+							className="stream-action-text"
+							title="reasoning · reported by Nanocoder"
+						>
+							{streaming ? 'Thinking' : 'Reasoning'}
+						</span>
 						<span className="stream-disclosure" aria-hidden="true" />
-						<span aria-hidden="true">◌ </span>reasoning · reported by Nanocoder
 					</summary>
 					<p>{item.text}</p>
 				</details>
@@ -351,72 +404,34 @@ const StreamRow = React.memo(function StreamRow({
 					!!details.locations?.length ||
 					details.input !== undefined ||
 					details.output !== undefined);
-			const running = item.status === 'in_progress';
-			const kindInTitle =
-				!running &&
-				!!item.toolKind &&
-				item.title.startsWith(`${item.toolKind} `);
-			const word =
-				item.approvalOnly && item.status === 'completed'
-					? 'approved · execution result not reported'
-					: toolWord(item.status);
-			const foldable = hasDetails || running;
 			const summary = (
-				<>
-					{foldable && (
-						<span className="stream-disclosure" aria-hidden="true" />
-					)}
-					<span
-						className={`stream-tool-status${running ? ' spinner' : ''}`}
-						aria-hidden="true"
-					>
-						{glyph(item.status)}
-					</span>
-					{item.toolKind && !kindInTitle && (
-						<span className="stream-tool-verb">{item.toolKind} </span>
-					)}
-					{!running && (
-						<code
-							className="stream-tool-name"
-							data-find-id={transcriptFieldId(rowKey, 'tool-title')}
-						>
-							{item.title}
-						</code>
-					)}
-					{word ? (
-						<span className="stream-tool-state">{word}</span>
-					) : (
-						<span className="sr-only">completed</span>
-					)}
-				</>
+				<ToolLine
+					item={item}
+					active={active}
+					rowKey={rowKey}
+					interrupted={
+						outcome === 'cancelled' || item.historyOutcome === 'interrupted'
+					}
+					foldable={hasDetails}
+				/>
 			);
-			content = foldable ? (
+			content = hasDetails ? (
 				<details
 					open={
-						running ||
-						item.status === 'failed' ||
-						item.status === 'cancelled' ||
+						(!active &&
+							!inWork &&
+							(item.status === 'failed' || item.status === 'cancelled')) ||
 						findOpen ||
 						undefined
 					}
 				>
 					<summary>{summary}</summary>
-					{running && (
-						<p
-							className="stream-tool-detail"
-							data-find-id={transcriptFieldId(rowKey, 'tool-title')}
-						>
-							{item.title}
-						</p>
-					)}
-					{details && hasDetails && (
-						<ToolDetails details={details} rowKey={rowKey} />
-					)}
-					{running && (
-						<p className="stream-tool-wait">
-							waiting for Nanocoder's tool result
-						</p>
-					)}
+					<ToolDetails
+						details={details}
+						rowKey={rowKey}
+						failed={item.status === 'failed'}
+						findOpen={findOpen}
+					/>
 				</details>
 			) : (
 				<div className="stream-tool-summary">{summary}</div>
@@ -426,17 +441,42 @@ const StreamRow = React.memo(function StreamRow({
 		case 'plan':
 			content = (
 				<>
-					<div className="stream-author">plan</div>
+					<div className="stream-action-heading">
+						Plan
+						{item.content.kind === 'items' &&
+							item.content.entries.length > 0 && (
+								<span className="stream-plan-count">
+									{
+										item.content.entries.filter(
+											entry => entry.status === 'completed',
+										).length
+									}
+									/{item.content.entries.length}
+								</span>
+							)}
+					</div>
 					{item.content.kind === 'items' ? (
-						<ul>
-							{item.content.entries.map((entry, index) => (
-								<li key={index}>
-									<span aria-hidden="true">{glyph(entry.status)} </span>
-									{entry.content} · {entry.status.replaceAll('_', ' ')} ·{' '}
-									{entry.priority}
-								</li>
-							))}
-						</ul>
+						<ol className="stream-plan">
+							{item.content.entries.map((entry, index) => {
+								const details = `${entry.status.replaceAll('_', ' ')}, ${entry.priority} priority`;
+								const current =
+									active && !stopping && entry.status === 'in_progress';
+								return (
+									<li
+										key={index}
+										data-status={entry.status}
+										aria-current={current ? 'step' : undefined}
+										title={details}
+									>
+										<span aria-hidden="true">{index + 1}</span>
+										<span>
+											{entry.content}
+											<span className="sr-only">, {details}</span>
+										</span>
+									</li>
+								);
+							})}
+						</ol>
 					) : item.content.kind === 'markdown' ? (
 						<AgentMarkdown text={item.content.text} />
 					) : item.content.projectFile && openFile ? (
@@ -479,18 +519,35 @@ const StreamRow = React.memo(function StreamRow({
 				</>
 			);
 			break;
-		case 'compaction':
-			content = (
-				<details>
-					<summary>
-						<span aria-hidden="true">{glyph(item.status)} </span>context
-						compaction: {item.status.replaceAll('_', ' ')}
-					</summary>
-					{item.summary && <div className="stream-plain">{item.summary}</div>}
-					{item.error && <p>{item.error}</p>}
-				</details>
+		case 'compaction': {
+			const label = compactingContext(item.status)
+				? active
+					? 'Compacting context'
+					: 'Context compaction ended'
+				: item.status === 'completed' || item.status === 'done'
+					? 'Context compacted'
+					: `Context compaction ${item.status.replaceAll('_', ' ')}`;
+			const header = (
+				<>
+					<FoldVertical size={15} aria-hidden="true" />
+					<span className="stream-action-text">{label}</span>
+				</>
 			);
+			content =
+				item.summary || item.error ? (
+					<details open={item.status === 'failed' || undefined}>
+						<summary>
+							{header}
+							<span className="stream-disclosure" aria-hidden="true" />
+						</summary>
+						{item.summary && <div className="stream-plain">{item.summary}</div>}
+						{item.error && <p>{item.error}</p>}
+					</details>
+				) : (
+					<div className="stream-action-heading">{header}</div>
+				);
 			break;
+		}
 		case 'subagent':
 			content = (
 				<SubagentRunCard
@@ -515,8 +572,9 @@ const StreamRow = React.memo(function StreamRow({
 	}
 	return (
 		<li
-			className={`gate-message-${item.kind}${group ? ` stream-tool-${group}` : ''}`}
+			className={`gate-message-${item.kind}`}
 			data-row-key={rowKey}
+			data-live={live || undefined}
 			data-status={'status' in item ? item.status : undefined}
 		>
 			{content}
@@ -538,7 +596,7 @@ interface StreamFind {
 export function ConversationStream({
 	transcript,
 	running,
-
+	lastActivityAt,
 	children,
 	onStopTurn,
 	stopping = false,
@@ -547,6 +605,7 @@ export function ConversationStream({
 	failureNotice,
 	onOpenLocalUrl,
 	onOpenFile,
+	onReviewFile,
 	onCopy,
 	find,
 	showTokenUsage = false,
@@ -554,7 +613,7 @@ export function ConversationStream({
 }: {
 	transcript: Transcript;
 	running: boolean;
-
+	lastActivityAt?: string;
 	children?: React.ReactNode;
 	onStopTurn?: () => Promise<void>;
 	stopping?: boolean;
@@ -563,7 +622,8 @@ export function ConversationStream({
 	failureNotice?: React.ReactNode;
 	onOpenLocalUrl?: (url: string) => void;
 	onOpenFile?: (location: ProjectFileLocation) => void;
-	onCopy?: (text: string) => void;
+	onReviewFile?: (path: string) => void;
+	onCopy?: CopyText;
 	find?: StreamFind;
 	showTokenUsage?: boolean;
 	now?: () => number;
@@ -592,10 +652,20 @@ export function ConversationStream({
 			}
 		})();
 	}, []);
+	const includeLast =
+		!running &&
+		!stopping &&
+		!transcript.permissions.length &&
+		(!outcome || outcome === 'completed') &&
+		(!stopReason || stopReason === 'end_turn');
 	const stream = React.useMemo(
-		() => indexStream(transcript.items),
-		[transcript.items],
+		() => indexStream(transcript.items, includeLast),
+		[transcript.items, includeLast],
 	);
+	const reviewPath =
+		!running && stopReason === 'max_turn_requests'
+			? stream.failedRead?.path
+			: undefined;
 	const list = React.useRef<HTMLOListElement>(null);
 	const findQuery = find?.query ?? '';
 	const findActiveId = find?.activeId ?? null;
@@ -730,7 +800,72 @@ export function ConversationStream({
 		findField,
 	]);
 	React.useEffect(() => clearTranscriptFind, []);
+	const latest = transcript.items.at(-1);
+	const inlineActivity =
+		running &&
+		!stopping &&
+		!localStopping &&
+		!transcript.permissions.length &&
+		(latest?.kind === 'thought' ||
+			(latest?.kind === 'compaction' && compactingContext(latest.status)) ||
+			(latest?.kind === 'tool' &&
+				!latest.delegation &&
+				!latest.approvalOnly &&
+				latest.status === 'in_progress'));
+	const renderRow = (index: number, inWork: boolean, answerText?: string) => {
+		const item = transcript.items[index];
+		if (item.kind === 'turn-metadata' && !showTokenUsage) return null;
+		const key = stream.keys[index];
+		return (
+			<StreamRow
+				key={key}
+				rowKey={key}
+				findOpen={findOpenRow === key}
+				item={item}
+				inWork={inWork}
+				answerText={answerText}
+				runPosition={stream.runPositions[index]}
+				runCount={stream.runCount}
+				active={running && index > stream.turnStart}
+				live={inlineActivity && index === transcript.items.length - 1}
+				outcome={index > stream.turnStart ? outcome : undefined}
+				stopping={stopping || localStopping}
+				onStopTurn={onStopTurn ? stopTurn : undefined}
+				notice={index === stream.lastFailure ? failureNotice : undefined}
+				streaming={
+					running &&
+					(item.kind === 'agent' || item.kind === 'thought') &&
+					index === transcript.items.length - 1
+				}
+			/>
+		);
+	};
+	const found = find?.activeTarget?.itemIndex;
+	const renderActivity = (
+		{index, tools, answerText}: ActivityRow,
+		inWork = false,
+	) => {
+		if (!tools || tools.length === 1)
+			return renderRow(index, inWork, answerText);
+		const reveal =
+			found !== undefined && found >= index && found < index + tools.length;
+		return (
+			<li key={stream.keys[index]} className="stream-tool-group">
+				<details open={reveal || undefined}>
+					<summary>
+						<ToolGroupLabel tools={tools} />
+					</summary>
+					<ol>{tools.map((_, offset) => renderRow(index + offset, inWork))}</ol>
+				</details>
+			</li>
+		);
+	};
 	const context = transcript.context;
+	const dayTime =
+		stream.dayTime ??
+		(lastActivityAt && stream.turnStart >= 0
+			? Date.parse(lastActivityAt)
+			: undefined);
 	return (
 		<CopyContext.Provider value={onCopy}>
 			<LocalUrlContext.Provider value={onOpenLocalUrl}>
@@ -741,42 +876,44 @@ export function ConversationStream({
 							data-stop-reason={stopReason}
 							data-empty={transcript.items.length === 0 || undefined}
 						>
-							{transcript.items.length > 0 && stream.dayTime !== undefined && (
+							{dayTime !== undefined && Number.isFinite(dayTime) && (
 								<p className="stream-day-label">
-									{dayLabel(stream.dayTime, now())}
+									{stream.dayTime === undefined && 'Last active · '}
+									<time dateTime={timeStamp(dayTime)}>
+										{dayLabel(dayTime, now())}
+									</time>
 								</p>
 							)}
 							<ol
 								ref={list}
 								className="gate-transcript"
 								aria-label="conversation"
+								data-finding={!!findQuery || undefined}
 							>
-								{transcript.items.map((item, index) => {
-									if (item.kind === 'turn-metadata' && !showTokenUsage)
-										return null;
-									const key = stream.keys[index];
+								{stream.rows.map(row => {
+									if (!('work' in row)) return renderActivity(row);
+									const reveal =
+										found !== undefined &&
+										found >= row.index &&
+										found < row.answer;
 									return (
-										<StreamRow
-											key={key}
-											rowKey={key}
-											findOpen={findOpenRow === key}
-											item={item}
-											runPosition={stream.runPositions[index]}
-											runCount={stream.runCount}
-											active={running && index > stream.turnStart}
-											outcome={index > stream.turnStart ? outcome : undefined}
-											stopping={stopping || localStopping}
-											onStopTurn={onStopTurn ? stopTurn : undefined}
-											group={stream.groups[index]}
-											notice={
-												index === stream.lastFailure ? failureNotice : undefined
-											}
-											streaming={
-												running &&
-												(item.kind === 'agent' || item.kind === 'thought') &&
-												index === transcript.items.length - 1
-											}
-										/>
+										<li
+											className="stream-work"
+											key={'work:' + stream.keys[row.index]}
+										>
+											<details open={reveal || undefined}>
+												<summary>
+													{row.label}
+													<span
+														className="stream-disclosure"
+														aria-hidden="true"
+													/>
+												</summary>
+												<ol>
+													{row.work.map(item => renderActivity(item, true))}
+												</ol>
+											</details>
+										</li>
 									);
 								})}
 							</ol>
@@ -791,6 +928,19 @@ export function ConversationStream({
 									{stopReason === 'cancelled'
 										? 'turn interrupted'
 										: 'turn stopped early'}
+									{reviewPath && onReviewFile && (
+										<>
+											{'. '}
+											<button
+												type="button"
+												className="stream-file-link"
+												onClick={() => onReviewFile(reviewPath)}
+											>
+												{`Review ${displayName(reviewPath)} in Files`}
+											</button>
+											{' to attach it to your next message.'}
+										</>
+									)}
 								</p>
 							)}
 							{transcript.mode && (
@@ -825,6 +975,7 @@ export function ConversationStream({
 							)}
 							{running && (
 								<TurnActivity
+									inline={inlineActivity}
 									transcript={transcript}
 									start={stream.turnStart}
 									stopping={stopping || localStopping}

@@ -378,25 +378,31 @@ test('FILE-11 scrolling a long tree keeps the toolbar and preview in place', asy
 	}
 });
 
-test('an open file covers the chat like an editor, and exiting full screen closes it', async () => {
+test('FILE-04 FILE-13 a preview stays beside chat and retains edits across full screen', async () => {
 	await start();
 	await openFiles();
-	const chat = page.locator('.shell-chat-column');
-	await expect(composer()).toBeVisible();
-	await page.getByRole('button', {name: 'full screen panel'}).click();
+	await composer().fill('unsent draft');
 	await item('README.md').click();
 	const preview = page.getByRole('region', {name: 'preview of README.md'});
 	await expect(preview).toBeVisible();
-	await expect(chat).toBeHidden();
-	await expect(composer()).toBeHidden();
+	await expect(composer()).toBeVisible();
+	const editor = preview.locator('.cm-content');
+	await editor.press('End');
+	await page.keyboard.type('draft edit');
+	await page.getByRole('button', {name: 'full screen panel'}).click();
+	await expect(page.locator('.shell-chat-column')).toBeHidden();
 	await expect(tree()).toBeVisible();
+	await expect(editor).toContainText('draft edit');
 	await page.getByRole('button', {name: 'exit full screen'}).click();
-	await expect(preview).toHaveCount(0);
-	await expect(composer()).toBeFocused();
+	await expect(editor).toContainText('draft edit');
+	await expect(page.getByRole('button', {name: 'save file'})).toBeVisible();
+	await expect(composer()).toHaveValue('unsent draft');
+	await expect(composer()).toBeVisible();
 	await expect(tree()).toBeVisible();
-	await expect(
-		page.getByRole('button', {name: 'exit full screen'}),
-	).toHaveCount(0);
+	await page.getByRole('button', {name: 'save file'}).click();
+	await expect(page.getByRole('button', {name: 'save file'})).toHaveCount(0);
+	await page.getByRole('button', {name: 'close preview'}).click();
+	await expect(preview).toHaveCount(0);
 });
 
 test('SP-07 FILE-11 the tree is fully operable from the keyboard with tree semantics', async () => {
@@ -503,6 +509,7 @@ test('FILE-06 SEC-05 program warning stays in its originating view and can be di
 	put('example.jar', 'example');
 	await openFiles();
 	await item('example.jar').click();
+	await page.getByLabel('file details for example.jar', {exact: true}).click();
 	const open = page.getByRole('button', {name: 'open in editor'});
 	const warning = page.getByText(/This file could run as a program/);
 	await open.click();
@@ -526,7 +533,13 @@ test('FILE-06 FILE-07 open in editor and reveal hand the contained real path to 
 	await openFiles();
 	await item('src').click();
 	await item('a.ts').click();
-	const actions = page.getByRole('group', {name: 'file actions'});
+	const details = page.getByLabel('file details for a.ts', {exact: true});
+	await expect(details).toContainText('src');
+	await expect(
+		page.getByRole('button', {name: 'reveal', exact: true}),
+	).toBeHidden();
+	await details.press('Enter');
+	const actions = page.getByRole('region', {name: 'file metadata'});
 	await actions.getByRole('button', {name: 'open in editor'}).click();
 	await actions.getByRole('button', {name: 'reveal'}).click();
 	await expect
@@ -1677,6 +1690,8 @@ test('UI-12 crowded tabs scroll by wheel and keep the selection visible on resiz
 	await openFiles();
 	const strip = page.getByRole('tablist', {name: 'project panels'});
 	const add = page.getByRole('button', {name: 'New tab', exact: true});
+	const switcher = page.getByRole('combobox', {name: 'All open tabs'});
+	await expect(switcher).toBeHidden();
 	for (let index = 0; index < 6; index++) {
 		await add.click();
 		await page
@@ -1686,6 +1701,13 @@ test('UI-12 crowded tabs scroll by wheel and keep the selection visible on resiz
 	}
 	const first = strip.getByRole('tab').first();
 	const last = strip.getByRole('tab').last();
+	await choose(switcher, 'files');
+	await expect(first).toHaveAttribute('aria-selected', 'true');
+	await expect(first).toBeInViewport({ratio: 0.99});
+	await switcher.press('Enter');
+	await switcher.press('End');
+	await switcher.press('Enter');
+	await expect(last).toHaveAttribute('aria-selected', 'true');
 	const resize = page.getByRole('separator', {name: 'resize side panel'});
 	await resize.press('End');
 	await expect(last).toBeInViewport({ratio: 0.99});
@@ -2146,4 +2168,23 @@ test('CHAT-16 FILE-08 edit a copy, undo, reopen layers and cancel without changi
 	);
 	await send('Review my edits');
 	await expect(page.getByText(/image received: image\/png/)).toBeVisible();
+});
+
+test('FILE-04 Markdown opens wrapped and its labelled toggle leaves source intact', async () => {
+	await start();
+	const line = 'A long paragraph of prose. '.repeat(20);
+	put('notes.md', line);
+	await openFiles();
+	await item('notes.md').click();
+	const wrap = page.getByRole('button', {name: 'wrap lines'});
+	await expect(wrap).toHaveText('Wrap');
+	await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+	const code = page.locator('.cm-content');
+	await expect(code).toHaveClass(/cm-lineWrapping/);
+	await wrap.click();
+	await expect(code).not.toHaveClass(/cm-lineWrapping/);
+	await expect(code).toHaveText(line);
+	await wrap.click();
+	await expect(code).toHaveClass(/cm-lineWrapping/);
+	await expect(code).toHaveText(line);
 });

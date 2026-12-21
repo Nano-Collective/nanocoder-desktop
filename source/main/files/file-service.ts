@@ -457,7 +457,16 @@ export class FileService {
 				if (name.includes(needle)) return 2;
 				return 3;
 			};
-			entries.sort((a, b) => rank(a) - rank(b) || compare(a.path, b.path));
+			const hidden = (entry: FileSearchEntry) =>
+				Number(/(^|\/)\.[^/]+\//.test(entry.path));
+			const depth = (entry: FileSearchEntry) => entry.path.split('/').length;
+			entries.sort(
+				(a, b) =>
+					rank(a) - rank(b) ||
+					hidden(a) - hidden(b) ||
+					depth(a) - depth(b) ||
+					compare(a.path, b.path),
+			);
 		}
 
 		return {

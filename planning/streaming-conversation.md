@@ -24,9 +24,9 @@ The temporary technical gate publishes prompt metadata through its existing even
 
 ## Message times
 
-Nanocoder reports no time for any message, so the desktop shows only times it saw live. The renderer records when the user sends a prompt and when the first reply chunk of an agent message arrives. Both values stay in memory for the open session. Nothing is written to disk or logs, and no time is estimated.
+The centred day label uses the first prompt's local date and time. Each finished answer shows its completion time immediately before Copy. The main process saves the observed start and finish in the existing `turn_summary` row when a Desktop turn settles. Reopening a thread restores those clocks using its existing turn identities. No message text is stored for this (`CHAT-05`, `CHAT-08`, `DEC-61`).
 
-Replayed history and restarted sessions show no time. The day label takes its time from the first timed item. Untimed history shows no time, with the title "times are not saved in Nanocoder history" (`DEC-41`).
+Nanocoder can report a duration without either clock time. If the first prompt time is unavailable, the heading explicitly labels the thread's last activity. For an older local thread, only its last matching completed answer can use that activity time. Earlier times are never inferred from a duration or the time of reopening.
 
 ## Ordered rendering
 

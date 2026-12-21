@@ -89,7 +89,7 @@ test('connecting initialises Nanocoder without creating or resuming a session (C
 		expect(diagnostics.value.lines).not.toContain(JSON.stringify({method}));
 });
 
-test('long thread titles stay inside the rail with visible glyphs, selection rule and keyboard focus at every width and theme (U.3)', async () => {
+test('long thread titles stay inside the rail with selection rule and keyboard focus at every width and theme (U.3)', async () => {
 	await page.emulateMedia({reducedMotion: 'reduce'});
 	await page.getByRole('button', {name: 'open a project folder'}).click();
 	const selected = await showDraftInRail(page);
@@ -216,7 +216,19 @@ for (const [state, label] of [
 				page.getByRole('region', {name: 'view-only thread'}),
 			).toBeVisible();
 		}
-		await expect(selected.locator('.thread-status')).toHaveCount(0);
+		await expect(selected.locator('.thread-status, .thread-glyph')).toHaveCount(
+			0,
+		);
+		const subject = selected.locator('.thread-title');
+		await expect(subject).toHaveCSS('animation-name', 'none');
+		if (state === 'running') {
+			await page.emulateMedia({reducedMotion: 'no-preference'});
+			await expect(subject).toHaveCSS('animation-name', 'activity-sweep');
+			await expect(subject).toHaveCSS('background-clip', 'text');
+			await page.emulateMedia({forcedColors: 'active'});
+			await expect(subject).toHaveCSS('animation-name', 'none');
+			await page.emulateMedia({forcedColors: 'none', reducedMotion: 'reduce'});
+		}
 		// The first prompt renames the thread, and the rail can show the new state before the new title.
 		const title = state === 'new' ? 'draft fixture' : 'synthetic glyph';
 		await expect(selected.locator('.thread-title')).toHaveText(title);
@@ -224,6 +236,12 @@ for (const [state, label] of [
 			await page.evaluate(theme => {
 				document.documentElement.dataset.theme = theme;
 			}, theme);
+			if (state === 'interrupted') {
+				await expect(subject).toHaveCSS(
+					'color',
+					theme === 'dark' ? 'rgb(224, 175, 104)' : 'rgb(118, 81, 11)',
+				);
+			}
 			await expect(selected.getByRole('button')).toHaveAccessibleName(
 				`${title} · ${label}`,
 			);

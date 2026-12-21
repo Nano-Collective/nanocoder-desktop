@@ -226,6 +226,7 @@ export function createThreadService(
 		getConnection: connectionBinding,
 	});
 	const recorder = createTurnRecorder({
+		now: () => options.now?.().getTime() ?? Date.now(),
 		store: options.store,
 		operations: projectOperations,
 		promptRecallKey: options.promptRecallKey,

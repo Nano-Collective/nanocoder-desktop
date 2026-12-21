@@ -675,3 +675,24 @@ test('FILE-13 SEC-03 a save never writes outside the project, into .git, or a fi
 		Buffer.from([1, 0, 2]),
 	);
 });
+
+test('FILE-01 same-name matches favour the root and ordinary folders before hidden folders', async t => {
+	const f = fixture(t);
+	for (const dir of ['', 'docs', '.cache', '.qa', 'docs/guide']) {
+		mkdirSync(path.join(f.root, dir), {recursive: true});
+		writeFileSync(path.join(f.root, dir, 'README.md'), 'fixture');
+	}
+	for (const query of ['README', 'readme.md']) {
+		const {entries} = await f.service.search({projectId: 'project', query});
+		t.deepEqual(
+			entries.map(entry => entry.path),
+			[
+				'README.md',
+				'docs/README.md',
+				'docs/guide/README.md',
+				'.cache/README.md',
+				'.qa/README.md',
+			],
+		);
+	}
+});

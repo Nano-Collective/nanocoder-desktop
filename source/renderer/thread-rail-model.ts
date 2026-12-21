@@ -59,26 +59,8 @@ export function compactAge(iso: string, now: Date): string {
 	return `${Math.floor(hours / 24)}d`;
 }
 
-const appearances = {
-	new: {glyph: '◌', tone: 'muted', label: 'new'},
-	ready: {glyph: '○', tone: 'muted', label: 'ready'},
-	running: {glyph: '●', tone: 'primary', label: 'running'},
-	'waiting-approval': {
-		glyph: '▲',
-		tone: 'warning',
-		label: 'approval required',
-	},
-	interrupted: {glyph: '◐', tone: 'warning', label: 'interrupted'},
-	failed: {glyph: '✕', tone: 'error', label: 'failed'},
-	'view-only': {glyph: '◍', tone: 'muted', label: 'view-only'},
-} as const;
-
-export function threadAppearance(thread: ThreadInfo): {
-	glyph: string;
-	tone: 'muted' | 'primary' | 'warning' | 'error';
-	label: string;
-} {
-	return appearances[thread.runState];
+export function threadStateLabel(state: ThreadInfo['runState']): string {
+	return state === 'waiting-approval' ? 'approval required' : state;
 }
 
 export function threadMutationReason(

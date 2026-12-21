@@ -1,28 +1,29 @@
 import test from 'ava';
 import {copyContent, fencedCodeText} from '@/renderer/copy-content';
 
-test('copy writes the original message and announces one success per action', async t => {
+test('copy returns success to the button without posting a notice (CHAT-05)', async t => {
 	const writes: string[] = [];
 	const notices: string[] = [];
 	const write = async (text: string) => {
 		writes.push(text);
 	};
 	const notify = (message: string) => notices.push(message);
-	await copyContent('first **original** text', write, notify);
-	await copyContent('replacement text', write, notify);
+	t.true(await copyContent('first **original** text', write, notify));
+	t.true(await copyContent('replacement text', write, notify));
 	t.deepEqual(writes, ['first **original** text', 'replacement text']);
-	t.deepEqual(notices, ['copied', 'copied']);
+	t.deepEqual(notices, []);
 });
 
 test('copy failure never announces success or exposes the content', async t => {
 	const notices: string[] = [];
-	await copyContent(
+	const success = await copyContent(
 		'private fixture text',
 		async () => {
 			throw new Error('refused');
 		},
 		message => notices.push(message),
 	);
+	t.false(success);
 	t.deepEqual(notices, ['copy failed. clipboard access was refused.']);
 	t.false(notices.join(' ').includes('private fixture text'));
 });

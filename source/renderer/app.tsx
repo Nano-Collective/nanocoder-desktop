@@ -118,7 +118,7 @@ import {TurnRail} from '@/renderer/turn-rail';
 import {Button, Card, StatusBadge} from '@/renderer/ui';
 import {useBrowser} from '@/renderer/use-browser';
 import {useDiagnosticReview} from '@/renderer/use-diagnostic-review';
-import {useFiles, useFilesPreviewOpen} from '@/renderer/use-files';
+import {useFiles} from '@/renderer/use-files';
 import {useFollowUp} from '@/renderer/use-follow-up';
 import {useLocalTasks} from '@/renderer/use-local-tasks';
 import {useModalOpen} from '@/renderer/use-modal-open';
@@ -408,26 +408,21 @@ export function App() {
 				tabs.tabs.includes('files') &&
 				inspectorOpen),
 	);
-	const filesPreviewOpen = useFilesPreviewOpen(files.controller);
 	const reviewPanel = useReview(
 		projectId,
 		filesTabOpen,
 		inspector === 'review',
 	);
-	const editorOpen =
-		reviewPanel.expanded ||
-		(filesTabOpen && inspector === 'files' && filesPreviewOpen);
-	const closeEditor = () =>
-		reviewPanel.expanded ? reviewPanel.collapse() : files.closePreview();
 	const [takeover, setTakeover] = useState(false);
 	const [panelFullRequested, setPanelFull] = useState(false);
 	const panelFull = panelFullRequested && inspectorOpen;
-	const chatCovered = (takeover || editorOpen || panelFull) && inspectorOpen;
+	const chatCovered =
+		(takeover || reviewPanel.expanded || panelFull) && inspectorOpen;
 
 	const revealChat = () => {
-		if (editorOpen) closeEditor();
-		else if (panelFull) setPanelFull(false);
-		else if (chatCovered) setInspector(null);
+		if (reviewPanel.expanded) reviewPanel.collapse();
+		if (panelFull) setPanelFull(false);
+		if (takeover && inspectorOpen) setInspector(null);
 	};
 	const browser = useBrowser(projectId, {
 		settings: workspaceSettings.settings,
@@ -985,7 +980,7 @@ export function App() {
 		);
 	};
 	const copy = useCallback((text: string) => {
-		void copyContent(
+		return copyContent(
 			text,
 			async value => {
 				const result = await window.desktop.writeClipboard({text: value});
@@ -1132,8 +1127,7 @@ export function App() {
 			? editorFailure(window.desktop.files.reveal({projectId, path}))
 			: Promise.resolve('open a project first');
 	const showChat = () => {
-		if (closeEditor() === false) return;
-		setPanelFull(false);
+		revealChat();
 		requestAnimationFrame(() => composerInput.current?.focus());
 	};
 	const goToDraft = () => {
@@ -2171,8 +2165,8 @@ export function App() {
 										: 'files and review',
 								terminal: terminalOpen,
 								onClose: hidePanel,
-								expanded: editorOpen || panelFull,
-								onToggleFullscreen: editorOpen
+								expanded: reviewPanel.expanded || panelFull,
+								onToggleFullscreen: reviewPanel.expanded
 									? showChat
 									: () => setPanelFull(!panelFull),
 								children: (
@@ -2249,8 +2243,7 @@ export function App() {
 										attachReason={attachReason}
 										onAttachFile={path => {
 											attach({kind: 'file', path});
-											// The open editor covers the composer the attachment goes into.
-											if (editorOpen) showChat();
+											if (chatCovered) showChat();
 										}}
 										onComment={attach}
 										reviewComment={reviewComment}
@@ -2688,6 +2681,7 @@ export function App() {
 				)}
 				{readingChat && thread && (
 					<ConnectedConversationStream
+						lastActivityAt={thread.lastActivityAt}
 						key={`${projectId}:${thread.id}`}
 						subscribeTranscript={controls.subscribeTranscript}
 						getTranscript={controls.getTranscript}
@@ -2703,6 +2697,7 @@ export function App() {
 						onOpenFile={
 							projectId && currentProject?.trusted ? openProjectFile : undefined
 						}
+						onReviewFile={attachReason ? undefined : openFromFilePicker}
 						onCopy={copy}
 						showTokenUsage={workspaceSettings.settings.showTokenUsage}
 						find={

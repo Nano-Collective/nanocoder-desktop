@@ -281,7 +281,8 @@
 	padding: 2px 6px;
 }
 
-.file-preview-actions .ui-button:not(:first-child) {
+.file-preview-actions
+	.ui-button:not([aria-pressed], [aria-label="open in editor"]) {
 	width: 28px;
 	padding: 0;
 	border-color: transparent;
@@ -317,6 +318,11 @@
 .code-view-host,
 .code-view-plain {
 	height: 100%;
+}
+
+.code-view-plain[data-wrap="true"] {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 }
 
 .code-view-plain {
@@ -731,9 +737,45 @@
 }
 
 .files-layout[data-preview="true"] {
-	grid-template-columns: minmax(0, 40%) minmax(0, 1fr);
-	grid-template-rows: auto minmax(0, 1fr);
-	row-gap: 6px;
+	grid-template-rows: minmax(0, 30%) auto minmax(0, 1fr);
+}
+.files-layout[data-preview="true"] > .files-explorer {
+	grid-row: 1;
+}
+.files-layout .file-preview-header {
+	grid-row: 2;
+	border-top: 1px solid var(--colors-stroke);
+	align-items: center;
+	padding-block: 3px;
+}
+.files-layout .file-preview {
+	grid-row: 3;
+	border-inline-start: 0;
+}
+.file-preview-parents {
+	flex-shrink: 2;
+	max-width: 45%;
+	color: var(--colors-on-surface-muted);
+}
+.file-more-actions {
+	display: flex;
+	gap: 4px;
+	flex-wrap: wrap;
+	margin-top: 6px;
+}
+.file-more-actions .ui-button {
+	min-height: 26px;
+	font-size: var(--typography-meta-font-size);
+	padding: 2px 6px;
+}
+.file-preview-info[open] {
+	flex-basis: 100%;
+}
+.file-preview-header:has(.file-preview-info[open]) {
+	flex-wrap: wrap;
+}
+.file-preview-header:has(.file-preview-info[open]) .file-preview-actions {
+	margin-inline-start: auto;
 }
 
 .files-explorer {
@@ -968,18 +1010,6 @@
 	white-space: nowrap;
 }
 
-/* File details still exposes exact bytes. Keep them in the row's accessible
-   name when the preview leaves just a narrow strip for the explorer. */
-@container (max-width: 440px) {
-	.files-layout[data-preview="true"] .file-size {
-		position: absolute;
-		width: 1px;
-		height: 1px;
-		overflow: hidden;
-		clip-path: inset(50%);
-	}
-}
-
 .shell-workbench-header-actions {
 	display: flex;
 	align-items: center;
@@ -1024,64 +1054,58 @@
 	padding-inline: 34px 76px;
 }
 
-.shell-workbench[data-expanded="true"] .files-layout[data-preview="true"] {
-	grid-template-columns: min(36%, 260px) minmax(0, 1fr);
-	grid-template-rows: auto minmax(0, 1fr);
-	row-gap: 0;
-}
+@container (min-width: 650px) {
+	.files-layout[data-preview="true"] {
+		grid-template-columns: min(36%, 260px) minmax(0, 1fr);
+		grid-template-rows: auto minmax(0, 1fr);
+		row-gap: 0;
+	}
 
-.shell-workbench[data-expanded="true"]
-	.files-layout[data-preview="true"]
-	> .files-explorer {
-	grid-row: 1 / -1;
-	padding: 4px;
-	border-inline-end: 1px solid var(--colors-stroke);
-	background: var(--colors-surface-panel);
-}
+	.files-layout[data-preview="true"] > .files-explorer {
+		grid-row: 1 / -1;
+		padding: 4px;
+		border-inline-end: 1px solid var(--colors-stroke);
+		background: var(--colors-surface-panel);
+	}
 
-.shell-workbench[data-expanded="true"] .file-preview-header {
-	grid-column: 2;
-	grid-row: 1;
-	align-items: center;
-	padding: 0 6px 0 0;
-	background: var(--colors-surface-panel);
-}
+	.files-layout .file-preview-header {
+		grid-column: 2;
+		grid-row: 1;
+		align-items: center;
+		padding: 0 6px 0 0;
+		min-height: 34px;
+		border-top: 0;
+		background: var(--colors-surface-panel);
+	}
 
-.shell-workbench[data-expanded="true"] .file-preview-info {
-	flex: none;
-	max-width: 60%;
-	align-self: stretch;
-	border-inline-end: 1px solid var(--colors-stroke);
-	background: var(--colors-surface);
-	color: var(--colors-on-surface);
-}
+	.files-layout .file-preview-info {
+		flex: 1;
+		align-self: stretch;
+		border-inline-end: 1px solid var(--colors-stroke);
+		background: var(--colors-surface);
+		color: var(--colors-on-surface);
+	}
 
-.shell-workbench[data-expanded="true"] .file-preview-info summary {
-	min-height: 34px;
-	padding-inline: 10px;
-}
+	.files-layout .file-preview-info summary {
+		min-height: 34px;
+		padding-inline: 10px;
+	}
 
-.shell-workbench[data-expanded="true"] .file-preview-details {
-	padding: 0 10px 6px;
-}
+	.file-preview-details {
+		padding: 0 10px 6px;
+	}
 
-.shell-workbench[data-expanded="true"] .file-preview-actions {
-	margin-inline-start: auto;
-}
+	.files-layout .file-preview-actions {
+		margin-inline-start: auto;
+	}
 
-.shell-workbench[data-expanded="true"] .file-preview {
-	grid-column: 2;
-	grid-row: 2;
-	gap: 0;
-	border-inline-start: 0;
-	animation: editor-in 120ms ease-out;
+	.files-layout .file-preview {
+		grid-column: 2;
+		grid-row: 2;
+		gap: 0;
+		border-inline-start: 0;
+	}
 }
-
-.shell-workbench[data-expanded="true"] .file-preview-header {
-	min-height: 34px;
-	animation: editor-in 120ms ease-out;
-}
-
 .file-preview-loading {
 	padding: 10px;
 	animation: editor-in 120ms ease-out 250ms backwards;
@@ -1094,8 +1118,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.shell-workbench[data-expanded="true"]
-		:is(.file-preview, .file-preview-header),
 	.file-preview-loading {
 		animation: none;
 	}
@@ -1178,16 +1200,16 @@
 	color: var(--colors-primary);
 }
 @container (max-width: 720px) {
-	.shell-workbench[data-expanded="true"] .file-preview-header {
+	.file-preview-header {
 		flex-wrap: wrap;
 		gap: 0;
 	}
-	.shell-workbench[data-expanded="true"] .file-preview-info {
+	.files-layout .file-preview-info[open] {
 		flex: 1 1 100%;
 		max-width: 100%;
 		border: 0;
 	}
-	.file-preview-actions .ui-button:first-child span {
+	.file-preview-actions .ui-button[aria-label="open in editor"] span {
 		display: none;
 	}
 	.file-preview-actions {

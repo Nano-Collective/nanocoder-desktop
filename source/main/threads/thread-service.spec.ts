@@ -3822,6 +3822,9 @@ for (const action of ['cancel', 'detach'] as const) {
 	}
 }
 
+const fixtureTime = Date.parse('2026-10-30T14:00:00.000Z');
+const fixtureTiming = {startedAt: fixtureTime, endedAt: fixtureTime};
+
 for (const outcome of ['completed', 'cancelled', 'failed'] as const) {
 	test(`a ${outcome} result is sequenced in the owning transient snapshot only and clears before the next accepted user turn (CHAT-03, DATA-07)`, async t => {
 		const mapped: ProjectEvent[] = [];
@@ -3865,6 +3868,7 @@ for (const outcome of ['completed', 'cancelled', 'failed'] as const) {
 				: {
 						ok: true,
 						value: {
+							timing: fixtureTiming,
 							stopReason: outcome === 'cancelled' ? 'cancelled' : 'end_turn',
 						},
 					};
@@ -4448,7 +4452,10 @@ test('first prompt saves the mode-ready session ID before content is published (
 			threadId: thread.id,
 			sequence: 2,
 			events: [],
-			result: {ok: true, value: {stopReason: 'end_turn'}},
+			result: {
+				ok: true,
+				value: {stopReason: 'end_turn', timing: fixtureTiming},
+			},
 		},
 	]);
 	await supervisor.close();

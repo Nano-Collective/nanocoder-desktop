@@ -9,7 +9,11 @@ import {
 	useShellLayout,
 	workbenchSplitLayout,
 } from '@/renderer/shell-frame';
-import {initialFollowState, reduceFollow} from '@/renderer/transcript-follow';
+import {
+	followWorkDisclosure,
+	initialFollowState,
+	reduceFollow,
+} from '@/renderer/transcript-follow';
 import {Button, Loading} from '@/renderer/ui';
 
 const ignoreUpdates = () => () => {};
@@ -280,6 +284,16 @@ export function AppShell({
 								role="region"
 								aria-label="conversation"
 								tabIndex={0}
+								onClickCapture={event => {
+									followWorkDisclosure(
+										event.target,
+										event.currentTarget,
+										atBottom => {
+											if (atBottom) dispatchFollow({type: 'scroll', atBottom});
+											else pauseFollow();
+										},
+									);
+								}}
 								onWheel={event => {
 									const region = event.currentTarget;
 									if (

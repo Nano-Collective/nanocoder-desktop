@@ -293,7 +293,10 @@ export function createThreadModes(options: ThreadModeOptions) {
 				forgetPending(keyFor(row.projectId, row.id));
 				throw new IpcFailure('DENIED', staleChoice);
 			}
-			choice.prepared = {sessionId: session.id, connection};
+			// Opening the model picker can finish safe mode setup before the send.
+			if (choice.mode === session.mode && explicitOpens.has(lease))
+				pending.delete(keyFor(row.projectId, row.id));
+			else choice.prepared = {sessionId: session.id, connection};
 		}
 	};
 	return {
@@ -504,6 +507,7 @@ export function createThreadModes(options: ThreadModeOptions) {
 								);
 							}
 						}
+						pending.delete(key);
 						saveSafeMode(row.projectId, row.id, request.mode);
 						rememberLive(context, request.mode);
 					} else saveSafeMode(row.projectId, row.id, request.mode);

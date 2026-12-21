@@ -1,5 +1,9 @@
 import * as React from 'react';
-import {FilePreview, FilePreviewHeader} from '@/renderer/file-preview';
+import {
+	FilePreview,
+	FilePreviewHeader,
+	useFileWrap,
+} from '@/renderer/file-preview';
 import {useFiles, useFilesView} from '@/renderer/use-files';
 
 export function EditorTab({
@@ -27,7 +31,7 @@ export function EditorTab({
 	);
 	const {state} = useFilesView(controller);
 	const editor = React.useRef<{save(): void}>(null);
-	const [wrap, setWrap] = React.useState(false);
+	const {wrap, onWrap} = useFileWrap(path);
 	React.useEffect(() => {
 		open(path);
 	}, [path, open]);
@@ -43,7 +47,7 @@ export function EditorTab({
 			<FilePreviewHeader
 				preview={state.preview}
 				wrap={wrap}
-				onWrap={() => setWrap(value => !value)}
+				onWrap={onWrap}
 				onSave={() => editor.current?.save()}
 				attachReason={attachReason}
 				onAttach={onAttach}

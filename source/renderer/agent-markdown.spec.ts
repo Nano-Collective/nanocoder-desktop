@@ -3,10 +3,10 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
 	AgentMarkdown,
-	CopyContext,
 	LocalUrlContext,
 	splitMarkdownBlocks,
 } from '@/renderer/agent-markdown';
+import {CopyContext} from '@/renderer/copy-button';
 
 const render = (text: string) =>
 	renderToStaticMarkup(createElement(AgentMarkdown, {text}));
@@ -180,7 +180,7 @@ test('only fenced code gets an accessible copy action', t => {
 	const html = renderToStaticMarkup(
 		createElement(
 			CopyContext.Provider,
-			{value: () => {}},
+			{value: async () => true},
 			createElement(AgentMarkdown, {
 				text: '`inline fixture`\n\n    indented fixture\n\n```\n```\n\n```ts\nconst fixture = 1;\n```',
 			}),
@@ -263,7 +263,7 @@ test('fenced code in a later streamed block keeps its own copy action (CHAT-05)'
 	const html = renderToStaticMarkup(
 		createElement(
 			CopyContext.Provider,
-			{value: () => {}},
+			{value: async () => true},
 			createElement(AgentMarkdown, {
 				text: 'first\n\n```ts\nconst one = 1;\n```\n\nmiddle\n\n```\nsecond\n```',
 			}),
@@ -272,4 +272,13 @@ test('fenced code in a later streamed block keeps its own copy action (CHAT-05)'
 	t.is(html.match(/aria-label="copy code"/g)?.length, 2);
 	t.true(html.includes('const one = 1;'));
 	t.true(html.includes('second'));
+});
+
+test('CHAT-05 standalone answers ending in a full stop are text in either chat', t => {
+	for (const value of ['105.', '120.', '001.', '105']) {
+		t.true(render(value).includes(`<p>${value}</p>`));
+	}
+	t.true(render('105.\n').includes('<p>105.</p>'));
+	t.true(render('105. first\n106. second').includes('<ol start="105">'));
+	t.true(render('    105.').includes('<pre>'));
 });

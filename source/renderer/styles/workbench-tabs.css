@@ -6,6 +6,33 @@
 	justify-content: flex-start;
 	min-width: 0;
 }
+.workbench-tab-lane {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	gap: 4px;
+}
+.tab-overflow {
+	flex: none;
+}
+.tab-overflow .dropdown-trigger {
+	min-height: 28px;
+	padding: 0 7px;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	font-variant-numeric: tabular-nums;
+}
+.tab-overflow .dropdown-trigger:is(:hover, [aria-expanded="true"]) {
+	color: var(--colors-on-surface);
+	background: var(--colors-surface-elevated);
+}
+.tab-overflow .dropdown-list {
+	width: 260px;
+}
+.tab-overflow .dropdown-option {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
 .workbench-tabs {
 	min-width: 0;
 	gap: 3px;

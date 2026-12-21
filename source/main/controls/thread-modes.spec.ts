@@ -128,7 +128,11 @@ function fixture(saved = false, withConfirm = true) {
 			firstSend ? 'prompt' : 'open',
 			async lease => {
 				const before = threads.get('thread') ?? initial;
-				modes.validateBeforePrepare(lease, before);
+				modes.validateBeforePrepare(
+					lease,
+					before,
+					firstSend ? 'prompt' : 'open',
+				);
 				connections.set('project', connection);
 				if (!before.nanocoderSessionId) order.push('new');
 				const row = {
@@ -671,4 +675,34 @@ test('reading the live mode while another connection is current keeps the pendin
 		f.modes.resolveLiveMode('project', 'thread', 'session', f.connection),
 		'plan',
 	);
+});
+
+test('CHAT-11 an acknowledged Plan choice survives separate model preparation', async t => {
+	const f = fixture();
+	await f.modes.setThreadMode(f.request('plan'));
+	await f.prepare();
+	await f.operations.runProjectOperation('project', 'prompt', async lease => {
+		const thread = f.threads.get('thread') ?? f.initial;
+		f.modes.validateBeforePrepare(lease, thread);
+		await f.modes.beforeFirstPrompt({
+			lease,
+			thread,
+			connection: f.connection,
+			session: {id: 'session', mode: 'plan'},
+			source: 'new',
+		});
+	});
+	t.deepEqual(f.order, ['new', 'safe-mode']);
+	t.is(
+		f.modes.resolveLiveMode('project', 'thread', 'session', f.connection),
+		'plan',
+	);
+});
+
+test('DEC-31 opening the model picker cannot carry pending yolo to a later prompt', async t => {
+	const f = fixture();
+	await f.modes.setThreadMode(f.request('yolo'));
+	await f.prepare();
+	await t.throwsAsync(f.prepare(true), {code: 'DENIED'});
+	t.deepEqual(f.order, ['new', 'safe-mode']);
 });

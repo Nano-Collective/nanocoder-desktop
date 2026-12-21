@@ -33,11 +33,17 @@ export function BackgroundProjects({
 							disabled={pending}
 							onClick={() => onOpen(item.projectId)}
 						>
-							<span className="sidebar-recent-name">{item.name}</span>
-							<span className="sidebar-recent-age background-project-state">
-								<span aria-hidden="true">{item.glyph} </span>
-								{item.label}
+							<span
+								className="sidebar-recent-name"
+								data-run-state={item.status}
+							>
+								{item.name}
 							</span>
+							{item.status !== 'running' && (
+								<span className="sidebar-recent-age background-project-state">
+									{item.label}
+								</span>
+							)}
 						</button>
 					</li>
 				))}

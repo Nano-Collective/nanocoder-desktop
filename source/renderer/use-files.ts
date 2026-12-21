@@ -80,11 +80,3 @@ export function useFilesView(controller: FilesController | null) {
 	const rows = useMemo(() => flattenTree(state), [state]);
 	return {state, rows};
 }
-
-// The app follows only whether a preview is open, to give the editor the window.
-export function useFilesPreviewOpen(controller: FilesController | null) {
-	return useSyncExternalStore(
-		controller?.subscribe ?? noSubscription,
-		() => controller?.getState().preview !== null,
-	);
-}
