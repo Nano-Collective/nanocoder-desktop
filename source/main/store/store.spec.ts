@@ -2177,16 +2177,16 @@ test('DEC-62 upgrading keeps existing projects in the project scope and allows o
 			last_opened_at, created_at, scope
 		) VALUES (?, ?, ?, 'Standalone', 0, 'normal', ?, ?, 'standalone')
 	`);
-	const insert = () =>
+	const insert = (name: string) =>
 		standalone.run(
 			randomUUID(),
-			path.join(f.root, 'standalone'),
-			path.join(f.root, 'standalone'),
+			path.join(f.root, name),
+			path.join(f.root, name),
 			'2026-12-20T12:00:00.000Z',
 			'2026-12-20T12:00:00.000Z',
 		);
-	insert();
-	t.throws(insert);
+	insert('standalone-a');
+	t.throws(() => insert('standalone-b'));
 });
 
 for (const saved of ['project', 'setting', 'profile'] as const) {

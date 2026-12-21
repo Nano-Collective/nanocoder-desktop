@@ -3,7 +3,7 @@ import {constants, mkdirSync} from 'node:fs';
 import {lstat, mkdir, open, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {IpcFailure} from '@/main/ipc/handle-request';
-import type {TrustRefusal} from '@/main/nanocoder/trust';
+import type {ProjectLaunchPolicy} from '@/main/nanocoder/supervisor';
 import {canonicalPath, canonicalPathSync, isInside} from '@/main/paths';
 import type {DesktopStore} from '@/main/store/contracts';
 import type {ProjectInfo} from '@/shared/ipc';
@@ -88,6 +88,11 @@ export function runtimeLookupRoots(
 		projects.some(
 			project =>
 				project.scope === 'standalone' && project.canonicalRoot === expected,
+		) &&
+		!projects.some(
+			project =>
+				project.scope === 'project' &&
+				isInside(project.canonicalRoot, [expected]),
 		)
 	) {
 		try {
@@ -99,23 +104,11 @@ export function runtimeLookupRoots(
 	return projects.map(project => project.canonicalRoot);
 }
 
-type TrustConfirmation = (
-	refusal: TrustRefusal,
-	root: string,
-) => Promise<boolean>;
-
-export interface StandaloneLaunch {
-	// Runs before every Nanocoder launch, including the one that saves trust.
-	verifyLaunch(): Promise<void>;
-	// Wraps the native question: only this launch's own empty standalone folder skips it (DEC-62).
-	confirmTrust(ask: TrustConfirmation): TrustConfirmation;
-}
-
 export interface StandaloneWorkspace {
 	project(): Promise<ProjectInfo>;
 	verify(project: ProjectInfo): Promise<void>;
 	// Bound to one launch attempt so concurrent projects cannot clear or reuse automatic trust (DEC-62).
-	forLaunch(project: ProjectInfo): StandaloneLaunch;
+	forLaunch(project: ProjectInfo): ProjectLaunchPolicy;
 	// Relocates an existing standalone row when userData moved; lookupRoots awaits the same move.
 	relocate(): Promise<void>;
 	// Awaits any relocation before returning untrusted roots for runtime discovery.
@@ -162,17 +155,47 @@ export function createStandaloneWorkspace(options: {
 		if ((await readdir(root)).length !== 0) return undefined;
 		return {root, dev: info.dev, ino: info.ino};
 	};
+	const expectedPath = async () => {
+		try {
+			return path.join(await canonicalPath(options.userData), FOLDER);
+		} catch {
+			throw unsafe();
+		}
+	};
+	const occupiedByProject = (expected: string) =>
+		options.store.projects
+			.list()
+			.some(
+				project =>
+					project.scope === 'project' &&
+					isInside(project.canonicalRoot, [expected]),
+			);
 	const verify = async (project: ProjectInfo, pending?: AutoTrust) => {
 		const changed = new IpcFailure(
 			'DENIED',
 			'The standalone workspace changed; open it again',
 		);
 		if (project.scope !== 'standalone') throw changed;
-		const folder = await prepareStandaloneFolder(options.userData);
+		const expected = await expectedPath();
 		const current = stored();
 		if (
 			current?.id !== project.id ||
-			current.canonicalRoot !== folder ||
+			current.canonicalRoot !== expected ||
+			project.canonicalRoot !== expected ||
+			project.sessionCwd !== expected
+		)
+			throw changed;
+		// Checked before preparing, so a colliding project's folder is never tightened.
+		if (occupiedByProject(expected))
+			throw new IpcFailure(
+				'DENIED',
+				'A project already uses the standalone workspace folder',
+			);
+		const folder = await prepareStandaloneFolder(options.userData);
+		const after = stored();
+		if (
+			after?.id !== project.id ||
+			after.canonicalRoot !== folder ||
 			project.canonicalRoot !== folder ||
 			project.sessionCwd !== folder
 		)
@@ -189,22 +212,9 @@ export function createStandaloneWorkspace(options: {
 	const ensureProject = (createIfMissing: boolean) =>
 		serial(async () => {
 			if (!createIfMissing && !stored()) return undefined;
-			let expected: string;
-			try {
-				expected = path.join(await canonicalPath(options.userData), FOLDER);
-			} catch {
-				throw unsafe();
-			}
+			const expected = await expectedPath();
 			// Checked before preparing, so a project's own folder is never tightened.
-			if (
-				options.store.projects
-					.list()
-					.some(
-						project =>
-							project.scope === 'project' &&
-							isInside(project.canonicalRoot, [expected]),
-					)
-			)
+			if (occupiedByProject(expected))
 				throw new IpcFailure(
 					'DENIED',
 					'A project already uses the standalone workspace folder',
@@ -271,12 +281,15 @@ export function createStandaloneWorkspace(options: {
 						stored()?.canonicalRoot === root
 					) {
 						try {
-							const folder = await prepareStandaloneFolder(options.userData);
-							const empty =
-								folder === root ? await emptyFolder(folder) : undefined;
-							if (empty) {
-								autoTrusted = empty;
-								return true;
+							const expected = await expectedPath();
+							if (expected === root && !occupiedByProject(expected)) {
+								const folder = await prepareStandaloneFolder(options.userData);
+								const empty =
+									folder === root ? await emptyFolder(folder) : undefined;
+								if (empty) {
+									autoTrusted = empty;
+									return true;
+								}
 							}
 						} catch {
 							// An unusable folder falls back to the question.

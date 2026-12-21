@@ -458,3 +458,47 @@ posix(
 		t.deepEqual(await brokenWorkspace.lookupRoots(), [brokenStandalone]);
 	},
 );
+
+posix(
+	'DEC-62 verifying a stale standalone project checks ownership before touching the folder',
+	async t => {
+		const f = await fixture(t);
+		const previous = await f.workspace.project();
+		const movedUserData = temp(t, 'nd-standalone-moved-collision-');
+		const occupied = path.join(movedUserData, 'standalone');
+		mkdirSync(occupied, {mode: 0o755});
+		chmodSync(occupied, 0o755);
+		const existing = userProject(occupied);
+		f.store.projects.save(existing);
+		const movedWorkspace = createStandaloneWorkspace({
+			store: f.store,
+			userData: movedUserData,
+		});
+		await t.throwsAsync(movedWorkspace.relocate(), {
+			code: 'DENIED',
+			message: 'A project already uses the standalone workspace folder',
+		});
+		t.is(statSync(occupied).mode & 0o777, 0o755);
+		await t.throwsAsync(movedWorkspace.verify(previous), {code: 'DENIED'});
+		t.is(statSync(occupied).mode & 0o777, 0o755);
+		let asked = 0;
+		const confirm = movedWorkspace
+			.forLaunch(previous)
+			.confirmTrust(async () => {
+				asked++;
+				return false;
+			});
+		t.false(await confirm(refusal('not-trusted'), previous.canonicalRoot));
+		t.is(asked, 1);
+		t.is(statSync(occupied).mode & 0o777, 0o755);
+
+		// Verifying a stale project against an uncreated moved location does not create it either.
+		const uncreatedUserData = temp(t, 'nd-standalone-moved-empty-');
+		const uncreatedWorkspace = createStandaloneWorkspace({
+			store: f.store,
+			userData: uncreatedUserData,
+		});
+		await t.throwsAsync(uncreatedWorkspace.verify(previous), {code: 'DENIED'});
+		t.false(existsSync(path.join(uncreatedUserData, 'standalone')));
+	},
+);
