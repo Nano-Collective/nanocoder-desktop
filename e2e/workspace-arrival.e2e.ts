@@ -425,6 +425,18 @@ test('standalone threads stay above Projects, scope switching moves between Stan
 	});
 	await expect(scopeSelect).toHaveText('project');
 	await scopeSelect.click();
+	const projectOption = page.locator(
+		'.composer-scope-select .dropdown-option:has(.dropdown-option-description)',
+	);
+	const labelBox = await projectOption
+		.locator('.dropdown-option-label')
+		.boundingBox();
+	const descBox = await projectOption
+		.locator('.dropdown-option-description')
+		.boundingBox();
+	if (!labelBox || !descBox)
+		throw new Error('Missing scope option label or path description');
+	expect(descBox.y).toBeGreaterThanOrEqual(labelBox.y + labelBox.height);
 	await page.getByRole('option', {name: 'Standalone', exact: true}).click();
 	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
 	await expect(

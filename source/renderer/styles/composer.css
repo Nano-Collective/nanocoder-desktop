@@ -490,6 +490,24 @@
 	font-size: 13px;
 }
 
+.composer-scope-select .dropdown-option:has(.dropdown-option-description) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1px;
+}
+
+.composer-scope-select .dropdown-option-label,
+.composer-scope-select .dropdown-option-description {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.composer-scope-select .dropdown-option-description {
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+}
+
 .composer-scope-folder {
 	display: inline-flex;
 	align-items: center;
