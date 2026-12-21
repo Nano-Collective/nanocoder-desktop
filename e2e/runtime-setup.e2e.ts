@@ -141,6 +141,11 @@ test('a rejected runtime lookup shows a recoverable error on welcome and recover
 	});
 	try {
 		const retryPage = await retryApp.firstWindow();
+		await expect(
+			retryPage
+				.getByRole('region', {name: 'get started'})
+				.getByRole('button', {name: 'set up Nanocoder', exact: true}),
+		).toBeVisible();
 		await retryApp.evaluate(
 			({ipcMain}, {cli, node, nodeVersion}) => {
 				let calls = 0;

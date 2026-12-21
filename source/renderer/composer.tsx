@@ -322,7 +322,9 @@ export function Composer(props: ComposerProps) {
 		.filter(Boolean)
 		.join(' ');
 	const canAddProviderInOptions =
-		!needsProvider && !provider && Boolean(projectControls?.providerSetup);
+		!needsProvider &&
+		!provider &&
+		Boolean(projectControls?.providerSetup || projectControls?.canAddProvider);
 	const hasOptions = Boolean(props.onDefault || canAddProviderInOptions);
 	const providerHintInScopeRow = Boolean(
 		props.emptyThread &&

@@ -92,10 +92,15 @@ export const states: CaptureState[] = [
 			).toBeVisible();
 			await expect(recents()).toContainText('atlas-notes');
 			await expect(recents()).toContainText('tide');
-			await expect(capture.page.locator('.project-switch')).toHaveCount(0);
-			await expect(
-				capture.page.locator('.project-other .project-switch-name'),
-			).toHaveText(['atlas-notes', 'tide']);
+			await expect(capture.page.locator('.project-switch-name')).toContainText(
+				'Choose a project',
+			);
+			await expect(capture.page.locator('.project-other')).toHaveCount(0);
+			const sidebarRecents = capture.page.getByRole('region', {
+				name: 'recent folders in sidebar',
+			});
+			await expect(sidebarRecents).toContainText('atlas-notes');
+			await expect(sidebarRecents).toContainText('tide');
 		},
 	},
 	{

@@ -446,3 +446,26 @@ test('empty thread scope row lists the scope selector, Open a project folder and
 	t.false(html.includes('composer-hint-row'));
 	t.false(html.includes('composer-project'));
 });
+
+test('a standalone empty thread with legacy addProvider keeps + Add provider reachable in composer options', t => {
+	const html = render({
+		standalone: true,
+		emptyThread: true,
+		projectName: 'Standalone',
+		onDefault: undefined,
+		projectControls: {
+			projectId: 'standalone-1',
+			revision: 'r1',
+			modelScope: 'project',
+			modelGate: {
+				enabled: false,
+				reason:
+					'available after the first message: Nanocoder supplies model options after a session exists',
+			},
+			configOptions: [],
+			canAddProvider: true,
+		},
+	});
+	t.true(html.includes('aria-label="provider setup options"'));
+	t.true(html.includes('>+ Add provider</button>'));
+});
