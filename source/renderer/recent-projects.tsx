@@ -167,6 +167,48 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 	);
 }
 
+function useProjectThreadPreview(projectId: string, checkArchived = false) {
+	const [rows, setRows] = React.useState<ThreadInfo[] | null>(null);
+	const [hasArchived, setHasArchived] = React.useState(false);
+	React.useEffect(() => {
+		let disposed = false;
+		let sequence = 0;
+		setRows(null);
+		setHasArchived(false);
+		const load = async () => {
+			const request = ++sequence;
+			const [active, archived] = await Promise.all([
+				window.desktop.listThreads({
+					projectId,
+					archiveState: 'active',
+				}),
+				checkArchived
+					? window.desktop.listThreads({
+							projectId,
+							archiveState: 'archived',
+						})
+					: Promise.resolve(null),
+			]);
+			if (disposed || request !== sequence) return;
+			setRows(active.ok ? active.value : []);
+			setHasArchived(Boolean(archived?.ok && archived.value.length > 0));
+		};
+		void load();
+		const unsubscribe = window.desktop.onProjectEvent(event => {
+			if (
+				event.projectId === projectId &&
+				(event.type === 'thread' || event.type === 'thread-removed')
+			)
+				void load();
+		});
+		return () => {
+			disposed = true;
+			unsubscribe();
+		};
+	}, [projectId, checkArchived]);
+	return {rows, hasArchived};
+}
+
 function StandalonePreview({
 	standalone,
 	pending,
@@ -176,40 +218,20 @@ function StandalonePreview({
 	pending: boolean;
 	onOpen(threadId: string): void;
 }) {
-	const [rows, setRows] = React.useState<ThreadInfo[] | null>(null);
+	const {rows, hasArchived} = useProjectThreadPreview(standalone.id, true);
 	const [all, setAll] = React.useState(false);
-	React.useEffect(() => {
-		let disposed = false;
-		const load = async () => {
-			const result = await window.desktop.listThreads({
-				projectId: standalone.id,
-				archiveState: 'active',
-			});
-			if (!disposed) setRows(result.ok ? result.value : []);
-		};
-		void load();
-		const unsubscribe = window.desktop.onProjectEvent(event => {
-			if (
-				event.projectId === standalone.id &&
-				(event.type === 'thread' || event.type === 'thread-removed')
-			)
-				void load();
-		});
-		return () => {
-			disposed = true;
-			unsubscribe();
-		};
-	}, [standalone.id]);
 	const now = new Date();
 	const chats = threadGroups(standalone.id, rows ?? [], now).flatMap(
 		group => group.threads,
 	);
-	if (chats.length === 0) return null;
+	if (chats.length === 0 && !hasArchived) return null;
 	return (
 		<div className="standalone-section" aria-label="Standalone threads">
 			<div className="threads-heading">
 				<h2>Threads</h2>
-				<span className="threads-count">{chats.length}</span>
+				{chats.length > 0 && (
+					<span className="threads-count">{chats.length}</span>
+				)}
 				<button
 					type="button"
 					className="threads-archives"
@@ -221,40 +243,45 @@ function StandalonePreview({
 					<Icon name="archive" size={14} />
 				</button>
 			</div>
-			<div className="standalone-threads">
-				<ol className="thread-list">
-					{chats.slice(0, all ? undefined : 5).map(chat => (
-						<li key={chat.id} className="thread-row">
-							<button
-								type="button"
-								className="thread-open"
-								disabled={pending}
-								aria-label={`Open ${chat.title} · ${threadStateLabel(chat.runState)}`}
-								title={`${chat.title} · ${threadStateLabel(chat.runState)}`}
-								onClick={() => onOpen(chat.id)}
-							>
-								<span className="thread-copy">
-									<span className="thread-title" data-run-state={chat.runState}>
-										{chat.title}
+			{chats.length > 0 && (
+				<div className="standalone-threads">
+					<ol className="thread-list">
+						{chats.slice(0, all ? undefined : 5).map(chat => (
+							<li key={chat.id} className="thread-row">
+								<button
+									type="button"
+									className="thread-open"
+									disabled={pending}
+									aria-label={`Open ${chat.title} · ${threadStateLabel(chat.runState)}`}
+									title={`${chat.title} · ${threadStateLabel(chat.runState)}`}
+									onClick={() => onOpen(chat.id)}
+								>
+									<span className="thread-copy">
+										<span
+											className="thread-title"
+											data-run-state={chat.runState}
+										>
+											{chat.title}
+										</span>
 									</span>
-								</span>
-								<time className="thread-age" dateTime={chat.lastActivityAt}>
-									{compactAge(chat.lastActivityAt, now)}
-								</time>
-							</button>
-						</li>
-					))}
-				</ol>
-				{chats.length > 5 && (
-					<button
-						type="button"
-						className="standalone-more"
-						onClick={() => setAll(!all)}
-					>
-						{all ? 'Show less' : 'Show more'}
-					</button>
-				)}
-			</div>
+									<time className="thread-age" dateTime={chat.lastActivityAt}>
+										{compactAge(chat.lastActivityAt, now)}
+									</time>
+								</button>
+							</li>
+						))}
+					</ol>
+					{chats.length > 5 && (
+						<button
+							type="button"
+							className="standalone-more"
+							onClick={() => setAll(!all)}
+						>
+							{all ? 'Show less' : 'Show more'}
+						</button>
+					)}
+				</div>
+			)}
 		</div>
 	);
 }
@@ -530,30 +557,8 @@ function ProjectPreview({
 
 	pending: boolean;
 }) {
-	const [rows, setRows] = React.useState<ThreadInfo[] | null>(null);
+	const {rows} = useProjectThreadPreview(project.id);
 	const [all, setAll] = React.useState(false);
-	React.useEffect(() => {
-		let disposed = false;
-		const load = async () => {
-			const result = await window.desktop.listThreads({
-				projectId: project.id,
-				archiveState: 'active',
-			});
-			if (!disposed) setRows(result.ok ? result.value : []);
-		};
-		void load();
-		const unsubscribe = window.desktop.onProjectEvent(event => {
-			if (
-				event.projectId === project.id &&
-				(event.type === 'thread' || event.type === 'thread-removed')
-			)
-				void load();
-		});
-		return () => {
-			disposed = true;
-			unsubscribe();
-		};
-	}, [project.id]);
 	const chats = threadGroups(project.id, rows ?? [], new Date()).flatMap(
 		group => group.threads,
 	);

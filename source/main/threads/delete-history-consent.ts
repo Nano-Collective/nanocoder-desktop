@@ -1,14 +1,19 @@
 import type {MessageBoxOptions} from 'electron';
+import type {ProjectScope} from '@/shared/ipc';
 
 export function deleteHistoryDialog(options: {
-	project: {displayName: string; canonicalRoot: string};
+	project: {displayName: string; canonicalRoot: string; scope?: ProjectScope};
 	thread: {title: string};
 }): MessageBoxOptions {
+	const location =
+		options.project.scope === 'standalone'
+			? 'Standalone (no project folder)'
+			: options.project.canonicalRoot;
 	return {
 		type: 'warning',
 		title: 'delete Nanocoder chat history?',
 		message: 'delete this chat history from Nanocoder?',
-		detail: `${options.thread.title} · ${options.project.displayName}\n${options.project.canonicalRoot}\n\nconfirming deletes the saved Nanocoder session. this cannot be undone. if Nanocoder does not offer session/delete, nothing is deleted. removing a thread from the desktop does not do this.`,
+		detail: `${options.thread.title} · ${options.project.displayName}\n${location}\n\nconfirming deletes the saved Nanocoder session. this cannot be undone. if Nanocoder does not offer session/delete, nothing is deleted. removing a thread from the desktop does not do this.`,
 		buttons: ['delete chat history', 'cancel'],
 		defaultId: 1,
 		cancelId: 1,

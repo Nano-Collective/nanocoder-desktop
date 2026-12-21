@@ -73,6 +73,7 @@ import {controlsForThread} from '@/renderer/project-controls';
 import {projectPalette} from '@/renderer/project-palette';
 import {
 	isArrivingStandalone,
+	isScopeReady,
 	resolveActiveProject,
 	supportsStandaloneAutoArrival,
 } from '@/renderer/project-refresh';
@@ -350,17 +351,23 @@ export function App() {
 				: workspace.loading || workspace.pending
 					? 'another thread request is pending'
 					: null);
+	const scopeReady = isScopeReady({
+		processStatus: processState?.status ?? null,
+		project: currentProject,
+		connecting,
+		projectPending: projectControls.pending,
+	});
 	const modelControls = useProjectControls(
 		projectId,
 		rootControlReason,
-		processState?.status === 'ready',
+		scopeReady,
 		workspace.activeThreadId ?? undefined,
 	);
 	const startModels = useStartModels(
 		projectId,
 		workspace.activeThreadId,
-		processState?.status === 'ready' &&
-			processState.gates?.features.startModels.enabled === true &&
+		scopeReady &&
+			processState?.gates?.features.startModels.enabled === true &&
 			thread?.nanocoderSessionId === null,
 	);
 	const projectTrusted = folderProject?.trusted === true;
@@ -997,7 +1004,7 @@ export function App() {
 		runtimeLoaded: runtime !== null,
 		autoArrivalSupported: standaloneAutoArrivalSupported,
 		projectsLoaded: projectControls.loaded,
-		projectsLoadFailed: projectControls.feedback?.status === 'failed',
+		projectsLoadFailed: projectControls.loadFailed,
 		projectCount: projectControls.projects.length,
 		standaloneAvailable: projectControls.standalone !== null,
 		autoArrived: autoArrived.current,
@@ -2872,13 +2879,13 @@ export function App() {
 									void controls.setMode(thread.id, mode);
 								}}
 								onDefault={
-									isStandalone
-										? undefined
-										: mode => {
+									folderProjectId
+										? mode => {
 												void modelControls.setDefault(mode).then(result => {
 													if (result) void projectControls.refresh();
 												});
 											}
+										: undefined
 								}
 								onConfig={(id, value) => {
 									if (startModels.controls)

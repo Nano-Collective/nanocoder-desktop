@@ -46,6 +46,22 @@ export function resolveActiveProject(
 	};
 }
 
+// Wait for trust and project opening to commit before model discovery, since supervisor ready fires earlier.
+export function isScopeReady(input: {
+	processStatus: SupervisorState['status'] | null;
+	project: ProjectInfo | undefined;
+	connecting: boolean;
+	projectPending: boolean;
+}): boolean {
+	return (
+		input.processStatus === 'ready' &&
+		input.project?.trusted === true &&
+		input.project.availability === 'available' &&
+		!input.connecting &&
+		!input.projectPending
+	);
+}
+
 // Suppresses the welcome screen only while initial metadata or an active standalone arrival is in flight.
 export function isArrivingStandalone(input: {
 	infoLoaded: boolean;
@@ -71,7 +87,8 @@ export function isArrivingStandalone(input: {
 		input.projectCount === 0 &&
 		input.projectId === null &&
 		((!input.projectsLoaded && !input.projectsLoadFailed) ||
-			(input.standaloneAvailable &&
+			(input.projectsLoaded &&
+				input.standaloneAvailable &&
 				(!input.autoArrived || input.projectPending)))
 	)
 		return true;
@@ -118,8 +135,9 @@ export async function readRecentProjects(
 		if (ui.ok) target.activeProject(ui.value.activeProjectId);
 		if (standalone?.ok) target.standalone?.(standalone.value);
 		if (result.ok) target.projects(result.value);
-		else target.failed(result.error.message);
-		if (result.ok && ui.ok)
+		if (!result.ok) target.failed(result.error.message);
+		else if (!ui.ok) target.failed(ui.error.message);
+		else
 			target.loaded?.(
 				result.value,
 				ui.value.activeProjectId,

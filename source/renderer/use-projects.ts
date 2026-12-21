@@ -33,6 +33,7 @@ export function useProjects(onOpened?: () => void) {
 	const [projects, setProjects] = useState<ProjectInfo[]>([]);
 	const [standalone, setStandalone] = useState<ProjectInfo | null>(null);
 	const [loaded, setLoaded] = useState(false);
+	const [loadFailed, setLoadFailed] = useState(false);
 	const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<ProjectFeedback | null>(null);
 	const [pending, setPending] = useState(false);
@@ -51,11 +52,15 @@ export function useProjects(onOpened?: () => void) {
 			projects: setProjects,
 			activeProject: setActiveProjectId,
 			standalone: setStandalone,
-			failed: message => report({status: 'failed', message}),
+			failed: message => {
+				if (restorePending.current) setLoadFailed(true);
+				report({status: 'failed', message});
+			},
 			loaded: (list, activeId, standaloneProject) => {
 				if (!restorePending.current) return;
 				restorePending.current = false;
 				setLoaded(true);
+				setLoadFailed(false);
 				const id = restoredProject(list, activeId, standaloneProject);
 				if (id) restore.current(id);
 			},
@@ -95,6 +100,8 @@ export function useProjects(onOpened?: () => void) {
 		else if (result.value.status === 'opened') {
 			if (mounted.current) {
 				if (!quiet) hidden.update(projectId, false);
+				if (result.value.project.scope === 'standalone')
+					setStandalone(result.value.project);
 				setActiveProjectId(result.value.project.id);
 				onOpened?.();
 				after?.();
@@ -152,6 +159,7 @@ export function useProjects(onOpened?: () => void) {
 		projects,
 		standalone,
 		loaded,
+		loadFailed,
 		activeProjectId,
 		pending,
 		feedback,

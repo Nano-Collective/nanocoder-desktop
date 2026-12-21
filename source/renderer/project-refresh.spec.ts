@@ -1,6 +1,7 @@
 import test from 'ava';
 import {
 	isArrivingStandalone,
+	isScopeReady,
 	readRecentProjects,
 	resolveActiveProject,
 	restoredProject,
@@ -455,6 +456,95 @@ test('DEC-62 standalone arrival suppresses welcome only while startup or launch 
 			isStandalone: true,
 			processStatus: 'ready',
 			hasThread: true,
+		}),
+	);
+
+	// Even when getStandaloneProject succeeded, a getUiState failure must not suppress Welcome.
+	t.false(
+		isArrivingStandalone({
+			...base,
+			projectsLoaded: false,
+			projectsLoadFailed: true,
+			standaloneAvailable: true,
+		}),
+	);
+});
+
+test('DEC-62 a refused getUiState read reports failure and does not mark hydration loaded', async t => {
+	const {state, refresh, loads} = reader();
+	await refresh({
+		listProjects: async () => ({ok: true, value: []}),
+		getUiState: async () => ({
+			ok: false,
+			error: {
+				code: 'UNAVAILABLE',
+				message: 'ui state unavailable',
+				retryable: false,
+			},
+		}),
+		getStandaloneProject: async () => ({ok: true, value: standalone}),
+	});
+	t.deepEqual(state.projects, []);
+	t.deepEqual(state.standalone, standalone);
+	t.deepEqual(state.errors, ['ui state unavailable']);
+	t.deepEqual(loads, []);
+});
+
+test('DEC-62 model discovery waits for confirmed trust and completed project opening', t => {
+	t.true(
+		isScopeReady({
+			processStatus: 'ready',
+			project: standalone,
+			connecting: false,
+			projectPending: false,
+		}),
+	);
+	t.false(
+		isScopeReady({
+			processStatus: 'ready',
+			project: {...standalone, trusted: false},
+			connecting: false,
+			projectPending: false,
+		}),
+	);
+	t.false(
+		isScopeReady({
+			processStatus: 'ready',
+			project: standalone,
+			connecting: false,
+			projectPending: true,
+		}),
+	);
+	t.false(
+		isScopeReady({
+			processStatus: 'ready',
+			project: {...standalone, availability: 'changed'},
+			connecting: false,
+			projectPending: false,
+		}),
+	);
+	t.false(
+		isScopeReady({
+			processStatus: 'ready',
+			project: standalone,
+			connecting: true,
+			projectPending: false,
+		}),
+	);
+	t.false(
+		isScopeReady({
+			processStatus: 'starting',
+			project: standalone,
+			connecting: false,
+			projectPending: false,
+		}),
+	);
+	t.false(
+		isScopeReady({
+			processStatus: 'ready',
+			project: undefined,
+			connecting: false,
+			projectPending: false,
 		}),
 	);
 });
