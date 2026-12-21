@@ -11,7 +11,7 @@ import type {AttachmentChip, EditableImage} from '@/renderer/attachments';
 import {composerEnter} from '@/renderer/composer-key';
 import {composerStatusCopy} from '@/renderer/composer-queue';
 import {stashCountLabel} from '@/renderer/draft-stash';
-import {Dropdown} from '@/renderer/dropdown';
+import {Dropdown, type DropdownOption} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
 import {modelControls, needsProviderSetup} from '@/renderer/model-controls';
 
@@ -37,12 +37,23 @@ import {
 	type StreamCommand,
 } from '@/shared/ipc';
 
+export interface ComposerScope {
+	value: string;
+	options: readonly DropdownOption[];
+	disabled?: boolean;
+	onChange(projectId: string): void;
+	onAddFolder?(): void;
+	addFolderReason?: string;
+}
+
 export interface ComposerProps {
 	sideChat?: boolean;
+	standalone?: boolean;
 	loadingConversation?: boolean;
 	startupStatus?: React.ReactNode;
 	active?: boolean;
 	emptyThread?: boolean;
+	scope?: ComposerScope;
 	onOpenFiles?(): void;
 	onPicture?(file: File): void;
 	onEditImage?(source: EditableImage): void;
@@ -84,7 +95,7 @@ export interface ComposerProps {
 	onRemoveFollowUp?(): void;
 	onCancel(): void;
 	onMode(mode: NanocoderMode): void;
-	onDefault(mode: DefaultMode): void;
+	onDefault?(mode: DefaultMode): void;
 	onConfig(id: ProjectConfigSelect['id'], value: string): void;
 }
 
@@ -216,9 +227,13 @@ export function Composer(props: ComposerProps) {
 	}
 	const needsProvider = needsProviderSetup(projectControls);
 	const ownModel = props.projectControls?.modelScope === 'thread';
-	const modelTarget = ownModel
-		? `this thread in project ${props.projectName}`
-		: `every thread in project ${props.projectName}`;
+	const modelTarget = props.standalone
+		? ownModel
+			? 'this standalone thread'
+			: 'standalone threads'
+		: ownModel
+			? `this thread in project ${props.projectName}`
+			: `every thread in project ${props.projectName}`;
 	const modelReason =
 		props.controlReason ??
 		(!props.projectControls?.modelGate.enabled
@@ -295,12 +310,30 @@ export function Composer(props: ComposerProps) {
 		!props.running && !blockedReason && emptyDraft && !props.followUp;
 	const description = idleEmpty ? `${hint}; enter a message to send` : hint;
 	const lead = modelReason ?? modeReason;
+	const modelScopeCopy = ownModel
+		? 'this thread only'
+		: props.standalone
+			? 'standalone threads'
+			: `every thread in ${props.projectName}`;
 	const note = [
 		lead && `${lead.replace(/\.$/, '')}.`,
-		`model applies to ${ownModel ? 'this thread only' : `every thread in ${props.projectName}`}. tools in Nanocoder's alwaysAllow list still run without asking.`,
+		`model applies to ${modelScopeCopy}. tools in Nanocoder's alwaysAllow list still run without asking.`,
 	]
 		.filter(Boolean)
 		.join(' ');
+	const canAddProviderInOptions =
+		!needsProvider && !provider && Boolean(projectControls?.providerSetup);
+	const hasOptions = Boolean(props.onDefault || canAddProviderInOptions);
+	const providerHintInScopeRow = Boolean(
+		props.emptyThread &&
+			props.scope &&
+			!props.loadingConversation &&
+			!props.startupStatus &&
+			needsProvider &&
+			!props.sendReason &&
+			!draftOverLimit &&
+			!props.onReconnect,
+	);
 	const context =
 		props.context &&
 		Number.isFinite(props.context.used) &&
@@ -333,7 +366,7 @@ export function Composer(props: ComposerProps) {
 			)}
 			{!props.loadingConversation &&
 				(props.startupStatus ??
-					(blockedReason && (
+					(blockedReason && !providerHintInScopeRow && (
 						<div className="composer-hint-row">
 							<p className="gate-hint">{hint}</p>
 							{props.onReconnect && (
@@ -347,9 +380,9 @@ export function Composer(props: ComposerProps) {
 							)}
 						</div>
 					)))}
-			{props.emptyThread && (
+			{props.emptyThread && !props.scope && (
 				<p className="composer-project">
-					<Icon name="folder" />
+					<Icon name={props.standalone ? 'thread' : 'folder'} />
 					{props.projectName}
 				</p>
 			)}
@@ -544,7 +577,9 @@ export function Composer(props: ComposerProps) {
 						placeholder={
 							props.waitingForDecision
 								? 'Draft a follow-up…'
-								: statusCopy.placeholder
+								: props.emptyThread && !props.running
+									? 'Describe a task or ask a question…'
+									: statusCopy.placeholder
 						}
 						aria-describedby={`${descriptionId} ${helpId}`}
 						rows={props.sideChat || props.running ? 1 : 2}
@@ -638,17 +673,27 @@ export function Composer(props: ComposerProps) {
 							}))}
 							onChange={value => props.onMode(value as NanocoderMode)}
 						/>
-						<button
-							type="button"
-							className="composer-options-toggle"
-							aria-label="mode and project default details"
-							title="mode and project default"
-							aria-expanded={optionsOpen}
-							aria-controls={optionsId}
-							onClick={() => setOptionsOpen(open => !open)}
-						>
-							<Icon name="more" size={16} />
-						</button>
+						{hasOptions && (
+							<button
+								type="button"
+								className="composer-options-toggle"
+								aria-label={
+									props.onDefault
+										? 'mode and project default details'
+										: 'provider setup options'
+								}
+								title={
+									props.onDefault
+										? 'mode and project default'
+										: 'provider setup'
+								}
+								aria-expanded={optionsOpen}
+								aria-controls={optionsId}
+								onClick={() => setOptionsOpen(open => !open)}
+							>
+								<Icon name="more" size={16} />
+							</button>
+						)}
 					</div>
 					<div className="composer-control-group composer-send-actions">
 						{stashes.length > 0 && (
@@ -820,6 +865,39 @@ export function Composer(props: ComposerProps) {
 					{props.commands.length > 0 && <span>/ advertised commands</span>}
 				</p>
 			</form>
+			{props.emptyThread && props.scope && (
+				<div className="composer-scope-row">
+					<div className="composer-scope-actions">
+						<Dropdown
+							className="composer-scope-select"
+							placement="up"
+							aria-label="Workspace for this thread"
+							prefix={
+								<Icon name={props.standalone ? 'thread' : 'folder'} size={14} />
+							}
+							value={props.scope.value}
+							disabled={props.scope.disabled}
+							options={props.scope.options}
+							onChange={props.scope.onChange}
+						/>
+						{props.scope.onAddFolder && (
+							<button
+								type="button"
+								className="composer-scope-folder"
+								disabled={props.scope.addFolderReason !== undefined}
+								title={props.scope.addFolderReason}
+								onClick={props.scope.onAddFolder}
+							>
+								<Icon name="folderAdd" size={14} />
+								<span>Open a project folder</span>
+							</button>
+						)}
+					</div>
+					{providerHintInScopeRow && (
+						<p className="composer-scope-hint">{hint}</p>
+					)}
+				</div>
+			)}
 			<div className="composer-options">
 				<p className="sr-only">
 					<span id={noteId}>{note}</span>
@@ -827,27 +905,33 @@ export function Composer(props: ComposerProps) {
 				{props.modePending && (
 					<p className="sr-only">{props.mode} · pending first message.</p>
 				)}
-				<div id={optionsId} className="gate-actions" hidden={!optionsOpen}>
-					{!needsProvider && !provider && projectControls?.providerSetup && (
-						<Button onClick={() => setSetup(projectControls.projectId)}>
-							+ Add provider
-						</Button>
-					)}
-					<Button
-						disabled={!!defaultReason}
-						aria-describedby={defaultHintId}
-						onClick={() => {
-							if (!defaultReason && props.mode !== 'yolo')
-								props.onDefault(props.mode);
-						}}
-					>
-						use as this project's default
-					</Button>
-					<p id={defaultHintId} className="gate-hint">
-						project default: {props.defaultMode}
-						{defaultReason ? ` · ${defaultReason}` : ''}
-					</p>
-				</div>
+				{hasOptions && (
+					<div id={optionsId} className="gate-actions" hidden={!optionsOpen}>
+						{canAddProviderInOptions && projectControls && (
+							<Button onClick={() => setSetup(projectControls.projectId)}>
+								+ Add provider
+							</Button>
+						)}
+						{props.onDefault && (
+							<>
+								<Button
+									disabled={!!defaultReason}
+									aria-describedby={defaultHintId}
+									onClick={() => {
+										if (!defaultReason && props.mode !== 'yolo')
+											props.onDefault?.(props.mode);
+									}}
+								>
+									use as this project's default
+								</Button>
+								<p id={defaultHintId} className="gate-hint">
+									project default: {props.defaultMode}
+									{defaultReason ? ` · ${defaultReason}` : ''}
+								</p>
+							</>
+						)}
+					</div>
+				)}
 			</div>
 		</>
 	);

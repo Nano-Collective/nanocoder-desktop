@@ -390,3 +390,59 @@ test('the connected composer shows the draft it reads from its store, not one pa
 	t.true(html.includes('draft from the store</textarea>'));
 	t.false(html.includes('retained fixture draft'));
 });
+
+test('standalone composer omits project default and Attach file while keeping Attach picture', t => {
+	const html = render({
+		standalone: true,
+		projectName: 'Standalone',
+		onDefault: undefined,
+		onOpenFiles: undefined,
+		onPicture() {},
+	});
+	t.false(html.includes('Attach file'));
+	t.true(html.includes('Attach picture'));
+	t.false(html.includes("use as this project's default"));
+	t.false(html.includes('composer-options-toggle'));
+	t.true(html.includes('model and provider for standalone threads'));
+	t.true(html.includes('model applies to standalone threads'));
+});
+
+test('empty thread scope row lists the scope selector, Open a project folder and a single visible provider hint', t => {
+	const html = render({
+		standalone: true,
+		emptyThread: true,
+		projectName: 'Standalone',
+		onDefault: undefined,
+		projectControls: {
+			projectId: 'standalone-1',
+			revision: '',
+			modelScope: 'thread',
+			modelGate: {
+				enabled: false,
+				reason: 'Add a provider to send a message.',
+			},
+			configOptions: [],
+			providerSetup: true,
+		},
+		scope: {
+			value: 'standalone-1',
+			options: [
+				{value: 'standalone-1', label: 'Standalone'},
+				{value: 'project-1', label: 'demo'},
+			],
+			onChange() {},
+			onAddFolder() {},
+		},
+	});
+	t.true(html.includes('Describe a task or ask a question…'));
+	t.true(html.includes('aria-label="Workspace for this thread"'));
+	t.true(html.includes('Standalone'));
+	t.true(html.includes('Open a project folder'));
+	t.true(
+		html.includes(
+			'<p class="composer-scope-hint">Add a provider to send a message.</p>',
+		),
+	);
+	t.false(html.includes('composer-hint-row'));
+	t.false(html.includes('composer-project'));
+});

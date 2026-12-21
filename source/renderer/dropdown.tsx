@@ -12,6 +12,8 @@ export interface DropdownProps {
 	options: readonly DropdownOption[];
 	onChange(value: string): void;
 	placeholder?: string;
+	// Optional leading icon inside the closed trigger.
+	prefix?: React.ReactNode;
 	// Shown on the closed trigger in place of the current option's label.
 	valueLabel?: string;
 	valueTitle?: string;
@@ -346,6 +348,7 @@ export function Dropdown(props: DropdownProps) {
 					}
 				}}
 			>
+				{props.prefix}
 				<span className="dropdown-value">
 					{props.valueLabel ??
 						current?.label ??
