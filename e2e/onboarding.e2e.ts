@@ -221,6 +221,14 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 		page.getByRole('button', {name: 'enter workspace'}),
 	])
 		await expect(control).toBeDisabled();
+	// The buttons disable before the request reaches main, so wait for the picker before releasing it.
+	await expect
+		.poll(() =>
+			app.evaluate(
+				() => !!(globalThis as {releasePicker?: () => void}).releasePicker,
+			),
+		)
+		.toBe(true);
 	await app.evaluate(() =>
 		(globalThis as {releasePicker?: () => void}).releasePicker?.(),
 	);

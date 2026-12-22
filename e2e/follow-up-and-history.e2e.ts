@@ -92,6 +92,10 @@ async function withProject(
 	const folder = capture.project('composer-fixture', mode);
 	try {
 		await capture.openProject(folder);
+		// The standalone thread shown first has an enabled message box too, so wait for the project itself.
+		await expect(
+			capture.page.locator('button.project-switch'),
+		).toHaveAccessibleDescription(folder);
 		await expect(message(capture.page)).toBeEnabled();
 		await run(capture, folder);
 	} finally {
