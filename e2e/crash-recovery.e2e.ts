@@ -113,7 +113,10 @@ test('the app killed in the middle of a turn comes back with that thread interru
 	app = undefined;
 
 	mode('reported-usage');
-	page = await launch();
+	// Windows can keep the profile lock for a moment longer, and the new app then exits at once.
+	await expect(async () => {
+		page = await launch();
+	}).toPass({timeout: 30_000});
 	const threads = await page.evaluate(async () => {
 		const {desktop} = window as unknown as {desktop: DesktopApi};
 		const ui = await desktop.getUiState({});
