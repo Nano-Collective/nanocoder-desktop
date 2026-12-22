@@ -35,9 +35,7 @@ export async function openProjectFolder(
 	page: Page,
 	folder?: string,
 ): Promise<void> {
-	const button = openProjectFolderButton(page);
-	await expect(button).toBeEnabled();
-	await button.click();
+	await openProjectFolderButton(page).click();
 	const switcher = page.locator('button.project-switch');
 	if (folder)
 		await expect(switcher).toHaveAccessibleDescription(
