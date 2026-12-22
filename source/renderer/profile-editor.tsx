@@ -49,6 +49,26 @@ function nextRole(key: string, index: number): number | null {
 	return null;
 }
 
+export function ClearRoleButton({
+	disabled,
+	onClick,
+}: {
+	disabled: boolean;
+	onClick(): void;
+}) {
+	return (
+		<Button
+			className="profile-clear-role"
+			aria-label="clear role"
+			title="Clear role"
+			disabled={disabled}
+			onClick={onClick}
+		>
+			<Icon name="close" size={16} />
+		</Button>
+	);
+}
+
 export function ProfileEditor({
 	state,
 	onDraftName,
@@ -187,10 +207,10 @@ export function ProfileEditor({
 				<span className="profile-label" id={roleLabel}>
 					role
 				</span>
-				<div className="profile-field">
+				<div className="profile-role-field">
 					<div
 						ref={roles}
-						className="profile-roles"
+						className="ui-segments"
 						role="radiogroup"
 						aria-labelledby={roleLabel}
 					>
@@ -200,7 +220,7 @@ export function ProfileEditor({
 								type="button"
 								role="radio"
 								disabled={saving}
-								className="profile-role"
+								className="ui-segment"
 								aria-checked={profile.role === role}
 								tabIndex={index === focusable ? 0 : -1}
 								onClick={() => onRole(role)}
@@ -219,16 +239,13 @@ export function ProfileEditor({
 						))}
 					</div>
 					{profile.role && (
-						<Button
-							aria-label="clear role"
+						<ClearRoleButton
 							disabled={saving}
 							onClick={() => {
 								clearing.current = true;
 								onRole(null);
 							}}
-						>
-							clear
-						</Button>
+						/>
 					)}
 				</div>
 			</div>

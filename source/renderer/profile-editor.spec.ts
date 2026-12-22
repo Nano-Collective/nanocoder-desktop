@@ -73,7 +73,10 @@ test('DEC-59 roles are one radio group with a single tab stop and no clear butto
 	t.true(chosen[2].includes('aria-checked="true"'));
 	t.true(chosen[2].includes('tabindex="0"'));
 	t.is(chosen.filter(tag => tag.includes('tabindex="0"')).length, 1);
-	t.true(html.includes('aria-label="clear role"'));
+	t.regex(
+		html,
+		/<button[^>]*aria-label="clear role"[^>]*><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg><\/button>/,
+	);
 	t.regex(html, /role="radiogroup" aria-labelledby="[^"]+"/);
 });
 

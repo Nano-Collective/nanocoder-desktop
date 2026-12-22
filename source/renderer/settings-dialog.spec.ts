@@ -215,9 +215,18 @@ test('appearance offers dark, light and system as one radio group', t => {
 	t.true(html.includes(`role="radiogroup" aria-labelledby="${label}"`));
 	t.is(count(html, 'role="radio"'), 3);
 	t.is(count(html, 'aria-checked="true"'), 1);
-	t.regex(html, /role="radio"[^>]*aria-checked="true"[^>]*>dark<\/button>/);
-	t.regex(html, /role="radio"[^>]*aria-checked="false"[^>]*>light<\/button>/);
-	t.regex(html, /role="radio"[^>]*aria-checked="false"[^>]*>system<\/button>/);
+	t.regex(
+		html,
+		/role="radio"[^>]*aria-checked="true"[^>]*><span[^>]*><\/span>dark<\/button>/,
+	);
+	t.regex(
+		html,
+		/role="radio"[^>]*aria-checked="false"[^>]*><span[^>]*><\/span>light<\/button>/,
+	);
+	t.regex(
+		html,
+		/role="radio"[^>]*aria-checked="false"[^>]*><span[^>]*><\/span>system<\/button>/,
+	);
 });
 
 test('an explicit theme relies on the selected radio for feedback', t => {
@@ -227,7 +236,12 @@ test('an explicit theme relies on the selected radio for feedback', t => {
 			effectiveTheme: theme,
 		});
 		t.false(html.includes('role="status"'));
-		t.regex(html, new RegExp(`aria-checked="true"[^>]*>${theme}</button>`));
+		t.regex(
+			html,
+			new RegExp(
+				`aria-checked="true"[^>]*><span[^>]*><\/span>${theme}</button>`,
+			),
+		);
 	}
 });
 
@@ -238,7 +252,10 @@ for (const effectiveTheme of ['light', 'dark'] as const)
 			effectiveTheme,
 		});
 		t.true(html.includes(`System theme is currently ${effectiveTheme}.`));
-		t.regex(html, /role="radio"[^>]*aria-checked="true"[^>]*>system<\/button>/);
+		t.regex(
+			html,
+			/role="radio"[^>]*aria-checked="true"[^>]*><span[^>]*><\/span>system<\/button>/,
+		);
 	});
 
 test('a saving state and a save error are shown in the open section', t => {

@@ -13,6 +13,7 @@ import {
 
 // About fifteen frames a second is enough for a slow glow.
 const FRAME_INTERVAL = 66;
+const QUIET_PADDING = 20;
 
 function prefersReducedMotion(): boolean {
 	return (
@@ -45,12 +46,14 @@ export function Halftone({
 	quiet,
 	still: alwaysStill = false,
 	strength = 1,
+	place = placeGlyph,
 }: {
 	className: string;
 	quiet: readonly React.RefObject<HTMLElement | null>[];
 	// One frame and no animation, whatever the motion preference.
 	still?: boolean;
 	strength?: number;
+	place?: typeof placeGlyph;
 }) {
 	const canvas = React.useRef<HTMLCanvasElement>(null);
 	const [reduced, setReduced] = React.useState(prefersReducedMotion);
@@ -74,38 +77,39 @@ export function Halftone({
 			rows: number;
 			block: number;
 			glow: Float32Array;
-			field: Float32Array;
+			visibility: Float32Array;
 			image: ImageData;
 		} | null = null;
 		const draw = (time: number) => {
 			if (!grid || !palette) return;
 			renderFrame(
 				grid.image.data,
-				grid.field,
+				grid.glow,
 				grid.cols,
 				grid.rows,
 				grid.block,
 				palette,
 				still ? HALFTONE_STILL_TIME : time,
+				grid.visibility,
 			);
 			context.putImageData(grid.image, 0, 0);
 		};
 		const quieten = () => {
 			if (!grid) return;
-			grid.field = grid.glow.slice();
+			grid.visibility.fill(1);
 			const origin = host.getBoundingClientRect();
 			for (const area of quiet) {
 				const box = area.current?.getBoundingClientRect();
 				if (!box) continue;
 				quietField(
-					grid.field,
+					grid.visibility,
 					grid.cols,
 					grid.rows,
 					{
-						left: (box.left - origin.left) / HALFTONE_CELL,
-						top: (box.top - origin.top) / HALFTONE_CELL,
-						right: (box.right - origin.left) / HALFTONE_CELL,
-						bottom: (box.bottom - origin.top) / HALFTONE_CELL,
+						left: (box.left - origin.left - QUIET_PADDING) / HALFTONE_CELL,
+						top: (box.top - origin.top - QUIET_PADDING) / HALFTONE_CELL,
+						right: (box.right - origin.left + QUIET_PADDING) / HALFTONE_CELL,
+						bottom: (box.bottom - origin.top + QUIET_PADDING) / HALFTONE_CELL,
 					},
 					grid.block * 0.8,
 				);
@@ -123,13 +127,14 @@ export function Halftone({
 				element.height = rows;
 				element.style.width = `${cols * HALFTONE_CELL}px`;
 				element.style.height = `${rows * HALFTONE_CELL}px`;
-				const glow = glowField(cols, rows, strength);
+				const placement = place(cols, rows);
+				const glow = glowField(cols, rows, strength, placement);
 				grid = {
 					cols,
 					rows,
-					block: placeGlyph(cols, rows).block,
+					block: placement.block,
 					glow,
-					field: glow,
+					visibility: new Float32Array(glow.length),
 					image: context.createImageData(cols, rows),
 				};
 			}
@@ -170,7 +175,7 @@ export function Halftone({
 			theme.disconnect();
 			scope?.removeEventListener('scroll', layout, {capture: true});
 		};
-	}, [still, quiet, strength]);
+	}, [still, quiet, strength, place]);
 
 	return (
 		<canvas

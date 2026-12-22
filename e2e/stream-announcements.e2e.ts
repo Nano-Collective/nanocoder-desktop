@@ -329,7 +329,7 @@ test('the clipped status never creates document overflow or steals shell width i
 				document.documentElement.dataset.theme = theme;
 			}, theme);
 			for (const width of [1240, 1020, 840, 841, 839]) {
-				const railWidth = 260;
+				const railWidth = width < 1024 ? 71 : 260;
 				await page.setViewportSize({width, height: 900});
 				const geometry = () =>
 					page.evaluate(() => ({

@@ -1,4 +1,5 @@
 import {
+	Bot,
 	FileDiff,
 	FileText,
 	Folder,
@@ -26,7 +27,7 @@ import {FileTree} from '@/renderer/file-tree';
 import {Icon} from '@/renderer/icons';
 import {ReviewPanel, type ReviewPanelHandle} from '@/renderer/review-panel';
 import {type ChatSettings, SideChat} from '@/renderer/side-chat';
-import {TabLauncher} from '@/renderer/tab-launcher';
+import {type StandaloneLauncher, TabLauncher} from '@/renderer/tab-launcher';
 import {Button, Loading} from '@/renderer/ui';
 import {useBrowserView} from '@/renderer/use-browser';
 import {type useFiles, useFilesView} from '@/renderer/use-files';
@@ -142,6 +143,7 @@ function TabOverflow({
 }
 
 const TABS: Array<{id: WorkbenchTab; label: string; icon: LucideIcon}> = [
+	{id: 'subagents', label: 'Subagents', icon: Bot},
 	{id: 'files', label: 'files', icon: Folder},
 	{id: 'review', label: 'review', icon: FileDiff},
 	{id: 'browser', label: 'browser', icon: Globe},
@@ -151,6 +153,8 @@ const TABS: Array<{id: WorkbenchTab; label: string; icon: LucideIcon}> = [
 type ReviewComment = Extract<PromptAttachment, {kind: 'review-comment'}>;
 
 export interface WorkbenchProps {
+	standalone?: StandaloneLauncher;
+	subagents: React.ReactNode;
 	chatSettings: ChatSettings;
 	openTabs: WorkbenchTab[];
 	parentId: string | null;
@@ -189,6 +193,8 @@ export interface WorkbenchProps {
 }
 
 export function Workbench({
+	standalone,
+	subagents,
 	chatSettings,
 	parentId,
 	onBranch,
@@ -222,6 +228,7 @@ export function Workbench({
 	browserController,
 	browser,
 }: WorkbenchProps): React.ReactElement {
+	const chatProjectId = standalone ? standalone.chatProjectId : searchProjectId;
 	const {state: filesState, rows} = useFilesView(files.controller);
 	const reviewState = useReviewView(review.controller);
 	const [message, setMessage] = React.useState<string | null>(null);
@@ -473,6 +480,9 @@ export function Workbench({
 					aria-labelledby="workbench-tab-new"
 				>
 					<TabLauncher
+						standalone={standalone}
+						bindings={bindings}
+						mac={mac}
 						projectId={searchProjectId}
 						onTab={id =>
 							onTab(id === 'browser' ? nextBrowserTab(openTabs) : id)
@@ -490,9 +500,23 @@ export function Workbench({
 					/>
 				</div>
 			)}
-			{searchProjectId &&
+			{tab === 'subagents' && (
+				<div
+					className="workbench-panel subagents-panel"
+					id="workbench-panel-subagents"
+					role="tabpanel"
+					aria-labelledby="workbench-tab-subagents"
+				>
+					{subagents}
+				</div>
+			)}
+			{chatProjectId &&
 				openTabs
-					.filter(id => id.startsWith('file:') || id.startsWith('chat:'))
+					.filter(
+						id =>
+							(searchProjectId && id.startsWith('file:')) ||
+							id.startsWith('chat:'),
+					)
 					.map(id => (
 						<div
 							key={id}
@@ -507,7 +531,8 @@ export function Workbench({
 									settings={chatSettings}
 									parentId={parentId}
 									onBranch={onBranch}
-									projectId={searchProjectId}
+									standalone={!!standalone}
+									projectId={chatProjectId}
 									tabId={id}
 									label={describeTab(id).label}
 									guards={guards}
@@ -515,16 +540,18 @@ export function Workbench({
 									onCopy={onCopy}
 								/>
 							) : (
-								<EditorTab
-									projectId={searchProjectId}
-									path={id.slice(5)}
-									guards={guards}
-									attachReason={attachReason}
-									onAttach={onAttachFile}
-									onOpenEditor={editor}
-									onReveal={reveal}
-									onClose={() => close(id)}
-								/>
+								searchProjectId && (
+									<EditorTab
+										projectId={searchProjectId}
+										path={id.slice(5)}
+										guards={guards}
+										attachReason={attachReason}
+										onAttach={onAttachFile}
+										onOpenEditor={editor}
+										onReveal={reveal}
+										onClose={() => close(id)}
+									/>
+								)
 							)}
 						</div>
 					))}

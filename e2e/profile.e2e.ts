@@ -127,6 +127,8 @@ async function resize(width: number, height: number) {
 }
 
 async function openProfile() {
+	if (await page.evaluate(() => innerWidth < 768))
+		await page.getByRole('button', {name: 'show sidebar'}).click();
 	await page.getByRole('button', {name: 'settings', exact: true}).click();
 	const dialog = page.getByRole('dialog', {name: 'settings', exact: true});
 	await expect(dialog).toBeVisible();
@@ -347,9 +349,13 @@ test('role names stay whole and inside the section at the narrowest window', asy
 		const engineer = roles.getByRole('radio', {name: 'engineer'});
 		await engineer.click();
 		await expect(engineer).toHaveAttribute('aria-checked', 'true');
-		await expect(
-			dialog.getByRole('button', {name: 'clear role'}),
-		).toBeVisible();
+		const clearRole = dialog.getByRole('button', {name: 'clear role'});
+		await expect(clearRole.locator('svg')).toBeVisible();
+		const group = await roles.boundingBox();
+		const clear = await clearRole.boundingBox();
+		if (!group || !clear) throw new Error('Missing role controls');
+		expect(clear.x).toBeGreaterThan(group.x + group.width);
+		expect(clear.y + clear.height / 2).toBeCloseTo(group.y + group.height / 2);
 		const lines = await roles.getByRole('radio').evaluateAll(radios =>
 			radios.map(radio => {
 				const text = document.createRange();

@@ -118,7 +118,7 @@
 	min-height: 34px;
 	padding: 0 10px;
 	border: 1px solid transparent;
-	border-radius: 6px;
+	border-radius: var(--rounded-md);
 	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 	font: inherit;
@@ -144,7 +144,7 @@
 }
 
 .dropdown-trigger:hover:not(:disabled) {
-	border-color: var(--colors-stroke);
+	border-color: var(--control-border);
 }
 
 .dropdown-trigger:focus-visible {
@@ -173,8 +173,8 @@
 	padding: 4px;
 	overflow-y: auto;
 	list-style: none;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 8px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--rounded-xl);
 	background: var(--colors-surface-elevated);
 }
 
@@ -184,7 +184,7 @@
 
 .dropdown-option {
 	padding: 7px 10px;
-	border-radius: 5px;
+	border-radius: var(--rounded-md);
 	color: var(--colors-on-surface);
 	white-space: nowrap;
 	cursor: pointer;

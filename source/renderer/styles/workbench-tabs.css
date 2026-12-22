@@ -43,7 +43,7 @@
 .workbench-tab-wrap {
 	display: flex;
 	align-items: center;
-	border-radius: 8px;
+	border-radius: var(--rounded-lg);
 	flex: none;
 	min-width: 88px;
 	max-width: 190px;
@@ -87,14 +87,14 @@
 	color: var(--colors-on-surface-muted);
 	width: 28px;
 	height: 28px;
-	border-radius: 7px;
+	border-radius: var(--rounded-md);
 	cursor: pointer;
 	flex: none;
 }
 .tab-close {
 	width: 20px;
 	height: 20px;
-	border-radius: 5px;
+	border-radius: var(--rounded-sm);
 	opacity: 0;
 }
 .workbench-tab-wrap:is(:hover, :focus-within, [data-active="true"]) .tab-close {
@@ -132,7 +132,7 @@
 	padding-inline: 7px;
 	min-height: 30px;
 	border: 0;
-	border-radius: 7px;
+	border-radius: var(--rounded-md);
 }
 .shell-workbench-header-actions .ui-button:hover:enabled,
 .workbench-bar .ui-button:hover:enabled {
@@ -150,56 +150,81 @@
 	padding: 16px;
 }
 .tab-launcher {
-	container-type: inline-size;
-	width: min(100%, 560px);
+	width: min(100%, 320px);
 	margin: auto;
+	flex: none;
+}
+.tab-launcher h3 {
+	font-size: 15px;
+	font-weight: 550;
+	text-align: center;
+	margin: 0 0 14px;
 }
 .tab-launcher .files-explorer {
 	overflow: visible;
 }
 .tab-launcher .palette-search input {
-	height: 44px;
-	padding-left: 38px;
-	border-radius: 14px;
-	border: 1px solid var(--colors-stroke-soft);
+	height: 36px;
+	padding-left: 34px;
+	border-radius: var(--rounded-lg);
+	border: 1px solid var(--control-border);
 	background: var(--colors-surface-elevated);
-	font-size: 14px;
+	font-size: 13px;
 }
 .tab-launcher .file-search-icon {
-	left: 14px;
+	left: 12px;
 }
 .launch-actions {
 	display: grid;
-	grid-template-columns: repeat(5, minmax(0, 1fr));
-	margin-top: 22px;
-	gap: 6px;
+	margin-top: 12px;
 }
-.launch-actions button {
+.launch-actions button,
+.launch-folder {
 	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	justify-content: space-between;
-	height: 76px;
-	gap: 9px;
-	padding: 12px 10px;
+	align-items: center;
+	min-height: 36px;
+	gap: 11px;
+	padding: 6px 10px;
 	font: inherit;
-	font-size: 12px;
-	white-space: nowrap;
+	font-size: 14px;
 	color: var(--colors-on-surface);
-	border: 0;
-	background: var(--colors-surface-panel);
-	border-radius: 12px;
+	border: none;
+	background: transparent;
+	border-radius: 10px;
 	cursor: pointer;
 }
-.launch-actions button:enabled svg {
-	color: var(--colors-primary);
+.launch-actions button > span {
+	margin-right: auto;
 }
-.launch-actions button:hover:enabled {
+.launch-actions kbd {
+	color: var(--colors-on-surface-muted);
+	background: var(--glass-button);
+	padding: 2px 6px;
+	border-radius: 5px;
+	font: inherit;
+	font-size: 12px;
+}
+.launch-actions button:hover:enabled,
+.launch-folder:hover:enabled {
 	background: var(--colors-surface-elevated);
 }
-.launch-actions button:disabled {
+.launch-actions button:disabled,
+.launch-folder:disabled {
 	color: var(--colors-on-surface-muted);
 	cursor: default;
+}
+.launch-folder {
+	margin: 16px auto 0;
+	background: var(--glass-button);
+	color: var(--colors-primary);
+	font-size: 13px;
+}
+.subagents-panel {
+	overflow: auto;
+	padding: 12px;
+}
+.subagents-panel .files-hint {
+	margin: auto;
 }
 .tab-launcher .palette-results {
 	max-height: 45dvh;
@@ -207,27 +232,6 @@
 }
 .file-menu:not([data-kind="file"]) .open-file-tab {
 	display: none;
-}
-@container (max-width: 460px) {
-	.launch-actions {
-		grid-template-columns: repeat(6, minmax(0, 1fr));
-		gap: 8px;
-		margin-top: 14px;
-	}
-	.launch-actions button {
-		grid-column: span 2;
-		height: 64px;
-		align-items: center;
-		justify-content: center;
-		padding: 6px 2px;
-		gap: 6px;
-	}
-	.launch-actions button:nth-child(n + 4) {
-		grid-column: span 3;
-		flex-direction: row;
-		height: 44px;
-		gap: 8px;
-	}
 }
 .extra-panel .file-preview {
 	flex: 1;
@@ -267,7 +271,7 @@
 	background: var(--colors-surface-elevated);
 	padding: 10px 10px 7px;
 	border-radius: 14px;
-	border: 1px solid var(--colors-stroke);
+	border: 1px solid var(--control-border);
 }
 .side-chat form.composer textarea {
 	width: 100%;
@@ -312,11 +316,7 @@
 	:root .side-chat form textarea:focus {
 		outline: none;
 	}
-	.side-chat form:focus-within {
-		border-color: color-mix(
-			in srgb,
-			var(--colors-on-surface-muted) 45%,
-			var(--colors-stroke)
-		);
+	:root[data-keyboard-focus] .side-chat form:has(textarea:focus-visible) {
+		border-color: var(--colors-primary);
 	}
 }

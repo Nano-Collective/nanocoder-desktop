@@ -137,6 +137,16 @@ test.describe('fc01-shaped delegation cards', () => {
 			exact: true,
 		});
 		await expect(queue).toBeDisabled();
+		await page.getByRole('button', {name: 'Toggle workbench'}).click();
+		await page.locator('.launch-actions').getByText('Subagents').click();
+		const agentPanel = page.locator('#workbench-panel-subagents');
+		await expect(agentPanel.locator('.subagent-run-card').last()).toContainText(
+			'running',
+		);
+		await expect(
+			agentPanel.getByRole('button', {name: /stop whole turn/}),
+		).toHaveCount(0);
+		await page.getByRole('button', {name: 'Toggle workbench'}).click();
 		await input().fill('unsent fixture draft');
 		await expect(queue).toBeEnabled();
 		const send = page.getByRole('button', {name: 'send', exact: true});

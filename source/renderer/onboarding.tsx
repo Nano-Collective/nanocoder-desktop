@@ -18,6 +18,7 @@ import {
 	ProfileController,
 	type ProfileState,
 } from '@/renderer/profile-controller';
+import {ClearRoleButton} from '@/renderer/profile-editor';
 import type {ThemeChoice} from '@/renderer/theme';
 import {Button} from '@/renderer/ui';
 import {useSettings} from '@/renderer/use-settings';
@@ -79,17 +80,13 @@ function Segmented<T extends string>({
 	onChange(value: T): void;
 }) {
 	return (
-		<div
-			className="onboarding-segments"
-			role="radiogroup"
-			aria-labelledby={labelledBy}
-		>
+		<div className="ui-segments" role="radiogroup" aria-labelledby={labelledBy}>
 			{options.map((option, index) => (
 				<button
 					key={option}
 					type="button"
 					role="radio"
-					className="onboarding-segment"
+					className="ui-segment"
 					aria-checked={value === option}
 					tabIndex={
 						value === option || (value === null && index === 0) ? 0 : -1
@@ -152,13 +149,9 @@ function StepActions({
 			>
 				skip
 			</button>
-			<Button
-				type="submit"
-				className="onboarding-primary"
-				keyHint="↵"
-				disabled={busy}
-			>
+			<Button type="submit" className="onboarding-primary" disabled={busy}>
 				{primary}
+				<Icon name="enter" size={14} />
 			</Button>
 		</div>
 	);
@@ -217,13 +210,9 @@ function WelcomeStep({
 				Your local coding workspace
 			</h1>
 			<div className="onboarding-actions onboarding-actions--centre">
-				<Button
-					type="submit"
-					className="onboarding-primary"
-					keyHint="↵"
-					disabled={busy}
-				>
+				<Button type="submit" className="onboarding-primary" disabled={busy}>
 					get started
+					<Icon name="enter" size={14} />
 				</Button>
 				<button
 					type="button"
@@ -492,7 +481,7 @@ function ProfileStep({
 					<span className="onboarding-label" id={`${id}-role`}>
 						role
 					</span>
-					<div className="onboarding-avatar-row" ref={roles}>
+					<div className="profile-role-field" ref={roles}>
 						<Segmented
 							labelledBy={`${id}-role`}
 							options={PROFILE_ROLES}
@@ -501,10 +490,7 @@ function ProfileStep({
 							onChange={role => void controller.setRole(role)}
 						/>
 						{state.profile?.role && (
-							<button
-								type="button"
-								className="onboarding-quiet"
-								aria-label="clear role"
+							<ClearRoleButton
 								disabled={locked}
 								onClick={async () => {
 									// The clear button goes with the role, so focus moves to the first role.
@@ -513,9 +499,7 @@ function ProfileStep({
 											?.querySelector<HTMLElement>('[role="radio"]')
 											?.focus();
 								}}
-							>
-								clear
-							</button>
+							/>
 						)}
 					</div>
 				</div>

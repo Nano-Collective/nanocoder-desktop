@@ -102,8 +102,12 @@ export async function visibleTextContrast(page: Page, theme: string) {
 		),
 	);
 	const samples = await page.evaluate(() => {
-		const parseColor = (color: string) =>
-			color.match(/[\d.]+/g)?.map(Number) ?? [];
+		const parseColor = (color: string) => {
+			const channels = color.match(/[\d.]+/g)?.map(Number) ?? [];
+			if (color.startsWith('color(srgb'))
+				for (let i = 0; i < 3; i++) channels[i] *= 255;
+			return channels;
+		};
 		const samples: {
 			text: string;
 			fg: [number, number, number];
@@ -126,34 +130,38 @@ export async function visibleTextContrast(page: Page, theme: string) {
 			}
 			const style = getComputedStyle(element);
 			let ancestor: Element | null = element;
-			let background: number[] = [];
+			const background = [0, 0, 0];
+			let remaining = 1;
 			let opacity = 1;
 			while (ancestor) {
 				const parentStyle = getComputedStyle(ancestor);
 				opacity *= Number(parentStyle.opacity);
-				if (!background.length) {
+				if (remaining > 0) {
 					const color = parseColor(parentStyle.backgroundColor);
-					if (color.length === 3 || color[3] === 1) background = color;
-					else if (color[3] !== 0) {
-						throw new Error('Add translucent-background compositing to QA');
-					}
+					const alpha = color[3] ?? 1;
+					for (let i = 0; i < 3; i++)
+						background[i] += remaining * alpha * color[i];
+					remaining *= 1 - alpha;
 				}
 				ancestor = ancestor.parentElement;
 			}
 			const color = parseColor(style.color);
-			if (background.length < 3) throw new Error('Missing text background');
-			const alpha = (color[3] ?? 1) * opacity;
-			samples.push({
-				text: node.textContent.trim().slice(0, 60),
-				fg: color
-					.slice(0, 3)
-					.map((value, i) => value * alpha + background[i] * (1 - alpha)) as [
-					number,
-					number,
-					number,
-				],
-				bg: background.slice(0, 3) as [number, number, number],
-			});
+			// Bound the native material by both desktop extremes.
+			for (const desktop of remaining ? [0, 255] : [0]) {
+				const bg = background.map(channel => channel + desktop * remaining);
+				const alpha = (color[3] ?? 1) * opacity;
+				samples.push({
+					text: node.textContent.trim().slice(0, 60),
+					fg: color
+						.slice(0, 3)
+						.map((value, i) => value * alpha + bg[i] * (1 - alpha)) as [
+						number,
+						number,
+						number,
+					],
+					bg: bg as [number, number, number],
+				});
+			}
 		}
 		return samples;
 	});

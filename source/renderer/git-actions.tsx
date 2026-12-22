@@ -5,7 +5,7 @@ import {Button} from '@/renderer/ui';
 import type {GitAction, Worktree} from '@/shared/git-actions';
 import type {ReviewEntry, ReviewStatus} from '@/shared/review';
 
-function useGitAction() {
+export function useGitAction() {
 	const [busy, setBusy] = React.useState(false);
 	const [message, setMessage] = React.useState('');
 	const run = async (request: GitAction) => {

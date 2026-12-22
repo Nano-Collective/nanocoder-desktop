@@ -28,7 +28,7 @@
 	flex: none;
 	min-height: var(--workspace-header-height);
 	padding-right: 80px;
-	border-bottom: 1px solid var(--colors-stroke);
+	border-bottom: 1px solid var(--row-divider);
 }
 
 .workbench-tabs {
@@ -587,7 +587,7 @@
 	min-height: 80px;
 	overflow: auto;
 	border: 1px solid var(--colors-stroke);
-	border-radius: 4px;
+	border-radius: var(--rounded-lg);
 	background: var(--colors-surface);
 	font-family: var(
 		--components-diff-font-family,
@@ -710,7 +710,7 @@
 	gap: 6px;
 	padding: 8px;
 	border: 1px solid var(--colors-stroke);
-	border-radius: 4px;
+	border-radius: var(--rounded-xl);
 	background: var(--colors-surface-elevated);
 }
 
@@ -722,8 +722,8 @@
 
 .review-comment textarea {
 	padding: 6px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 4px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
 	background: var(--colors-surface);
 	color: var(--colors-on-surface);
 	font: inherit;
@@ -761,7 +761,7 @@
 }
 .files-layout .palette-search input {
 	background: var(--colors-surface-elevated);
-	border-radius: 8px;
+	border-radius: var(--rounded-md);
 	min-height: 32px;
 }
 /* Composer attachments */
@@ -901,9 +901,20 @@
 	color: var(--colors-on-surface-muted);
 }
 
+/* Only the topmost toolbar shares its row with the window controls. */
+.shell-main-area[data-split="true"] .shell-workbench,
+.shell-workbench[data-expanded="true"] {
+	--panel-right: var(--window-right);
+}
+
+.app-shell[data-rail-hidden="true"] .shell-workbench[data-expanded="true"] {
+	--panel-left: var(--window-left);
+}
+
 .shell-workbench:has(.workbench) > .shell-workbench-header {
 	position: absolute;
 	inset: calc((var(--workspace-header-height) - 32px) / 2) 6px auto auto;
+	margin-inline: var(--panel-left, 0px) var(--panel-right, 0px);
 	z-index: 1;
 	padding: 0;
 }
@@ -938,7 +949,7 @@
 .files-explorer .palette-search input {
 	min-height: 28px;
 	padding: 4px 24px;
-	border-color: var(--colors-stroke);
+	border-color: var(--control-border);
 	font-size: inherit;
 }
 
@@ -1135,6 +1146,7 @@
 }
 
 .shell-workbench[data-expanded="true"] .workbench-bar {
+	margin-inline: var(--panel-left, 0px) var(--panel-right, 0px);
 	padding-inline: 42px 84px;
 }
 
@@ -1314,7 +1326,7 @@
 }
 
 .shell-main-area[data-split="true"] .workbench-bar {
-	margin-inline: -8px;
+	margin-inline: -8px calc(var(--panel-right) - 8px);
 	padding: 0 88px 0 8px;
 }
 
@@ -1433,8 +1445,8 @@
 	font-size: var(--typography-meta-font-size);
 	color: inherit;
 	background: var(--colors-surface-panel);
-	border: 1px solid var(--colors-stroke);
-	border-radius: 6px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
 }
 .git-actions input:hover:enabled {
 	border-color: var(--colors-on-surface-muted);

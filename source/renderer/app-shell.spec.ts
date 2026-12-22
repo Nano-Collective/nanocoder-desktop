@@ -31,7 +31,7 @@ test('shell slots preserve plain child components without extra controls', t => 
 	t.false(html.includes('project list not built yet'));
 	t.false(html.includes('thread list not built yet'));
 	t.is(html.split('<button').length - 1, 1);
-	t.true(html.includes('aria-label="hide sidebar"'));
+	t.true(html.includes('aria-label="collapse sidebar"'));
 });
 
 test('unused later shell slots render no placeholders or pretend actions', t => {
@@ -75,7 +75,7 @@ test('header shows the thread identity, and the thread actions button only when 
 		}),
 	);
 	t.true(wired.includes('shell-breadcrumb'));
-	t.true(wired.includes('· standalone'));
+	t.true(wired.includes('standalone'));
 	t.true(wired.includes('aria-label="thread actions"'));
 	t.true(wired.includes('aria-haspopup="dialog"'));
 	const welcome = renderToStaticMarkup(
@@ -214,12 +214,9 @@ test.serial(
 			const ordinary = render({rail: 300, workbench: 500});
 			t.true(ordinary.includes('--shell-rail-width:300px'));
 			t.true(ordinary.includes('--shell-workbench-width:500px'));
-			t.true(render({}).includes('--shell-rail-width:260px'));
+			t.true(render({}).includes('--shell-rail-width:321px'));
 			Object.assign(globalThis, {innerWidth: 841});
-			t.regex(
-				render({}),
-				/aria-label="resize sidebar"[^>]*aria-valuenow="260"/,
-			);
+			t.regex(render({}), /data-sidebar="compact"[^>]*--shell-rail-width:71px/);
 		} finally {
 			Reflect.deleteProperty(globalThis, 'innerWidth');
 			Reflect.deleteProperty(globalThis, 'localStorage');
@@ -305,7 +302,7 @@ test('workbenchSplitLayout computes split eligibility from the visible canvas', 
 	t.false(wideRailHidden.narrow);
 });
 
-test('sidebar toggle renders inside the visible header in normal and expanded views', t => {
+test('one sidebar toggle follows the app title in normal and expanded views', t => {
 	const normal = renderToStaticMarkup(
 		createElement(AppShell, {
 			title: 'Nanocoder',
@@ -315,7 +312,7 @@ test('sidebar toggle renders inside the visible header in normal and expanded vi
 	);
 	t.regex(
 		normal,
-		/<header class="shell-title-bar">[\s\S]*class="shell-rail-toggle"[^>]*aria-label="hide sidebar"[\s\S]*<\/header>/,
+		/class="shell-brand-title">Nanocoder<\/h1><button[^>]*class="shell-rail-toggle"[^>]*aria-label="collapse sidebar"/,
 	);
 	t.is(normal.split('class="shell-rail-toggle"').length - 1, 1);
 
@@ -336,7 +333,7 @@ test('sidebar toggle renders inside the visible header in normal and expanded vi
 	t.false(expanded.includes('class="shell-title-bar"'));
 	t.regex(
 		expanded,
-		/<header class="shell-workbench-header">[\s\S]*class="shell-rail-toggle"[^>]*aria-label="hide sidebar"[\s\S]*<\/header>/,
+		/class="shell-brand-title">Nanocoder<\/h1><button[^>]*class="shell-rail-toggle"[^>]*aria-label="collapse sidebar"/,
 	);
 	t.is(expanded.split('class="shell-rail-toggle"').length - 1, 1);
 });

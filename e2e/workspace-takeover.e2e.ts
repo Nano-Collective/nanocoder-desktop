@@ -37,10 +37,7 @@ test('workspace commands reveal their destination during workbench takeover', as
 			await tool('new thread').click();
 			await expect(message).toBeFocused();
 			await tool('Toggle workbench').click();
-			await page
-				.getByRole('button', {name: 'Project actions', exact: true})
-				.click();
-			await page.getByRole('menuitem', {name: 'Archived threads'}).click();
+			await tool('Archived threads').click();
 			const archive = page.getByRole('region', {name: 'archived threads'});
 			await expect(archive).toBeVisible();
 			await archive.getByRole('button', {name: /back/i}).click();

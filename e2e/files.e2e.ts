@@ -515,7 +515,7 @@ test('FILE-13 cancelling a folder picker or declining relocation or workspace sw
 	});
 	await choose(scope, {label: 'Standalone'});
 	await expect.poll(async () => (await prompts()).length).toBe(3);
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 });
 
 test('FILE-13 unsent side-chat drafts ask before switching workspaces or relocating the active project', async () => {
@@ -588,7 +588,7 @@ test('FILE-13 unsent side-chat drafts ask before switching workspaces or relocat
 	});
 	await choose(scope, {label: 'Standalone'});
 	await expect.poll(async () => (await prompts()).length).toBe(3);
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 });
 
 test('FILE-13 declining a same-project reopen after an ACP stop preserves unsaved edits and side-chat drafts', async () => {
@@ -1366,6 +1366,7 @@ test('GIT-16 keyboard selection stages and unstages only the chosen Git lines', 
 		name: /^staged changes in src\/a\.ts/,
 	});
 	await staged.getByRole('option', {name: /agent edit/}).press('End');
+	await expect(unstage).toBeEnabled();
 	await unstage.press('Enter');
 	await expect.poll(() => git('diff', '--cached')).toBe('');
 	expect(readFileSync(path.join(project, 'src/a.ts'), 'utf8')).toBe(

@@ -18,8 +18,8 @@ export async function openWorkbenchTab(
 		const add = page.getByRole('button', {name: 'New tab', exact: true});
 		if (await add.isVisible()) await add.click();
 		const label = {
-			browser: 'Page',
-			review: 'Changes',
+			browser: 'Browser',
+			review: 'Diff',
 			files: 'Files',
 			terminal: 'Terminal',
 		}[name];

@@ -121,7 +121,7 @@ test('CHAT-10 main and side chats can choose separate models before sending', as
 	await side.getByRole('button', {name: 'Choose model'}).click();
 	const other = side.locator('.composer-model [role=combobox]');
 	await expectValue(other, 'old');
-	await choose(other, 'confirmed');
+	await side.getByRole('option', {name: 'confirmed'}).click();
 	await expectValue(other, 'confirmed');
 	await expectValue(model, 'old');
 	await expect(input).toHaveValue('side draft');
@@ -138,7 +138,7 @@ test('CHAT-04 model changes and blank submissions stay out of the rail until the
 	await main.getByRole('button', {name: /model and provider/}).click();
 	const model = main.locator('.composer-model [role=combobox]');
 	await expectValue(model, 'old');
-	await choose(model, 'confirmed');
+	await main.getByRole('option', {name: 'confirmed'}).click({timeout: 3000});
 	await expectValue(model, 'confirmed');
 	await input.fill('   ');
 	await input.press('Enter');

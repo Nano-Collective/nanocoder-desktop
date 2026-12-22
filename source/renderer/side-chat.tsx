@@ -32,6 +32,7 @@ export interface ChatSettings {
 	start: boolean;
 }
 export function SideChat({
+	standalone,
 	settings,
 	parentId,
 	onBranch,
@@ -42,6 +43,7 @@ export function SideChat({
 	active,
 	onCopy,
 }: {
+	standalone?: boolean;
 	settings: ChatSettings;
 	projectId: string;
 	parentId: string | null;
@@ -270,7 +272,7 @@ export function SideChat({
 					}
 				/>
 			)}
-			{active && picking && (
+			{!standalone && active && picking && (
 				<div className="side-file-search">
 					<FileSearch
 						projectId={projectId}
@@ -298,6 +300,7 @@ export function SideChat({
 				/>
 			)}
 			<Composer
+				standalone={standalone}
 				sideChat
 				waitingForDecision={waitingForDecision}
 				active={active}
@@ -311,7 +314,7 @@ export function SideChat({
 				mode={thread?.mode ?? settings.defaultMode}
 				modePending={preparing}
 				defaultMode={settings.defaultMode}
-				onDefault={settings.onDefault}
+				onDefault={standalone ? undefined : settings.onDefault}
 				projectName={settings.projectName}
 				onMode={mode => void configure(mode)}
 				controlReason={locked ? 'Controls are busy' : null}
@@ -320,6 +323,7 @@ export function SideChat({
 					void (start.controls ? start : live).setConfig(key, value)
 				}
 				onProviderAdded={start.reload}
+				modelsLoading={live.loading || start.loading}
 				onPrepareModels={
 					locked || thread?.nanocoderSessionId ? undefined : () => configure()
 				}
@@ -333,7 +337,7 @@ export function SideChat({
 				onRemoveAttachment={key =>
 					setAttachments(store => removeAttachment(store, draftKey, key))
 				}
-				onOpenFiles={() => setPicking(true)}
+				onOpenFiles={standalone ? undefined : () => setPicking(true)}
 				filesDisabledReason={
 					sending
 						? 'Sending message'

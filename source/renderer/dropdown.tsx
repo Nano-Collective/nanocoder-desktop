@@ -197,6 +197,8 @@ export function Dropdown(props: DropdownProps) {
 	// However the list opened, it is placed against its trigger.
 	React.useLayoutEffect(() => {
 		if (!open) return;
+		if (props.open && document.activeElement === document.body)
+			trigger.current?.focus({preventScroll: true});
 		const rect = trigger.current?.getBoundingClientRect();
 		if (rect)
 			setPlacement(
@@ -207,7 +209,7 @@ export function Dropdown(props: DropdownProps) {
 					props.align,
 				),
 			);
-	}, [open, props.placement, props.align]);
+	}, [open, props.open, props.placement, props.align]);
 
 	// A closed list follows the value, so a list opened from outside starts on the current option.
 	React.useEffect(() => {

@@ -108,6 +108,53 @@ const workspace = (page: Page) =>
 const progress = (page: Page) =>
 	page.getByRole('progressbar', {name: 'setup progress'});
 
+test('native window controls share the setup and workspace headers', async () => {
+	const {page} = await launch(mkdtempSync(path.join(work, 'title-bar-')));
+	await expect(progress(page)).toBeVisible();
+	const area = await page.locator('.onboarding').evaluate(element => {
+		const {windowControlsOverlay} = navigator as Navigator & {
+			windowControlsOverlay: {getTitlebarAreaRect(): DOMRect};
+		};
+		const {left, right, height} = windowControlsOverlay.getTitlebarAreaRect();
+		return {
+			left,
+			right,
+			height,
+			width: innerWidth,
+			drag: getComputedStyle(element, '::before').getPropertyValue(
+				'app-region',
+			),
+		};
+	});
+	expect(area.height).toBeGreaterThan(0);
+	expect(area.left > 0 || area.right < area.width).toBe(true);
+	expect(area.drag).toBe('drag');
+	await page.getByRole('button', {name: 'skip setup'}).click();
+	await expect(workspace(page)).toBeVisible();
+	const logo = page.locator('.shell-brand img');
+	expect((await logo.boundingBox())?.y).toBeGreaterThanOrEqual(area.height);
+	await expect(page.locator('.shell-title-bar')).toHaveCSS(
+		'app-region',
+		'drag',
+	);
+	const palette = page.getByRole('button', {
+		name: 'command palette',
+		exact: true,
+	});
+	const bounds = await palette.boundingBox();
+	if (!bounds) throw new Error('Missing command palette button');
+	expect(bounds.x + bounds.width).toBeLessThanOrEqual(area.right);
+	await page.getByRole('button', {name: 'collapse sidebar'}).click();
+	await page.getByRole('button', {name: 'hide sidebar'}).click();
+	const toggle = page.getByRole('button', {name: 'show sidebar'});
+	await expect(toggle).toHaveCSS('app-region', 'no-drag');
+	expect((await toggle.boundingBox())?.x).toBeGreaterThanOrEqual(area.left);
+	await toggle.click();
+	await page.getByRole('button', {name: 'expand sidebar'}).click();
+	await expect(logo).toBeVisible();
+	await expect(page.locator('.shell-brand-title')).toHaveCount(0);
+});
+
 test('a first run walks welcome, preferences and profile into the workspace', async () => {
 	const profile = mkdtempSync(path.join(work, 'walk-'));
 	const {app, page} = await launch(profile);
@@ -242,8 +289,28 @@ test('a first run walks welcome, preferences and profile into the workspace', as
 	await name.fill('Sam Example');
 	await expect(page.getByRole('alert')).toHaveCount(0);
 	const roles = page.getByRole('radiogroup', {name: 'role'});
-	await roles.getByRole('radio', {name: 'researcher'}).click();
-	await page.getByRole('button', {name: 'clear role'}).click();
+	const researcher = roles.getByRole('radio', {name: 'researcher'});
+	const before = await roles.boundingBox();
+	await researcher.click();
+	const clearRole = page.getByRole('button', {name: 'clear role'});
+	await expect(clearRole.locator('svg')).toBeVisible();
+	expect(await roles.boundingBox()).toEqual(before);
+	await expect(researcher).toHaveCSS('box-shadow', 'none');
+	const other = roles.getByRole('radio', {name: 'other'});
+	const idleBorder = await other.evaluate(
+		button => getComputedStyle(button).borderColor,
+	);
+	await expect(researcher).not.toHaveCSS('border-color', idleBorder);
+	const choice = await other.boundingBox();
+	const clear = await clearRole.boundingBox();
+	if (!choice || !clear) throw new Error('Missing role controls');
+	const input = await name.boundingBox();
+	if (!input) throw new Error('Missing name field');
+	expect(clear.height).toBe(input.height);
+	expect(clear.x + clear.width).toBeCloseTo(input.x + input.width);
+	expect(clear.x).toBeGreaterThan(choice.x + choice.width);
+	expect(clear.y + clear.height / 2).toBeCloseTo(choice.y + choice.height / 2);
+	await clearRole.click();
 	await expect(roles.getByRole('radio', {checked: true})).toHaveCount(0);
 	await expect(roles.getByRole('radio', {name: 'engineer'})).toBeFocused();
 	await roles.getByRole('radio', {name: 'designer'}).click();

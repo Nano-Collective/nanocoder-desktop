@@ -124,7 +124,7 @@ test('the projects heading adds a folder directly and says why when it cannot', 
 	t.false(without.includes('projects-add'));
 });
 
-test('standalone active puts Threads above Projects, keeps folder rows visible and offers Open a project folder', t => {
+test('standalone active lists Threads within Workspaces, keeps folder rows visible and offers Open a project folder', t => {
 	const base = {
 		selected: standaloneProject,
 		standalone: standaloneProject,
@@ -146,14 +146,14 @@ test('standalone active puts Threads above Projects, keeps folder rows visible a
 		createElement(ProjectSwitch, {...base, projects: []}),
 	);
 	t.true(
-		emptyFolders.indexOf('standalone-section') <
+		emptyFolders.indexOf('standalone-section') >
 			emptyFolders.indexOf('projects-heading'),
 	);
 	t.true(emptyFolders.includes('standalone rail fixture'));
 	t.true(emptyFolders.includes('<span class="threads-count">2</span>'));
 	t.regex(
 		emptyFolders,
-		/class="threads-archives" aria-label="Archived standalone threads"/,
+		/class="sidebar-link"[^>]*aria-label="Archived standalone threads"/,
 	);
 	t.false(emptyFolders.includes('Choose a project'));
 	t.false(emptyFolders.includes('project-switch-name">Standalone<'));

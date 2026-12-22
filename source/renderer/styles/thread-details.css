@@ -20,8 +20,8 @@
 	padding: 12px 14px;
 	overflow-y: auto;
 	overflow-wrap: anywhere;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 12px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--rounded-xl);
 	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 	box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
@@ -169,12 +169,12 @@
 .history-tools input {
 	flex: 1;
 	min-width: 0;
-	border: 1px solid var(--colors-stroke);
+	border: 1px solid var(--control-border);
 	background: var(--colors-surface);
 	color: inherit;
 	padding: 4px 8px;
 	font: inherit;
-	border-radius: 6px;
+	border-radius: var(--rounded-md);
 }
 .history-tools input:hover {
 	border-color: var(--colors-on-surface-muted);

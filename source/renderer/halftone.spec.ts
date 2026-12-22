@@ -11,7 +11,7 @@ import {
 	modulation,
 	parseColour,
 	placeGlyph,
-	QUIET_FLOOR,
+	placeStageGlyph,
 	quietField,
 	type Rgb,
 	renderFrame,
@@ -41,6 +41,20 @@ test('the mark sits in the bottom right and keeps a block from the edges small',
 	t.true(top + 4 * block <= 252);
 	t.true(410 - (left + 8 * block) < block);
 	t.true(252 - (top + 4 * block) < block);
+});
+
+test('the empty thread mark fits the space under the composer with room for its halo', t => {
+	for (const [cols, rows] of [
+		[314, 72],
+		[270, 45],
+		[92, 75],
+	]) {
+		const {block, left, top} = placeStageGlyph(cols, rows);
+		t.true(left >= 0 && top > 0);
+		t.true(left + 8 * block < cols);
+		t.true(top + 4 * block < rows);
+		t.true(block * 4 >= Math.min(rows * 0.7, cols * 0.2));
+	}
 });
 
 test('the mask draws the NC glyph rows', t => {
@@ -103,27 +117,33 @@ test('a faint glow keeps the shape of the full one below the pale core', t => {
 			t.true(ditherLevel(faint[y * cols + x], 4, x, y) <= 2);
 });
 
-test('the quiet area keeps only the two darkest levels behind the content', t => {
-	const cols = 200;
-	const rows = 120;
-	const field = glowField(cols, rows);
-	const quiet = {left: 60, top: 40, right: 190, bottom: 110};
-	quietField(field, cols, rows, quiet, 12);
-	const levels = 4;
-	for (const time of [0, 1500, 2900, 4400])
-		for (let y = quiet.top; y <= quiet.bottom; y++)
-			for (let x = quiet.left; x <= quiet.right; x++) {
-				const value = field[y * cols + x] * modulation(x, y, 12, time);
-				t.true(value <= QUIET_FLOOR);
-				t.true(ditherLevel(value, levels, x, y) <= 1);
-			}
+test('the quiet area clears both glow and grain without dimming the distant mark', t => {
+	const glow = new Float32Array(16);
+	glow[1] = glow[15] = 1;
+	const visibility = new Float32Array(16).fill(1);
+	quietField(visibility, 16, 1, {left: 0, top: 0, right: 4, bottom: 0}, 6);
+	const pixels = new Uint8ClampedArray(16 * 4).fill(255);
+	for (const time of [0, 1500, 2900, 4400]) {
+		renderFrame(
+			pixels,
+			glow,
+			16,
+			1,
+			10,
+			halftonePalette(tokens, false),
+			time,
+			visibility,
+		);
+		for (let x = 0; x <= 4; x++) t.is(pixels[x * 4 + 3], 0);
+		t.is(pixels[15 * 4 + 3], 255);
+	}
 });
 
 test('the quiet area fades back to the full glow at its falloff', t => {
 	const field = new Float32Array(30).fill(1);
 	quietField(field, 30, 1, {left: 0, top: 0, right: 9, bottom: 0}, 10);
-	t.true(Math.abs(field[5] - QUIET_FLOOR) < 1e-6);
-	t.true(field[14] > QUIET_FLOOR && field[14] < 1);
+	t.is(field[5], 0);
+	t.is(field[14], 0.5);
 	t.is(field[25], 1);
 });
 
@@ -158,7 +178,16 @@ test('a frame paints glow, grain and transparent surface cells', t => {
 	const field = new Float32Array([1, 0, 0, 0, 0, 0, 0, 0]);
 	const pixels = new Uint8ClampedArray(cols * rows * 4).fill(9);
 	const palette = halftonePalette(tokens, false);
-	renderFrame(pixels, field, cols, rows, 10, palette, 1500);
+	renderFrame(
+		pixels,
+		field,
+		cols,
+		rows,
+		10,
+		palette,
+		1500,
+		new Float32Array(cols * rows).fill(1),
+	);
 	t.true(pixels[3] === 255 && pixels[0] > 0);
 	// (0, 0) is lit, (4, 0) is grain and (1, 0) is bare surface.
 	t.deepEqual([...pixels.slice(16, 20)], [...palette.texture, 255]);

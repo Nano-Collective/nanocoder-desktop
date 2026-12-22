@@ -89,6 +89,24 @@ async function expectConnectedAgent(text: string) {
 	await expect(setup).toBeHidden();
 }
 
+test('CHAT-10 model preparation with no offers leaves accessible setup guidance and keeps the draft', async () => {
+	await open(project('empty-model-list'));
+	const draft = page.getByRole('textbox', {name: 'message', exact: true});
+	await draft.fill('keep this draft');
+	const trigger = page.getByRole('button', {name: /model and provider/});
+	await trigger.click();
+	const help = page.locator('.composer-model-help');
+	await expect(help).toBeVisible();
+	await expect(help).toContainText('/settings providers');
+	await page.keyboard.press('Escape');
+	await expect(help).toBeHidden();
+	await expect(trigger).toBeFocused();
+	await trigger.press('Enter');
+	await expect(help).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(draft).toHaveValue('keep this draft');
+});
+
 test('Runtime reports child exit, not unrelated provider failure, in both themes', async () => {
 	for (const theme of ['dark', 'light']) {
 		await page.emulateMedia({reducedMotion: 'reduce'});
@@ -251,10 +269,10 @@ test('shell geometry and pinned composer follow all three widths without an empt
 			}, theme);
 			for (const width of [1240, 1050, 1020, 840, 841, 839]) {
 				await page.setViewportSize({width, height: 900});
-				const railWidth = 260;
+				const railWidth = width < 1024 ? 71 : 260;
 				await expect(page.locator('.shell-project-rail')).toHaveCSS(
 					'width',
-					`${railWidth}px`,
+					`${railWidth - 12}px`,
 				);
 				await expect(page.locator('.shell-workbench')).toHaveCount(0);
 				const geometry = await page.evaluate(() => {
@@ -304,6 +322,7 @@ test('shell geometry and pinned composer follow all three widths without an empt
 						title: measure('.shell-identity h2'),
 						palette: measure('.shell-header-actions > button:last-child'),
 						paletteIcon: measure('[aria-label="command palette"] svg'),
+						mode: measure('.shell-mode'),
 						menu: measure('.shell-menu-button'),
 						reading: measure('.technical-gate'),
 						scrollPadding: padding('.shell-stream-scroll'),
@@ -317,22 +336,23 @@ test('shell geometry and pinned composer follow all three widths without an empt
 						overflows: document.documentElement.scrollWidth > innerWidth,
 					};
 				});
-				expect(geometry.rail.width).toBe(railWidth);
+				expect(geometry.rail.width).toBe(railWidth - 12);
 				expect(geometry.stream.x).toBe(railWidth + 5);
 				expect(geometry.stream.width).toBe(width - railWidth - 5);
-				expect(geometry.composer.bottom).toBe(
-					width <= 840 ? 883 : width <= 1050 ? 882 : 880,
-				);
-				expect(geometry.header.height).toBe(46);
-				expect(geometry.title.y).toBeCloseTo(10.5, 1);
+				expect(geometry.composer.bottom).toBe(890);
+				expect(geometry.header.height).toBe(52);
+				expect(geometry.title.y).toBeCloseTo(14, 1);
 				expect(geometry.palette.width).toBe(width <= 840 ? 30 : 36);
 				expect(geometry.paletteIcon.width).toBe(16);
 				expect(
 					geometry.paletteIcon.x + geometry.paletteIcon.width / 2,
 				).toBeCloseTo(geometry.palette.x + geometry.palette.width / 2, 1);
 				expect(
-					geometry.menu.x - (geometry.title.x + geometry.title.width),
-				).toBeCloseTo(4, 1);
+					geometry.menu.x -
+						(geometry.mode.width
+							? geometry.mode.x + geometry.mode.width
+							: geometry.title.x + geometry.title.width),
+				).toBeCloseTo(8, 1);
 				expect(geometry.reading.width).toBeLessThanOrEqual(720);
 				if (width >= 1240) {
 					expect(geometry.reading.width).toBe(720);
@@ -392,14 +412,14 @@ test('the compact shell exposes real controls and omits unused later surfaces', 
 	await page.keyboard.press('Escape');
 	await expect(projects).toBeHidden();
 });
-test('the header sidebar toggle stays visible and hiding the sidebar restores split view when panes fit', async () => {
+test('the sidebar toggle stays visible and hiding the sidebar restores split view when panes fit', async () => {
 	await open(project('sidebar-split'));
 	await page.setViewportSize({width: 1380, height: 820});
 	await page.mouse.move(600, 300);
-	const toggle = page.locator('.shell-title-bar .shell-rail-toggle');
+	const toggle = page.locator('.shell-rail-toggle');
 	await expect(toggle).toBeVisible();
 	await expect(toggle).toHaveCSS('opacity', '1');
-	await expect(toggle).toHaveAttribute('aria-label', 'hide sidebar');
+	await expect(toggle).toHaveAttribute('aria-label', 'collapse sidebar');
 	await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
 	const message = page.getByRole('textbox', {name: 'message', exact: true});
@@ -420,6 +440,11 @@ test('the header sidebar toggle stays visible and hiding the sidebar restores sp
 	await expect(page.locator('.shell-workbench-resize')).toBeHidden();
 	await expect(toggle).toBeVisible();
 
+	await toggle.click();
+	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-sidebar',
+		'compact',
+	);
 	await toggle.click();
 	await page.mouse.move(520, 360);
 	await expect(page.locator('.app-shell')).toHaveAttribute(
@@ -455,6 +480,11 @@ test('the header sidebar toggle stays visible and hiding the sidebar restores sp
 	);
 	await toggle.click();
 	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-sidebar',
+		'compact',
+	);
+	await toggle.click();
+	await expect(page.locator('.app-shell')).toHaveAttribute(
 		'data-rail-hidden',
 		'false',
 	);
@@ -463,19 +493,26 @@ test('the header sidebar toggle stays visible and hiding the sidebar restores sp
 		'true',
 	);
 	await page.getByRole('button', {name: 'full screen panel'}).click();
-	const expandedToggle = page.locator(
-		'.shell-workbench-header .shell-rail-toggle',
-	);
-	await expect(expandedToggle).toBeVisible();
-	await expandedToggle.click();
+	await expect(toggle).toBeVisible();
+	await toggle.click();
 	await expect(page.locator('.app-shell')).toHaveAttribute(
-		'data-rail-hidden',
-		'true',
+		'data-sidebar',
+		'compact',
 	);
-	await expandedToggle.click();
+	await toggle.click();
 	await expect(page.locator('.app-shell')).toHaveAttribute(
-		'data-rail-hidden',
-		'false',
+		'data-sidebar',
+		'hidden',
+	);
+	await toggle.click();
+	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-sidebar',
+		'compact',
+	);
+	await toggle.click();
+	await expect(page.locator('.app-shell')).toHaveAttribute(
+		'data-sidebar',
+		'expanded',
 	);
 	await page.getByRole('button', {name: 'exit full screen'}).click();
 	await page.getByRole('button', {name: 'Toggle workbench'}).click();
@@ -524,6 +561,11 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 		}, theme);
 		for (const width of [1240, 1020, 840]) {
 			await page.setViewportSize({width, height: 900});
+			const compact = width < 1024;
+			await expect(page.locator('.app-shell')).toHaveAttribute(
+				'data-sidebar',
+				compact ? 'compact' : 'expanded',
+			);
 			const input = page.getByRole('textbox', {name: 'message'});
 			const palette = page.getByRole('button', {
 				name: 'command palette',
@@ -572,29 +614,45 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 			});
 			const focusOrder = [
 				page.getByRole('button', {name: 'new thread', exact: true}),
-				page.getByRole('button', {name: 'Tasks and activity', exact: true}),
-				page.getByRole('button', {name: 'Add a project folder', exact: true}),
-				page.getByRole('button', {name: 'Manage projects', exact: true}),
-				...(await page
-					.locator(
-						'.project-navigation-row:has(.project-other) > button:enabled',
-					)
-					.all()),
-				page.getByRole('button', {name: 'Collapse project threads'}),
-				page.getByRole('button', {name: 'Project actions'}),
-				page.locator(
-					'.project-navigation-row:has(.project-switch) .project-compose',
-				),
-				...(await rail.locator('.thread-open').all()),
+				page.getByRole('button', {name: 'Search', exact: true}),
 				openProjectFolderButton(page),
-				page.getByRole('button', {name: /profile settings$/}),
+				page.getByRole('button', {name: 'Archived threads', exact: true}),
+				...(compact
+					? [page.getByRole('button', {name: 'Show threads'}), switcher]
+					: [
+							page.getByRole('button', {
+								name: 'Search threads and commands',
+								exact: true,
+							}),
+							page.getByRole('button', {
+								name: 'Tasks and activity',
+								exact: true,
+							}),
+							page.getByRole('button', {
+								name: 'Add a project folder',
+								exact: true,
+							}),
+							page.getByRole('button', {name: 'Manage projects', exact: true}),
+							...(await page
+								.locator(
+									'.project-navigation-row:has(.project-other) > button:enabled',
+								)
+								.all()),
+							page.getByRole('button', {name: 'Collapse project threads'}),
+							page.getByRole('button', {name: 'Project actions'}),
+							page.locator(
+								'.project-navigation-row:has(.project-switch) .project-compose',
+							),
+							...(await rail.locator('.thread-open').all()),
+						]),
 				page.getByRole('button', {name: 'usage and stats', exact: true}),
 				page.getByRole('button', {name: 'settings', exact: true}),
-				page.getByRole('button', {name: 'hide sidebar', exact: true}),
+				page.getByRole('button', {name: /profile settings$/}),
 				page.getByRole('button', {name: 'thread actions', exact: true}),
 				page.getByRole('button', {name: 'Thread details', exact: true}),
 				page.getByRole('button', {name: 'Toggle workbench', exact: true}),
 				palette,
+				...(await page.locator('.conversation-views button').all()),
 				stream,
 				...((await stream.locator('.turn-ticks button[tabindex="0"]').count())
 					? [
@@ -661,7 +719,10 @@ test('keyboard controls remain reachable and visibly focused inside the stream i
 						2,
 				);
 			const latest = page.getByRole('button', {name: 'latest', exact: true});
-			if (await latest.count()) await latest.click();
+			// Auto-follow can remove the button as the composer settles.
+			await latest.evaluateAll(([button]) => {
+				if (button instanceof HTMLButtonElement) button.click();
+			});
 			await expect.poll(atEnd).toBe(true);
 			await page.keyboard.press('Enter');
 			const permission = page.getByRole('region', {name: 'permission request'});
@@ -730,16 +791,27 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 				await page.setViewportSize({width, height: 900});
 				const rail = page.getByRole('complementary', {name: 'project rail'});
 				const handle = rail.getByRole('separator', {name: 'resize sidebar'});
-				const initial = 260;
-				await expect(rail).toHaveCSS('width', `${initial}px`);
-				await expect(handle).toHaveAttribute('aria-valuenow', String(initial));
-				await handle.press('ArrowRight');
-				expect((await rail.boundingBox())?.width).toBe(initial + 16);
-				await handle.press('Home');
-				await handle.press('ArrowLeft');
-				await expect(rail).toHaveCSS('width', '260px');
-				await handle.press('Enter');
-				expect((await rail.boundingBox())?.width).toBe(initial);
+				const initial = width < 1024 ? 71 : 260;
+				await expect(rail).toHaveCSS('width', `${initial - 12}px`);
+				if (initial === 260) {
+					await expect(handle).toHaveAttribute(
+						'aria-valuenow',
+						String(initial),
+					);
+					await handle.press('ArrowRight');
+					expect((await rail.boundingBox())?.width).toBe(initial + 16 - 12);
+					await handle.press('Home');
+					await handle.press('ArrowLeft');
+					await expect(rail).toHaveCSS('width', '248px');
+					await handle.press('Enter');
+					expect((await rail.boundingBox())?.width).toBe(initial - 12);
+				} else await expect(handle).toHaveCount(0);
+				// A resize can change the panel layout without changing the rail width.
+				const narrow = width <= 840 || width - initial - 5 < 860;
+				await expect(page.locator('[data-fixture-narrow]')).toHaveAttribute(
+					'data-fixture-narrow',
+					String(narrow),
+				);
 				const typedDraft = `typed ${theme} ${width} draft`;
 				await page
 					.getByRole('textbox', {name: 'fixture draft'})
@@ -757,7 +829,6 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 					includeHidden: true,
 				});
 				await expect(draft).toHaveValue(typedDraft);
-				const narrow = width <= 840 || width - initial - 5 < 860;
 				if (narrow) {
 					await expect(chat).toBeHidden();
 					expect((await panel.boundingBox())?.width).toBe(width - initial - 5);
@@ -816,6 +887,7 @@ test('the mounted workbench takes the narrow canvas and returns to the same chat
 });
 
 test('CHAT-02 removing a folder from the sidebar keeps the draft and allows restoring it', async () => {
+	await page.setViewportSize({width: 1240, height: 900});
 	await open(project('sidebar-folder'));
 	const message = page.getByRole('textbox', {name: 'message', exact: true});
 	await message.fill('keep my draft');

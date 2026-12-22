@@ -146,6 +146,34 @@ test('an empty thread centres its draft under one question over a still halftone
 	).toHaveCount(0);
 });
 
+test('standalone NC artwork stays between the draft and provider hint on smaller windows', async () => {
+	const backdrop = page.locator('.arrival-backdrop');
+	for (const [width, height] of [
+		[1400, 916],
+		[1100, 740],
+		[900, 640],
+	]) {
+		await resize(width, height);
+		await expect
+			.poll(() =>
+				backdrop.evaluate(host => {
+					const draft = document.querySelector('.shell-conversation-footer');
+					const hint = document.querySelector(
+						'.arrival-provider-note, .provider-strip',
+					);
+					const box = host.getBoundingClientRect();
+					return (
+						draft &&
+						box.height > 0 &&
+						box.top >= draft.getBoundingClientRect().bottom &&
+						box.bottom <= (hint?.getBoundingClientRect().top ?? innerHeight)
+					);
+				}),
+			)
+			.toBe(true);
+	}
+});
+
 test('CHAT-01 folder cancellation fits between the new thread heading and draft without moving them', async () => {
 	const heading = page.getByRole('heading', {name: 'What should we work on?'});
 	const form = page.locator('form.composer');
@@ -182,7 +210,7 @@ test('CHAT-01 folder cancellation fits between the new thread heading and draft 
 	expect(await notice.boundingBox()).toEqual(bounds);
 });
 
-test('CHAT-01 the outlined open folder action aligns with the saved projects', async () => {
+test('CHAT-01 the open folder action sits above the saved projects', async () => {
 	const button = openProjectFolderButton(page);
 	const row = page.locator('.project-navigation-row .project-switch');
 	const left = async (selector: string) =>
@@ -194,11 +222,11 @@ test('CHAT-01 the outlined open folder action aligns with the saved projects', a
 	expect(await left('.projects-open-folder svg')).toBe(
 		await left('.project-switch .project-folder-mark svg'),
 	);
-	await expect(button).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+	await expect(button).toHaveCSS('border-top-width', '0px');
 	const folder = await row.boundingBox();
 	const action = await button.boundingBox();
 	if (!folder || !action) throw new Error('Missing project row');
-	expect(action.y - folder.y - folder.height).toBeGreaterThanOrEqual(12);
+	expect(folder.y - action.y - action.height).toBeGreaterThanOrEqual(12);
 });
 
 test('with no provider yet, the strip opens provider setup and hands focus to the draft once one is added', async () => {
@@ -264,6 +292,7 @@ test('with no provider yet, a short window keeps project notices and the strip i
 			filePaths: [],
 		})) as typeof dialog.showOpenDialog;
 	});
+	await page.getByRole('button', {name: 'show sidebar'}).click();
 	await page
 		.getByRole('button', {name: 'Add a project folder', exact: true})
 		.click();
@@ -285,6 +314,7 @@ test('the profile row opens settings at the profile and shows the saved name', a
 	const row = page.getByRole('button', {name: /profile settings$/});
 	await expect(row).toHaveAccessibleName('your profile, profile settings');
 	await row.click();
+	await page.getByRole('button', {name: 'Edit profile'}).click();
 	const dialog = page.getByRole('dialog', {name: 'settings', exact: true});
 	await expect(
 		dialog.getByRole('tab', {name: 'profile', exact: true}),
@@ -358,7 +388,143 @@ test('runtime settings say where Nanocoder keeps providers and how to add one', 
 	await expect(panel).toContainText('/settings providers');
 });
 
-test('a clean launch lands on a standalone empty thread with Threads above Projects and no project-only tools', async () => {
+test('standalone mode and model lists open next to their controls and accept clicks', async () => {
+	for (const [width, height] of [
+		[1400, 916],
+		[840, 600],
+	]) {
+		await resize(width, height);
+		const composer = page.locator('.gate-composer');
+		const mode = composer.locator('.composer-mode button');
+		const model = composer.locator('.composer-model button');
+		for (const [trigger, choice] of [
+			[mode, width === 1400 ? 'plan' : 'normal'],
+			[model, width === 1400 ? 'confirmed' : 'old'],
+		] as const) {
+			await expect(trigger).toBeEnabled();
+			if (trigger === mode)
+				await composer.locator('.lucide-shield-check').click();
+			else await trigger.click();
+			const list = composer.getByRole('listbox');
+			await expect(list).toBeVisible();
+			const box = await list.boundingBox();
+			const button = await trigger.boundingBox();
+			if (!box || !button) throw new Error('Missing composer picker');
+			expect(box.x).toBeGreaterThanOrEqual(0);
+			expect(box.x + box.width).toBeLessThanOrEqual(width);
+			expect(box.x).toBeLessThan(button.x + button.width);
+			expect(box.x + box.width).toBeGreaterThan(button.x);
+			expect(
+				Math.min(
+					Math.abs(box.y + box.height - button.y),
+					Math.abs(button.y + button.height - box.y),
+				),
+			).toBeLessThan(14);
+			await list.locator('[data-value="' + choice + '"]').click();
+			await expectValue(trigger, choice);
+		}
+	}
+});
+
+test('standalone workbench reuses the launcher, keeps side chats and gates folder tools', async () => {
+	const toggle = page.getByRole('button', {name: 'Toggle workbench'});
+	await message().fill('unsent note');
+	await toggle.click();
+	const panel = page.locator('.shell-workbench');
+	const launch = panel.locator('.launch-actions');
+	await expect(launch.locator('button > span')).toHaveText([
+		'Browser',
+		'Terminal',
+		'Files',
+		'Diff',
+		'Pull requests',
+		'Subagents',
+		'Side chat',
+	]);
+	for (const name of [
+		'Browser',
+		'Terminal',
+		'Files',
+		'Diff',
+		'Pull requests',
+	]) {
+		await expect(
+			launch.getByRole('button', {name, exact: true}),
+		).toBeDisabled();
+	}
+	await expect(panel.locator('.palette-search')).toHaveCount(0);
+	await launch.getByText('Subagents').click();
+	await expect(panel.getByRole('tabpanel')).toContainText('No subagents');
+	await panel.getByRole('button', {name: 'New tab', exact: true}).click();
+	await launch.getByText('Side chat').click();
+	const side = panel.locator('.side-chat');
+	const sideInput = side.getByRole('textbox', {name: 'Side chat message'});
+	await sideInput.fill('side draft');
+	await expect(
+		side.getByRole('button', {name: 'mode and project default details'}),
+	).toHaveCount(0);
+	await side.getByRole('button', {name: 'Add attachment'}).click();
+	await expect(
+		side.getByRole('button', {name: 'Attach picture'}),
+	).toBeVisible();
+	await expect(side.getByRole('button', {name: 'Attach file'})).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await toggle.click();
+	await expect(panel).toBeHidden();
+	await expect(message()).toHaveValue('unsent note');
+	await toggle.click();
+	await expect(sideInput).toHaveValue('side draft');
+	await side.getByRole('button', {name: 'Send side chat'}).click();
+	await expect(side.getByText('side draft', {exact: true})).toBeVisible();
+	await expect(sideInput).toHaveValue('');
+	await expect(message()).toHaveValue('unsent note');
+	await panel.getByRole('button', {name: 'New tab', exact: true}).click();
+	await toggle.click();
+	await resize(820, 640);
+	await toggle.click();
+	await panel.getByRole('button', {name: 'back to chat'}).click();
+	await expect(toggle).toBeFocused();
+	await toggle.click();
+	await panel.getByRole('button', {name: 'Open a project folder'}).click();
+	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
+	await expect(panel).toBeHidden();
+	await toggle.click();
+	await expect(launch.locator('button:enabled')).toHaveCount(7);
+});
+
+test('project launcher lists existing tools and routes Diff to review', async () => {
+	await page.getByRole('button', {name: 'Toggle workbench'}).click();
+	const launch = page.locator('.launch-actions');
+	await expect(launch.locator('button:enabled')).toHaveCount(7);
+	await launch.getByText('Pull requests', {exact: true}).click();
+	await expect(page.locator('.tab-launcher [role=status]')).toBeVisible();
+	await launch.getByText('Diff', {exact: true}).click();
+	await expect(
+		page.getByRole('tab', {name: 'review', exact: true}),
+	).toHaveAttribute('aria-selected', 'true');
+});
+
+test('standalone attachment menu accepts a picture and offers a path to project files', async () => {
+	const add = page.getByRole('button', {name: 'Add attachment'});
+	await add.click();
+	const menu = page.locator('.attachment-menu:popover-open');
+	await expect(
+		menu.getByRole('button', {name: 'Open folder for files'}),
+	).toBeVisible({timeout: 2500});
+	const chooser = page.waitForEvent('filechooser');
+	await menu.getByRole('button', {name: 'Attach picture'}).click();
+	await (await chooser).setFiles(
+		path.resolve('source/renderer/assets/nano-collective-avatar.png'),
+	);
+	await page.getByRole('button', {name: 'Attach image', exact: true}).click();
+	await expect(page.locator('.composer-attachments li')).toHaveCount(1);
+	await add.click();
+	await menu.getByRole('button', {name: 'Open folder for files'}).click();
+	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
+	await expect(page.locator('.composer-attachments li')).toHaveCount(0);
+});
+
+test('a clean launch lands on a standalone empty thread with an empty Workspaces list and no project-only tools', async () => {
 	await expect(page.getByRole('region', {name: 'get started'})).toHaveCount(0);
 	const stream = page.locator('main.shell-stream');
 	await expect(stream).toHaveAttribute('data-composer-placement', 'centred');
@@ -373,22 +539,15 @@ test('a clean launch lands on a standalone empty thread with Threads above Proje
 		4,
 	);
 	await expect.poll(layout).toEqual({offCentre: 0, clear: true});
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
-	).toHaveCount(0);
+	).toBeVisible();
 
-	const threadsHeading = page
-		.getByRole('region', {name: 'projects'})
-		.getByRole('heading', {name: 'Threads', exact: true});
-	const projectsHeading = page
-		.getByRole('region', {name: 'projects'})
-		.getByRole('heading', {name: 'Projects', exact: true});
-	const threadsBox = await threadsHeading.boundingBox();
-	const projectsBox = await projectsHeading.boundingBox();
-	if (!threadsBox || !projectsBox)
-		throw new Error('Missing sidebar headings for standalone arrival');
-	expect(threadsBox.y).toBeLessThan(projectsBox.y);
+	await expect(
+		page.getByRole('heading', {name: 'Workspaces', exact: true}),
+	).toBeVisible();
+	await expect(page.locator('.standalone-section')).toBeHidden();
 	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
 		0,
 	);
@@ -461,10 +620,10 @@ test('standalone threads stay above Projects, scope switching moves between Stan
 	await expect(page.locator('.standalone-section .threads-count')).toHaveText(
 		'1',
 	);
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
-	).toHaveCount(0);
+	).toBeVisible();
 
 	await openProjectFolder(page, path.join(work, 'project'));
 	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
@@ -495,10 +654,10 @@ test('standalone threads stay above Projects, scope switching moves between Stan
 		throw new Error('Missing scope option label or path description');
 	expect(descBox.y).toBeGreaterThanOrEqual(labelBox.y + labelBox.height);
 	await page.getByRole('option', {name: 'Standalone', exact: true}).click();
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
-	).toHaveCount(0);
+	).toBeVisible();
 
 	const cli = path.join(work, 'nanocoder', 'dist', 'cli.js');
 	await app.close();
@@ -507,7 +666,7 @@ test('standalone threads stay above Projects, scope switching moves between Stan
 		env: qaEnvironment(process.env, {cliPath: cli, nodePath: process.execPath}),
 	});
 	page = await app.firstWindow();
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(page.getByRole('region', {name: 'get started'})).toHaveCount(0);
 	await expect(
 		page.locator('.standalone-section .thread-open', {
@@ -529,7 +688,7 @@ test('switching between standalone and a folder preserves unsent drafts in each 
 	await expect(scopeSelect).toHaveText('project');
 	await scopeSelect.click();
 	await page.getByRole('option', {name: 'Standalone', exact: true}).click();
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(message()).toHaveValue('draft kept in standalone');
 
 	await scopeSelect.click();
@@ -538,7 +697,7 @@ test('switching between standalone and a folder preserves unsent drafts in each 
 	await expect(message()).toHaveValue('draft kept in folder');
 });
 
-test('archived standalone threads can be viewed and unarchived from the Threads heading', async () => {
+test('archived standalone threads can be viewed and unarchived from the sidebar', async () => {
 	await message().fill('standalone archive check');
 	await message().press('Enter');
 	await expect(
@@ -588,7 +747,7 @@ test('archived standalone threads can be viewed and unarchived from the Threads 
 	await archivePage.getByRole('button', {name: 'Back to conversation'}).click();
 	await expect(archivePage).toHaveCount(0);
 	await expect(archiveTrigger).toBeFocused();
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(page.locator('.standalone-section .threads-count')).toHaveText(
 		'1',
 	);
@@ -606,7 +765,7 @@ test('standalone arrival with no provider shows the provider strip and hands foc
 			checkboxChecked: false,
 		})) as typeof dialog.showMessageBox;
 	});
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(strip()).toBeVisible();
 	await expect(
 		page.getByRole('button', {name: '+ Add provider', exact: true}),
@@ -690,4 +849,236 @@ test('standalone arrival with no provider returns focus from the inline + Add pr
 		}),
 		'OpenAI',
 	);
+});
+
+test('standalone sidebar button stays clear of native window drag regions', async () => {
+	const toggle = page.locator('.shell-rail-toggle');
+	const shell = page.locator('.app-shell[data-sidebar]');
+	// Playwright clicks bypass Electron's native window hit test.
+	const clearOfTitleBar = () =>
+		shell.evaluate(root => {
+			const button = root.querySelector('.shell-rail-toggle');
+			const title = root.querySelector('.shell-title-bar');
+			return (
+				button &&
+				title &&
+				button.getBoundingClientRect().right <=
+					title.getBoundingClientRect().left
+			);
+		});
+	for (const [width, mode] of [
+		[1200, 'expanded'],
+		[960, 'compact'],
+		[720, 'hidden'],
+	] as const) {
+		await resize(width, 720);
+		await expect(shell).toHaveAttribute('data-sidebar', mode);
+		if (mode !== 'hidden') {
+			await expect(
+				shell.locator('.shell-brand .shell-rail-toggle'),
+			).toBeVisible();
+			await expect(toggle).toHaveCSS('app-region', 'no-drag');
+			if (mode === 'expanded') {
+				const brand = shell.locator('.shell-brand');
+				await expect(brand.locator('.shell-brand-title')).toHaveCount(0);
+				const title = await brand.locator('.official-logo').boundingBox();
+				const button = await toggle.boundingBox();
+				if (!title || !button) throw new Error('Missing sidebar controls');
+				expect(title.width).toBeGreaterThan(28);
+				expect(button.x).toBeGreaterThanOrEqual(title.x + title.width);
+				expect(
+					Math.abs(button.y + button.height / 2 - title.y - title.height / 2),
+				).toBeLessThan(1);
+			}
+			if (mode === 'expanded') {
+				await toggle.click();
+				await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+			}
+			await toggle.click();
+			await expect(toggle).toBeFocused();
+		}
+		await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+		await expect(toggle).toHaveCSS('app-region', 'no-drag');
+		expect(await clearOfTitleBar(), `hidden sidebar at ${width}px`).toBe(true);
+		await toggle.click();
+		if (mode === 'hidden') {
+			await expect(
+				page.getByRole('dialog', {name: 'Workspace sidebar'}),
+			).toBeVisible();
+			await expect(toggle).toHaveCount(1);
+			await shell.locator('.shell-brand .shell-rail-toggle').click();
+			await expect(toggle).toBeFocused();
+		} else {
+			await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+			if (mode === 'expanded') await toggle.click();
+			await expect(shell).toHaveAttribute('data-sidebar', mode);
+			expect(await clearOfTitleBar(), `${mode} sidebar`).toBe(true);
+		}
+	}
+});
+
+test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss the narrow drawer', async () => {
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const shell = page.locator('.app-shell[data-sidebar]');
+	const shortcut =
+		process.platform === 'darwin' ? 'Control+Meta+b' : 'Control+b';
+	await message().fill('pending changes');
+	await expect(button('collapse sidebar')).toHaveAttribute(
+		'aria-keyshortcuts',
+		process.platform === 'darwin' ? 'Control+Meta+B' : 'Control+B',
+	);
+	await message().press(shortcut);
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await expect(button('hide sidebar')).toHaveCount(1);
+	await message().press(shortcut);
+	await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+	await expect(message()).toBeFocused();
+	await expect(message()).toHaveValue('pending changes');
+	await page.reload();
+	await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+	await button('show sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await button('expand sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await resize(930, 730);
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await expect(button('Search')).toBeVisible();
+	await expect(button('Archived threads')).toBeVisible();
+	await expect(button('Manage projects')).toBeVisible();
+	await button('hide sidebar').click();
+	await button('show sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await resize(680, 600);
+	await button('show sidebar').click();
+	const drawer = page.getByRole('dialog', {name: 'Workspace sidebar'});
+	await expect(drawer).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(drawer).toHaveCount(0);
+	await expect(button('show sidebar')).toBeFocused();
+	await resize(1200, 800);
+	await button('expand sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await button('settings').click();
+	const settings = page.getByRole('dialog', {name: 'settings', exact: true});
+	await settings.getByRole('radio', {name: 'Compact'}).click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await page.keyboard.press('Escape');
+	await button('hide sidebar').click();
+	await button('show sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await button('Show threads').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+});
+
+test('standalone sidebar shortcut moves focus off controls hidden by compact mode', async () => {
+	const shortcut =
+		process.platform === 'darwin' ? 'Control+Meta+b' : 'Control+b';
+	const toggle = page.locator('.shell-rail-toggle');
+	await page
+		.getByRole('button', {name: 'Add a project folder', exact: true})
+		.press(shortcut);
+	await expect(toggle).toHaveAccessibleName('hide sidebar');
+	await expect(toggle).toBeFocused();
+	await toggle.press(shortcut);
+	await expect(toggle).toHaveAccessibleName('show sidebar');
+	await toggle.press(shortcut);
+	await expect(toggle).toHaveAccessibleName('expand sidebar');
+	await page
+		.getByRole('button', {name: 'Show threads', exact: true})
+		.press(shortcut);
+	await expect(toggle).toHaveAccessibleName('collapse sidebar');
+	await expect(toggle).toBeFocused();
+});
+
+test('standalone appearance can skip compact mode across reloads and resizes', async () => {
+	const shell = page.locator('.app-shell[data-sidebar]');
+	const toggle = shell.locator('.shell-rail-toggle');
+	const settings = page.getByRole('button', {name: 'settings', exact: true});
+	const compact = page.getByRole('checkbox', {name: 'Use compact sidebar'});
+	await toggle.click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await settings.click();
+	await compact.uncheck();
+	await page.keyboard.press('Escape');
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await resize(920, 700);
+	await page.reload();
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await toggle.click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+	await message().press(
+		process.platform === 'darwin' ? 'Control+Meta+b' : 'Control+b',
+	);
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await settings.click();
+	await expect(compact).not.toBeChecked();
+	await compact.check();
+	await page.keyboard.press('Escape');
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+});
+
+test('standalone sidebar transparency previews live and remembers the chosen level', async () => {
+	const settings = page.getByRole('button', {name: 'settings', exact: true});
+	const slider = page.getByRole('slider', {name: 'Sidebar transparency'});
+	const shell = page.locator('.app-shell[data-sidebar]');
+	const rail = shell.locator('> .shell-project-rail');
+	await settings.click();
+	const background = () => rail.evaluate(el => getComputedStyle(el).background);
+	const initial = await background();
+	const material = await page.evaluate(
+		() =>
+			matchMedia(
+				'(prefers-reduced-transparency: no-preference) and (forced-colors: none)',
+			).matches,
+	);
+	if (!material) {
+		await expect(slider).toBeHidden();
+		await expect(
+			page.getByText('System accessibility settings keep the sidebar opaque.'),
+		).toBeVisible();
+		return;
+	}
+	await expect(slider).toHaveValue('12');
+	await slider.press('End');
+	await expect(slider).toHaveAttribute('aria-valuetext', '100%');
+	const percentage = page.getByText('100%', {exact: true});
+	expect(
+		await percentage.evaluate(el => {
+			const range = document.createRange();
+			range.selectNodeContents(el);
+			return new Set(Array.from(range.getClientRects(), rect => rect.top)).size;
+		}),
+	).toBe(1);
+	await expect.poll(background).not.toBe(initial);
+	await expect(rail).toHaveCSS('opacity', '1');
+	await slider.press('Home');
+	await expect(shell).not.toHaveAttribute('data-translucent', 'true');
+	await slider.press('ArrowRight');
+	await expect(shell).toHaveAttribute('data-translucent', 'true');
+	await page.reload();
+	await settings.click();
+	await expect(slider).toHaveValue('1');
+	await expect(slider).toHaveAttribute('aria-valuetext', '1%');
+	await page.emulateMedia({forcedColors: 'active'});
+	await expect(slider).toBeHidden();
+	await expect(
+		page.getByText('System accessibility settings keep the sidebar opaque.'),
+	).toBeVisible();
+});
+
+test('Chat and Changes open and close the project review without losing a follow-up', async () => {
+	await message().fill('review this project');
+	await message().press('Enter');
+	const views = page.getByRole('navigation', {name: 'Conversation views'});
+	await expect(views).toBeVisible();
+	await message().fill('keep this draft');
+	await views.getByRole('button', {name: 'Changes'}).click();
+	await expect(page.locator('#workbench-tab-review')).toHaveAttribute(
+		'aria-selected',
+		'true',
+	);
+	await views.getByRole('button', {name: 'Chat'}).click();
+	await expect(page.locator('#workbench-tab-review')).toBeHidden();
+	await expect(message()).toHaveValue('keep this draft');
 });

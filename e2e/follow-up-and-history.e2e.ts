@@ -1095,6 +1095,17 @@ for (const side of [false, true]) {
 			await expect(thought.locator('summary')).toHaveText('Thinking');
 			await expect(current).toHaveCSS('animation-name', 'activity-sweep');
 			const plan = chat.locator('.stream-plan');
+			const disclosureButton = chat.locator('.stream-plan-details summary');
+			await expect(plan).toBeHidden();
+			await disclosureButton.press('Enter');
+			await expect(plan).toBeVisible();
+			const progress = chat.getByRole('progressbar', {name: 'Plan progress'});
+			await expect(progress).toHaveAttribute('max', '3');
+			await expect(progress).toHaveAttribute('value', '1');
+			if (!side)
+				await expect(
+					page.locator('.shell-conversation-footer progress'),
+				).toBeVisible();
 			await expect(plan.locator('li')).toHaveCount(3);
 			await expect(plan.locator('[aria-current="step"]')).toContainText(
 				'Check the file preview',
@@ -1103,6 +1114,8 @@ for (const side of [false, true]) {
 			expect(
 				await plan.evaluate(node => node.scrollWidth - node.clientWidth),
 			).toBe(0);
+			await disclosureButton.press('Space');
+			await expect(plan).toBeHidden();
 			next('read');
 			await expect(thought.locator('p')).toBeHidden();
 			const group = chat.locator('.stream-tool-group');

@@ -148,7 +148,9 @@ test('cancel also interrupts an active turn with no permission request', async (
 	await open('wait-for-cancel');
 	await prompt();
 	await expect(page.getByRole('region', {name: 'current turn'})).toBeVisible();
-	await expect(page.locator('.shell-header-actions .ui-badge')).toHaveCount(0);
+	await expect(page.locator('.shell-header-actions .ui-badge')).toHaveText(
+		/running/,
+	);
 	await expect(cards()).toHaveCount(0);
 	await expect(
 		page.getByRole('button', {name: 'cancel turn', exact: true}),

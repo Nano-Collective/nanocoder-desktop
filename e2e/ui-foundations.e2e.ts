@@ -112,7 +112,7 @@ test('the rail uses the body stack and code faces load from bundled app resource
 		);
 	}
 	expect(requests.filter(url => /^https?:/.test(url))).toEqual([]);
-	await expect(page.locator('html')).toHaveCSS(
+	await expect(page.locator('.shell-main-area')).toHaveCSS(
 		'background-color',
 		'rgb(22, 22, 22)',
 	);
@@ -170,7 +170,7 @@ test('both themes apply and keep the technical gate readable at all three widths
 		await expect(choice).toHaveAttribute('aria-checked', 'true');
 		await page.keyboard.press('Escape');
 		await expect(settings).toBeHidden();
-		await expect(page.locator('html')).toHaveCSS(
+		await expect(page.locator('.shell-main-area')).toHaveCSS(
 			'background-color',
 			theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(22, 22, 22)',
 		);
@@ -185,15 +185,21 @@ test('both themes apply and keep the technical gate readable at all three widths
 			expect(await visibleTextContrast(page, theme)).toEqual([]);
 		}
 	}
-	await page.emulateMedia({reducedMotion: 'no-preference'});
-	await expect(page.getByRole('button').first()).toHaveCSS(
+	await page.setViewportSize({width: 1240, height: 900});
+	await expect(page.locator('.shell-rail-toggle')).toHaveCSS(
 		'transition-duration',
 		'0s',
+	);
+	await page.emulateMedia({reducedMotion: 'no-preference'});
+	await expect(page.locator('.shell-rail-toggle')).toHaveCSS(
+		'transition-duration',
+		'0.16s',
 	);
 });
 
 test('keyboard focus is visible on buttons and the message input', async () => {
 	const open = openProjectFolderButton(page);
+	await expect(open).toBeEnabled();
 	await open.focus();
 	await page.keyboard.press('Tab');
 	await page.keyboard.press('Shift+Tab');
@@ -249,21 +255,29 @@ test('keyboard focus is visible on buttons and the message input', async () => {
 	});
 	const focusOrder = [
 		page.getByRole('button', {name: 'new thread', exact: true}),
+		page.getByRole('button', {name: 'Search', exact: true}),
+		openProjectFolderButton(page),
+		page.getByRole('button', {name: 'Archived threads', exact: true}),
+		page.getByRole('button', {
+			name: 'Search threads and commands',
+			exact: true,
+		}),
 		page.getByRole('button', {name: 'Tasks and activity', exact: true}),
 		page.getByRole('button', {name: 'Add a project folder', exact: true}),
 		page.getByRole('button', {name: 'Manage projects', exact: true}),
 		page.getByRole('button', {name: 'Collapse project threads'}),
 		page.getByRole('button', {name: 'Project actions'}),
 		page.locator('.project-compose'),
-		openProjectFolderButton(page),
-		page.getByRole('button', {name: /profile settings$/}),
+
 		page.getByRole('button', {name: 'usage and stats', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
-		page.getByRole('button', {name: 'hide sidebar', exact: true}),
+		page.getByRole('button', {name: /profile settings$/}),
+
 		page.getByRole('button', {name: 'thread actions', exact: true}),
 		page.getByRole('button', {name: 'Thread details', exact: true}),
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
 		palette,
+		...(await page.locator('.conversation-views button').all()),
 		page.getByRole('region', {name: 'conversation', exact: true}),
 		input,
 		page.getByRole('button', {name: 'Add attachment'}),
@@ -319,6 +333,13 @@ test('approval parts have named actions and no new contrast gaps in either theme
 	const latest = page.getByRole('button', {name: 'latest', exact: true});
 	const focusOrder = [
 		page.getByRole('button', {name: 'new thread', exact: true}),
+		page.getByRole('button', {name: 'Search', exact: true}),
+		openProjectFolderButton(page),
+		page.getByRole('button', {name: 'Archived threads', exact: true}),
+		page.getByRole('button', {
+			name: 'Search threads and commands',
+			exact: true,
+		}),
 		page.getByRole('button', {name: 'Tasks and activity', exact: true}),
 		page.getByRole('button', {name: 'Add a project folder', exact: true}),
 		page.getByRole('button', {name: 'Manage projects', exact: true}),
@@ -326,15 +347,16 @@ test('approval parts have named actions and no new contrast gaps in either theme
 		page.getByRole('button', {name: 'Project actions'}),
 		page.locator('.project-compose'),
 		rail.locator('.thread-open'),
-		openProjectFolderButton(page),
-		page.getByRole('button', {name: /profile settings$/}),
+
 		page.getByRole('button', {name: 'usage and stats', exact: true}),
 		page.getByRole('button', {name: 'settings', exact: true}),
-		page.getByRole('button', {name: 'hide sidebar', exact: true}),
+		page.getByRole('button', {name: /profile settings$/}),
+
 		page.getByRole('button', {name: 'thread actions', exact: true}),
 		page.getByRole('button', {name: 'Thread details', exact: true}),
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
 		page.getByRole('button', {name: 'command palette', exact: true}),
+		...(await page.locator('.conversation-views button').all()),
 		page.getByRole('region', {name: 'conversation', exact: true}),
 		...(await page.getByRole('button', {name: 'copy text', exact: true}).all()),
 		allow,

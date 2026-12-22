@@ -392,3 +392,39 @@ test('A11Y-05 the 160-character preview does not split Unicode surrogate pairs',
 		`turn completed. response finished: ${character.repeat(159)}…`,
 	);
 });
+
+test('A11Y-05 the last batch of text joins an undelivered completion for this turn only', t => {
+	const f = fixture();
+	f.announcer.update({transcript: transcript(), running: true});
+	f.announcer.update({
+		transcript: transcript(),
+		running: false,
+		outcome: 'completed',
+	});
+	f.announcer.update({
+		transcript: transcript([user, answer('Final batch.')]),
+		running: false,
+		outcome: 'completed',
+	});
+	f.advance(3000);
+	t.deepEqual(f.messages, [
+		'turn started',
+		'turn completed. response finished: Final batch.',
+	]);
+});
+test('A11Y-05 a later turn cannot supply the previous completion with text', t => {
+	const f = fixture();
+	f.announcer.update({transcript: transcript(), running: true});
+	f.announcer.update({
+		transcript: transcript(),
+		running: false,
+		outcome: 'completed',
+	});
+	f.announcer.update({
+		transcript: transcript([user, user, answer('Another turn')]),
+		running: false,
+		outcome: 'completed',
+	});
+	f.advance(3000);
+	t.deepEqual(f.messages, ['turn started', 'turn completed']);
+});

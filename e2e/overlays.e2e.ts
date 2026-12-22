@@ -648,6 +648,8 @@ test('the projects dialog scrolls its list and keeps add project folder in a 102
 	const projectsApp = await launchApp();
 	try {
 		const page = await projectsApp.firstWindow();
+		// Initial standalone activation uses the same project lease as the fixture picker.
+		await expect(openProjectFolderButton(page)).toBeEnabled();
 		const picker = async (folder: string) => {
 			mkdirSync(folder);
 			await projectsApp.evaluate(({dialog}, folder) => {
@@ -659,9 +661,10 @@ test('the projects dialog scrolls its list and keeps add project folder in a 102
 		};
 		for (let index = 1; index <= 9; index++) {
 			await picker(path.join(work, `dialog-project-${index}`));
-			await page.evaluate(() =>
+			const added = await page.evaluate(() =>
 				(window as unknown as {desktop: DesktopApi}).desktop.addProject({}),
 			);
+			expect(added).toMatchObject({ok: true, value: {status: 'selected'}});
 		}
 		await page.reload();
 		await page.setViewportSize({width: 1020, height: 720});
@@ -697,6 +700,7 @@ test('the projects dialog scrolls its list and keeps add project folder in a 102
 		await picker(path.join(work, 'dialog-project-10'));
 		await add.click();
 		await expect(projects).toBeHidden();
+		await page.getByRole('button', {name: 'Show threads'}).click();
 		await expect(
 			page.locator('.project-switch-name', {hasText: 'dialog-project-10'}),
 		).toBeVisible();

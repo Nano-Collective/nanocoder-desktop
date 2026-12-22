@@ -1,5 +1,7 @@
 import * as React from 'react';
+import type {Transcript} from '@/renderer/transcript';
 import {Button} from '@/renderer/ui';
+import {type TranscriptStore, useTranscriptView} from '@/renderer/use-threads';
 import {subagentLabel} from '@/shared/subagents';
 
 export const SubagentRunCard = React.memo(function SubagentRunCard({
@@ -127,3 +129,54 @@ export const SubagentRunCard = React.memo(function SubagentRunCard({
 		</section>
 	);
 });
+
+function selectRuns({items}: Transcript) {
+	const runs = [];
+	let currentFrom = 0;
+	for (const item of items) {
+		if (item.kind === 'user') currentFrom = runs.length;
+		if (item.kind === 'subagent' || (item.kind === 'tool' && item.delegation))
+			runs.push(item);
+	}
+	return {currentFrom, runs};
+}
+
+export function SubagentPanel({
+	transcripts,
+	running,
+}: {
+	transcripts: TranscriptStore;
+	running: boolean;
+}) {
+	const {currentFrom, runs} = useTranscriptView(transcripts, selectRuns);
+	if (!runs.length)
+		return <p className="files-hint">No subagents in this thread.</p>;
+	return runs.map((item, index) => {
+		const count = {position: index + 1, total: runs.length};
+		if (item.kind === 'subagent')
+			return (
+				<SubagentRunCard
+					key={`subagent:${item.id}`}
+					{...count}
+					title={item.title}
+					task={item.description}
+					status={item.state}
+				/>
+			);
+		if (item.kind !== 'tool' || !item.delegation) return null;
+		return (
+			<SubagentRunCard
+				key={`tool:${item.id}`}
+				{...count}
+				title={item.title}
+				role={item.delegation.role}
+				task={item.delegation.task}
+				status={item.status}
+				history={item.delegation.history}
+				historyOutcome={item.historyOutcome}
+				running={running && index >= currentFrom}
+				outcome={item.turnOutcome}
+			/>
+		);
+	});
+}

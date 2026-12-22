@@ -258,7 +258,7 @@ test('direct bridge additions refresh empty recents without reload or project ac
 });
 
 test('preload refuses malformed and unknown project-list notifications without exposing Electron events', async () => {
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(
 		page.getByRole('textbox', {name: 'message', exact: true}),
 	).toBeEnabled();
@@ -301,7 +301,7 @@ test('preload refuses malformed and unknown project-list notifications without e
 			() => (window as unknown as {recentsEvents: unknown[][]}).recentsEvents,
 		),
 	).toEqual([[valid]]);
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(page.locator('.project-other')).toHaveCount(0);
 	await expect(openProjectFolderButton(page)).toHaveAttribute(
 		'data-empty',

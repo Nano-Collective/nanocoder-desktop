@@ -33,15 +33,12 @@ test('usage and settings buttons render only when their owner passes a callback 
 	t.false(render().includes('aria-label="settings"'));
 	const html = render({onOpenUsage: () => {}, onOpenSettings: () => {}});
 	t.true(html.includes('aria-label="usage and stats"'));
-	t.regex(
-		html,
-		/footer-icon-button"[^>]*><svg[^>]*lucide-chart-no-axes-column/,
-	);
+	t.regex(html, /footer-icon-button"[^>]*><svg[^>]*lucide-usage-bars/);
 	t.true(html.includes('aria-label="settings"'));
 	t.regex(html, /footer-icon-button"[^>]*><svg[^>]*lucide-settings/);
 });
 
-test('the local profile sits above usage and settings and opens its settings (DEC-59)', t => {
+test('the local profile follows usage and settings and offers profile editing (DEC-59)', t => {
 	const profile = {
 		name: 'Sam Example',
 		role: 'engineer' as const,
@@ -65,11 +62,11 @@ test('the local profile sits above usage and settings and opens its settings (DE
 	t.true(html.includes('<span class="footer-profile-name">Sam Example</span>'));
 	t.true(html.includes('<span class="footer-profile-role">engineer</span>'));
 	t.true(
-		html.indexOf('footer-profile') <
+		html.indexOf('footer-profile') >
 			html.indexOf('aria-label="usage and stats"'),
 	);
 	t.true(
-		html.indexOf('footer-profile') < html.indexOf('aria-label="settings"'),
+		html.indexOf('footer-profile') > html.indexOf('aria-label="settings"'),
 	);
 });
 

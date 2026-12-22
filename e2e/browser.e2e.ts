@@ -1404,7 +1404,7 @@ test('BRW-04 New tab keeps browser pages, history and icons independent', async 
 	await add.click();
 	await page
 		.locator('.launch-actions')
-		.getByRole('button', {name: 'Page', exact: true})
+		.getByRole('button', {name: 'Browser', exact: true})
 		.click();
 	const pages = page.locator('.workbench-tab[id^="workbench-tab-browser"]');
 	await expect(pages).toHaveCount(2);

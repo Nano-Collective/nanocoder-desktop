@@ -14,6 +14,9 @@ export function mountShellFixture() {
 			root.render(
 				createElement(AppShell, {
 					title: 'Nanocoder',
+					onTakeoverChange(narrow: boolean) {
+						container.dataset.fixtureNarrow = String(narrow);
+					},
 					statusBadges: null,
 					projectRail: createElement('button', null, 'fixture project'),
 					children: createElement(

@@ -8,6 +8,8 @@ import {
 	keyboardBindingConflict,
 	matchesKeyboardChord,
 	matchKeyboardAction,
+	sidebarShortcut,
+	sidebarShortcutAvailable,
 	validateKeyboardBinding,
 } from '@/shared/keyboard';
 
@@ -166,4 +168,33 @@ test('A11Y-01 issue 74 refuses plain typing and malformed saved chords', t => {
 			chord,
 		);
 	t.is(captureKeyboardChord({key: 'q'}, false), 'Q');
+});
+
+test('a saved workspace action can own the default sidebar shortcut', t => {
+	const bindings = {...defaultKeyboardBindings, newThread: 'Mod+B'};
+	t.true(sidebarShortcutAvailable(bindings, true));
+	t.false(sidebarShortcutAvailable(bindings, false));
+	t.is(formatKeyboardChord(sidebarShortcut(true), true), '⌃⌘B');
+	t.is(ariaKeyboardChord(sidebarShortcut(true), true), 'Control+Meta+B');
+	t.true(
+		matchesKeyboardChord(
+			sidebarShortcut(true),
+			{key: 'b', ctrlKey: true, metaKey: true},
+			true,
+		),
+	);
+	t.false(
+		matchesKeyboardChord(
+			sidebarShortcut(true),
+			{key: 'b', metaKey: true},
+			true,
+		),
+	);
+	t.is(formatKeyboardChord(sidebarShortcut(false), false), 'Ctrl+B');
+	t.true(sidebarShortcutAvailable(defaultKeyboardBindings, false));
+	t.is(validateKeyboardBinding(bindings, 'newThread', 'Mod+B'), null);
+	t.is(
+		matchKeyboardAction(bindings, {key: 'b', metaKey: true}, true),
+		'newThread',
+	);
 });
