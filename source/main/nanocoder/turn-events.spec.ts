@@ -183,6 +183,66 @@ for (const [index, {update, expected}] of updates.entries()) {
 	});
 }
 
+test('maps a tool call and its updates', t => {
+	t.deepEqual(
+		toTurnEvent({
+			sessionUpdate: 'tool_call',
+			toolCallId: 'c1',
+			title: 'execute_bash: ls',
+		}),
+		{type: 'tool', id: 'c1', title: 'execute_bash: ls', status: 'pending'},
+	);
+	t.deepEqual(
+		toTurnEvent({
+			sessionUpdate: 'tool_call',
+			toolCallId: 'c1',
+			title: 'execute_bash: ls',
+			status: 'in_progress',
+		}),
+		{type: 'tool', id: 'c1', title: 'execute_bash: ls', status: 'in_progress'},
+	);
+	t.deepEqual(
+		toTurnEvent({
+			sessionUpdate: 'tool_call_update',
+			toolCallId: 'c1',
+			status: 'completed',
+		}),
+		{type: 'tool', id: 'c1', title: undefined, status: 'completed'},
+	);
+});
+
+test('preserves replay usage duration and outcome on an empty chunk (ACP-12 CHAT-19)', t => {
+	t.deepEqual(
+		toTurnEvent(
+			{
+				sessionUpdate: 'agent_message_chunk',
+				content: {type: 'text', text: ''},
+				_meta: {
+					'nanocoder/response-usage': {
+						inputTokens: 12,
+						outputTokens: 8,
+						totalTokens: 20,
+						cost: 0.01,
+					},
+					'nanocoder/durationMs': 42,
+					'nanocoder/outcome': 'completed',
+					'nanocoder/artifacts': [{kind: 'task', path: '/fixture/task.md'}],
+				},
+			},
+			{history: true},
+		),
+		{
+			type: 'metadata',
+			metadata: {
+				usage: {inputTokens: 12, outputTokens: 8, totalTokens: 20, cost: 0.01},
+				durationMs: 42,
+				outcome: 'completed',
+				artifacts: [{kind: 'task', path: '/fixture/task.md'}],
+			},
+		},
+	);
+});
+
 test('annotates recognised in-project tool locations and keeps every refused class plain (SEC-03)', t => {
 	const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-loc-')));
 	t.teardown(() => rmSync(base, {recursive: true, force: true}));

@@ -136,6 +136,28 @@ test('SEC-05 every KILL and failure CONT probes identity again, never signalling
 	);
 });
 
+test('TERM-07 freeze-then-rediscover captures a late same-PTY job before killing its parent', async t => {
+	const root = make(10);
+	const value = fixture(root);
+	value.hooks.signal = (pid, signal) => {
+		if (pid === 10 && signal === 'SIGSTOP') value.rows.set(11, make(11, 10));
+		if (pid === 10 && signal === 'SIGKILL') {
+			const child = value.rows.get(11);
+			if (child) child.parent = 1;
+		}
+	};
+	await value.stop();
+	t.false(value.rows.has(11));
+	const childKill = value.signals.findIndex(
+		([pid, signal]) => pid === 11 && signal === 'SIGKILL',
+	);
+	const rootKill = value.signals.findIndex(
+		([pid, signal]) => pid === 10 && signal === 'SIGKILL',
+	);
+	t.true(childKill >= 0 && childKill < rootKill);
+	t.false(value.signals.some(([, signal]) => signal === 'SIGHUP'));
+});
+
 test('TERM-07 shell reaping checks start time and waits for actual disappearance', async t => {
 	const root = make(10);
 	const value = fixture(root, [{...root, state: 'Z'}]);

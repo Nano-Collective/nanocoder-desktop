@@ -1,5 +1,9 @@
 import test from 'ava';
-import {createQuitHandler, disposeDesktop} from '@/main/lifecycle';
+import {
+	createQuitHandler,
+	createWindowRequestHandler,
+	disposeDesktop,
+} from '@/main/lifecycle';
 
 function deferred() {
 	let resolve!: () => void;
@@ -8,6 +12,45 @@ function deferred() {
 	});
 	return {promise, resolve};
 }
+
+test('window requests wait for store and IPC readiness and coalesce during startup', t => {
+	const calls: string[] = [];
+	const windows = createWindowRequestHandler(() => calls.push('window'));
+	windows.request();
+	windows.request();
+	t.deepEqual(calls, []);
+	calls.push('store', 'ipc');
+	windows.ready();
+	t.deepEqual(calls, ['store', 'ipc', 'window']);
+	windows.ready();
+	t.deepEqual(calls, ['store', 'ipc', 'window']);
+});
+
+test('window requests are ignored while asynchronous quit disposal runs', async t => {
+	let requests = 0;
+	const windows = createWindowRequestHandler(() => requests++);
+	t.false(windows.stopped);
+	windows.ready();
+	const started = deferred();
+	const cleanup = deferred();
+	const quit = deferred();
+	const handler = createQuitHandler(async () => {
+		started.resolve();
+		await cleanup.promise;
+	}, quit.resolve);
+	windows.stop();
+	handler({preventDefault: () => {}});
+	await started.promise;
+	t.true(windows.stopped);
+	windows.request();
+	windows.request();
+	windows.ready();
+	t.is(requests, 1);
+	cleanup.resolve();
+	await quit.promise;
+	windows.request();
+	t.is(requests, 1);
+});
 
 test('disposal keeps the store open until supervisor and connection cleanup finish', async t => {
 	const supervisor = deferred();

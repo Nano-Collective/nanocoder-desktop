@@ -87,6 +87,94 @@ test.after.always(() => {
 	for (const dir of temps) rmSync(dir, {recursive: true, force: true});
 });
 
+symlinkTest('resolves an npm global install linked from PATH', async t => {
+	const prefix = tempDir();
+	const cli = makePackage(
+		path.join(prefix, 'lib', 'node_modules', '@nanocollective', 'nanocoder'),
+	);
+	mkdirSync(path.join(prefix, 'bin'));
+	symlinkSync(
+		'../lib/node_modules/@nanocollective/nanocoder/dist/cli.js',
+		path.join(prefix, 'bin', 'nanocoder'),
+	);
+	symlinkSync(process.execPath, path.join(prefix, 'bin', 'node'));
+
+	const result = await resolveNanocoder({
+		env: {PATH: path.join(prefix, 'bin')},
+		platform: process.platform,
+		untrustedRoots: [],
+	});
+
+	t.true(result.ok);
+	if (result.ok) {
+		t.is(result.runtime.cliPath, cli);
+		t.is(result.runtime.version, '1.32.0');
+		t.is(result.runtime.source, 'path');
+		t.is(result.runtime.nodePath, realpathSync(process.execPath));
+		t.regex(result.runtime.nodeVersion, /^v\d+\./);
+	}
+});
+
+test('follows the Windows npm .cmd wrapper without running it', async t => {
+	const prefix = tempDir();
+	const cli = makePackage(
+		path.join(prefix, 'node_modules', '@nanocollective', 'nanocoder'),
+	);
+	makeFile(
+		path.join(prefix, 'nanocoder.cmd'),
+		'@ECHO off\r\nGOTO start\r\n:start\r\n"%_prog%"  "%dp0%\\node_modules\\@nanocollective\\nanocoder\\dist\\cli.js" %*\r\n',
+	);
+	makeFile(path.join(prefix, 'node.exe'));
+
+	const result = await resolveNanocoder({
+		env: {Path: prefix},
+		platform: 'win32',
+		untrustedRoots: [],
+		readNodeVersion: v22,
+	});
+
+	t.true(result.ok);
+	if (result.ok) {
+		t.is(result.runtime.cliPath, cli);
+		t.is(result.runtime.nodePath, path.join(prefix, 'node.exe'));
+	}
+});
+
+test('refuses a nanocoder inside the project folder', async t => {
+	const project = tempDir();
+	makePackage(
+		path.join(project, 'node_modules', '@nanocollective', 'nanocoder'),
+	);
+	makeFile(
+		path.join(project, 'node_modules', '.bin', 'nanocoder'),
+		'#!/bin/sh\nexec node "$basedir/../@nanocollective/nanocoder/dist/cli.js" "$@"\n',
+	);
+
+	const result = await resolveNanocoder({
+		env: {PATH: path.join(project, 'node_modules', '.bin')},
+		platform: process.platform,
+		untrustedRoots: [project],
+		readNodeVersion: v22,
+	});
+
+	const cli = realpathSync(
+		path.join(
+			project,
+			'node_modules',
+			'@nanocollective',
+			'nanocoder',
+			'dist',
+			'cli.js',
+		),
+	);
+	t.deepEqual(result, {
+		ok: false,
+		code: 'DENIED',
+		message: `Nanocoder Desktop will not run the Nanocoder at ${cli} because it is inside this project, and a project must not supply its own agent. Install Nanocoder outside the project, or set NANOCODER_DESKTOP_CLI to a Nanocoder outside it, then open the project again.`,
+		retry: false,
+	});
+});
+
 const resolveCli = (cli: string) =>
 	resolveNanocoder({
 		env: {NANOCODER_DESKTOP_CLI: cli},
@@ -101,6 +189,21 @@ test('finds no cli for a path that does not exist', async t => {
 	t.false(result.ok);
 	if (!result.ok) t.is(result.code, 'NOT_FOUND');
 	t.is(cliFromShim(path.join(tempDir(), 'no-such-shim')), undefined);
+});
+
+test('rejects Node.js older than 22', async t => {
+	const dir = tempDir();
+	const result = await resolveNanocoder({
+		env: {
+			NANOCODER_DESKTOP_CLI: makePackage(dir),
+			NANOCODER_DESKTOP_NODE: makeFile(path.join(dir, 'node')),
+		},
+		platform: process.platform,
+		untrustedRoots: [],
+		readNodeVersion: async () => 'v20.11.0',
+	});
+	t.false(result.ok);
+	if (!result.ok) t.is(result.code, 'UNSUPPORTED');
 });
 
 test('drops relative PATH entries', t => {

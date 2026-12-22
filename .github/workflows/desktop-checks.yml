@@ -1,7 +1,8 @@
 name: Desktop Checks
 
-# Pull requests run on Linux, plus the Windows unit tests. A push to main also runs macOS, Windows and packaging
-# on all platforms, so a platform problem shows up after the merge (DEC-37). Run it by hand on a branch to get both.
+# Pull requests run every test on Linux, macOS and Windows, so a platform problem shows up before the merge. A push to
+# main runs the Linux tests again and packages on all platforms (DEC-37). Run it by hand on a branch to get both.
+# Every pull request job should finish within 7 minutes.
 
 on:
   pull_request:
@@ -44,15 +45,17 @@ jobs:
             echo "packaging=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # The Linux unit tests run in pr-checks.yml, with coverage.
+  # The Linux unit tests run in pr-checks.yml, with coverage. macOS also runs the ACP conformance tests here, because
+  # GitHub has few free macOS machines and a job of its own would wait for another one.
   unit:
     name: Unit Tests (${{ matrix.os }})
+    if: github.event_name != 'push'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["windows-latest"]' || '["macos-latest","windows-latest"]') }}
+        os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
@@ -74,6 +77,18 @@ jobs:
           pnpm rebuild electron esbuild node-pty
 
       - run: pnpm test:ava
+
+      - if: runner.os == 'macOS'
+        run: pnpm prepare:runtime
+
+      - if: runner.os == 'macOS'
+        name: Run the ACP tests against the bundled Nanocoder
+        env:
+          NANOCODER_CONFORMANCE_STRICT: '1'
+        run: |
+          NANOCODER_CLI="$(node scripts/print-bundled-cli.mjs)"
+          export NANOCODER_CLI
+          pnpm test:acp
 
   # Fails when the committed notices no longer match the packages the build bundles, or a package has a
   # licence outside scripts/notice-policy.json (REL-06). The script builds first, because the list comes from the bundler.
@@ -154,7 +169,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
@@ -242,7 +257,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 

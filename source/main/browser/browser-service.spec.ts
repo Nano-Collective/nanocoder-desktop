@@ -6,6 +6,7 @@ import {
 	type BrowserViewHooks,
 } from '@/main/browser/browser-service';
 import {BrowserTabs} from '@/main/browser/browser-tabs';
+import {browserPartition} from '@/main/browser/profile';
 import {BrowserProfiles, type ProfileData} from '@/main/browser/profiles';
 import {SiteAccess} from '@/main/browser/site-access';
 import type {BrowserBounds, BrowserEvent} from '@/shared/browser';
@@ -230,6 +231,23 @@ test('#75 SEC-12 only bounded final match metadata for the latest request is emi
 	t.is(events.length, count + 2);
 });
 
+test('BRW-01 a page loads in a view on the active project partition', async t => {
+	const f = fixture(t);
+	f.service.activate(first);
+	const snapshot = await f.service.open({
+		projectId: first,
+		url: 'http://localhost:5173/',
+	});
+	t.is(f.views.length, 1);
+	t.is(f.views[0].partition, browserPartition(first));
+	t.deepEqual(f.views[0].loads, ['http://localhost:5173/']);
+	t.is(snapshot.status, 'ready');
+	t.is(snapshot.url, 'http://localhost:5173/');
+	t.is(snapshot.origin, 'http://localhost:5173');
+	t.is(snapshot.security, 'local');
+	t.is(snapshot.projectId, first);
+});
+
 test('BRW-03 a public URL is refused until public browsing is on, and the refusal is remembered for the panel', async t => {
 	const f = fixture(t);
 	f.service.activate(first);
@@ -277,6 +295,47 @@ test('BRW-03/SEC-12 a file, script or malformed address never creates a view', a
 	t.is(f.views.length, 0);
 });
 
+test('BRW-03 a redirect or link from localhost to a public site stops and is reported while public browsing is off', async t => {
+	const f = fixture(t);
+	f.hold();
+	f.service.activate(first);
+	const pending = f.service.open({
+		projectId: first,
+		url: 'http://localhost:3000/go',
+	});
+	await Promise.resolve();
+	t.true(f.views[0].hooks.allow('http://localhost:3000/next'));
+	t.false(f.views[0].hooks.allow('https://example.com/landing'));
+	f.views[0].fail();
+	const error = await t.throwsAsync(pending);
+	t.is(code(error), 'DENIED');
+	const snapshot = f.service.get({projectId: first});
+	t.is(snapshot.status, 'failed');
+	t.like(snapshot.blocked, {
+		url: 'https://example.com/landing',
+		reason: 'public-off',
+	});
+});
+
+test('BRW-04 navigation, title and history state come from the view, not the page', async t => {
+	const f = fixture(t, {publicSites: true});
+	f.service.activate(first);
+	await f.service.open({projectId: first, url: 'http://localhost:3000/'});
+	f.views[0].hooks.navigated({
+		url: 'https://example.com/docs?x=1',
+		title: 'Docs',
+		canGoBack: true,
+		canGoForward: false,
+	});
+	const snapshot = f.service.get({projectId: first});
+	t.is(snapshot.url, 'https://example.com/docs?x=1');
+	t.is(snapshot.origin, 'https://example.com');
+	t.is(snapshot.security, 'secure');
+	t.is(snapshot.title, 'Docs');
+	t.true(snapshot.canGoBack);
+	t.false(snapshot.canGoForward);
+});
+
 test('BRW-02 back, forward, reload and stop reach the view of the active project', async t => {
 	const f = fixture(t);
 	f.service.activate(first);
@@ -284,6 +343,18 @@ test('BRW-02 back, forward, reload and stop reach the view of the active project
 	for (const action of ['back', 'forward', 'reload', 'stop'] as const)
 		f.service.navigate({projectId: first, action});
 	t.deepEqual(f.views[0].calls, ['back', 'forward', 'reload', 'stop']);
+});
+
+test('BRW-05 switching project destroys the view and the next project uses its own partition', async t => {
+	const f = fixture(t);
+	f.service.activate(first);
+	await f.service.open({projectId: first, url: 'http://localhost:3000/'});
+	f.service.activate(second);
+	t.is(f.views[0].destroyed, 1);
+	t.is(f.service.get({projectId: second}).status, 'closed');
+	await f.service.open({projectId: second, url: 'http://localhost:3000/'});
+	t.is(f.views[1].partition, browserPartition(second));
+	t.not(f.views[0].partition, f.views[1].partition);
 });
 
 test('SEC-12 after the service is closed nothing can open', async t => {
@@ -366,6 +437,45 @@ test('BRW-06 BRW-03 a download from a refused origin is cancelled before anythin
 	f.views[0].hooks.download(local.item);
 	t.is(local.state.cancelled, 0);
 	t.is(f.service.get({projectId: first}).downloads.length, 1);
+});
+
+test('BRW-08 clearing data wipes only that profile and closes the page that is using it', async t => {
+	const f = fixture(t);
+	f.service.activate(first);
+	await f.service.open({projectId: first, url: 'http://localhost:3000/'});
+	const other = await f.service.clearData({
+		projectId: first,
+		profile: 'default',
+	});
+	t.deepEqual(f.cleared, ['persist:browser-default']);
+	t.is(other.status, 'ready');
+	t.is(f.views[0].destroyed, 0);
+	const own = await f.service.clearData({projectId: first, profile: 'project'});
+	t.deepEqual(f.cleared, [
+		'persist:browser-default',
+		`persist:browser-${first}`,
+	]);
+	t.is(own.status, 'closed');
+	t.is(f.views[0].destroyed, 1);
+	t.is(
+		code(
+			await t.throwsAsync(
+				f.service.clearData({projectId: first, profile: 'nonsense'}),
+			),
+		),
+		'VALIDATION',
+	);
+	t.is(
+		code(
+			await t.throwsAsync(
+				f.service.clearData({
+					projectId: first,
+					profile: '0c7b2a54-1d6e-4f8a-9b3c-5e2d1a0f9c88',
+				}),
+			),
+		),
+		'NOT_FOUND',
+	);
 });
 
 test('BRW-08 removing a profile wipes its data, sends its projects home and closes a page that was using it', async t => {

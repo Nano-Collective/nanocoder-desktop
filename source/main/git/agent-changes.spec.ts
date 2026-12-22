@@ -114,6 +114,41 @@ const ask = (
 	mode?: AgentDiffMode,
 ) => service.diff({projectId: 'p', path, ...(mode ? {mode} : {})});
 
+test('GIT-09 agent mode compares before-image with the in-memory end-of-turn copy, not the live file', async t => {
+	const {service, liveCalls, textCalls, reads} = setup({
+		entries: [
+			entry({id: 'c2', seq: 2}),
+			entry({id: 'c1', seq: 1}),
+			entry({id: 'old', seq: 0, truncateToMessageIndex: 0}),
+		],
+		snapshot: {kind: 'text', content: 'agent end\n', bytes: 10},
+		changedSinceTurn: true,
+	});
+	const result = await ask(service);
+	t.like(result, {
+		kind: 'text',
+		path: 'a.txt',
+		added: 1,
+		changedSinceTurn: true,
+	});
+	t.deepEqual(reads, [{checkpointId: 'c1', path: 'a.txt'}]);
+	t.deepEqual(textCalls, [
+		{before: 'before\n', after: 'agent end\n', path: 'a.txt'},
+	]);
+	t.deepEqual(liveCalls, []);
+});
+
+test('GIT-09 live mode compares before-image against the live file on disk', async t => {
+	const {service, liveCalls, textCalls} = setup({
+		changedSinceTurn: true,
+	});
+	const result = await ask(service, 'a.txt', 'live');
+	t.like(result, {kind: 'text', path: 'a.txt', changedSinceTurn: true});
+	if (result.kind === 'text') t.true(result.diff.includes('+human'));
+	t.deepEqual(liveCalls, [{before: 'before\n', path: 'a.txt'}]);
+	t.deepEqual(textCalls, []);
+});
+
 test('GIT-09 a file the agent left as it was reports no change and still flags later disk edits', async t => {
 	const {service} = setup({
 		comparedText: {path: 'a.txt', staged: false, kind: 'none', reason: 'same'},

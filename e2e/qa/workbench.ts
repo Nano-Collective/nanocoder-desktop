@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-const workbenchToggle = (page: Page) =>
+export const workbenchToggle = (page: Page) =>
 	page.getByRole('button', {name: 'Toggle workbench', exact: true});
 
 export async function openWorkbenchTab(

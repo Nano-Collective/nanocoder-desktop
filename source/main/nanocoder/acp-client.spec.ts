@@ -70,10 +70,81 @@ async function waitForFakeMethod(
 	}
 }
 
+test('records the protocol version, agent version and capabilities', async t => {
+	const root = fakeProject();
+	const connection = await connect(root);
+	t.deepEqual(connection.agent, {
+		root,
+		protocolVersion: 1,
+		name: 'nanocoder',
+		version: '9.9.9',
+		capabilities: {
+			loadSession: true,
+			sessions: {close: true, delete: true, list: true, resume: true},
+			prompt: {image: false, audio: false, embeddedContext: false},
+			mcp: {http: false, sse: false},
+			perSessionModel: false,
+			startModels: false,
+			retention: null,
+		},
+	});
+	await connection.close();
+	t.deepEqual(await connection.exited, {code: 0, signal: null});
+});
+
+test("shows Nanocoder's own message when it refuses the folder", async t => {
+	const root = fakeProject('refuse');
+	const error = await failure(root, {homeDir: path.dirname(root)});
+	const folder = `~${path.sep}${path.basename(root)}`;
+	t.is(error.code, 'AGENT_UNAVAILABLE');
+	t.is(error.message, `Directory ${folder} is not trusted.`);
+	t.deepEqual(error.trust, {
+		reason: 'not-trusted',
+		summary: `Directory ${folder} is not trusted.`,
+	});
+});
+
 test('redacts secrets in the message', async t => {
 	const error = await failure(fakeProject('leak'));
 	t.is(error.message, 'ACP initialization failed: Authorization: [redacted]');
 	t.is(error.trust, undefined);
+});
+
+test('ends the connection when stdout carries anything but ACP', async t => {
+	const error = await failure(fakeProject('garbage'));
+	t.is(
+		error.message,
+		'Nanocoder wrote something other than ACP to standard output',
+	);
+});
+
+test('refuses another ACP protocol version', async t => {
+	const error = await failure(fakeProject('future'));
+	t.is(error.code, 'UNSUPPORTED');
+	t.is(
+		error.message,
+		'Nanocoder uses ACP protocol version 2; this app supports version 1',
+	);
+});
+
+test('opens a session at the project root and sets its mode before handing it out', async t => {
+	const root = fakeProject();
+	const connection = await connect(root);
+	const session = await connection.newSession('normal');
+	await connection.close();
+	t.deepEqual(session, {id: 'fake-session', mode: 'normal'});
+	const requests = fakeEvents(connection.stderr.lines()).filter(
+		event => event.method,
+	);
+	t.deepEqual(
+		requests.map(event => event.method),
+		['initialize', 'session/new', 'session/set_mode', 'session/close'],
+	);
+	t.like(requests[1].params, {cwd: root, mcpServers: []});
+	t.deepEqual(requests[2].params, {
+		sessionId: 'fake-session',
+		modeId: 'normal',
+	});
 });
 
 test('never sends a mode Nanocoder does not offer', async t => {
@@ -94,6 +165,77 @@ test('closes the session when its mode cannot be set', async t => {
 	t.is(error.message, 'Nanocoder did not set the normal mode');
 	const methods = fakeEvents(connection.stderr.lines()).map(e => e.method);
 	t.true(methods.includes('session/close'));
+});
+
+async function turn(
+	mode: string | undefined,
+	answer: string | undefined,
+	prompt = 'Run it.',
+) {
+	const asked: string[] = [];
+	const updates: string[] = [];
+	const connection = await connect(fakeProject(mode), {
+		onUpdate: update => updates.push(update.sessionUpdate),
+		onPermission: answer
+			? async request => {
+					asked.push(request.toolCall.title ?? '');
+					return {outcome: {outcome: 'selected', optionId: answer}};
+				}
+			: undefined,
+	});
+	const session = await connection.newSession('normal');
+	const result = await connection.prompt(session.id, prompt).then(
+		value => value,
+		(error: unknown) => error,
+	);
+	await connection.close();
+	return {
+		asked,
+		updates,
+		result,
+		events: fakeEvents(connection.stderr.lines()),
+	};
+}
+
+test('sends the prompt and returns how the turn ended', async t => {
+	const {asked, updates, result, events} = await turn(
+		undefined,
+		'allow',
+		'Hi there',
+	);
+	t.deepEqual(result, {stopReason: 'end_turn'});
+	t.deepEqual(asked, ['execute_bash: echo hi']);
+	t.deepEqual(updates, [
+		'current_mode_update',
+		'agent_message_chunk',
+		'tool_call',
+		'tool_call_update',
+		'agent_message_chunk',
+	]);
+	const prompt = events.find(event => event.method === 'session/prompt');
+	t.deepEqual(prompt?.params, {
+		sessionId: 'fake-session',
+		prompt: [{type: 'text', text: 'Hi there'}],
+	});
+});
+
+test('passes the answer on exactly as chosen', async t => {
+	const allow = await turn(undefined, 'allow');
+	const deny = await turn(undefined, 'deny');
+	t.deepEqual(allow.events.find(e => e.answer)?.answer, {
+		outcome: 'selected',
+		optionId: 'allow',
+	});
+	t.deepEqual(deny.events.find(e => e.answer)?.answer, {
+		outcome: 'selected',
+		optionId: 'deny',
+	});
+});
+
+test('reports a Nanocoder that stops during the turn', async t => {
+	const {result} = await turn('die-in-turn', 'allow');
+	t.true(result instanceof NanocoderFailure);
+	t.is((result as Error).message, 'Nanocoder stopped during the turn');
 });
 
 test('ACP-15 a fatal frame after startup retires even a process ignoring termination', async t => {
@@ -119,6 +261,114 @@ test('ACP-15 a fatal frame after startup retires even a process ignoring termina
 	if (process.platform !== 'win32') t.is(result?.signal, 'SIGKILL');
 });
 
+test('quitting mid-turn cancels the turn instead of waiting out the grace period', async t => {
+	const connection = await connect(fakeProject('wait-for-cancel'), {
+		shutdownGraceMs: 60_000,
+	});
+	const session = await connection.newSession('normal');
+	const result = connection.prompt(session.id, 'Run it.');
+	await waitForFakeMethod(connection, 'session/prompt');
+	await connection.close();
+	t.deepEqual(await result, {stopReason: 'cancelled'});
+	const methods = fakeEvents(connection.stderr.lines()).map(
+		event => event.method,
+	);
+	t.true(methods.includes('session/cancel'));
+});
+
+test('tells an error Nanocoder reports apart from Nanocoder stopping', async t => {
+	const root = fakeProject('prompt-error');
+	const connection = await connect(root, {homeDir: path.dirname(root)});
+	const session = await connection.newSession('normal');
+	const error = await rejection(connection.prompt(session.id, 'Hi'));
+	const stillRunning = await Promise.race([
+		connection.exited.then(() => false),
+		new Promise<boolean>(resolve => setTimeout(resolve, 200, true)),
+	]);
+	await connection.close();
+	t.true(stillRunning);
+	t.is(
+		error.message,
+		`Nanocoder could not finish the turn: Provider failed for ~${path.sep}${path.basename(root)}`,
+	);
+});
+
+test('CHAT-08 resume collects only the exact saved session, without forwarding foreign replay as live', async t => {
+	const live: string[] = [];
+	const connection = await connect(fakeProject('replay-foreign'), {
+		onUpdate: update => live.push(update.sessionUpdate),
+	});
+	t.teardown(() => connection.close());
+	const {history} = await connection.resumeSession('fake-session', 'normal');
+	t.deepEqual(
+		history.filter(event => event.type === 'user').map(event => event.text),
+		['Earlier question'],
+	);
+	// Foreign replay is never live. The only live update is the confirmation of the mode just set (nanocoder#1912).
+	t.deepEqual(live, ['current_mode_update']);
+});
+
+test('resumes a session, rebuilds it from the replay and sets its mode', async t => {
+	const root = fakeProject();
+	const live: string[] = [];
+	const connection = await connect(root, {
+		onUpdate: update => live.push(update.sessionUpdate),
+	});
+	const {session, history} = await connection.resumeSession(
+		'fake-session',
+		'normal',
+	);
+	await connection.close();
+
+	t.deepEqual(session, {id: 'fake-session', mode: 'normal'});
+	t.deepEqual(history, [
+		{type: 'user', text: 'Earlier question'},
+		{type: 'text', text: 'Earlier answer'},
+		{
+			type: 'tool',
+			id: 'old_call',
+			title: 'execute_bash: echo old',
+			status: 'completed',
+		},
+	]);
+	// Replayed updates are history, not new activity (ACP-07). The mode confirmation (nanocoder#1912) is the only live update.
+	t.deepEqual(live, ['current_mode_update']);
+	const requests = fakeEvents(connection.stderr.lines()).filter(e => e.method);
+	t.deepEqual(
+		requests.map(e => e.method),
+		['initialize', 'session/resume', 'session/set_mode', 'session/close'],
+	);
+	t.like(requests[1].params, {sessionId: 'fake-session', cwd: root});
+	t.deepEqual(requests[2].params, {
+		sessionId: 'fake-session',
+		modeId: 'normal',
+	});
+});
+
+test('explains a session Nanocoder no longer has', async t => {
+	const connection = await connect(fakeProject());
+	const error = await rejection(connection.resumeSession('gone', 'normal'));
+	await connection.close();
+	t.is(error.code, 'NOT_FOUND');
+	t.is(
+		error.message,
+		"Nanocoder no longer has this session. It was deleted, or removed by Nanocoder's retention settings.",
+	);
+	const methods = fakeEvents(connection.stderr.lines()).map(e => e.method);
+	t.false(methods.includes('session/set_mode'));
+});
+
+test('deletes a session only when Nanocoder advertises deleting', async t => {
+	const connection = await connect(fakeProject());
+	await connection.deleteSession('fake-session');
+	await connection.close();
+	t.true(
+		fakeEvents(connection.stderr.lines()).some(
+			e => e.method === 'session/delete',
+		),
+	);
+});
+
 test('describes how Nanocoder stopped', t => {
 	t.is(
 		describeExit({code: null, signal: 'SIGKILL'}),
@@ -142,6 +392,28 @@ test("picks Nanocoder's own line out of other stderr output", t => {
 		'second',
 	);
 	t.is(nanocoderMessage(['plain output']), undefined);
+});
+
+test('blocks a prompt while session/set_mode is still waiting', async t => {
+	let modeWaiting!: () => void;
+	const waiting = new Promise<void>(resolve => {
+		modeWaiting = resolve;
+	});
+	const connection = await connect(fakeProject('slow-mode'), {
+		onUpdate: () => modeWaiting(),
+	});
+	const opening = connection.newSession('normal').catch(() => undefined);
+	await waiting;
+	await t.throwsAsync(connection.prompt('fake-session', 'Must not run'), {
+		message: /until its mode is set/,
+	});
+	await connection.close();
+	await opening;
+	t.false(
+		fakeEvents(connection.stderr.lines()).some(
+			e => e.method === 'session/prompt',
+		),
+	);
 });
 
 test('never restores yolo on resume', async t => {
@@ -457,4 +729,24 @@ test('DEC-51 reports a failed model list as unavailable, not as an empty one', a
 		connection.listModels?.('broken') ?? Promise.resolve(),
 	);
 	t.is(error.code, 'AGENT_UNAVAILABLE');
+});
+
+test('DEC-51 sends the chosen provider and model with session/new and only those', async t => {
+	const connection = await connect(fakeProject('start-models'));
+	t.teardown(() => connection.close());
+	await connection.newSession('normal', {provider: 'beta', model: 'b-2'});
+	await connection.newSession('normal', {model: 'a-2'});
+	await connection.newSession('normal', {});
+	await connection.newSession('normal');
+	const created = fakeEvents(connection.stderr.lines()).filter(
+		event => event.method === 'session/new',
+	);
+	t.like(created[0].params, {
+		_meta: {'nanocoder/startWith': {provider: 'beta', model: 'b-2'}},
+	});
+	t.like(created[1].params, {
+		_meta: {'nanocoder/startWith': {model: 'a-2'}},
+	});
+	t.is((created[2].params as {_meta?: unknown})._meta, undefined);
+	t.is((created[3].params as {_meta?: unknown})._meta, undefined);
 });

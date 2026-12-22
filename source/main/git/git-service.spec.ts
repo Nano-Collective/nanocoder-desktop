@@ -80,6 +80,33 @@ async function status(f: ReturnType<typeof fixture>) {
 	return result;
 }
 
+test('GIT-01 GIT-02 status lists staged, unstaged, untracked and renamed files', async t => {
+	const f = fixture(t);
+	f.write('keep.ts', 'keep\n');
+	f.write('edit.ts', 'one\n');
+	f.write('gone.ts', 'bye\n');
+	f.write('old name.ts', 'same content here\nmore lines\nand more\n');
+	f.commit();
+	f.write('edit.ts', 'one\ntwo\n');
+	rmSync(path.join(f.root, 'gone.ts'));
+	git(f.root, 'mv', 'old name.ts', 'new name.ts');
+	f.write('staged.ts', 'new\n');
+	git(f.root, 'add', 'staged.ts');
+	f.write('untracked.ts', 'u\n');
+	const result = await status(f);
+	t.is(result.branch, 'main');
+	t.regex(result.head ?? '', /^[0-9a-f]{40}/);
+	t.regex(result.git.version, /^\d+\.\d+/);
+	const by = new Map(result.entries.map(entry => [entry.path, entry]));
+	t.is(by.get('edit.ts')?.unstaged, 'modified');
+	t.is(by.get('gone.ts')?.unstaged, 'deleted');
+	t.is(by.get('staged.ts')?.staged, 'added');
+	t.true(by.get('untracked.ts')?.untracked);
+	t.is(by.get('new name.ts')?.staged, 'renamed');
+	t.is(by.get('new name.ts')?.oldPath, 'old name.ts');
+	t.false(by.has('keep.ts'));
+});
+
 test('GIT-02 names with spaces and newlines come back exactly', async t => {
 	const f = fixture(t);
 	f.write('seed', 'x');
@@ -134,6 +161,58 @@ test('SEC-17 an untrusted, unknown or moved project never runs Git', async t => 
 	t.is(ran, 0);
 });
 
+test('GIT-03 GIT-04 the unstaged and staged diff of one file are separate and real', async t => {
+	const f = fixture(t);
+	f.write('a.ts', 'one\ntwo\nthree\n');
+	f.commit();
+	f.write('a.ts', 'one\nTWO\nthree\n');
+	git(f.root, 'add', 'a.ts');
+	f.write('a.ts', 'one\nTWO\nthree\nfour\n');
+	f.service.invalidate('project');
+	const staged = await f.service.diff('project', 'a.ts', true);
+	const unstaged = await f.service.diff('project', 'a.ts', false);
+	t.is(staged.kind, 'text');
+	t.is(unstaged.kind, 'text');
+	if (staged.kind === 'text') {
+		t.regex(staged.diff, /^diff --git a\/a\.ts b\/a\.ts/m);
+		t.regex(staged.diff, /^-two$/m);
+		t.regex(staged.diff, /^\+TWO$/m);
+		t.is(staged.added, 1);
+		t.is(staged.removed, 1);
+	}
+	if (unstaged.kind === 'text') {
+		t.regex(unstaged.diff, /^\+four$/m);
+		t.is(unstaged.added, 1);
+		t.is(unstaged.removed, 0);
+	}
+});
+
+test('GIT-04 untracked, binary, unchanged and renamed files have their own states', async t => {
+	const f = fixture(t);
+	f.write('same.ts', 'same\n');
+	f.write('image.bin', Buffer.from([0, 1, 2, 3]));
+	f.write('old.ts', 'a\nb\nc\nd\ne\nf\n');
+	f.commit();
+	f.write('fresh.ts', 'line one\nline two\n');
+	f.write('image.bin', Buffer.from([0, 9, 9, 3]));
+	git(f.root, 'mv', 'old.ts', 'renamed.ts');
+	f.service.invalidate('project');
+	const fresh = await f.service.diff('project', 'fresh.ts', false);
+	t.is(fresh.kind, 'text');
+	if (fresh.kind === 'text') {
+		t.is(fresh.added, 2);
+		t.regex(fresh.diff, /^\+\+\+ b\/fresh\.ts$/m);
+		t.regex(fresh.diff, /^@@ -0,0 \+1,2 @@$/m);
+	}
+	const binary = await f.service.diff('project', 'image.bin', false);
+	t.is(binary.kind, 'binary');
+	const none = await f.service.diff('project', 'same.ts', false);
+	t.is(none.kind, 'none');
+	const renamed = await f.service.diff('project', 'renamed.ts', true);
+	t.is(renamed.kind, 'text');
+	if (renamed.kind === 'text') t.regex(renamed.diff, /rename from old\.ts/);
+});
+
 test('SEC-04 a diff over 1 MiB reports LIMIT instead of a partial result', async t => {
 	const f = fixture(t);
 	f.write('big.txt', 'seed\n');
@@ -168,6 +247,30 @@ test('FILE-02 FILE-03 ignored paths and changed folders are marked for the tree'
 	const inside = await f.service.marks(f.project, 'build');
 	t.is(inside.get('out.js'), 'ignored');
 	t.is(inside.get('anything'), 'ignored');
+});
+
+test('GIT-12 head and the commits made between two heads are listed', async t => {
+	const f = fixture(t);
+	t.is(await f.service.head('project'), null);
+	f.write('a.ts', 'a\n');
+	f.commit('first');
+	const before = await f.service.head('project');
+	t.regex(before ?? '', /^[0-9a-f]{40}/);
+	f.write('b.ts', 'b\n');
+	f.commit('second: with | pipes');
+	f.write('c.ts', 'c\n');
+	f.commit('third');
+	const after = await f.service.head('project');
+	if (!after) throw new Error('no head');
+	const commits = await f.service.commits('project', before, after);
+	t.deepEqual(
+		commits.map(commit => commit.subject),
+		['third', 'second: with | pipes'],
+	);
+	t.is(commits[0].hash, after);
+	t.deepEqual(await f.service.commits('project', after, after), []);
+	t.deepEqual(await f.service.commits('project', before, null), []);
+	t.is((await f.service.commits('project', null, after)).length, 3);
 });
 
 test('SEC-06 GIT-11 a repository that configures fsmonitor, an external diff, text conversion or a clean filter runs none of them', async t => {
@@ -438,6 +541,25 @@ test('GIT-12 head and commit lookups that fail or return nonsense degrade to not
 		await broken.service.commits('project', null, 'b'.repeat(40)),
 		[],
 	);
+});
+
+test('GIT-09 compare shows only the lines that differ from the before-image, with project paths in the headers', async t => {
+	const f = fixture(t);
+	f.write('notes.txt', 'agent one\nuser line\n');
+	const result = await f.service.compare(
+		'project',
+		'notes.txt',
+		'user edit\nuser line\n',
+	);
+	t.is(result.kind, 'text');
+	if (result.kind !== 'text') return;
+	t.is(result.added, 1);
+	t.is(result.removed, 1);
+	t.true(result.diff.startsWith('diff --git a/notes.txt b/notes.txt\n'));
+	t.true(result.diff.includes('\n--- a/notes.txt\n+++ b/notes.txt\n'));
+	t.false(result.diff.includes('index '));
+	t.false(result.diff.includes(f.root));
+	t.true(result.diff.includes('-user edit\n+agent one\n user line\n'));
 });
 
 test('SEC-03 GIT-09 compare refuses paths that leave the project, reach .git or are linked outside', async t => {
