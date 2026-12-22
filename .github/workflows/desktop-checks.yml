@@ -1,8 +1,6 @@
 name: Desktop Checks
 
-# Pull requests run every test on Linux, macOS and Windows, so a platform problem shows up before the merge. A push to
-# main runs the Linux tests again and packages on all platforms (DEC-37). Run it by hand on a branch to get both.
-# Every pull request job should finish within 7 minutes.
+# Keep pull request jobs under seven minutes on all three platforms (DEC-37).
 
 on:
   pull_request:
@@ -45,8 +43,7 @@ jobs:
             echo "packaging=false" >> "$GITHUB_OUTPUT"
           fi
 
-  # The Linux unit tests run in pr-checks.yml, with coverage. macOS also runs the ACP conformance tests here, because
-  # GitHub has few free macOS machines and a job of its own would wait for another one.
+  # The shared PR workflow covers Linux. Bundled ACP shares the macOS runner to avoid another queue.
   unit:
     name: Unit Tests (${{ matrix.os }})
     if: github.event_name != 'push'
@@ -55,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["macos-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
@@ -69,8 +66,7 @@ jobs:
       - if: runner.os != 'Windows'
         run: pnpm install --frozen-lockfile
 
-      # The root postinstall compiles node-pty, which takes over a minute on Windows. The binary node-pty ships works
-      # in Node and Electron, and Package Smoke still compiles it.
+      # Use the Windows prebuild for tests. Package Smoke still compiles node-pty for Electron.
       - if: runner.os == 'Windows'
         run: |
           pnpm install --frozen-lockfile --ignore-scripts
@@ -110,7 +106,7 @@ jobs:
 
       - run: pnpm notices:check
 
-  # An early warning against a pinned Nanocoder main commit, after merge only.
+  # Check pinned Nanocoder main after merge or on a manual run.
   acp:
     name: ACP Integration
     if: github.event_name != 'pull_request'
@@ -209,7 +205,10 @@ jobs:
       fail-fast: false
       matrix:
         # No macOS x64: the hosted Intel runner lacks the macOS 26 SDK that native/Dictation.swift needs.
-        name: ${{ fromJSON(github.event_name == 'pull_request' && '["Linux"]' || '["Linux","macOS arm64","Windows"]') }}
+        name: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '["Linux"]' ||
+          github.event_name == 'push' && '["macOS arm64","Windows"]' ||
+          '["Linux","macOS arm64","Windows"]') }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -258,16 +257,23 @@ jobs:
 
   e2e:
     name: End to End (${{ matrix.os }}, ${{ matrix.shard }})
+    if: github.event_name != 'push'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include: >-
-          ${{ fromJSON(github.event_name == 'push' && '[{"os":"ubuntu-latest","shard":"1/1"}]' || '[
-          {"os":"ubuntu-latest","shard":"1/1"},
-          {"os":"macos-latest","shard":"1/2"}, {"os":"macos-latest","shard":"2/2"},
-          {"os":"windows-latest","shard":"1/2"}, {"os":"windows-latest","shard":"2/2"}]') }}
+        include:
+          - os: ubuntu-latest
+            shard: 1/1
+          - os: macos-latest
+            shard: 1/2
+          - os: macos-latest
+            shard: 2/2
+          - os: windows-latest
+            shard: 1/2
+          - os: windows-latest
+            shard: 2/2
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
@@ -328,12 +334,12 @@ jobs:
           mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$APPDATA" "$LOCALAPPDATA"
           if [ "$RUNNER_OS" = 'Linux' ]; then
             export XDG_CURRENT_DESKTOP=GNOME XDG_RUNTIME_DIR="$sandbox/run"
-            mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+            mkdir -m 700 "$XDG_RUNTIME_DIR"
             # Use an isolated, unlocked Secret Service for Electron across app restarts.
             xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
               printf %s "fixture-only-keyring" | gnome-keyring-daemon --components=secrets --unlock
               printf %s "fixture-probe" | timeout 15s secret-tool store --label="Nanocoder E2E probe" suite nanocoder-e2e
-              pnpm test:e2e --config .qa/e2e-ci/playwright.config.ts --shard "$SHARD"
+              pnpm test:e2e --config .qa/e2e-ci/playwright.config.ts
             '
           else
             pnpm test:e2e --config .qa/e2e-ci/playwright.config.ts --shard "$SHARD"

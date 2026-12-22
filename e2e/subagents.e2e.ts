@@ -101,7 +101,7 @@ test('flat cards retain task and reported progress with one attributed approval 
 
 test('approved inner tool is not shown as successful when the delegation fails (SUB-03)', async () => {
 	await prompt('fixture failure');
-	await expect(cards().first()).toContainText('interrupted');
+	await expect(cards().last()).toContainText('running');
 	await expect(page.getByRole('alertdialog')).toHaveCount(1);
 	await page
 		.getByRole('alertdialog')

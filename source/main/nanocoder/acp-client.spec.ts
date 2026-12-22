@@ -279,18 +279,14 @@ test('quitting mid-turn cancels the turn instead of waiting out the grace period
 test('tells an error Nanocoder reports apart from Nanocoder stopping', async t => {
 	const root = fakeProject('prompt-error');
 	const connection = await connect(root, {homeDir: path.dirname(root)});
+	t.teardown(() => connection.close());
 	const session = await connection.newSession('normal');
 	const error = await rejection(connection.prompt(session.id, 'Hi'));
-	const stillRunning = await Promise.race([
-		connection.exited.then(() => false),
-		new Promise<boolean>(resolve => setTimeout(resolve, 200, true)),
-	]);
-	await connection.close();
-	t.true(stillRunning);
 	t.is(
 		error.message,
 		`Nanocoder could not finish the turn: Provider failed for ~${path.sep}${path.basename(root)}`,
 	);
+	t.is((await connection.setMode(session.id, 'plan')).mode, 'plan');
 });
 
 test('CHAT-08 resume collects only the exact saved session, without forwarding foreign replay as live', async t => {
@@ -722,6 +718,35 @@ test('BRW-18 a Nanocoder before 1.32.0 is sent no switch and is not refused, and
 	t.true(current.browserSwitch);
 });
 
+test('DEC-51 lists models before a session exists, without opening one', async t => {
+	const root = fakeProject('start-models');
+	const connection = await connect(root);
+	t.teardown(() => connection.close());
+	t.true(connection.agent.capabilities.startModels);
+	t.deepEqual(await connection.listModels?.(), {
+		providers: ['alpha', 'beta'],
+		provider: 'alpha',
+		model: 'a-1',
+		models: ['a-1', 'a-2'],
+	});
+	t.deepEqual(await connection.listModels?.('beta'), {
+		providers: ['alpha', 'beta'],
+		provider: 'beta',
+		model: 'b-1',
+		models: ['b-1', 'b-2'],
+	});
+	await waitForFakeMethod(connection, '_nanocoder/models/list', 2);
+	const requests = fakeEvents(connection.stderr.lines()).filter(
+		event => event.method,
+	);
+	t.deepEqual(
+		requests.map(event => event.method),
+		['initialize', '_nanocoder/models/list', '_nanocoder/models/list'],
+	);
+	t.deepEqual(requests[1].params, {cwd: root});
+	t.deepEqual(requests[2].params, {cwd: root, provider: 'beta'});
+});
+
 test('DEC-51 reports a failed model list as unavailable, not as an empty one', async t => {
 	const connection = await connect(fakeProject('start-models'));
 	t.teardown(() => connection.close());
@@ -738,6 +763,7 @@ test('DEC-51 sends the chosen provider and model with session/new and only those
 	await connection.newSession('normal', {model: 'a-2'});
 	await connection.newSession('normal', {});
 	await connection.newSession('normal');
+	await waitForFakeMethod(connection, 'session/new', 4);
 	const created = fakeEvents(connection.stderr.lines()).filter(
 		event => event.method === 'session/new',
 	);

@@ -21,7 +21,7 @@ During pre-v0.1 development the suite is kept small so that checks stay fast. On
 | Unit | Pure logic: parsers, policies, state machine, canonicalisation | AVA in Node, all three platforms | Every pull request |
 | Main-process integration | Services against real files, real Git and a real SQLite file in a temporary directory | AVA, all three platforms | Every pull request |
 | ACP integration | The ACP client against a real `nanocoder --acp` with a scripted provider | AVA, all three platforms | Every pull request; Linux again after the merge |
-| End to end | The built app driven through its UI | Playwright, against a test build with the `nodeCliInspect` fuse on, all three platforms | Every pull request; Linux again after the merge |
+| End to end | The built app driven through its UI | Playwright, against a test build with the `nodeCliInspect` fuse on, all three platforms | Every pull request |
 | Shipped-build smoke | The shipped build starts, opens a project and exits, without an inspector; its fuses are set as `SEC-19` says | Script per platform | Every release candidate |
 | Packaged runtime | On a machine without Node installed the packaged app runs a turn; the sidecar's fuses are off; an inherited `NODE_OPTIONS` runs no extra script | Script per platform | Every release candidate |
 | Packaged | Installers on clean machines, real provider | Manual, then automated with a CI secret | Every release |
@@ -160,21 +160,20 @@ Behaviour only. Visual design: see [`DESIGN.md`](../DESIGN.md). The criteria nam
 
 Decided in [#10](https://github.com/Nano-Collective/nanocoder-desktop/issues/10) ([picks](https://github.com/Nano-Collective/nanocoder-desktop/issues/10#issuecomment-6412197487), [review](https://github.com/Nano-Collective/nanocoder-desktop/issues/10#issuecomment-6415011518)). The shared `pr-checks` workflow runs on Linux only, with one Node version ([source][shared-prchecks]), so these jobs live in our caller, as Nanocoder's Windows jobs do ([source][nc-prchecks]).
 
-Changed on 2026-12-22, proposed for the NC core team: a pull request runs every test on all three platforms, so a problem only macOS or Windows shows is found before the merge, and each job finishes within 7 minutes. A push to `main` runs the Linux tests again and packages on all three platforms. The trade-off is that a packaging problem only macOS or Windows shows can reach `main`; start Desktop Checks by hand on a branch that changes packaging.
+Proposed for the NC core team on 2026-12-22: run unit, bundled ACP and end-to-end tests on Linux, macOS and Windows before merging. The target is under seven minutes per pull request job, including setup but not time waiting for a runner. A push to `main` runs the two Linux ACP checks and builds the macOS and Windows installers. For packaging changes, start Desktop Checks by hand on the branch to catch installer failures before merging.
 
 | Job | On a pull request | After the merge | Contents |
 |---|---|---|---|
 | Unit and main-process tests | Linux in the shared job, with coverage; `macos-latest`, `windows-latest` | None | The AVA suite on Node 24, the version Electron embeds |
 | ACP conformance, bundled | All three; on macOS inside the unit job, because hosted Macs are scarce | Linux | Its own test pattern and script, outside `ava.files`, so the shared unit job never needs Nanocoder. Runs against the Nanocoder the installers ship |
 | ACP integration | None | Linux | The same tests against a pinned Nanocoder `main` build, built in CI and cached, as an early warning |
-| Package smoke | Linux under Xvfb, when the change touches the main process or packaging | Linux, `macos-latest` (arm64), `windows-latest` | Build an unsigned installer, launch it, check it exits cleanly. No macOS x64: the hosted Intel runner has no macOS 26 SDK, which `native/Dictation.swift` needs. Filtered by a job-level condition, never a workflow `paths:` filter, which would leave a required check pending |
-| End to end | All three, two files at once; Linux under Xvfb, macOS and Windows in two halves | Linux | Playwright against a test build with the `nodeCliInspect` fuse on. Windows uses the binary `node-pty` ships instead of compiling it |
+| Package smoke | Linux under Xvfb, when the change touches the main process, preload or packaging | `macos-latest` (arm64), `windows-latest` | Build an unsigned installer, launch it, check it exits cleanly. No macOS x64: the hosted Intel runner has no macOS 26 SDK, which `native/Dictation.swift` needs. Filtered by a job-level condition, never a workflow `paths:` filter, which would leave a required check pending |
+| End to end | All three, two files at once; Linux under Xvfb, macOS and Windows in two halves | None | Playwright against a test build with the `nodeCliInspect` fuse on. Windows uses the binary `node-pty` ships instead of compiling it |
 
 - **Required checks.** Only the six NC checks are required, as in Nanocoder. The local jobs start advisory; the unit jobs can become required once stable, which is the NC core team's call.
-- **By hand.** Starting Desktop Checks on a branch runs every job above on every platform.
+- **By hand.** Desktop Checks runs unit, bundled ACP, end-to-end and package smoke tests on all three platforms. Notices and ACP against pinned Nanocoder `main` run on Linux. The shared pull request workflow is separate.
 - **No free Mac.** GitHub cancels a macOS job when it finds no machine within 15 minutes. That is not a test failure: use "Re-run failed jobs".
 - **Actions** are pinned by commit SHA.
-- **Nanocoder on macOS.** Nanocoder's own CI never builds on macOS, so the first macOS run of the ACP job shows whether its `main` build works there and whether caching is needed.
 - **To check in phase S.4:** how long each job takes on macOS and Windows, and the flake rate over the first two weeks.
 
 ## Security tests
@@ -209,7 +208,7 @@ The browser rows above and the agent rules added in phases 3.7 to 3.10, with the
 | Pause, take control and stop end the running action and withdraw its question | `browser-service.spec.ts`, `permissions.spec.ts`, `supervisor.spec.ts`, `browser-agent.e2e.ts` | `BRW-14` |
 | Nanocoder's own `browser` tool is off by default, and a session whose echo does not name it is refused | `disabled-tools.spec.ts`, `acp-client.spec.ts`, `nanocoder-browser.acp.ts` (real Nanocoder 1.32.0), `browser-agent.e2e.ts` | `BRW-18`, `DEC-48` |
 
-Known limits, recorded rather than tested away: the plain `<input type="file">` chooser cannot be blocked (Electron has no hook), and two download tests (`BRW-06`) are skipped on Windows because the native save dialog blocks the CI run.
+Known limits: the plain `<input type="file">` chooser cannot be blocked (Electron has no hook). Windows skips the download test (`BRW-06`) because the native save dialog blocks the CI run, and the terminal process-tree test (`TERM-07`) uses a POSIX shell.
 
 ## Coverage policy
 

@@ -231,9 +231,9 @@ test('ACP-18 keyboard import remains metadata-only until an explicit same-sessio
 			await app.evaluate(({BrowserWindow}) =>
 				BrowserWindow.getAllWindows().some(window => window.isVisible()),
 			),
-		).toBe(false);
+		).toBe(process.env.NANOCODER_E2E_VISIBLE === '1');
 	} finally {
-		await test.step('close the hidden app', () => app.close(), {
+		await test.step('close the app', () => app.close(), {
 			timeout: 5_000,
 		});
 		rmSync(work, {recursive: true, force: true});
