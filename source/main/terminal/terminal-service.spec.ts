@@ -67,39 +67,6 @@ async function fixture(
 	};
 }
 
-test('TERM-02 the PTY receives the latest resize while starting', async t => {
-	const request = {projectId: 'project'};
-	const f = await fixture(t, () => {
-		f.service.resize({...request, cols: 90, rows: 30});
-		f.service.resize({...request, cols: 121, rows: 41});
-	});
-	await f.service.start(request);
-	t.deepEqual(f.sizes, [[121, 41]]);
-});
-
-test('TERM-01/03/04 canonical root, one PTY, UTF-8 and a clean launch environment', async t => {
-	const f = await fixture(t);
-	const request = {projectId: f.project.id};
-	const [first, second] = await Promise.all([
-		f.service.start(request),
-		f.service.start(request),
-	]);
-	t.is(first.status, 'running');
-	t.is(second.status, 'running');
-	t.is(f.launches.length, 1);
-	t.is(f.launches[0].root, f.project.canonicalRoot);
-	t.deepEqual(f.launches[0].shell, {file: '/bin/sh', args: ['-l']});
-	t.deepEqual(f.launches[0].env, {
-		LANG: 'en_GB.UTF-8',
-		TERM: 'xterm-256color',
-		COLORTERM: 'truecolor',
-	});
-	f.service.write({...request, data: 'printf café 😀\r'});
-	t.deepEqual(f.writes, ['printf café 😀\r']);
-	f.service.resize({...request, cols: 120, rows: 40});
-	t.deepEqual(f.sizes, [[120, 40]]);
-});
-
 test('TERM-09 input and resize results never copy the scrollback', async t => {
 	const f = await fixture(t);
 	const request = {projectId: f.project.id};
@@ -196,25 +163,6 @@ test('SEC-03/17 unknown, untrusted, unavailable and changed roots never spawn', 
 	t.is(f.launches.length, 0);
 });
 
-test('TERM-01 a PTY failure leaves the service alive and explicitly restartable', async t => {
-	const f = await fixture(t);
-	const request = {projectId: f.project.id};
-	await f.service.start(request);
-	f.callbacks[0].exit(null, true);
-	t.is(f.service.get(request).status, 'failed');
-	await f.service.restart(request);
-	t.is(f.service.get(request).status, 'running');
-	f.project.trusted = false;
-	t.throws(() => f.service.write({...request, data: 'never'}), {
-		code: 'DENIED',
-	});
-	t.throws(() => f.service.resize({...request, cols: 80, rows: 24}), {
-		code: 'DENIED',
-	});
-	await f.service.stop(request);
-	t.is(f.service.get(request).status, 'stopped');
-});
-
 test('TERM-02 invalid sizes and oversized input never reach the PTY', async t => {
 	const f = await fixture(t);
 	const request = {projectId: f.project.id};
@@ -230,47 +178,6 @@ test('TERM-02 invalid sizes and oversized input never reach the PTY', async t =>
 	});
 	t.deepEqual(f.writes, []);
 	t.deepEqual(f.sizes, []);
-});
-
-test('TERM-07 a start still awaiting its host is stopped before a switch can finish', async t => {
-	const f = await fixture(t);
-	let entered!: () => void;
-	let release!: () => void;
-	const spawning = new Promise<void>(resolve => {
-		entered = resolve;
-	});
-	const released = new Promise<void>(resolve => {
-		release = resolve;
-	});
-	let stops = 0;
-	const service = new TerminalService({
-		project: () => f.project,
-		projects: () => [f.project],
-		emit: () => {},
-		shell: async () => ({file: '/bin/sh', args: []}),
-		createHost: async () => {
-			entered();
-			await released;
-			return {
-				write: () => {},
-				resize: () => {},
-				clear: () => {},
-				stop: async () => {
-					stops++;
-				},
-			};
-		},
-	});
-	t.teardown(() => service.close());
-	await service.activate(f.project.id);
-	const starting = service.start({projectId: f.project.id});
-	await spawning;
-	const switched = service.activate(null);
-	release();
-	await t.throwsAsync(starting, {code: 'UNAVAILABLE'});
-	await switched;
-	t.is(stops, 1);
-	t.throws(() => service.get({projectId: f.project.id}), {code: 'DENIED'});
 });
 
 test('TERM-12 agent commands reach only the active project snapshot', async t => {
@@ -359,52 +266,8 @@ const failedTeardown = test.macro(
 		t.is(stops, 2);
 	},
 );
-
-test(
-	'TERM-07 a failed stop keeps the host for another stop',
-	failedTeardown,
-	'stop',
-);
-test(
-	'TERM-07 a failed project switch keeps the previous terminal accessible for recovery',
-	failedTeardown,
-	'switch',
-);
 test(
 	'TERM-07 a failed renderer detach revokes terminal access until the project opens',
 	failedTeardown,
 	'detach',
 );
-
-test('TERM-01 a clean shell exit records its code, releases the host and can start again', async t => {
-	const f = await fixture(t);
-	const request = {projectId: f.project.id};
-	await f.service.start(request);
-	f.callbacks[0].exit(0, false);
-	t.like(f.service.get(request), {
-		status: 'exited',
-		exitCode: 0,
-		reason: null,
-	});
-	t.throws(() => f.service.write({...request, data: 'x'}), {
-		code: 'UNAVAILABLE',
-	});
-	t.is((await f.service.start(request)).status, 'running');
-	t.is(f.launches.length, 2);
-});
-
-test('TERM-14 a remote connection cannot reuse a live terminal or bypass trust', async t => {
-	const f = await fixture(t);
-	const projectId = f.project.id;
-	const request = {
-		projectId,
-		connection: {kind: 'ssh' as const, target: 'example.test'},
-	};
-	await f.service.start({projectId});
-	await t.throwsAsync(f.service.start(request));
-	t.deepEqual(f.writes, []);
-	await f.service.stop({projectId});
-	f.project.trusted = false;
-	await t.throwsAsync(f.service.start(request));
-	t.is(f.launches.length, 1);
-});

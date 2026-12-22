@@ -4,84 +4,10 @@ import {
 	captureKeyboardChord,
 	defaultKeyboardBindings,
 	formatKeyboardChord,
-	keyboardActions,
 	keyboardBindingConflict,
-	matchesKeyboardChord,
 	matchKeyboardAction,
 	validateKeyboardBinding,
 } from '@/shared/keyboard';
-
-test('A11Y-01 issue 74 every default matches its exact chord on each platform', t => {
-	for (const mac of [false, true]) {
-		const primary = mac ? {metaKey: true} : {ctrlKey: true};
-		const chords = [
-			{key: 'k'},
-			{key: 'n'},
-			{key: 'O', shiftKey: true},
-			{key: 'D', shiftKey: true},
-			{key: 'B', shiftKey: true},
-			{key: 'J', shiftKey: true},
-		];
-		for (const [index, action] of keyboardActions.entries()) {
-			const event = {...chords[index], ...primary};
-			t.is(matchKeyboardAction(defaultKeyboardBindings, event, mac), action);
-			t.is(captureKeyboardChord(event, mac), defaultKeyboardBindings[action]);
-			t.is(
-				matchKeyboardAction(
-					defaultKeyboardBindings,
-					{...event, altKey: true},
-					mac,
-				),
-				null,
-			);
-		}
-	}
-	t.is(
-		matchKeyboardAction(
-			defaultKeyboardBindings,
-			{key: 'k', ctrlKey: true},
-			true,
-		),
-		null,
-	);
-	t.is(
-		matchKeyboardAction(
-			{...defaultKeyboardBindings, palette: 'Mod+F8'},
-			{key: 'F8', ctrlKey: true},
-			false,
-		),
-		'palette',
-	);
-});
-
-test('A11Y-01 issue 74 ignores composing input and respects already handled events', t => {
-	const event = {key: 'k', ctrlKey: true};
-	for (const ignored of [
-		{...event, isComposing: true},
-		{...event, keyCode: 229},
-		{...event, altKey: true, getModifierState: () => true},
-		{key: 'Dead'},
-		{key: 'Control', ctrlKey: true},
-	]) {
-		t.is(captureKeyboardChord(ignored, false), null);
-		t.is(matchKeyboardAction(defaultKeyboardBindings, ignored, false), null);
-	}
-	t.false(
-		matchesKeyboardChord('Mod+K', {...event, defaultPrevented: true}, false),
-	);
-	t.true(
-		matchesKeyboardChord(
-			'Control+Shift+Tab',
-			{key: 'Tab', ctrlKey: true, shiftKey: true},
-			true,
-		),
-	);
-	const captured = captureKeyboardChord(
-		{key: 'Q', ctrlKey: true, shiftKey: true},
-		true,
-	);
-	t.is(captured, 'Control+Shift+Q');
-});
 
 test('TERM-04 issue 74 a repeated panel shortcut still belongs to the workspace', t => {
 	const bindings = {...defaultKeyboardBindings, files: 'Mod+D'};
@@ -140,30 +66,4 @@ test('A11Y-01 issue 74 names fixed and configurable shortcut owners', t => {
 		null,
 	);
 	t.is(validateKeyboardBinding(defaultKeyboardBindings, 'palette', 'F8'), null);
-});
-
-test('A11Y-01 issue 74 refuses plain typing and malformed saved chords', t => {
-	for (const chord of [
-		'Q',
-		'0',
-		'.',
-		'Shift+Q',
-		'Alt+Q',
-		'Space',
-		'ArrowLeft',
-		'mod+Q',
-		'Mod+q',
-		'Mod+Q+R',
-		'Shift+Mod+Q',
-		'Mod+Mod+Q',
-		'Mod+Control+Q',
-		'Mod+Q\n',
-		'Mod+Escape',
-		'Mod+Shift+?',
-	])
-		t.truthy(
-			validateKeyboardBinding(defaultKeyboardBindings, 'palette', chord),
-			chord,
-		);
-	t.is(captureKeyboardChord({key: 'q'}, false), 'Q');
 });

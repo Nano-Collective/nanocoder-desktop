@@ -1,5 +1,6 @@
 import {rmSync} from 'node:fs';
 import {expect} from '@playwright/test';
+import type {DesktopApi} from '@/shared/desktop-api';
 import {openProjectFolderButton} from '../open-folder';
 import {
 	type Capture,
@@ -81,7 +82,9 @@ export const states: CaptureState[] = [
 				await expect(openProjectFolderButton(capture.page)).toBeEnabled();
 			}
 			await capture.page.evaluate(async () => {
-				const result = await window.desktop.updateUiState({
+				const result = await (
+					window as unknown as {desktop: DesktopApi}
+				).desktop.updateUiState({
 					patch: {activeProjectId: null},
 				});
 				if (!result.ok) throw new Error(result.error.message);

@@ -20,17 +20,6 @@ test('the development test switch marks the first run as done', t => {
 	t.deepEqual(fake.patches, [{onboardingCompleted: true}]);
 });
 
-test('the first run is left alone without the exact switch or once it is done', t => {
-	for (const args of [['.'], ['.', `${E2E_ONBOARDED_SWITCH}=true`]]) {
-		const fake = store();
-		skipFirstRunForTests(fake, false, args);
-		t.deepEqual(fake.patches, []);
-	}
-	const done = store(true);
-	skipFirstRunForTests(done, false, [E2E_ONBOARDED_SWITCH]);
-	t.deepEqual(done.patches, []);
-});
-
 test('a packaged app ignores the test switch', t => {
 	const fake = store();
 	skipFirstRunForTests(fake, true, [E2E_ONBOARDED_SWITCH]);

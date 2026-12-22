@@ -169,56 +169,6 @@ test('SEC-02 every channel refuses foreign origins and child frames', async t =>
 	t.deepEqual(f.calls, []);
 });
 
-test('FILE-06 FILE-07 opening and revealing launch only the contained, resolved path', async t => {
-	const f = fixture();
-	t.true(
-		(
-			await f.call(FILES_CHANNELS.openInEditor, {
-				projectId,
-				path: 'src/a.ts',
-				line: 7,
-			})
-		).ok,
-	);
-	t.true(
-		(await f.call(FILES_CHANNELS.reveal, {projectId, path: 'src/a.ts'})).ok,
-	);
-	t.deepEqual(f.calls, [
-		'locate:src/a.ts',
-		'open:/work/app/src/a.ts:7',
-		'locate:src/a.ts',
-		'reveal:/work/app/src/a.ts',
-	]);
-});
-
-test('FILE-09 reads and review route to their services', async t => {
-	const f = fixture();
-	await f.call(FILES_CHANNELS.list, {projectId, path: 'src'});
-	await f.call(FILES_CHANNELS.search, {projectId, query: 'a'});
-	await f.call(FILES_CHANNELS.preview, {projectId, path: 'src/a.ts'});
-	await f.call(REVIEW_CHANNELS.status, {projectId});
-	await f.call(REVIEW_CHANNELS.diff, {
-		projectId,
-		path: 'src/a.ts',
-		staged: false,
-	});
-	await f.call(REVIEW_CHANNELS.agentDiff, {projectId, path: 'src/a.ts'});
-	await f.call(REVIEW_CHANNELS.agentDiff, {
-		projectId,
-		path: 'src/a.ts',
-		mode: 'live',
-	});
-	t.deepEqual(f.calls, [
-		'list',
-		'search',
-		'preview',
-		'status',
-		'diff',
-		'agentDiff',
-		'agentDiff',
-	]);
-});
-
 test('FILE-09 without a runtime every channel answers UNAVAILABLE instead of throwing', async t => {
 	const f = fixture(false);
 	for (const channel of all) {

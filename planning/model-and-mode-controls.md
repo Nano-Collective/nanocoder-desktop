@@ -4,6 +4,8 @@ Phase 1.9 implements `CHAT-04`, `CHAT-10`, `CHAT-11`, `CHAT-17`, `ACP-13`
 and `ACP-14`, with the U.5 composer mounted in the running application.
 `DEC-31` remains Proposed, and implementation does not approve it.
 
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
+
 ## Shared-authority merge note
 
 The controls service takes the **same injected `createProjectOperations`

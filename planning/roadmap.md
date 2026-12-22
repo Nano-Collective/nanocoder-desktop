@@ -3,8 +3,10 @@
 Where Nanocoder Desktop is in the NC process, and the build broken into small phases with checklists, from scaffold to the first public release. No dates: no source gives one.
 
 - Status: Draft
-- Last updated: 2026-11-11
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
+
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b). Completed CI items below describe the jobs as they were when ticked; [`testing-strategy.md`](testing-strategy.md#cross-platform-ci) has the current jobs, which no longer build macOS x64.
 
 ## How to use this roadmap
 
@@ -132,7 +134,7 @@ Uses the choices decided in [#3](https://github.com/Nano-Collective/nanocoder-de
 - [x] Actions pinned by commit SHA: every `uses:` in the workflows is pinned
 - [x] `nc-review.yml` and `.github/nc-review/rubric.md` ([`nc-review.yml`](../.github/workflows/nc-review.yml), [`rubric.md`](../.github/nc-review/rubric.md))
 - [x] Changesets scaffold with `changeset pre enter alpha` and `pre.json` committed ([`pre.json`](../.changeset/pre.json))
-- [x] `release-prepare.yml`, `changeset-check.yml`, `update-badges.yml` ([`workflows`](../.github/workflows))
+- [x] `release-prepare.yml`, `changeset-check.yml` (removed on 2026-12-22, see [`repo-setup.md`](repo-setup.md#workflows)), `update-badges.yml` ([`workflows`](../.github/workflows))
 **Results we want**
 
 - [x] All six prefixed required checks report green on a test pull request: green on every pull request from [#18](https://github.com/Nano-Collective/nanocoder-desktop/pull/18) to [#21](https://github.com/Nano-Collective/nanocoder-desktop/pull/21)
@@ -241,7 +243,7 @@ Can run in parallel with G.4 and G.5. Proposed in `DEC-38`: public builds bundle
 **Build**
 
 - [x] Run Nanocoder under Electron's Node mode on all three platforms (Electron 45 embeds Node 24.22.0) ([`measure-runtime.mjs`](../scripts/measure-runtime.mjs), the ACP job on [#21](https://github.com/Nano-Collective/nanocoder-desktop/pull/21), [`technical-gate.md`](technical-gate.md#the-runtime-g6))
-- [x] Run it under a bundled Node 22 sidecar on all three platforms, with the checksum of the official download verified for each OS and architecture ([`node-sidecar.json`](../scripts/node-sidecar.json), [`runtime.spec.mjs`](../scripts/lib/runtime.spec.mjs), the ACP job on [#21](https://github.com/Nano-Collective/nanocoder-desktop/pull/21)); macOS x64 is pinned but was not run
+- [x] Run it under a bundled Node 22 sidecar on all three platforms, with the checksum of the official download verified for each OS and architecture ([`node-sidecar.json`](../scripts/node-sidecar.json), [`runtime.spec.mjs`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/scripts/lib/runtime.spec.mjs), the ACP job on [#21](https://github.com/Nano-Collective/nanocoder-desktop/pull/21)); macOS x64 is pinned but was not run
 - [ ] Record the installer size the sidecar adds, and the macOS entitlements the bundled Node needs under the hardened runtime: the unpacked and download sizes are recorded; the entitlement test was inconclusive under ad hoc signing and needs the real identity in phase 4.2
 - [ ] Run a turn on a machine without Node installed, and note what MCP servers or hooks that call `node`, `npm` or `npx` need: `initialize` works with no `node` on `PATH` on all three platforms; a full turn and the MCP and hook notes are still to do
 
@@ -328,12 +330,12 @@ acceptance. Phase 1.8 and `SUB-05` remain app-composed, not full acceptance.
 
 - [x] New thread through `session/new`, session ID stored first (`CHAT-04`) ([`threads.e2e.ts`](../e2e/threads.e2e.ts), real first-send identity before mapped content; [final local run](milestone-1-exit-checks.md#final-local-run))
 - [x] Thread list by last activity, with archive (`CHAT-03`, `CHAT-13`) ([`thread-service.spec.ts`](../source/main/threads/thread-service.spec.ts), scoped list/archive metadata; [final local run](milestone-1-exit-checks.md#final-local-run))
-- [x] Titles from `_nanocoder/sessionTitleChanged` and rename (`CHAT-12`) ([`session-titles.acp.ts`](../source/main/threads/session-titles.acp.ts), [`thread-service.spec.ts`](../source/main/threads/thread-service.spec.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
+- [x] Titles from `_nanocoder/sessionTitleChanged` and rename (`CHAT-12`) ([`session-titles.acp.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/main/threads/session-titles.acp.ts), [`thread-service.spec.ts`](../source/main/threads/thread-service.spec.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
 - [x] Remove from desktop, and delete chat history with confirmation (`CHAT-14`, `DATA-07`) ([`thread-service.spec.ts`](../source/main/threads/thread-service.spec.ts), separate confirmed history deletion and refusal paths; [final local run](milestone-1-exit-checks.md#final-local-run))
 
 **Results we want**
 
-- [ ] A crash right after `session/new` still leaves a thread that resumes: pinned Nanocoder does not save an empty session before the first prompt ([`empty-session.acp.ts`](../source/main/threads/empty-session.acp.ts)); desktop ID persistence does not fix this upstream limit.
+- [ ] A crash right after `session/new` still leaves a thread that resumes: pinned Nanocoder does not save an empty session before the first prompt ([`empty-session.acp.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/main/threads/empty-session.acp.ts)); desktop ID persistence does not fix this upstream limit.
 - [x] A rename survives a restart ([`thread-service.spec.ts`](../source/main/threads/thread-service.spec.ts), SQLite-backed service restart; [final local run](milestone-1-exit-checks.md#final-local-run))
 - [x] Removing a thread does not delete the Nanocoder session unless asked ([`thread-service.spec.ts`](../source/main/threads/thread-service.spec.ts), desktop-only removal and separately confirmed history deletion; [final local run](milestone-1-exit-checks.md#final-local-run))
 
@@ -342,15 +344,15 @@ acceptance. Phase 1.8 and `SUB-05` remain app-composed, not full acceptance.
 **Build**
 
 - [x] Projection of every `session/update` type into thread events (`CHAT-05`) ([`turn-events.spec.ts`](../source/main/nanocoder/turn-events.spec.ts), SDK update matrix and truthful unsupported-media fallback; [final local run](milestone-1-exit-checks.md#final-local-run))
-- [x] Ordered, batched events from main to renderer ([`transcript.spec.ts`](../source/renderer/transcript.spec.ts), [`streaming.e2e.ts`](../e2e/streaming.e2e.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
-- [x] Defensive parsing of vendor fields (`ACP-12`) ([`turn-metadata.spec.ts`](../source/main/nanocoder/turn-metadata.spec.ts), bounded allowlist and payload refusals; [final local run](milestone-1-exit-checks.md#final-local-run))
-- [x] Usage display and custom slash commands (`CHAT-19`, `CHAT-20`) ([`streaming.e2e.ts`](../e2e/streaming.e2e.ts), reported usage only and advertised-command draft suggestions; [final local run](milestone-1-exit-checks.md#final-local-run))
+- [x] Ordered, batched events from main to renderer ([`transcript.spec.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/renderer/transcript.spec.ts), [`streaming.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/streaming.e2e.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
+- [x] Defensive parsing of vendor fields (`ACP-12`) ([`turn-metadata.spec.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/main/nanocoder/turn-metadata.spec.ts), bounded allowlist and payload refusals; [final local run](milestone-1-exit-checks.md#final-local-run))
+- [x] Usage display and custom slash commands (`CHAT-19`, `CHAT-20`) ([`streaming.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/streaming.e2e.ts), reported usage only and advertised-command draft suggestions; [final local run](milestone-1-exit-checks.md#final-local-run))
 
 **Results we want**
 
-- [x] A long streaming turn meets `PERF-04` ([`streaming.e2e.ts`](../e2e/streaming.e2e.ts), 300 ordered updates at 104.986/s and response maxima below 100ms; [final local run](milestone-1-exit-checks.md#final-local-run), local fixture only)
-- [x] Unknown `_meta` keys are ignored without errors ([`turn-metadata.spec.ts`](../source/main/nanocoder/turn-metadata.spec.ts), [`streaming.e2e.ts`](../e2e/streaming.e2e.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
-- [x] Nanocoder's VS Code-specific `/help` text is not shown as desktop help ([`turn-events.spec.ts`](../source/main/nanocoder/turn-events.spec.ts), [`streaming.e2e.ts`](../e2e/streaming.e2e.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
+- [x] A long streaming turn meets `PERF-04` ([`streaming.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/streaming.e2e.ts), 300 ordered updates at 104.986/s and response maxima below 100ms; [final local run](milestone-1-exit-checks.md#final-local-run), local fixture only)
+- [x] Unknown `_meta` keys are ignored without errors ([`turn-metadata.spec.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/main/nanocoder/turn-metadata.spec.ts), [`streaming.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/streaming.e2e.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
+- [x] Nanocoder's VS Code-specific `/help` text is not shown as desktop help ([`turn-events.spec.ts`](../source/main/nanocoder/turn-events.spec.ts), [`streaming.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/streaming.e2e.ts); [final local run](milestone-1-exit-checks.md#final-local-run))
 
 ### Phase 1.7: approvals and cancel
 
@@ -369,15 +371,15 @@ acceptance. Phase 1.8 and `SUB-05` remain app-composed, not full acceptance.
 
 **Build**
 
-- [ ] Resume through `session/resume` with full replay (`CHAT-08`, `ACP-06`, `ACP-07`): saved-ID bounded replay and whole-app/fake-child restart are app-composed ([`durable-replay.e2e.ts`](../e2e/durable-replay.e2e.ts), [`replay-gates.e2e.ts`](../e2e/replay-gates.e2e.ts)); upstream tool results/outcomes and single real-provider whole-app context acceptance remain incomplete ([limits](durable-replay.md), [final local run](milestone-1-exit-checks.md#final-local-run)).
+- [ ] Resume through `session/resume` with full replay (`CHAT-08`, `ACP-06`, `ACP-07`): saved-ID bounded replay and whole-app/fake-child restart are app-composed ([`durable-replay.e2e.ts`](../e2e/durable-replay.e2e.ts), [`replay-gates.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/replay-gates.e2e.ts)); upstream tool results/outcomes and single real-provider whole-app context acceptance remain incomplete ([limits](durable-replay.md), [final local run](milestone-1-exit-checks.md#final-local-run)).
 - [x] View-only threads with a reason and recovery actions (`CHAT-09`, `ACP-19`) ([`supervisor-recovery.e2e.ts`](../e2e/supervisor-recovery.e2e.ts), both-theme missing/retry/new/remove keyboard checks, not full phase acceptance; [final local run](milestone-1-exit-checks.md#final-local-run))
-- [x] Session discovery and import with native exact-root matching (`ACP-18`, `DEC-34`) ([`session-import.e2e.ts`](../e2e/session-import.e2e.ts), [`session-discovery.acp.ts`](../source/main/nanocoder/session-discovery.acp.ts), explicit metadata-only import, best-effort alias omission; [final local run](milestone-1-exit-checks.md#final-local-run))
+- [x] Session discovery and import with native exact-root matching (`ACP-18`, `DEC-34`) ([`session-import.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/session-import.e2e.ts), [`session-discovery.acp.ts`](../source/main/nanocoder/session-discovery.acp.ts), explicit metadata-only import, best-effort alias omission; [final local run](milestone-1-exit-checks.md#final-local-run))
 
 **Results we want**
 
 - [ ] A thread continues with its context after the app and Nanocoder restart: whole-app/fake-child replay and separate pinned real ACP restart/context tests pass; a single whole-Electron-restart real-provider acceptance run is still absent ([final local run](milestone-1-exit-checks.md#final-local-run)).
 - [x] A thread whose session file was deleted opens view-only and says why ([`supervisor-recovery.e2e.ts`](../e2e/supervisor-recovery.e2e.ts), [`resume.acp.ts`](../source/main/nanocoder/resume.acp.ts), exact-ID missing history with no replacement new/load; [final local run](milestone-1-exit-checks.md#final-local-run))
-- [x] Exact-root CLI sessions are offered for explicit import by an already-ready connection; nested folders are intentionally excluded because they may have a separate configuration or trust scope (`DEC-34`). Listing is best-effort and may omit path aliases ([`session-import.e2e.ts`](../e2e/session-import.e2e.ts), [`session-discovery.acp.ts`](../source/main/nanocoder/session-discovery.acp.ts); [final local run](milestone-1-exit-checks.md#final-local-run)).
+- [x] Exact-root CLI sessions are offered for explicit import by an already-ready connection; nested folders are intentionally excluded because they may have a separate configuration or trust scope (`DEC-34`). Listing is best-effort and may omit path aliases ([`session-import.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/session-import.e2e.ts), [`session-discovery.acp.ts`](../source/main/nanocoder/session-discovery.acp.ts); [final local run](milestone-1-exit-checks.md#final-local-run)).
 
 ### Phase 1.9: controls and the one-root-turn rule
 
@@ -398,16 +400,16 @@ acceptance. Phase 1.8 and `SUB-05` remain app-composed, not full acceptance.
 
 **Build**
 
-- [x] Supported `agent` source shapes render flat run cards and literal title progress (`SUB-01`, `SUB-02`), with truthful missing depth/elapsed/child detail ([implementation](subagents.md), [`subagents.spec.ts`](../source/renderer/subagents.spec.ts), [`subagents.e2e.ts`](../e2e/subagents.e2e.ts))
-- [x] Subagent approvals carry bounded display attribution in the existing queue (`SUB-03`), without guessing a parent from a shared name; approved is not successful ([`permissions.spec.ts`](../source/main/nanocoder/permissions.spec.ts), [`subagents.acp.ts`](../source/main/nanocoder/subagents.acp.ts))
-- [x] Stop cancels the entire turn and says so (`SUB-04`), including all pending permissions; known interrupted/failed display outcomes remain on their cards ([`subagents.e2e.ts`](../e2e/subagents.e2e.ts))
+- [x] Supported `agent` source shapes render flat run cards and literal title progress (`SUB-01`, `SUB-02`), with truthful missing depth/elapsed/child detail ([implementation](subagents.md), [`subagents.spec.ts`](../source/renderer/subagents.spec.ts), [`subagents.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/subagents.e2e.ts))
+- [x] Subagent approvals carry bounded display attribution in the existing queue (`SUB-03`), without guessing a parent from a shared name; approved is not successful ([`permissions.spec.ts`](../source/main/nanocoder/permissions.spec.ts), [`subagents.acp.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/main/nanocoder/subagents.acp.ts))
+- [x] Stop cancels the entire turn and says so (`SUB-04`), including all pending permissions; known interrupted/failed display outcomes remain on their cards ([`subagents.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/subagents.e2e.ts))
 - [x] Informational bounds and safe tool-card fallback when child details are missing (`SUB-06`, `SUB-07`), without a fabricated tree or child action ([implementation](subagents.md))
 - [ ] `agent_run` rows per actual run (`SUB-05`): phase 1.8 composes stable main-owned live/replay identities and atomic safe run metadata commits, with a fake whole-app/child restart proof. Independent full phase 1.8/SUB-05 acceptance remains pending ([implementation and limits](subagents.md#sub-05-remains-pending), [replay and renderer gates](durable-replay.md)).
 
 **Results we want**
 
-- [x] A supported delegated task shows its reported role, task/progress and attributed approvals, without guessed parent linkage ([`subagents.e2e.ts`](../e2e/subagents.e2e.ts), pinned real ACP allow/deny/cancel in [`subagents.acp.ts`](../source/main/nanocoder/subagents.acp.ts))
-- [x] Stopping from a card ends the whole turn as Interrupted ([`subagents.e2e.ts`](../e2e/subagents.e2e.ts)); per-child stop, a true tree and `OQ-03` remain open (`SUB-08`)
+- [x] A supported delegated task shows its reported role, task/progress and attributed approvals, without guessed parent linkage ([`subagents.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/subagents.e2e.ts), pinned real ACP allow/deny/cancel in [`subagents.acp.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/main/nanocoder/subagents.acp.ts))
+- [x] Stopping from a card ends the whole turn as Interrupted ([`subagents.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/subagents.e2e.ts)); per-child stop, a true tree and `OQ-03` remain open (`SUB-08`)
 
 ### Milestone 1 exit
 
@@ -547,7 +549,7 @@ Not part of Milestone 2. It is built on Nanocoder's `_nanocoder/timeline/read` (
 
 **Results we want**
 
-- [x] In a file with earlier user edits, only the agent's changes appear in this view ([`agent-changes.acp.ts`](../source/main/git/agent-changes.acp.ts), real Nanocoder)
+- [x] In a file with earlier user edits, only the agent's changes appear in this view ([`agent-changes.acp.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/source/main/git/agent-changes.acp.ts), real Nanocoder)
 - [x] Binary and pruned snapshots fall back with a reason
 
 ### Milestone 2 exit

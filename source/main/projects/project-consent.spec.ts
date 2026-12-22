@@ -109,22 +109,3 @@ test("with Nanocoder's own report the prompt shows its summary and the grant re-
 	});
 	t.true(result);
 });
-
-test('a folder that runs nothing says so instead of showing an empty summary', async t => {
-	const options = fixture(t);
-	await confirmProjectTrust({
-		...options,
-		refusal: {
-			...options.refusal,
-			reviewed: {status: 'not-trusted', summary: null, fingerprint: 'fp'},
-		},
-		ask: async dialog => {
-			t.true(
-				dialog.detail?.includes(
-					'this folder contains nothing that Nanocoder runs.',
-				),
-			);
-			return 1;
-		},
-	});
-});

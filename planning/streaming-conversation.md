@@ -1,8 +1,10 @@
 # Streaming conversation
 
-- Last updated: 2026-11-28
+- Last updated: 2026-12-22
 
 Phase 1.6 and U.4 implement `CHAT-05`, `ACP-12`, `CHAT-19`, `CHAT-20` and `PERF-04`. `DEC-39` remains proposed.
+
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
 
 ## Update boundary
 

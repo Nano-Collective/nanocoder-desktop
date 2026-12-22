@@ -7,6 +7,8 @@ How Milestone 2 is built and where it stops. The requirements are in [`features/
 
 Everything here is read-only. The desktop never edits, stages, discards or commits (`GIT-14`, `DEC-24`).
 
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
+
 ## Paths
 
 One validator and one resolver serve the browser, attachments, the editor handoff and ACP reads (`SEC-03`).

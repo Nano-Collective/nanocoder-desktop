@@ -6,6 +6,8 @@ there is evidence for each platform. The targets in
 [`testing-strategy.md`](testing-strategy.md) remain suggestions, with no agreed
 reference machine.
 
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
+
 ## Automated local checks
 
 `e2e/milestone-exit-checks.e2e.ts` uses the shared hidden Electron launcher and

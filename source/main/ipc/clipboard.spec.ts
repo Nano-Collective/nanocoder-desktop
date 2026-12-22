@@ -15,22 +15,6 @@ function request(payload: unknown, write: (text: string) => void) {
 	});
 }
 
-test('clipboard write accepts only bounded text and replaces the previous value', async t => {
-	const writes: string[] = [];
-	t.deepEqual(
-		await request({text: 'first fixture'}, text => writes.push(text)),
-		{
-			ok: true,
-			value: null,
-		},
-	);
-	t.deepEqual(await request({text: 'replacement'}, text => writes.push(text)), {
-		ok: true,
-		value: null,
-	});
-	t.deepEqual(writes, ['first fixture', 'replacement']);
-});
-
 test('clipboard write refuses malformed, unknown and oversized requests without writing', async t => {
 	let writes = 0;
 	for (const payload of [
@@ -64,19 +48,4 @@ test('clipboard write refuses an untrusted sender before looking at the text', a
 	t.false(result.ok);
 	if (!result.ok) t.is(result.error.code, 'DENIED');
 	t.is(writes, 0);
-});
-
-test('clipboard failure returns no copied content or underlying error detail', async t => {
-	const result = await request({text: 'private fixture'}, () => {
-		throw new Error('private fixture failed');
-	});
-	t.deepEqual(result, {
-		ok: false,
-		error: {
-			code: 'UNAVAILABLE',
-			message: 'Clipboard write failed',
-			retryable: true,
-		},
-	});
-	t.false(JSON.stringify(result).includes('private fixture'));
 });

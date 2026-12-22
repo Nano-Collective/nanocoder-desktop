@@ -37,7 +37,7 @@ export function jpegHeader(
 	];
 	return new Uint8Array([0xff, 0xd8, ...app0, ...frame, 0xff, 0xd9]);
 }
-export function pngChunk(type: string, data: Uint8Array = new Uint8Array()) {
+function pngChunk(type: string, data: Uint8Array = new Uint8Array()) {
 	const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
 	const length = Buffer.alloc(4);
 	length.writeUInt32BE(data.length);

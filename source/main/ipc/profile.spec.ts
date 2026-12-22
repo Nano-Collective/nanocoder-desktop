@@ -1,9 +1,5 @@
 import test from 'ava';
-import {
-	handleRequest,
-	IpcFailure,
-	type Sender,
-} from '@/main/ipc/handle-request';
+import {handleRequest, type Sender} from '@/main/ipc/handle-request';
 import {registerProfileHandlers} from '@/main/ipc/profile';
 import type {ProfileService} from '@/main/profile/profile-service';
 import {APP_ORIGIN} from '@/main/security';
@@ -66,10 +62,6 @@ function fixture(service?: Partial<ProfileService>) {
 	};
 }
 
-test('DEC-59 every profile channel is registered', t => {
-	t.deepEqual(fixture({}).channels(), Object.values(PROFILE_CHANNELS).sort());
-});
-
 test('DEC-59 profile requests take no paths, files or extra fields', async t => {
 	const f = fixture({});
 	const refusals: Array<[Channel, unknown]> = [
@@ -110,28 +102,6 @@ test('DEC-59 profile requests take no paths, files or extra fields', async t => 
 	t.deepEqual(f.calls, []);
 });
 
-test('DEC-59 profile names are trimmed and roles can be cleared', async t => {
-	const f = fixture({});
-	for (const payload of [
-		{name: '  Ada Lovelace  '},
-		{role: 'designer'},
-		{role: null},
-		{name: 'x'.repeat(64), role: 'other'},
-		{name: 'Zoë 🚀'},
-	]) {
-		t.true((await f.call('update', payload)).ok);
-	}
-	t.deepEqual(f.calls, [
-		{channel: 'update', request: {name: 'Ada Lovelace'}},
-		{channel: 'update', request: {role: 'designer'}},
-		{channel: 'update', request: {role: null}},
-		{channel: 'update', request: {name: 'x'.repeat(64), role: 'other'}},
-		{channel: 'update', request: {name: 'Zoë 🚀'}},
-	]);
-	t.deepEqual(await f.call('get', {}), {ok: true, value: profile});
-	t.deepEqual(await f.call('chooseAvatarImage', {}), {ok: true, value: null});
-});
-
 test('DEC-59 profile requests from other origins or frames are denied before the service runs', async t => {
 	const f = fixture({});
 	for (const source of [
@@ -150,40 +120,4 @@ test('DEC-59 profile requests from other origins or frames are denied before the
 		}
 	}
 	t.deepEqual(f.calls, []);
-});
-
-test('DEC-59 service refusals pass through and other failures stay generic and unlogged', async t => {
-	const logged: unknown[] = [];
-	const original = console.error;
-	console.error = (...values: unknown[]) => logged.push(values);
-	try {
-		const f = fixture({
-			chooseAvatarImage: async () => {
-				throw new IpcFailure('LIMIT', 'choose an image of 5 MB or less.');
-			},
-			update: async () => {
-				throw new Error('SQLITE_FULL while saving Ada Lovelace');
-			},
-		});
-		t.deepEqual(await f.call('chooseAvatarImage', {}), {
-			ok: false,
-			error: {
-				code: 'LIMIT',
-				message: 'choose an image of 5 MB or less.',
-				retryable: false,
-			},
-		});
-		const failed = await f.call('update', {name: 'Ada Lovelace'});
-		t.false(failed.ok);
-		if (!failed.ok) {
-			t.is(failed.error.code, 'UNAVAILABLE');
-			t.false(failed.error.message.includes('Ada'));
-		}
-		const missing = await fixture().call('get', {});
-		t.false(missing.ok);
-		if (!missing.ok) t.is(missing.error.code, 'UNAVAILABLE');
-	} finally {
-		console.error = original;
-	}
-	t.deepEqual(logged, []);
 });

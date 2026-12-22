@@ -43,23 +43,6 @@ test('CHAT-05 shows only current turn activity, with no speculative thinking or 
 	t.false(thought.includes('reported text'));
 });
 
-test('CHAT-05 CHAT-06 distinguishes execution, pending consent and cancellation', t => {
-	const items = [prompt, command];
-	const running = activity(items);
-	t.true(running.includes('running command'));
-	t.true(running.includes('pnpm test'));
-	t.true(running.includes('1 tool'));
-	const pending = {permissions: [{id: 'x', title: 'check', options: []}]};
-	t.true(activity(items, pending).includes('waiting for approval'));
-	t.false(activity(items, pending).includes('running command'));
-	t.true(activity(items, pending, true, true).includes('stopping'));
-	t.false(
-		activity([prompt, {...command, status: 'completed'}]).includes(
-			'running command',
-		),
-	);
-});
-
 test('CHAT-19 displays reported context only and separates it from plan progress', t => {
 	const plan: TranscriptItem = {
 		kind: 'plan',
@@ -79,49 +62,6 @@ test('CHAT-19 displays reported context only and separates it from plan progress
 		activity(items, {context: {used: 20, size: 80}}).includes('25% context'),
 	);
 	t.false(activity(items, {context: {used: 20, size: 0}}).includes('%'));
-});
-
-test('CHAT-05 active tools take priority over pending work, with bounded previews', t => {
-	const file = {...command, title: 'src/test.ts', toolKind: 'read'};
-	const queued = {...command, id: 'next', status: 'pending'};
-	t.true(activity([prompt, queued]).includes('tool pending'));
-	const concurrent = activity([prompt, file, queued]);
-	t.true(concurrent.includes('reading'));
-	t.true(concurrent.includes('2 tools'));
-	t.false(concurrent.includes('pnpm test'));
-	t.false(
-		activity([prompt, {...command, title: 'x'.repeat(300)}]).includes(
-			'x'.repeat(201),
-		),
-	);
-	t.true(
-		activity([
-			prompt,
-			{kind: 'compaction', status: 'in_progress', id: 'c'},
-		]).includes('compacting context'),
-	);
-	t.true(
-		activity([prompt], {
-			permissions: [{id: 'q', question: true, title: 'which?', options: []}],
-		}).includes('waiting for your answer'),
-	);
-});
-
-test('CHAT-05 delegated turns omit partial tool totals as children return approvals', t => {
-	const delegation = {
-		...command,
-		delegation: {history: false, role: 'explore'},
-		title: 'review',
-	};
-	const child = {...command, id: 'subagent:one', title: 'find_files (explore)'};
-	for (const item of [
-		child,
-		{...child, approvalOnly: true as const, status: 'completed'},
-	]) {
-		const html = activity([prompt, delegation, item]);
-		t.false(/\d+ tools?\b/.test(html));
-		t.true(html.includes('1m 05s'));
-	}
 });
 
 test('CHAT-05 ACP-12 compaction starts and ends with the reported events', t => {

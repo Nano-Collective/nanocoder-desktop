@@ -3,7 +3,7 @@
 Prototype versus public release, bundling Nanocoder, the runtime, packaging, notices, signing and the release flow.
 
 - Status: Draft
-- Last updated: 2026-12-04
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 ## Requirements
@@ -122,7 +122,7 @@ Packager decided in [#3](https://github.com/Nano-Collective/nanocoder-desktop/is
 
 | Platform | Format | Architectures | Notes |
 |---|---|---|---|
-| macOS | `.dmg` and `.zip` | `arm64`, `x64` | `electron-updater` updates macOS from the `.zip`. Notarisation needed to open without a Gatekeeper block (`OQ-10`). The x64 build can be made on an arm64 runner; smoke-testing it needs `macos-15-intel`. |
+| macOS | `.dmg` and `.zip` | `arm64`, `x64` | `electron-updater` updates macOS from the `.zip`. Notarisation needed to open without a Gatekeeper block (`OQ-10`). The x64 build can be made on an arm64 runner; smoke-testing it needs `macos-15-intel`. Paused on 2026-12-22: that runner has no macOS 26 SDK, which `native/Dictation.swift` needs, so the build fails there. |
 | Windows | NSIS installer, or MSIX | `x64`, `arm64` later | Unsigned builds show SmartScreen warnings. |
 | Linux | AppImage, `.deb` | `x64`, `arm64` later | `node-pty` has no Linux prebuilt binary, so the Linux release job needs build tools. Unverified: which Linux formats `electron-updater` can update in place. |
 
@@ -163,7 +163,7 @@ Stable 1.0 is a deliberate `changeset pre exit` followed by `changeset version` 
 
 - **What runs.** [`release.yml`](../.github/workflows/release.yml) is local, because desktop builds are installers and the shared release workflow publishes to npm. It runs on every push to `main` and does nothing unless a release is due.
 - **When a release is due (`REL-09`).** `scripts/release.mjs check` reads `package.json`. It releases when the version is not `0.0.0` and `v<version>` has no GitHub Release. Merging the Version Packages pull request is the only normal way that happens. `0.0.0` is skipped so that merging this workflow cannot release an unversioned build. A version that is not plain semver stops the run, so it never reaches a shell.
-- **The steps.** The gate (`pnpm test:release`: everything in `pnpm test:all` except the audit) runs once on Linux. Then Linux, macOS arm64, macOS x64 and Windows each package the app, run the packaged smoke test and the installer round trip, and upload their installers. The publish job hashes every installer into `SHA256SUMS.txt` (`REL-12`), records a signed build provenance attestation for each installer with `actions/attest-build-provenance`, writes the notes from `CHANGELOG.md` and creates the release. The checksums file sits in the same release as the installers, so on its own it catches a corrupted download, not a replaced one; the attestation ties each installer to the workflow run that built it until code signing lands (phase 4.4).
+- **The steps.** The gate (`pnpm test:release`: everything in `pnpm test:all` except the audit) runs once on Linux. Then Linux, macOS arm64 and Windows each package the app (macOS x64 is paused, see [Packaging targets](#packaging-targets)), run the packaged smoke test and the installer round trip, and upload their installers. The publish job hashes every installer into `SHA256SUMS.txt` (`REL-12`), records a signed build provenance attestation for each installer with `actions/attest-build-provenance`, writes the notes from `CHANGELOG.md` and creates the release. The checksums file sits in the same release as the installers, so on its own it catches a corrupted download, not a replaced one; the attestation ties each installer to the workflow run that built it until code signing lands (phase 4.4).
 - **The audit does not gate a release.** An advisory can be published between the Version Packages merge and the release run, and the version on `main` is already bumped by then, so an audit failure there would block the release with no fix in the release itself. [`audit.yml`](../.github/workflows/audit.yml) runs `pnpm test:audit` on every push to `main`, daily and on demand, and opens or comments on one issue when it fails. Pull requests still run the audit through `pnpm test:all`, and `release.spec.mjs` checks both workflows so the audit cannot quietly return to the gate or disappear.
 - **A failed run leaves nothing half published.** The release is created as a draft with every file attached and published last. The version check treats only a published release as done, so a failed run can be re-run: it deletes the stale draft for that tag first. The tag is created when the draft is published.
 - **Notes (`REL-10`).** An alpha release is marked as a prerelease, titled "(pre-v0.1)" and opens with the pre-v0.1 notice. Every release says the installers are not signed or notarised and points to the checksums. When phase 4.4 signs the builds, that paragraph in `scripts/lib/release.mjs` changes with it.

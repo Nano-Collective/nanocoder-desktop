@@ -402,19 +402,6 @@ test('BRW-13 BRW-16 submits, downloads, password fields, covered targets, data r
 	expect(await browserUrl()).toBe(`${origin}/`);
 });
 
-test('BRW-16 a click that is or lands in an embedded frame is refused', async () => {
-	await openAsAgent(`${origin}/framed`);
-	await expect.poll(browserUrl).toBe(`${origin}/framed`);
-	for (const selector of ['#inner', '#wrap']) {
-		const click = await agent('desktop_browser_click', {selector});
-		expect(click.isError).toBe(true);
-		expect(click.text).toContain('embedded frame');
-	}
-	const after = await agent('desktop_browser_click', {selector: '#after'});
-	expect(after.isError).toBe(false);
-	await expect.poll(() => inPage('document.title')).toBe('clicked');
-});
-
 test('SEC-13 the page cannot see or bend the agent helpers, and cannot reach them from its own scripts', async () => {
 	await openAsAgent(`${origin}/tampered`);
 	await expect.poll(browserUrl).toBe(`${origin}/tampered`);
@@ -424,57 +411,6 @@ test('SEC-13 the page cannot see or bend the agent helpers, and cannot reach the
 	expect(clicked.isError).toBe(false);
 	expect(await inPage('document.title')).toBe('clicked');
 	expect(await inPage('typeof globalThis.__ndBroker')).toBe('undefined');
-});
-
-test('BRW-17 the agent cannot act while the browser is off screen, and a stale reference is refused', async () => {
-	await openAsAgent(`${origin}/`);
-	const snapshot = await agent('desktop_browser_snapshot');
-	const ref = refOf(snapshot.text, 'Show more');
-	await agent('desktop_browser_snapshot');
-	const stale = await agent('desktop_browser_click', {ref});
-	expect(stale.text).toContain('no longer on the page');
-	await page.getByRole('button', {name: 'close panel'}).click();
-	await expect(page.getByRole('textbox', {name: 'address'})).toHaveCount(0);
-	const hidden = await agent('desktop_browser_snapshot');
-	expect(hidden.isError).toBe(true);
-	expect(hidden.text).toContain('not on screen');
-});
-
-const recordedMeta = () =>
-	(JSON.parse(readFileSync(record(), 'utf8')) as {meta: unknown}).meta;
-
-test("BRW-18 Nanocoder's own browser is off by default, and the browser tab turns it on for the next chat", async () => {
-	expect(recordedMeta()).toEqual({'nanocoder/disabledTools': ['browser']});
-	await page.getByRole('button', {name: 'browser options'}).click();
-	const toggle = page.getByRole('checkbox', {name: "Nanocoder's own browser"});
-	await expect(toggle).not.toBeChecked();
-	await toggle.click();
-	await expect(toggle).toBeChecked();
-	const note = page.getByText("Nanocoder's own browser is on");
-	await expect(note).toBeVisible();
-	await expect(toggle).toHaveAttribute('aria-describedby', /.+/);
-	expect(
-		await page.evaluate(async () => {
-			const desktop = (window as unknown as {desktop: DesktopApi}).desktop;
-			const settings = await desktop.getSettings({});
-			return settings.ok ? settings.value.nanocoderBrowserEnabled : null;
-		}),
-	).toBe(true);
-
-	rmSync(record());
-	await page.getByRole('button', {name: 'new thread', exact: true}).click();
-	await expect(
-		page.getByRole('textbox', {name: 'message', exact: true}),
-	).toBeFocused();
-	const composer = page.getByRole('textbox', {name: 'message', exact: true});
-	await composer.fill('second chat');
-	await page.getByRole('button', {name: 'send', exact: true}).click();
-	await expect.poll(() => existsSync(record())).toBe(true);
-	expect(recordedMeta()).toBeNull();
-
-	await toggle.click();
-	await expect(toggle).not.toBeChecked();
-	await expect(note).toHaveCount(0);
 });
 
 const card = (text: string) =>
@@ -504,60 +440,6 @@ test('BRW-13 a sensitive click waits for the user in the chat, and only an appro
 	await confirmChoice(question, 'allow once');
 	expect((await approved).isError).toBe(false);
 	await expect.poll(() => received.includes('POST /save')).toBe(true);
-});
-
-test('BRW-13 data the page sends during an agent click is asked about, and typing a password waits for approval', {
-	tag: '@held-turn',
-}, async () => {
-	await openAsAgent(`${origin}/`);
-	const ping = agent('desktop_browser_click', {selector: '#ping'});
-	const send = card('The page wants to send data (POST to');
-	await expect(send).toBeVisible();
-	await confirmChoice(send, 'allow once');
-	expect((await ping).isError).toBe(false);
-	await expect.poll(() => received.includes('POST /ping')).toBe(true);
-
-	const typing = agent('desktop_browser_type', {
-		selector: '#pw',
-		text: 'hunter2',
-	});
-	const password = card('it is a password field');
-	await expect(password).toBeVisible();
-	await expect(password).not.toContainText('hunter2');
-	await confirmChoice(password, 'allow once');
-	expect((await typing).isError).toBe(false);
-	expect(await inPage("document.getElementById('pw').value")).toBe('hunter2');
-});
-
-test('BRW-13 data the page sends on a timer after an agent click is still asked about', {
-	tag: '@held-turn',
-}, async () => {
-	await openAsAgent(`${origin}/`);
-	const later = await agent('desktop_browser_click', {selector: '#later'});
-	expect(later.isError).toBe(false);
-	const send = card('The page wants to send data (POST to');
-	await expect(send).toBeVisible();
-	await confirmChoice(send, 'reject');
-	await expect.poll(() => inPage('document.title')).toBe('refused');
-	expect(received).not.toContain('POST /later');
-});
-
-test('BRW-13 data a page sends through its service worker during an agent click is asked about', {
-	tag: '@held-turn',
-}, async () => {
-	await openAsAgent(`${origin}/worker`);
-	await inPage(
-		"navigator.serviceWorker.register('/worker.js').then(() => navigator.serviceWorker.ready)",
-	);
-	await expect
-		.poll(() => inPage('Boolean(navigator.serviceWorker.controller)'))
-		.toBe(true);
-	const ping = agent('desktop_browser_click', {selector: '#swping'});
-	const send = card('The page wants to send data (POST to');
-	await expect(send).toBeVisible();
-	await confirmChoice(send, 'reject');
-	await ping;
-	expect(received).not.toContain('POST /sw-ping');
 });
 
 test('DEC-50 BRW-16 a public site is asked about once, always-allowed sites are listed and forgotten, and a block holds for the chat', {

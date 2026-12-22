@@ -5,7 +5,7 @@ export interface AxNode {
 }
 
 // Roles a user can operate. Each must be exposed with a name (WCAG 4.1.2, A11Y-03).
-export const INTERACTIVE_ROLES = new Set([
+const INTERACTIVE_ROLES = new Set([
 	'button',
 	'link',
 	'textbox',

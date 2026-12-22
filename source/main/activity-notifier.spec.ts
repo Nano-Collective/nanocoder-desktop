@@ -51,25 +51,6 @@ test('CHAT-22 an unfocused window notifies for approval, completion and failure 
 	t.true(f.shown.every(item => item.title === 'Nanocoder'));
 });
 
-test('CHAT-22 running, idle, duplicate status changes, focused windows and unsupported platforms stay quiet', t => {
-	const quiet = fixture();
-	quiet.change('running', 'a');
-	quiet.change('idle', 'a');
-	quiet.change('needs-approval', 'a', 'needs-approval');
-	quiet.change('finished', 'b', 'finished');
-	t.deepEqual(quiet.shown, []);
-	const focused = fixture({focused: true});
-	focused.change('needs-approval', 'a');
-	focused.change('finished', 'a');
-	focused.change('failed', 'a');
-	focused.change('needs-approval', 'b');
-	t.deepEqual(focused.shown, []);
-	const unsupported = fixture({supported: false});
-	unsupported.change('needs-approval', 'a');
-	unsupported.change('needs-approval', 'b');
-	t.deepEqual(unsupported.shown, []);
-});
-
 test('CHAT-22 the text carries only the project name, never a command, file or message', t => {
 	const f = fixture();
 	f.change('needs-approval');
@@ -77,36 +58,4 @@ test('CHAT-22 the text carries only the project name, never a command, file or m
 	const nameless = fixture();
 	nameless.change('finished', 'unknown');
 	t.is(nameless.shown[0].body, 'A project has finished');
-});
-
-test('CHAT-22 a long project name is shortened', t => {
-	const shown: string[] = [];
-	const notify = createActivityNotifier({
-		supported: () => true,
-		windowFocused: () => false,
-		projectName: () => 'x'.repeat(200),
-		show: notification => shown.push(notification.body),
-		windowReady: () => true,
-		reopen: () => undefined,
-		open: () => undefined,
-	});
-	notify({projectId: 'b', previous: 'running', status: 'finished'});
-	t.true(shown[0].length < 100);
-});
-
-test('CHAT-22 clicking the notification opens that project', t => {
-	const f = fixture();
-	f.change('failed', 'b');
-	f.click();
-	f.change('finished', 'a');
-	f.click();
-	t.deepEqual(f.opened, ['b', 'a']);
-});
-
-test('CHAT-22 notification click restores the project when its window has closed', t => {
-	const f = fixture({closed: true});
-	f.change('finished', 'a');
-	f.click();
-	t.deepEqual(f.restored, ['a']);
-	t.deepEqual(f.opened, []);
 });

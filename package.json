@@ -82,7 +82,6 @@
 			"scripts/**/*.spec.mjs"
 		],
 		"workerThreads": false,
-		"serial": true,
 		"timeout": "60s",
 		"environmentVariables": {
 			"NODE_ENV": "test"

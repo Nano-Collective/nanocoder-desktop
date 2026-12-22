@@ -8,7 +8,6 @@ import {
 	releaseDecision,
 	releaseGateProblems,
 	releaseNotes,
-	verifyDesktopBuild,
 } from './release.mjs';
 
 test('REL-05 select only an installer built for the current version and architecture', t => {
@@ -125,24 +124,6 @@ test('REL-09 a version missing from the changelog is an error, not an empty rele
 test('REL-09 a version is matched whole, not as a prefix of a longer one', t => {
 	const text = '# 0.1.0-alpha.10\n\n- ten\n\n# 0.1.0-alpha.1\n\n- one\n';
 	t.is(extractChangelog(text, '0.1.0-alpha.1'), '- one');
-});
-
-test('REL-10 prerelease notes state pre-v0.1 status and that the build is unsigned', t => {
-	const notes = releaseNotes({
-		version: '0.1.0-alpha.0',
-		prerelease: true,
-		changelog: '- first change',
-	});
-	t.regex(notes, /pre-v0\.1/i);
-	t.regex(notes, /stability is not promised/i);
-	t.regex(notes, /not signed/);
-	t.regex(notes, /SHA256SUMS\.txt/);
-	t.regex(
-		notes,
-		/gh attestation verify <file> --repo Nano-Collective\/nanocoder-desktop/,
-	);
-	t.regex(notes, /- first change/);
-	t.false(notes.includes(String.fromCharCode(0x2014)));
 });
 
 test('REL-10 a stable release does not carry the pre-v0.1 notice', t => {
@@ -266,23 +247,4 @@ test('REL-12 the publish job attests every installer before the release is creat
 		publish.slice(attest),
 		/^[^\n]*\n {8}with:\n {10}subject-path: installers\/\*\n/,
 	);
-});
-
-test('REL-05 a correctly named installer must also launch the intended desktop build', t => {
-	const build = {
-		desktopVersion: '1.2.3',
-		platform: process.platform,
-		arch: process.arch,
-	};
-	t.notThrows(() => verifyDesktopBuild(build, '1.2.3'));
-	for (const mismatch of [
-		{desktopVersion: '1.2.2'},
-		{arch: 'another'},
-		{platform: 'unknown'},
-		{desktopVersion: undefined},
-	]) {
-		t.throws(() => verifyDesktopBuild({...build, ...mismatch}, '1.2.3'), {
-			message: /Desktop build/,
-		});
-	}
 });

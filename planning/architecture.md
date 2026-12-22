@@ -3,7 +3,7 @@
 The processes, trust boundaries, IPC contract, process policy, thread state machine and key sequences of Nanocoder Desktop.
 
 - Status: Draft
-- Last updated: 2026-11-09
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 ## Scope
@@ -386,9 +386,9 @@ Each crash path has a test (phase 4.6, `ACP-17`):
 | Path | Ends in | Proved by |
 |---|---|---|
 | Nanocoder exits during a turn, a limited number of restarts succeed | Failed, then Ready after `session/resume` | `supervisor-recovery.e2e.ts`, `supervisor-recovery.spec.ts` |
-| Nanocoder keeps crashing | Failed with a reason; no further restart until the user retries, or until a later process runs ten minutes without crashing | `supervisor-recovery.e2e.ts` crash-loop limits |
+| Nanocoder keeps crashing | Failed with a reason; no further restart until the user retries, or until a later process runs ten minutes without crashing | `supervisor-recovery.spec.ts` crash-loop limits |
 | Nanocoder exits before `initialize` returns, as on a trust refusal | The reason and the trust prompt; never an automatic restart | `supervisor.spec.ts`, `trust.spec.ts` |
-| `session/resume` reports the session is gone | ViewOnly with the retention notice (`ACP-19`) | `thread-service.spec.ts`, `replay-gates.e2e.ts` |
+| `session/resume` reports the session is gone | ViewOnly with the retention notice (`ACP-19`) | `thread-resume.spec.ts` |
 | The app is killed during a turn | Interrupted on the next launch; the next prompt resumes the session | `crash-recovery.e2e.ts`, `store.spec.ts` |
 | The terminal utility process dies | The terminal is Failed, its process tree is cleaned, main stays up, restart works | `terminal.e2e.ts` (`TERM-01`) |
 | A permission request was pending when the process died | Answered as cancelled; no authority survives | `permissions.spec.ts`, `thread-service.spec.ts` |

@@ -1,10 +1,12 @@
 # Large project performance (phase 4.8)
 
 - Status: Draft
-- Last updated: 2026-11-12
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 How the desktop's file, Git and session paths behave on a large repository, how to measure them again, and the first results. The budgets are `PERF-05` to `PERF-08` in [`testing-strategy.md`](testing-strategy.md#performance-targets).
+
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
 
 ## How to measure
 

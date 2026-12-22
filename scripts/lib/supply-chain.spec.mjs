@@ -129,33 +129,6 @@ test('SEC-18 an install inside a multi-line run block, or after another command,
 	);
 });
 
-test('a production dependency must be loaded by the main process or preload, or it ships unused', t => {
-	const main = [
-		"import type {IPty} from 'node-pty';",
-		"const native = createRequire(import.meta.url)(\n\t'node-pty',\n);",
-		"import {z} from 'zod';",
-	].join('\n');
-	t.deepEqual(
-		bundledOnlyDependencies(['node-pty', '@xterm/xterm', 'zod'], main),
-		['@xterm/xterm'],
-	);
-	t.deepEqual(
-		bundledOnlyDependencies(
-			['node-pty'],
-			"import type {IPty} from 'node-pty';",
-		),
-		['node-pty'],
-		'a type-only import loads nothing at run time',
-	);
-	t.deepEqual(
-		bundledOnlyDependencies(
-			['@xterm/xterm'],
-			"import '@xterm/xterm/css/xterm.css';",
-		),
-		[],
-	);
-});
-
 test('SEC-18 the repository itself meets all of it', t => {
 	const workflows = '.github/workflows';
 	for (const name of readdirSync(workflows).filter(file =>

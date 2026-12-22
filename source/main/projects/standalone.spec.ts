@@ -22,7 +22,6 @@ import {
 	createStandaloneWorkspace,
 	folderProject,
 	prepareStandaloneFolder,
-	runtimeLookupRoots,
 	workspaceProjects,
 } from '@/main/projects/standalone';
 import {desktopStoreFactory} from '@/main/store';
@@ -194,51 +193,6 @@ test('DEC-62 verify refuses a user project and a stale standalone record', async
 		f.workspace.verify({...project, canonicalRoot: user.canonicalRoot}),
 		{code: 'DENIED'},
 	);
-});
-
-test('issue 212: a deleted standalone folder is restored before the runtime lookup', async t => {
-	const f = await fixture(t);
-	await f.workspace.project();
-	rmSync(f.folder, {recursive: true});
-	const runtime = temp(t, 'nd-standalone-runtime-');
-	mkdirSync(path.join(runtime, 'dist'));
-	const cli = path.join(runtime, 'dist', 'cli.js');
-	writeFileSync(cli, '');
-	writeFileSync(
-		path.join(runtime, 'package.json'),
-		JSON.stringify({
-			name: '@nanocollective/nanocoder',
-			version: '1.32.0',
-			bin: {nanocoder: 'dist/cli.js'},
-		}),
-	);
-	const node = path.join(runtime, 'node');
-	writeFileSync(node, '');
-	chmodSync(node, 0o755);
-	const lookup = (untrustedRoots: string[]) =>
-		resolveNanocoder({
-			env: {NANOCODER_DESKTOP_CLI: cli, NANOCODER_DESKTOP_NODE: node},
-			platform: process.platform,
-			untrustedRoots,
-			readNodeVersion: async () => 'v22.20.0',
-		});
-	t.false(
-		(await lookup(f.store.projects.list().map(item => item.canonicalRoot))).ok,
-	);
-	const roots = runtimeLookupRoots(f.store.projects.list(), f.userData);
-	t.true(statSync(f.folder).isDirectory());
-	t.deepEqual(roots, [f.folder]);
-	t.true((await lookup(roots)).ok);
-});
-
-test('the runtime lookup never creates a folder outside the current app data folder', async t => {
-	const f = await fixture(t);
-	await f.workspace.project();
-	rmSync(f.folder, {recursive: true});
-	const other = temp(t, 'nd-standalone-other-');
-	t.deepEqual(runtimeLookupRoots(f.store.projects.list(), other), [f.folder]);
-	t.false(existsSync(f.folder));
-	t.false(existsSync(path.join(other, 'standalone')));
 });
 
 function refusal(

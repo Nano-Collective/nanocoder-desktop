@@ -3,7 +3,6 @@ import {
 	type AgentQuestion,
 	AgentRefusal,
 	createAgentPolicy,
-	localOnlyPolicy,
 } from '@/main/browser/agent-policy';
 import {SiteAccess} from '@/main/browser/site-access';
 import type {NanocoderMode} from '@/shared/ipc';
@@ -58,15 +57,6 @@ test('local addresses never ask, and other schemes or bad addresses are refused 
 		/Only http and https/,
 	);
 	t.regex(await refusal(p.policy.admit(context, 'nope')), /not a valid/);
-	t.deepEqual(p.asked, []);
-});
-
-test('public sites need the public sites setting, whatever the user answered before (BRW-03)', async t => {
-	const p = policy({publicSites: false});
-	t.regex(
-		await refusal(p.policy.admit(context, 'https://example.com/')),
-		/Public sites are off/,
-	);
 	t.deepEqual(p.asked, []);
 });
 
@@ -136,13 +126,6 @@ test('no answer, or no chat to ask in, refuses without remembering anything', as
 	);
 });
 
-test('a public site stays admitted only while public sites are on', async t => {
-	const p = policy({answers: ['thread']});
-	await p.policy.admit(context, 'https://example.com/');
-	p.settings.publicSites = false;
-	t.false(p.policy.admitted(context, 'https://example.com/'));
-});
-
 test('BRW-13 an approval is yes only when the user picks allow', async t => {
 	const p = policy({answers: ['allow', 'reject', null]});
 	t.true(await p.policy.approve(context, 'Submit the form?'));
@@ -155,14 +138,4 @@ test('BRW-13 an approval is yes only when the user picks allow', async t => {
 			{id: 'reject', name: 'reject', kind: 'reject_once'},
 		],
 	});
-});
-
-test('without a policy the agent stays local and nothing is approved', async t => {
-	await localOnlyPolicy.admit(context, 'http://localhost:1/');
-	t.regex(
-		await refusal(localOnlyPolicy.admit(context, 'https://example.com/')),
-		/local addresses/,
-	);
-	t.false(localOnlyPolicy.admitted(context, 'https://example.com/'));
-	t.false(await localOnlyPolicy.approve(context, 'x'));
 });

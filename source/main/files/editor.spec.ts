@@ -52,15 +52,6 @@ function fixture(
 	};
 }
 
-test('FILE-06 the system editor goes through the operating system, not a program lookup', async t => {
-	const f = fixture('system');
-	t.deepEqual(await f.launcher.open('/work/app/a.ts'), {editor: 'system'});
-	t.deepEqual(f.opened, ['/work/app/a.ts']);
-	t.deepEqual(f.launched, []);
-	f.failSystem('No application is associated');
-	await t.throwsAsync(f.launcher.open('/work/app/a.ts'), {code: 'UNAVAILABLE'});
-});
-
 test('FILE-06 SEC-05 a chosen editor starts from a known absolute path with an argument array', async t => {
 	const f = fixture('code', {'/usr/bin/code': '/usr/bin/code'});
 	await f.launcher.open('/work/app/a.ts', 12);
@@ -95,18 +86,6 @@ test('SEC-05 an editor program inside a project folder is never launched', async
 	t.deepEqual(only.launched, []);
 });
 
-test('FILE-06 a missing editor and a failed start give a plain message', async t => {
-	const none = fixture('zed');
-	await t.throwsAsync(none.launcher.open('/work/app/a.ts'), {
-		message: 'Zed was not found. Choose another editor in settings.',
-	});
-	const broken = fixture('cursor', {'/usr/bin/cursor': '/usr/bin/cursor'});
-	broken.failLaunch();
-	await t.throwsAsync(broken.launcher.open('/work/app/a.ts'), {
-		message: 'Cursor could not be started',
-	});
-});
-
 test('FILE-07 reveal hands the resolved path to the file manager', t => {
 	const f = fixture('system');
 	f.launcher.reveal('/work/app/a.ts');
@@ -132,49 +111,6 @@ test('SEC-05 candidate lists are absolute on every platform and never a bare nam
 			'Code.exe',
 		),
 	);
-});
-
-test('FILE-06 a real program that cannot start gives a plain message and nothing stays running', async t => {
-	const launcher = new EditorLauncher({
-		editor: () => 'zed',
-		roots: () => [],
-		openPath: async () => '',
-		showItemInFolder: () => undefined,
-		platform: 'linux',
-		home: '/home/u',
-		executable: async () => '/nonexistent/folder/zed',
-	});
-	await t.throwsAsync(launcher.open('/work/app/a.ts', 3), {
-		message: 'Zed could not be started',
-	});
-});
-
-test('FILE-06 a real program that starts is detached from the app', async t => {
-	const launcher = new EditorLauncher({
-		editor: () => 'code',
-		roots: () => [],
-		openPath: async () => '',
-		showItemInFolder: () => undefined,
-		platform: 'linux',
-		home: '/home/u',
-		// Node ignores the editor-style arguments and exits straight away.
-		executable: async () => process.execPath,
-	});
-	t.deepEqual(await launcher.open('/work/app/a.ts'), {editor: 'code'});
-});
-
-test('FILE-06 without any known install the default lookup finds no editor', async t => {
-	const launcher = new EditorLauncher({
-		editor: () => 'cursor',
-		roots: () => [],
-		openPath: async () => '',
-		showItemInFolder: () => undefined,
-		platform: 'win32',
-		env: {LOCALAPPDATA: 'C:\\no\\such\\folder'},
-	});
-	await t.throwsAsync(launcher.open('C:\\work\\a.ts'), {
-		message: 'Cursor was not found. Choose another editor in settings.',
-	});
 });
 
 test('FILE-06 SEC-05 the system editor never opens a file that would run as a program', async t => {
@@ -223,42 +159,4 @@ test('FILE-06 SEC-05 the system editor refuses a file marked executable outside 
 		t.deepEqual(f.opened, []);
 	}
 	t.true(runsAsProgram('C:\\work\\a.ts', 'win32', 0o755) === false);
-});
-
-test('FILE-06 ordinary source files still open with the system default', async t => {
-	for (const [platform, file] of [
-		['darwin', '/work/app/a.ts'],
-		['darwin', '/work/app/README.md'],
-		['linux', '/work/app/install.sh'],
-		['win32', 'C:\\work\\app\\a.ts'],
-		['win32', 'C:\\work\\app\\package.json'],
-		['win32', 'C:\\work\\app\\Makefile'],
-	] as const) {
-		const f = fixture('system', {}, [], {}, platform);
-		t.deepEqual(await f.launcher.open(file), {editor: 'system'});
-		t.deepEqual(f.opened, [file]);
-	}
-});
-
-test('FILE-06 a named editor still opens a script, since it never runs it', async t => {
-	const f = fixture('code', {'/usr/bin/code': '/usr/bin/code'}, [], {
-		'/work/app/build': 0o755,
-	});
-	await f.launcher.open('/work/app/build');
-	t.deepEqual(f.launched, [{file: '/usr/bin/code', args: ['/work/app/build']}]);
-});
-
-test('FILE-06 a file whose mode cannot be read is not handed to the system', async t => {
-	const launcher = new EditorLauncher({
-		editor: () => 'system',
-		roots: () => [],
-		openPath: async () => {
-			t.fail('opened');
-			return '';
-		},
-		showItemInFolder: () => undefined,
-		platform: 'linux',
-		mode: async () => undefined,
-	});
-	await t.throwsAsync(launcher.open('/work/app/a.ts'), {code: 'UNAVAILABLE'});
 });

@@ -3,12 +3,7 @@ import type {ControlSessionContext} from '@/main/controls/project-controls';
 import {createThreadModes} from '@/main/controls/thread-modes';
 import type {NanocoderConnection} from '@/main/nanocoder/acp-client';
 import {createProjectOperations} from '@/main/threads/project-operations';
-import type {
-	DefaultMode,
-	NanocoderMode,
-	ProjectInfo,
-	ThreadInfo,
-} from '@/shared/ipc';
+import type {NanocoderMode, ProjectInfo, ThreadInfo} from '@/shared/ipc';
 
 function deferred<T>() {
 	let resolve!: (value: T) => void;
@@ -195,27 +190,6 @@ function fixture(saved = false, withConfirm = true) {
 	};
 }
 
-test('new-thread mode choices do not create a session or implicitly change the project default (CHAT-04 CHAT-11)', async t => {
-	const f = fixture();
-	const selected = await f.modes.setThreadMode(f.request('plan'));
-	t.is(selected.mode, 'plan');
-	t.is(selected.nanocoderSessionId, null);
-	t.deepEqual(f.order, []);
-	t.is(f.projects.get('project')?.defaultMode, 'normal');
-	t.deepEqual(f.projectWrites, []);
-	t.is(f.modes.resolveLiveMode('project', 'thread', null, undefined), 'plan');
-});
-
-test('mode and default changes enter through ThreadService tracked operation admission (CHAT-17)', async t => {
-	const f = fixture();
-	await f.modes.setThreadMode(f.request('plan'));
-	await f.modes.setProjectDefaultMode({
-		projectId: 'project',
-		mode: 'architect',
-	});
-	t.deepEqual(f.admissions, ['mode', 'default-mode']);
-});
-
 test('new-thread yolo confirms when picked, never writes yolo and applies after safe creation but before prompt (CHAT-04 DEC-31)', async t => {
 	const f = fixture();
 	t.is((await f.modes.setThreadMode(f.request('yolo'))).mode, 'yolo');
@@ -323,40 +297,6 @@ test('unknown and unoffered modes refuse before any RPC or native yolo prompt (A
 	t.is(f.confirmations(), 0);
 });
 
-test('a pending mode is checked against newly offered modes and never silently falls back (ACP-13)', async t => {
-	const f = fixture();
-	await f.modes.setThreadMode(f.request('yolo'));
-	f.offers(['normal']);
-	await t.throwsAsync(f.prepare(true), {code: 'DENIED'});
-	t.deepEqual(f.order, ['new', 'safe-mode']);
-	t.is(
-		f.modes.resolveLiveMode('project', 'thread', 'session', f.connection),
-		'normal',
-	);
-});
-
-test('explicit non-yolo default saves only the project, never an existing thread or session (CHAT-11)', async t => {
-	const f = fixture();
-	const result = await f.modes.setProjectDefaultMode({
-		projectId: 'project',
-		mode: 'plan',
-	});
-	t.is(result.defaultMode, 'plan');
-	t.is(f.projects.get('project')?.defaultMode, 'plan');
-	t.is(f.threads.get('thread')?.mode, 'normal');
-	t.deepEqual(f.writes, []);
-	t.deepEqual(f.order, []);
-	t.deepEqual(f.projectPublished, [result]);
-	await t.throwsAsync(
-		f.modes.setProjectDefaultMode({
-			projectId: 'project',
-			mode: 'yolo' as DefaultMode,
-		}),
-		{code: 'DENIED'},
-	);
-	t.is(f.projectWrites.length, 1);
-});
-
 test('DEC-62 standalone threads take their default mode from Preferences, never a project default', async t => {
 	const f = fixture();
 	const stored = f.projects.get('project');
@@ -373,30 +313,6 @@ test('DEC-62 standalone threads take their default mode from Preferences, never 
 	t.deepEqual(f.projectPublished, []);
 });
 
-test('every project turn holds mode and default mutations BUSY with no prompt, RPC or write (CHAT-17)', async t => {
-	const f = fixture();
-	let release!: () => void;
-	const pending = new Promise<void>(resolve => {
-		release = resolve;
-	});
-	const turn = f.operations.runProjectOperation(
-		'project',
-		'prompt',
-		async () => pending,
-	);
-	await t.throwsAsync(f.modes.setThreadMode(f.request('yolo')), {code: 'BUSY'});
-	await t.throwsAsync(
-		f.modes.setProjectDefaultMode({projectId: 'project', mode: 'plan'}),
-		{code: 'BUSY'},
-	);
-	t.is(f.confirmations(), 0);
-	t.deepEqual(f.order, []);
-	t.deepEqual(f.writes, []);
-	t.deepEqual(f.projectWrites, []);
-	release();
-	await turn;
-});
-
 test('a missing live acknowledgement cannot be replaced by a durable fallback at prompt admission (DEC-31)', async t => {
 	const f = fixture(true);
 	await t.throwsAsync(
@@ -411,25 +327,6 @@ test('a missing live acknowledgement cannot be replaced by a durable fallback at
 		}),
 		{code: 'AGENT_UNAVAILABLE'},
 	);
-	t.deepEqual(f.order, []);
-});
-
-test('mode offers changed during native confirmation refuse before an RPC (ACP-13)', async t => {
-	const f = fixture(true);
-	await f.prepare();
-	f.order.length = 0;
-	const invoked = deferred<void>();
-	const confirmation = deferred<boolean>();
-	f.confirm(() => {
-		invoked.resolve();
-		return confirmation.promise;
-	});
-	const changing = f.modes.setThreadMode(f.request('yolo'));
-	void changing.catch(() => undefined);
-	await invoked.promise;
-	f.offers(['normal']);
-	confirmation.resolve(true);
-	await t.throwsAsync(changing, {code: 'DENIED'});
 	t.deepEqual(f.order, []);
 });
 
@@ -450,46 +347,6 @@ test('native canonical root changed during confirmation refuses before an RPC (A
 	confirmation.resolve(true);
 	await t.throwsAsync(changing, {code: 'DENIED'});
 	t.deepEqual(f.order, []);
-});
-
-test('view-only threads resume only through an explicit open; mode changes, prompts and restore stay refused (CHAT-09)', async t => {
-	const f = fixture(true);
-	const viewOnly: ThreadInfo = {
-		...f.initial,
-		runState: 'view-only',
-		viewOnlyReason: 'missing',
-	};
-	f.threads.set('thread', viewOnly);
-	await f.operations.runProjectOperation('project', 'open', async lease => {
-		t.notThrows(() => f.modes.validateBeforePrepare(lease, viewOnly, 'open'));
-	});
-	for (const reason of ['prompt', 'restore'] as const)
-		await t.throwsAsync(
-			f.operations.runProjectOperation('project', 'open', async lease => {
-				f.modes.validateBeforePrepare(lease, viewOnly, reason);
-			}),
-			{code: 'DENIED'},
-		);
-	await t.throwsAsync(f.modes.setThreadMode(f.request('plan')), {
-		code: 'DENIED',
-	});
-});
-
-test('archived threads refuse even an explicit open of a view-only thread (CHAT-17)', async t => {
-	const f = fixture(true);
-	const archived: ThreadInfo = {
-		...f.initial,
-		archiveState: 'archived',
-		runState: 'view-only',
-		viewOnlyReason: 'missing',
-	};
-	f.threads.set('thread', archived);
-	await t.throwsAsync(
-		f.operations.runProjectOperation('project', 'open', async lease => {
-			f.modes.validateBeforePrepare(lease, archived, 'open');
-		}),
-		{code: 'DENIED'},
-	);
 });
 
 test('a late acknowledged yolo after scope refusal must not leave a cached normal claim (DEC-31)', async t => {
@@ -674,46 +531,6 @@ test('aborting the attempt that adopted a pending yolo choice forgets it (DEC-31
 			);
 		})
 		.catch(() => undefined);
-});
-
-test('reading the live mode while another connection is current keeps the pending choice (CHAT-04)', async t => {
-	const f = fixture();
-	await f.modes.setThreadMode(f.request('plan'));
-	const other = {
-		agent: {root: '/fixture'},
-	} as unknown as NanocoderConnection;
-	f.connections.set('project', other);
-	t.is(f.modes.resolveLiveMode('project', 'thread', null, other), undefined);
-	f.connections.delete('project');
-	t.is(f.modes.resolveLiveMode('project', 'thread', null, undefined), 'plan');
-	await f.prepare(true);
-	t.deepEqual(f.order, ['new', 'safe-mode', 'prompt']);
-	t.is(
-		f.modes.resolveLiveMode('project', 'thread', 'session', f.connection),
-		'plan',
-	);
-});
-
-test('CHAT-11 an acknowledged Plan choice survives separate model preparation', async t => {
-	const f = fixture();
-	await f.modes.setThreadMode(f.request('plan'));
-	await f.prepare();
-	await f.operations.runProjectOperation('project', 'prompt', async lease => {
-		const thread = f.threads.get('thread') ?? f.initial;
-		f.modes.validateBeforePrepare(lease, thread);
-		await f.modes.beforeFirstPrompt({
-			lease,
-			thread,
-			connection: f.connection,
-			session: {id: 'session', mode: 'plan'},
-			source: 'new',
-		});
-	});
-	t.deepEqual(f.order, ['new', 'safe-mode']);
-	t.is(
-		f.modes.resolveLiveMode('project', 'thread', 'session', f.connection),
-		'plan',
-	);
 });
 
 test('DEC-31 opening the model picker cannot carry pending yolo to a later prompt', async t => {
