@@ -18,7 +18,9 @@ function fixture(t: {teardown(fn: () => void): void}) {
 	);
 	const root = path.join(base, 'repo');
 	mkdirSync(root, {recursive: true});
-	t.teardown(() => rmSync(base, {recursive: true, force: true}));
+	t.teardown(() =>
+		rmSync(base, {recursive: true, force: true, maxRetries: 10}),
+	);
 	const project: ProjectInfo = {
 		id: 'p',
 		canonicalRoot: root,

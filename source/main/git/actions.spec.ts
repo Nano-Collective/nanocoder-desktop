@@ -71,7 +71,9 @@ function fixture(t: ExecutionContext, initial = 'original') {
 	const base = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-git-actions-')),
 	);
-	t.teardown(() => rmSync(base, {recursive: true, force: true}));
+	t.teardown(() =>
+		rmSync(base, {recursive: true, force: true, maxRetries: 10}),
+	);
 	const root = path.join(base, 'repo');
 	const git = (...args: string[]) =>
 		execFileSync('git', ['-C', root, ...args], {encoding: 'utf8'}).trim();

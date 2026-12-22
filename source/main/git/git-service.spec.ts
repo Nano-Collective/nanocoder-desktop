@@ -33,7 +33,9 @@ const git = (cwd: string, ...args: string[]) =>
 
 function fixture(t: ExecutionContext, options: {repo?: boolean} = {}) {
 	const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-git-')));
-	t.teardown(() => rmSync(base, {recursive: true, force: true}));
+	t.teardown(() =>
+		rmSync(base, {recursive: true, force: true, maxRetries: 10}),
+	);
 	const root = path.join(base, 'project');
 	mkdirSync(root);
 	if (options.repo !== false) {
