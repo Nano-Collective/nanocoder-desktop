@@ -57,6 +57,33 @@ function safeFileName(raw: string): string {
 	return `${reserved ? '_' : ''}${base}`.slice(0, FILE_NAME_LIMIT);
 }
 
+const LOAD_FAILED = 'The page could not load';
+
+// Short reasons for the failures people meet most. The code itself is never shown, and any
+// other failure keeps the generic text.
+function loadFailureReason(code: number | undefined): string {
+	if (code === undefined) return LOAD_FAILED;
+	if (code <= -200 && code > -300)
+		return code === -201
+			? "The site's certificate is not valid for the current date"
+			: "The site's certificate is not trusted";
+	switch (code) {
+		case -102:
+			return 'Nothing is listening at that address';
+		case -105:
+			return 'That address could not be found';
+		case -106:
+			return 'There is no internet connection';
+		case -7:
+		case -118:
+			return 'The page took too long to answer';
+		case -312:
+			return 'That port is blocked by the browser';
+		default:
+			return LOAD_FAILED;
+	}
+}
+
 export interface BrowserPage {
 	favicon?: string | null;
 	url: string;
@@ -81,7 +108,7 @@ export interface BrowserViewHooks {
 		activeMatchOrdinal: number;
 		finalUpdate: boolean;
 	}): void;
-	failed(): void;
+	failed(code?: number): void;
 	popup(url: string): void;
 	download(item: BrowserDownloadItem): void;
 	keyboardProject(): string | null;
@@ -573,6 +600,8 @@ export class BrowserService {
 
 	private failOpen(openId: number): IpcFailure {
 		const blocked = this.blockedOpen === openId;
+		// The view reports the cause just before it rejects the load, and an open starts with none.
+		const cause = this.state.reason ?? LOAD_FAILED;
 		this.opening = false;
 		this.loseFindDocument();
 		this.state = {
@@ -580,12 +609,12 @@ export class BrowserService {
 			status: 'failed',
 			reason: blocked
 				? 'The page tried to open a site that is not allowed'
-				: 'The page could not load',
+				: cause,
 		};
 		this.publish();
 		return blocked
 			? new IpcFailure('DENIED', 'The page tried to open a blocked site')
-			: new IpcFailure('UNAVAILABLE', 'The page could not load');
+			: new IpcFailure('UNAVAILABLE', cause);
 	}
 
 	private cancelOpen(openId: number, previous: State): BrowserSnapshot {
@@ -1040,13 +1069,13 @@ export class BrowserService {
 				if (!live()) return;
 				this.block(url, 'popup');
 			},
-			failed: () => {
+			failed: code => {
 				if (!live()) return;
 				this.loseFindDocument();
 				this.state = {
 					...this.state,
 					status: 'failed',
-					reason: 'The page could not load',
+					reason: loadFailureReason(code),
 				};
 				this.publish();
 			},
