@@ -80,6 +80,7 @@ export class BrowserController {
 	private profileEpoch = 0;
 	private tabId = 'browser';
 	private readonly tabs = new Set(['browser']);
+	private requests = 0;
 	private disposed = false;
 	private findRequestId = 0;
 	private pendingFind: number | null = null;
@@ -500,10 +501,13 @@ export class BrowserController {
 		const {projectId} = this.state;
 		if (!projectId || this.disposed) return false;
 		const epoch = this.epoch;
+		// A newer request replaces this one, so only the latest may report back.
+		const request = ++this.requests;
+		const latest = () => this.current(epoch) && request === this.requests;
 		this.update({pending: true, error: null});
 		try {
 			const result = await send(projectId);
-			if (!this.current(epoch)) return false;
+			if (!latest()) return false;
 			if (!result.ok) {
 				this.update({error: result.error.message});
 				return false;
@@ -511,11 +515,10 @@ export class BrowserController {
 			this.apply(result.value);
 			return true;
 		} catch {
-			if (this.current(epoch))
-				this.update({error: 'The browser request failed'});
+			if (latest()) this.update({error: 'The browser request failed'});
 			return false;
 		} finally {
-			if (this.current(epoch)) this.update({pending: false});
+			if (latest()) this.update({pending: false});
 		}
 	}
 
