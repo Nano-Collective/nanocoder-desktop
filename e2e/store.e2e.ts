@@ -46,9 +46,19 @@ test('the workspace reopens in the same hidden window with working IPC after ren
 			const contents = window.webContents;
 			const url = contents.getURL();
 			const processId = contents.getOSProcessId();
+			if (
+				!Number.isInteger(processId) ||
+				processId <= 1 ||
+				processId === process.pid
+			)
+				throw new Error('Missing isolated renderer process');
 			await new Promise<void>(resolve => {
-				contents.once('did-finish-load', resolve);
-				contents.forcefullyCrashRenderer();
+				contents.once('render-process-gone', () => {
+					contents.once('did-finish-load', resolve);
+				});
+				// Exercise renderer loss without depending on the Unix crash handler.
+				if (process.platform === 'win32') contents.forcefullyCrashRenderer();
+				else process.kill(processId, 'SIGKILL');
 			});
 			return {
 				reloaded:
