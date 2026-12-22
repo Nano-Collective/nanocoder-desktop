@@ -17,6 +17,7 @@ import {
 } from '@/renderer/shell-frame';
 import {readShortcutCapture} from '@/renderer/shortcut-capture';
 import {ShortcutsList} from '@/renderer/shortcuts-list';
+import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
 import {Button, Loading} from '@/renderer/ui';
 import type {BrowserProfileList, BrowserSnapshot} from '@/shared/browser';
@@ -194,12 +195,13 @@ function Appearance({
 >) {
 	const {theme} = settings;
 	const themeLabel = React.useId();
+	const sidebar = useSidebarPreferences();
 	return (
 		<>
 			<section className="settings-preference">
 				<h4 id={themeLabel}>Theme</h4>
 				<div
-					className="settings-options"
+					className="settings-options theme-previews"
 					role="radiogroup"
 					aria-labelledby={themeLabel}
 				>
@@ -220,6 +222,11 @@ function Appearance({
 								onChangeTheme(THEMES[next]);
 							}}
 						>
+							<span
+								className="theme-preview"
+								data-preview={choice}
+								aria-hidden="true"
+							/>
 							{choice}
 						</button>
 					))}
@@ -229,6 +236,63 @@ function Appearance({
 						{`System theme is currently ${effectiveTheme}.`}
 					</p>
 				)}
+			</section>
+			<section className="settings-preference">
+				<h4>Sidebar</h4>
+				<div className="settings-panel">
+					<label className="settings-check sidebar-compact-check">
+						<input
+							type="checkbox"
+							checked={sidebar.useCompact}
+							onChange={event =>
+								sidebar.setUseCompact(event.currentTarget.checked)
+							}
+						/>
+						Use compact sidebar
+					</label>
+					{sidebar.useCompact && (
+						<div
+							className="sidebar-layout"
+							role="radiogroup"
+							aria-label="Sidebar layout"
+						>
+							{(['auto', 'expanded', 'compact'] as const).map(mode => (
+								<label key={mode}>
+									<input
+										type="radio"
+										name="sidebar-layout"
+										value={mode}
+										checked={sidebar.mode === mode}
+										onChange={() => sidebar.setMode(mode)}
+									/>
+									{mode === 'auto'
+										? 'Automatic'
+										: mode === 'expanded'
+											? 'Full'
+											: 'Compact'}
+								</label>
+							))}
+						</div>
+					)}
+					<label className="sidebar-transparency">
+						Transparency
+						<input
+							aria-label="Sidebar transparency"
+							type="range"
+							min={0}
+							max={100}
+							value={sidebar.transparency}
+							aria-valuetext={`${sidebar.transparency}%`}
+							onChange={event =>
+								sidebar.setTransparency(event.currentTarget.valueAsNumber)
+							}
+						/>
+						<span aria-hidden="true">{sidebar.transparency}%</span>
+					</label>
+					<p className="sidebar-opaque-note settings-note">
+						System accessibility settings keep the sidebar opaque.
+					</p>
+				</div>
 			</section>
 			<section className="settings-preference">
 				<h4>Typography</h4>
@@ -942,7 +1006,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 	const tabId = (name: SettingsSection) => `${id}-tab-${name}`;
 	const panelId = `${id}-panel`;
 	const unsavedId = `${id}-unsaved`;
-	const layout = useShellLayout();
+	const layout = useShellLayout(true);
 	return (
 		<ShellFrame
 			layout={layout}
@@ -996,7 +1060,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 										(
 											{
 												profile: 'profile',
-												appearance: 'sun',
+												appearance: 'appearance',
 												browser: 'browser',
 												sessions: 'archive',
 												terminal: 'terminal',
@@ -1028,6 +1092,14 @@ export function SettingsDialog(props: SettingsDialogProps) {
 						<SidebarToggle layout={layout} />
 						<h2>{section}</h2>
 					</div>
+					<button
+						type="button"
+						className="shell-menu-button"
+						aria-label="Close settings"
+						onClick={onClose}
+					>
+						<Icon name="close" />
+					</button>
 				</header>
 				<div
 					key={section}

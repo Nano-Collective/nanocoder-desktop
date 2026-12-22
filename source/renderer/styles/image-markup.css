@@ -80,7 +80,7 @@
 	font-size: 13px;
 	gap: 6px;
 	padding: 5px 9px;
-	border-radius: 7px;
+	border-radius: var(--rounded-md);
 }
 .image-editor .ui-button--default:hover:enabled,
 .image-editor .ui-button[aria-pressed="true"] {
@@ -138,10 +138,10 @@
 }
 .image-options input:not([type="range"]),
 .image-options select {
-	border: 1px solid var(--colors-stroke);
+	border: 1px solid var(--control-border);
 	background: var(--colors-surface);
 	color: inherit;
-	border-radius: 6px;
+	border-radius: var(--rounded-md);
 	font: inherit;
 	padding: 6px 9px;
 	width: min(215px, 45vw);

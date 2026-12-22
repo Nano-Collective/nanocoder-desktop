@@ -88,7 +88,7 @@ function parseChord(value: string): Chord | null {
 		!knownKey(key) ||
 		modifiers.length !== parts.length ||
 		modifiers.some((modifier, index) => modifier !== parts[index]) ||
-		primaryModifierCount(modifiers) > 1
+		(primaryModifierCount(modifiers) > 1 && value !== sidebarShortcut(true))
 	)
 		return null;
 	return {key, modifiers};
@@ -218,9 +218,25 @@ export function formatKeyboardChord(value: string, mac: boolean): string {
 	].join('+');
 }
 
+export function sidebarShortcut(mac: boolean) {
+	return mac ? 'Control+Meta+B' : 'Control+B';
+}
+export function sidebarShortcutAvailable(
+	bindings: KeyboardBindings,
+	mac: boolean,
+) {
+	return (
+		matchKeyboardAction(
+			bindings,
+			{key: 'b', metaKey: mac, ctrlKey: true},
+			mac,
+		) === null
+	);
+}
 export const FIND_SHORTCUT = 'Mod+F';
 
 const reservedChords = {
+	[sidebarShortcut(true)]: 'toggle sidebar',
 	Enter: 'send message',
 	'Shift+Enter': 'insert a newline',
 	'Control+Shift+Tab': 'leave the terminal',

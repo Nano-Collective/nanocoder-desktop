@@ -1,4 +1,5 @@
 .profile-editor {
+	--profile-width: 308px;
 	display: grid;
 	max-width: 640px;
 	container-type: inline-size;
@@ -13,12 +14,13 @@
 	grid-template-columns: 140px minmax(0, 1fr);
 	align-items: center;
 	gap: var(--spacing-md);
+	min-height: 72px;
 	padding: var(--spacing-lg) 0;
-	border-top: 1px solid var(--colors-stroke-soft);
+	border-top: 1px solid var(--row-divider);
 }
 
 .profile-row:last-of-type {
-	border-bottom: 1px solid var(--colors-stroke-soft);
+	border-bottom: 1px solid var(--row-divider);
 }
 
 .profile-label {
@@ -42,7 +44,7 @@
 }
 
 .profile-row--name > .profile-label {
-	line-height: 32px;
+	line-height: 34px;
 }
 
 .profile-name-form {
@@ -74,14 +76,20 @@
 	flex: none;
 	width: 42px;
 	height: 42px;
-	border: 1px solid var(--colors-stroke);
+	border: 1px solid var(--control-border);
 	border-radius: var(--rounded-md);
 	background: var(--colors-surface-panel);
 	object-fit: cover;
 	image-rendering: pixelated;
 }
 
+.profile-field[role="group"] {
+	width: min(var(--profile-width), 100%);
+}
+
 .profile-field .ui-button {
+	flex: 1 0 auto;
+	min-height: 34px;
 	gap: var(--spacing-sm);
 }
 
@@ -95,46 +103,56 @@
 }
 
 .profile-name {
-	flex: 0 1 260px;
+	flex: 0 1 var(--profile-width);
 }
 
-.profile-roles {
-	display: inline-flex;
-	flex-wrap: wrap;
-	max-width: 100%;
-	border: 1px solid var(--colors-stroke);
-	border-radius: var(--rounded-md);
-	overflow: hidden;
+.profile-role-field {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-sm);
+	width: min(var(--profile-width, 100%), 100%);
+	min-width: 0;
+	container-type: inline-size;
 }
 
-.profile-role {
-	min-height: 32px;
-	padding: var(--spacing-xs) var(--spacing-lg);
-	border: 0;
+/* Reserve the clear action so the options stay put on selection. */
+.profile-role-field .ui-segments {
+	width: calc(100% - 34px - var(--spacing-sm));
+}
+
+.ui-button.profile-clear-role {
+	flex: none;
+	width: 34px;
+	min-height: 34px;
+	padding: 0;
+	border-color: transparent;
 	background: transparent;
-	color: var(--colors-on-surface-muted);
-	font: inherit;
-	font-size: var(--typography-meta-font-size);
-	white-space: nowrap;
-	cursor: pointer;
+	color: var(--colors-error);
 }
 
-.profile-role + .profile-role {
-	border-inline-start: 1px solid var(--colors-stroke);
+.ui-button.profile-clear-role .ui-icon {
+	opacity: 1;
 }
 
-.profile-role:hover {
-	color: var(--colors-on-surface);
+.profile-clear-role:hover:not(:disabled) {
+	background: color-mix(
+		in srgb,
+		var(--colors-error) 12%,
+		var(--colors-surface)
+	);
 }
 
-.profile-role:focus-visible {
-	outline-offset: -2px;
-}
+@container (max-width: 295px) {
+	.profile-role-field .ui-segments {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--spacing-xs);
+	}
 
-.profile-role[aria-checked="true"] {
-	background: var(--colors-surface-elevated);
-	color: var(--colors-on-surface);
-	box-shadow: inset 0 -2px 0 var(--colors-primary);
+	.profile-role-field .ui-segment {
+		margin: 0;
+		border-radius: var(--rounded-md);
+	}
 }
 
 /* Too narrow for a label column, so each label sits above its field. */
@@ -146,14 +164,6 @@
 
 	.profile-row--name > .profile-label {
 		line-height: inherit;
-	}
-}
-
-@media (forced-colors: active) {
-	.profile-role[aria-checked="true"] {
-		text-decoration: underline;
-		text-decoration-thickness: 2px;
-		text-underline-offset: 4px;
 	}
 }
 

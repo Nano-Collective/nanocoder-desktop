@@ -78,6 +78,15 @@ test.afterEach(async () => {
 	if (work) rmSync(work, {recursive: true, force: true});
 });
 
+async function resize(width: number, height: number) {
+	await app.evaluate(
+		({BrowserWindow}, size) =>
+			BrowserWindow.getAllWindows()[0].setContentSize(size[0], size[1]),
+		[width, height],
+	);
+	await expect.poll(() => page.evaluate(() => window.innerWidth)).toBe(width);
+}
+
 // How far the composer block sits from the stream's middle, and whether the stage stays below it.
 const layout = () =>
 	page.locator('main.shell-stream').evaluate(stream => {
@@ -99,7 +108,73 @@ const layout = () =>
 		};
 	});
 
-test('a clean launch lands on a standalone empty thread with Threads above Projects and no project-only tools', async () => {
+test('standalone workbench reuses the launcher, keeps side chats and gates folder tools', async () => {
+	const toggle = page.getByRole('button', {name: 'Toggle workbench'});
+	await message().fill('unsent note');
+	await toggle.click();
+	const panel = page.locator('.shell-workbench');
+	const launch = panel.locator('.launch-actions');
+	await expect(launch.locator('button > span')).toHaveText([
+		'Browser',
+		'Terminal',
+		'Files',
+		'Diff',
+		'Pull requests',
+		'Subagents',
+		'Side chat',
+	]);
+	for (const name of [
+		'Browser',
+		'Terminal',
+		'Files',
+		'Diff',
+		'Pull requests',
+	]) {
+		await expect(
+			launch.getByRole('button', {name, exact: true}),
+		).toBeDisabled();
+	}
+	await expect(panel.locator('.palette-search')).toHaveCount(0);
+	await launch.getByText('Subagents').click();
+	await expect(panel.getByRole('tabpanel')).toContainText('No subagents');
+	await panel.getByRole('button', {name: 'New tab', exact: true}).click();
+	await launch.getByText('Side chat').click();
+	const side = panel.locator('.side-chat');
+	const sideInput = side.getByRole('textbox', {name: 'Side chat message'});
+	await sideInput.fill('side draft');
+	await expect(
+		side.getByRole('button', {name: 'mode and project default details'}),
+	).toHaveCount(0);
+	await side.getByRole('button', {name: 'Add attachment'}).click();
+	await expect(
+		side.getByRole('button', {name: 'Attach picture'}),
+	).toBeVisible();
+	await expect(side.getByRole('button', {name: 'Attach file'})).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await toggle.click();
+	await expect(panel).toBeHidden();
+	await expect(message()).toHaveValue('unsent note');
+	await toggle.click();
+	await expect(sideInput).toHaveValue('side draft');
+	await side.getByRole('button', {name: 'Send side chat'}).click();
+	await expect(side.getByText('side draft', {exact: true})).toBeVisible();
+	await expect(sideInput).toHaveValue('');
+	await expect(message()).toHaveValue('unsent note');
+	await panel.getByRole('button', {name: 'New tab', exact: true}).click();
+	await toggle.click();
+	await resize(820, 640);
+	await toggle.click();
+	await panel.getByRole('button', {name: 'back to chat'}).click();
+	await expect(toggle).toBeFocused();
+	await toggle.click();
+	await panel.getByRole('button', {name: 'Open a project folder'}).click();
+	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
+	await expect(panel).toBeHidden();
+	await toggle.click();
+	await expect(launch.locator('button:enabled')).toHaveCount(7);
+});
+
+test('a clean launch lands on a standalone empty thread with an empty Workspaces list and no project-only tools', async () => {
 	await expect(page.getByRole('region', {name: 'get started'})).toHaveCount(0);
 	const stream = page.locator('main.shell-stream');
 	await expect(stream).toHaveAttribute('data-composer-placement', 'centred');
@@ -114,22 +189,15 @@ test('a clean launch lands on a standalone empty thread with Threads above Proje
 		4,
 	);
 	await expect.poll(layout).toEqual({offCentre: 0, clear: true});
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(
 		page.getByRole('button', {name: 'Toggle workbench', exact: true}),
-	).toHaveCount(0);
+	).toBeVisible();
 
-	const threadsHeading = page
-		.getByRole('region', {name: 'projects'})
-		.getByRole('heading', {name: 'Threads', exact: true});
-	const projectsHeading = page
-		.getByRole('region', {name: 'projects'})
-		.getByRole('heading', {name: 'Projects', exact: true});
-	const threadsBox = await threadsHeading.boundingBox();
-	const projectsBox = await projectsHeading.boundingBox();
-	if (!threadsBox || !projectsBox)
-		throw new Error('Missing sidebar headings for standalone arrival');
-	expect(threadsBox.y).toBeLessThan(projectsBox.y);
+	await expect(
+		page.getByRole('heading', {name: 'Workspaces', exact: true}),
+	).toBeVisible();
+	await expect(page.locator('.standalone-section')).toBeHidden();
 	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
 		0,
 	);
@@ -206,11 +274,81 @@ test('switching between standalone and a folder preserves unsent drafts in each 
 	await expect(scopeSelect).toHaveText('project');
 	await scopeSelect.click();
 	await page.getByRole('option', {name: 'Standalone', exact: true}).click();
-	await expect(page.locator('.shell-breadcrumb')).toHaveText('· standalone');
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
 	await expect(message()).toHaveValue('draft kept in standalone');
 
 	await scopeSelect.click();
 	await page.getByRole('option', {name: /project/}).click();
 	await expect(page.locator('.shell-breadcrumb')).toHaveCount(0);
 	await expect(message()).toHaveValue('draft kept in folder');
+});
+
+test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss the narrow drawer', async () => {
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const shell = page.locator('.app-shell[data-sidebar]');
+	const shortcut =
+		process.platform === 'darwin' ? 'Control+Meta+b' : 'Control+b';
+	await message().fill('pending changes');
+	await expect(button('collapse sidebar')).toHaveAttribute(
+		'aria-keyshortcuts',
+		process.platform === 'darwin' ? 'Control+Meta+B' : 'Control+B',
+	);
+	await message().press(shortcut);
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await expect(button('hide sidebar')).toHaveCount(1);
+	await message().press(shortcut);
+	await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+	await expect(message()).toBeFocused();
+	await expect(message()).toHaveValue('pending changes');
+	await page.reload();
+	await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+	await button('show sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await button('expand sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await resize(930, 730);
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await expect(button('Search')).toBeVisible();
+	await expect(button('Archived threads')).toBeVisible();
+	await expect(button('Manage projects')).toBeVisible();
+	await button('hide sidebar').click();
+	await button('show sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await resize(680, 600);
+	await button('show sidebar').click();
+	const drawer = page.getByRole('dialog', {name: 'Workspace sidebar'});
+	await expect(drawer).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(drawer).toHaveCount(0);
+	await expect(button('show sidebar')).toBeFocused();
+	await resize(1200, 800);
+	await button('expand sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await button('settings').click();
+	const settings = page.getByRole('dialog', {name: 'settings', exact: true});
+	await settings.getByRole('radio', {name: 'Compact'}).click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await page.keyboard.press('Escape');
+	await button('hide sidebar').click();
+	await button('show sidebar').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
+	await button('Show threads').click();
+	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+});
+
+test('Chat and Changes open and close the project review without losing a follow-up', async () => {
+	await message().fill('review this project');
+	await message().press('Enter');
+	const views = page.getByRole('navigation', {name: 'Conversation views'});
+	await expect(views).toBeVisible();
+	await message().fill('keep this draft');
+	await views.getByRole('button', {name: 'Changes'}).click();
+	await expect(page.locator('#workbench-tab-review')).toHaveAttribute(
+		'aria-selected',
+		'true',
+	);
+	await views.getByRole('button', {name: 'Chat'}).click();
+	await expect(page.locator('#workbench-tab-review')).toBeHidden();
+	await expect(message()).toHaveValue('keep this draft');
 });

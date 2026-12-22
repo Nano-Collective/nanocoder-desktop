@@ -47,7 +47,7 @@
 	gap: var(--spacing-xs);
 	min-height: 28px;
 	padding: var(--spacing-xxs) var(--spacing-sm);
-	border: 1px solid var(--colors-stroke);
+	border: 1px solid var(--control-border);
 	border-radius: var(--rounded-md);
 	background: var(--colors-surface-panel);
 	color: var(--colors-on-surface-muted);
@@ -66,8 +66,8 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) 36px;
 	align-items: start;
-	border: 1px solid var(--colors-stroke);
-	border-radius: var(--rounded-sm);
+	border: 1px solid var(--panel-border);
+	border-radius: var(--rounded-lg);
 	background: var(--colors-surface-panel);
 }
 
@@ -555,10 +555,12 @@
 .stream-disclosure {
 	opacity: 0.68;
 }
+.stream-plan-details > summary,
 .stream-work > details > summary {
 	cursor: pointer;
 	list-style: none;
 }
+.stream-plan-details > summary:is(:hover, :focus-visible),
 .stream-work > details > summary:is(:hover, :focus-visible) {
 	color: var(--colors-on-surface);
 }
@@ -913,8 +915,8 @@ details[open] > summary .stream-disclosure::before {
 	box-sizing: border-box;
 }
 .turn-popover article {
-	border: 1px solid var(--colors-stroke);
-	border-radius: 14px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--rounded-xl);
 	background: var(--colors-surface-elevated);
 	box-shadow: 0 6px 22px #0002;
 	padding: 9px 12px;

@@ -89,7 +89,7 @@
 .thread-row {
 	min-width: 0;
 	border-left: 0 solid transparent;
-	border-radius: 8px;
+	border-radius: var(--rounded-lg);
 }
 
 .thread-row:hover {
@@ -211,7 +211,7 @@
 	min-height: 32px;
 	padding: 4px 8px;
 	border: 1px solid transparent;
-	border-radius: 8px;
+	border-radius: var(--rounded-lg);
 	background: transparent;
 	color: var(--colors-on-surface-muted);
 	font-size: 13px;
@@ -234,7 +234,7 @@
 	min-width: 0;
 	padding: 6px 7px 6px 5px;
 	border: 0;
-	border-radius: 5px;
+	border-radius: var(--rounded-lg);
 	background: transparent;
 	color: var(--colors-on-surface);
 	font-size: 13px;
@@ -522,8 +522,8 @@
 	min-height: 32px;
 	margin-top: var(--spacing-xl);
 	padding: 2px 1px;
-	border: 1px solid var(--colors-stroke-soft);
-	border-radius: 8px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
 	background: transparent;
 	color: var(--colors-on-surface-muted);
 	font: inherit;
@@ -535,9 +535,8 @@
 .projects-open-folder[data-empty] {
 	min-height: 36px;
 	margin-top: 4px;
-	padding-block: 4px;
-	border-style: dashed;
-	border-color: var(--colors-stroke);
+	padding: 4px var(--spacing-md);
+	background: var(--colors-surface-panel);
 }
 .projects-open-folder:hover:not(:disabled) {
 	background: var(--colors-surface-elevated);
@@ -588,8 +587,9 @@
 	max-height: calc(100dvh - 16px);
 	margin: 0;
 	padding: 4px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 8px;
+	box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+	border: 1px solid var(--panel-border);
+	border-radius: var(--rounded-xl);
 	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 }
@@ -600,8 +600,9 @@
 	gap: 8px;
 	width: 100%;
 	padding: 7px 8px;
-	border-radius: 4px;
+	border-radius: var(--rounded-md);
 	text-align: left;
+	font-size: 13px;
 }
 
 .project-menu button.project-remove {
@@ -760,16 +761,6 @@
 	background: var(--colors-stroke-soft);
 	color: var(--colors-on-surface);
 }
-.project-menu {
-	border-radius: 12px;
-	padding: 6px;
-	box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
-}
-.project-menu button {
-	border-radius: 7px;
-	font-size: 13px;
-}
-
 .projects-heading .tasks-trigger {
 	margin-inline-start: auto;
 	position: relative;

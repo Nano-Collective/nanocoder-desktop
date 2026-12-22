@@ -55,6 +55,9 @@ export interface ComposerProps {
 	emptyThread?: boolean;
 	scope?: ComposerScope;
 	onOpenFiles?(): void;
+	onOpenFolderForFiles?(): void;
+	openFolderReason?: string;
+	terminalProviderSetup?: boolean;
 	onPicture?(file: File): void;
 	onEditImage?(source: EditableImage): void;
 	filesDisabledReason?: string;
@@ -68,6 +71,7 @@ export interface ComposerProps {
 		target?: {projectId?: string; adopt?: boolean},
 	): Promise<string | null>;
 	onPrepareModels?(): Promise<void>;
+	modelsLoading?: boolean;
 
 	controlReason: string | null;
 	projectName: string;
@@ -210,6 +214,12 @@ export function Composer(props: ComposerProps) {
 			: idlePromptHistoryWalk;
 	const defaultHintId = `${id}-default`;
 	const [preparing, setPreparing] = React.useState(false);
+	const [pickerRequest, setPickerRequest] = React.useState<{
+		scope?: string;
+	} | null>(null);
+	const modelHelp = React.useRef<HTMLDivElement>(null);
+	const modelButton = React.useRef<HTMLButtonElement>(null);
+	const modelHelpId = React.useId();
 	const missingOffers =
 		'available after the first message: Nanocoder supplies model options after a session exists';
 	const options = props.projectControls?.configOptions ?? [];
@@ -262,6 +272,38 @@ export function Composer(props: ComposerProps) {
 			: options.length
 				? null
 				: missingOffers);
+	const modelPicker = controls.find(c => c.id === 'model') ?? provider;
+	const requested =
+		pickerRequest !== null &&
+		pickerRequest.scope === props.historyScope &&
+		props.active !== false;
+	const waitingForModels = props.modelsLoading && !modelPicker;
+	React.useLayoutEffect(() => {
+		if (!pickerRequest) return;
+		if (!requested || props.error || needsProvider) {
+			setPickerRequest(null);
+			return;
+		}
+		// A project event can supersede the preparation read with a newer one.
+		if (waitingForModels) return;
+		if (props.controlReason) {
+			setPickerRequest(null);
+			return;
+		}
+		if (!modelPicker) {
+			modelButton.current?.focus({preventScroll: true});
+			modelHelp.current?.showPopover();
+			setPickerRequest(null);
+		}
+	}, [
+		pickerRequest,
+		requested,
+		waitingForModels,
+		modelPicker,
+		props.controlReason,
+		props.error,
+		needsProvider,
+	]);
 	const modeReason =
 		props.controlReason ??
 		(!props.editable ? 'this thread cannot change mode yet' : null);
@@ -625,7 +667,9 @@ export function Composer(props: ComposerProps) {
 				/>
 				<div className="composer-control-rail">
 					<div className="composer-control-group composer-input-actions">
-						{(props.onOpenFiles || props.onPicture) && (
+						{(props.onOpenFiles ||
+							props.onPicture ||
+							props.filesDisabledReason) && (
 							<>
 								<Button
 									aria-label="Add attachment"
@@ -651,6 +695,19 @@ export function Composer(props: ComposerProps) {
 										>
 											<FilePlus size={16} aria-hidden="true" />
 											Attach file
+										</Button>
+									)}
+									{props.onOpenFolderForFiles && (
+										<Button
+											disabled={!!props.openFolderReason}
+											title={props.openFolderReason}
+											onClick={() => {
+												menu.current?.hidePopover();
+												props.onOpenFolderForFiles?.();
+											}}
+										>
+											<Icon name="folderOpen" />
+											Open folder for files
 										</Button>
 									)}
 									{props.onPicture && (
@@ -679,6 +736,7 @@ export function Composer(props: ComposerProps) {
 							</>
 						)}
 						<Dropdown
+							prefix={<Icon name="mode" size={17} />}
 							className="composer-pill composer-mode"
 							placement="up"
 							aria-label={
@@ -755,12 +813,24 @@ export function Composer(props: ComposerProps) {
 							>
 								+ Add provider
 							</Button>
-						) : controls.length ? (
+						) : modelPicker ? (
 							controls
 								.filter(c => c.id !== 'reasoning_effort')
 								.map(control => (
 									<Dropdown
 										key={control.id}
+										open={
+											requested && control === modelPicker ? true : undefined
+										}
+										onOpenChange={open => {
+											if (!open && control === modelPicker)
+												setPickerRequest(null);
+										}}
+										prefix={
+											control.id === 'model' ? (
+												<Icon name="model" size={16} />
+											) : undefined
+										}
 										className={`composer-pill composer-${control.id === 'reasoning_effort' ? 'effort' : control.id}`}
 										placement="up"
 										align="end"
@@ -788,31 +858,81 @@ export function Composer(props: ComposerProps) {
 									/>
 								))
 						) : (
-							<Button
-								disabled={!props.onPrepareModels || preparing}
-								onClick={() => {
-									if (props.onPrepareModels) {
-										setPreparing(true);
-										void props
-											.onPrepareModels()
-											.finally(() => setPreparing(false));
+							<>
+								<Button
+									ref={modelButton}
+									className="composer-model-request"
+									disabled={
+										!!props.controlReason ||
+										preparing ||
+										(requested && waitingForModels)
 									}
-								}}
-								title={
-									props.onPrepareModels
-										? 'Choose model'
-										: (modelReason ?? undefined)
-								}
-								aria-label={
-									props.sideChat
-										? 'Choose model'
-										: `model and provider for ${modelTarget}`
-								}
-								aria-describedby={noteId}
-							>
-								<Icon name="runtime" size={14} />
-								{preparing ? 'Loading…' : 'Model'}
-							</Button>
+									popoverTarget={
+										props.onPrepareModels ? undefined : modelHelpId
+									}
+									onClick={async () => {
+										if (!props.onPrepareModels || preparing) return;
+										setPreparing(true);
+										try {
+											await props.onPrepareModels();
+											if (
+												document.activeElement === document.body ||
+												document.activeElement === modelButton.current
+											)
+												setPickerRequest({scope: props.historyScope});
+										} finally {
+											setPreparing(false);
+										}
+									}}
+									title={
+										props.onPrepareModels
+											? 'Choose model'
+											: (modelReason ?? undefined)
+									}
+									aria-label={
+										props.sideChat
+											? 'Choose model'
+											: `model and provider for ${modelTarget}`
+									}
+									aria-describedby={noteId}
+								>
+									<Icon name="model" size={17} />
+									{preparing || (requested && waitingForModels)
+										? 'Loading…'
+										: 'Model'}
+									<Icon name="collapse" size={13} />
+								</Button>
+								<div
+									ref={modelHelp}
+									id={modelHelpId}
+									popover="auto"
+									className="dropdown-list composer-model-help"
+									role="status"
+								>
+									<strong>Model selection</strong>
+									<p>
+										{props.terminalProviderSetup
+											? 'Nanocoder returned no models.'
+											: modelReason}
+									</p>
+									{props.terminalProviderSetup && (
+										<p>
+											Run <code>nanocoder</code> in a terminal and enter{' '}
+											<code>/settings providers</code> to configure a provider.
+										</p>
+									)}
+									{canAddProviderInOptions && projectControls && (
+										<Button
+											onClick={() => {
+												modelHelp.current?.hidePopover();
+												openSetup(projectControls.projectId);
+											}}
+										>
+											Add provider
+										</Button>
+									)}
+								</div>
+							</>
 						)}
 						{context && (
 							<span
@@ -917,13 +1037,30 @@ export function Composer(props: ComposerProps) {
 								title={props.scope.addFolderReason}
 								onClick={props.scope.onAddFolder}
 							>
-								<Icon name="folder" size={14} />
+								<Icon name="folderOpen" size={16} />
 								<span>Open a project folder</span>
 							</button>
 						)}
 					</div>
 					{providerHintInScopeRow && (
 						<p className="composer-scope-hint">{hint}</p>
+					)}
+				</div>
+			)}
+			{!props.sideChat && !props.emptyThread && !props.waitingForDecision && (
+				<div className="composer-thread-meta">
+					<span title={props.standalone ? 'Standalone' : props.projectName}>
+						<Icon name={props.standalone ? 'thread' : 'folderOpen'} size={14} />
+						{props.standalone ? 'Standalone' : props.projectName}
+					</span>
+					{props.editable && !blockedReason && (
+						<span aria-hidden="true">
+							{keyHint(
+								props.running
+									? '↵ Queue follow-up · ⇧↵ New line'
+									: '↵ Send · ⇧↵ New line',
+							)}
+						</span>
 					)}
 				</div>
 			)}

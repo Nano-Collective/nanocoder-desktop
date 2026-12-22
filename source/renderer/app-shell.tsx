@@ -5,7 +5,6 @@ import {WorkspaceNotifications} from '@/renderer/overlays';
 import {ResizeHandle} from '@/renderer/resize-handle';
 import {
 	ShellFrame,
-	SidebarToggle,
 	useShellLayout,
 	workbenchSplitLayout,
 } from '@/renderer/shell-frame';
@@ -14,6 +13,7 @@ import {
 	initialFollowState,
 	reduceFollow,
 } from '@/renderer/transcript-follow';
+import {ActivityTarget} from '@/renderer/turn-activity';
 import {Button, Loading} from '@/renderer/ui';
 
 const ignoreUpdates = () => () => {};
@@ -24,6 +24,9 @@ export function AppShell({
 	logoSrc,
 	threadTitle,
 	threadScope,
+	sidebarShortcut,
+	conversationMode,
+	changes,
 	statusBadges,
 	projectRail,
 	threadRail,
@@ -50,6 +53,9 @@ export function AppShell({
 	threadTitle?: string;
 	// Subtle scope suffix shown beside the thread title when set (e.g. standalone).
 	threadScope?: string;
+	sidebarShortcut?: boolean;
+	conversationMode?: string;
+	changes?: {active: boolean; open(): void; close(): void};
 	// Header turn status slot.
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
@@ -99,6 +105,7 @@ export function AppShell({
 	);
 	const scroller = React.useRef<HTMLDivElement>(null);
 	const content = React.useRef<HTMLDivElement>(null);
+	const [activity, setActivity] = React.useState<HTMLDivElement | null>(null);
 	const footer = React.useRef<HTMLDivElement>(null);
 	const metrics = React.useRef({height: 0, width: 0, content: 0});
 	const lastFollowedTop = React.useRef(0);
@@ -183,7 +190,7 @@ export function AppShell({
 		followKey !== undefined &&
 		follow.key === followKey &&
 		(!follow.following || latestFocused);
-	const layout = useShellLayout();
+	const layout = useShellLayout(false, sidebarShortcut);
 	const {sizes, setSize, viewport, rail, railHidden, paneGutter} = layout;
 	const {workbenchMin, workbenchMax, workbenchSize, narrow} =
 		workbenchSplitLayout({
@@ -246,12 +253,20 @@ export function AppShell({
 				{!(workbenchVisible && expanded) && (
 					<header className="shell-title-bar">
 						<div className="shell-identity">
-							<SidebarToggle layout={layout} />
 							<h2 title={inThread ? threadTitle : undefined}>
 								{inThread ? threadTitle : 'your projects'}
 							</h2>
 							{inThread && threadScope && (
-								<span className="shell-breadcrumb">· {threadScope}</span>
+								<span className="shell-breadcrumb">
+									<Icon name="thread" size={14} />
+									{threadScope}
+								</span>
+							)}
+							{conversationMode && (
+								<span className="shell-mode">
+									<Icon name="mode" size={15} />
+									<span>{conversationMode} mode</span>
+								</span>
 							)}
 							{inThread && onOpenThreadMenu && (
 								<button
@@ -272,6 +287,25 @@ export function AppShell({
 							{palette}
 						</div>
 					</header>
+				)}
+
+				{changes && !(workbenchVisible && expanded) && (
+					<nav aria-label="Conversation views" className="conversation-views">
+						<button
+							type="button"
+							aria-pressed={!changes.active}
+							onClick={changes.close}
+						>
+							Chat
+						</button>
+						<button
+							type="button"
+							aria-pressed={changes.active}
+							onClick={changes.open}
+						>
+							Changes
+						</button>
+					</nav>
 				)}
 				<WorkspaceNotifications />
 				<div
@@ -377,7 +411,9 @@ export function AppShell({
 											<span className="sr-only">Loading conversation…</span>
 										</Loading>
 									) : (
-										children
+										<ActivityTarget.Provider value={activity}>
+											{children}
+										</ActivityTarget.Provider>
 									)}
 								</div>
 							</div>
@@ -409,6 +445,7 @@ export function AppShell({
 								</Button>
 							)}
 							<div ref={footer} className="shell-conversation-footer">
+								<div className="workspace-activity" ref={setActivity} />
 								{approvalShelf && (
 									<div
 										className="shell-approval-shelf"
@@ -450,9 +487,6 @@ export function AppShell({
 								onReset={() => setSize('workbench', undefined)}
 							/>
 							<header className="shell-workbench-header">
-								{workbenchVisible && expanded && (
-									<SidebarToggle layout={layout} />
-								)}
 								<h2>{workbench.title}</h2>
 								<div className="shell-workbench-header-actions">
 									{workbench.onToggleFullscreen && (

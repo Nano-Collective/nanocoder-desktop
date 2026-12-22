@@ -7,6 +7,8 @@ import {
 	type KeyboardBindings,
 	keyboardActionLabels,
 	keyboardActions,
+	sidebarShortcut,
+	sidebarShortcutAvailable,
 } from '@/shared/keyboard';
 
 function ShortcutRow({label, keys}: {label: string; keys: React.ReactNode}) {
@@ -41,6 +43,12 @@ export function ShortcutsList({
 					/>
 				);
 			})}
+			{sidebarShortcutAvailable(bindings, mac) && (
+				<ShortcutRow
+					label="toggle sidebar"
+					keys={<kbd>{formatKeyboardChord(sidebarShortcut(mac), mac)}</kbd>}
+				/>
+			)}
 			<ShortcutRow
 				label="find in focused panel or conversation"
 				keys={<kbd>{formatKeyboardChord(FIND_SHORTCUT, mac)}</kbd>}

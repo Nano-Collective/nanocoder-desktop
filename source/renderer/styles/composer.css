@@ -648,8 +648,8 @@
 .provider-dialog {
 	width: min(360px, 90vw);
 	padding: 18px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 12px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--dialog-radius);
 	background: var(--colors-surface);
 	color: var(--colors-on-surface);
 	font-size: 13px;
@@ -671,8 +671,8 @@
 .provider-dialog input,
 .provider-dialog button[type="submit"] {
 	padding: 8px 10px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 7px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
 	background: var(--colors-surface-elevated);
 	color: inherit;
 	font: inherit;
@@ -710,7 +710,7 @@
 	bottom: anchor(bottom);
 }
 .composer .composer-pill .effort-row,
-.composer .composer-pill .dropdown-option[data-action] {
+.composer .composer-provider .dropdown-option[data-action] {
 	margin-top: 5px;
 	border-top: 1px solid var(--colors-stroke);
 	padding-top: 9px;
@@ -728,7 +728,7 @@
 	margin-left: auto;
 	color: var(--colors-on-surface-muted);
 }
-.composer .composer-pill .dropdown-option[data-action],
+.composer .composer-provider .dropdown-option[data-action],
 .composer .composer-pill .dropdown-option[aria-selected="true"]::after {
 	color: var(--colors-primary);
 }
@@ -770,4 +770,27 @@
 	.composer-control-group
 	> :is(.dropdown:has(.dropdown-trigger:disabled), .ui-button:disabled) {
 	display: none;
+}
+
+.composer-send-actions {
+	anchor-scope: --request-model;
+}
+.composer-model-request {
+	anchor-name: --request-model;
+}
+.dropdown-list.composer-model-help {
+	position-anchor: --request-model;
+	inset: auto;
+	bottom: calc(anchor(top) + 6px);
+	right: anchor(right);
+	position-try-fallbacks: flip-inline, flip-block;
+	width: min(288px, calc(100vw - 16px));
+	padding: 14px;
+	color: var(--colors-on-surface);
+	font-size: 13px;
+	line-height: 1.5;
+}
+.composer-model-help p {
+	margin: 6px 0 0;
+	color: var(--colors-on-surface-muted);
 }

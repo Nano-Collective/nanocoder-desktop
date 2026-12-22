@@ -191,8 +191,11 @@ export function registerWorkspaceHandlers(
 		) => WorkspaceValues[K] | Promise<WorkspaceValues[K]>;
 	} = {
 		getSettings: () => available(services.store).getSettings(),
-		updateSettings: ({patch}) =>
-			available(services.store).updateSettings(patch),
+		updateSettings: ({patch}) => {
+			const saved = available(services.store).updateSettings(patch);
+			if (patch.theme) services.onThemeChanged?.(saved.theme);
+			return saved;
+		},
 		getUiState: () => available(services.store).getUiState(),
 		updateUiState: ({patch}) => available(services.store).updateUiState(patch),
 		listProjects: () =>

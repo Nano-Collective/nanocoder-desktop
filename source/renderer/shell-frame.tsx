@@ -2,6 +2,15 @@ import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {clampSize, ResizeHandle, usePanelSizes} from '@/renderer/resize-handle';
 
+import {nextSidebarStep, sidebarLayout} from '@/renderer/sidebar-layout';
+import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
+import {
+	ariaKeyboardChord,
+	formatKeyboardChord,
+	matchesKeyboardChord,
+	sidebarShortcut,
+} from '@/shared/keyboard';
+
 const paneGutter = 5;
 const railMin = 260;
 const chatMin = 420;
@@ -61,14 +70,95 @@ export function workbenchSplitLayout({
 	};
 }
 
-export function useShellLayout() {
+export function useShellLayout(settings = false, shortcut = true) {
 	const [sizes, setSize] = usePanelSizes();
 	const viewport = useViewport();
-	const [railHidden, setRailHidden] = React.useState(false);
+	const preferences = useSidebarPreferences();
+	const [settingsHidden, setSettingsHidden] = React.useState(false);
+	const [drawer, setDrawer] = React.useState(false);
+	const small = !settings && viewport.width < 768;
+	const mode = settings
+		? settingsHidden
+			? 'hidden'
+			: 'expanded'
+		: sidebarLayout(
+				viewport.width,
+				preferences.mode,
+				drawer,
+				preferences.step,
+				preferences.useCompact,
+			);
+	const railHidden = mode === 'hidden';
+	const next = nextSidebarStep(
+		viewport.width,
+		preferences.mode,
+		preferences.step,
+		preferences.useCompact,
+	);
+	const action = railHidden
+		? 'show sidebar'
+		: settings || small || next === 'hidden'
+			? 'hide sidebar'
+			: next === 'compact'
+				? 'collapse sidebar'
+				: 'expand sidebar';
+	const restoreFocus = React.useRef(false);
+	const toggleRef = React.useRef<HTMLButtonElement>(null);
+	React.useLayoutEffect(() => {
+		if (!restoreFocus.current) return;
+		restoreFocus.current = false;
+		toggleRef.current?.focus({preventScroll: true});
+	});
+	const toggle = React.useCallback(() => {
+		// The button moves between the sidebar and window header.
+		restoreFocus.current =
+			!settings &&
+			(small ||
+				!!document.activeElement?.closest(
+					'.shell-project-rail, .shell-rail-toggle',
+				));
+		if (settings) setSettingsHidden(v => !v);
+		else if (small) setDrawer(v => !v);
+		else preferences.setStep(next);
+	}, [settings, small, preferences, next]);
+	React.useEffect(() => {
+		if (!small) setDrawer(false);
+	}, [small]);
+	React.useEffect(() => {
+		if (settings || !shortcut) return;
+		const mac = navigator.platform.startsWith('Mac');
+		function key(event: KeyboardEvent) {
+			if (
+				event.defaultPrevented ||
+				event.isComposing ||
+				event.keyCode === 229 ||
+				document.querySelector('dialog:modal') ||
+				!matchesKeyboardChord(sidebarShortcut(mac), event, mac)
+			)
+				return;
+			const target = event.target instanceof Element ? event.target : null;
+			if (target?.closest('.terminal-view,.cm-editor,[contenteditable=true]'))
+				return;
+			event.preventDefault();
+			if (event.repeat) return;
+			toggle();
+		}
+		window.addEventListener('keydown', key);
+		return () => window.removeEventListener('keydown', key);
+	}, [settings, toggle, shortcut]);
 	// A saved size is kept between the limits the handles use, so a stored 1 cannot hide a panel.
 	const canvasWidth = viewport.width - paneGutter;
 	const railMax = Math.max(railMin, Math.min(420, canvasWidth - chatMin));
-	const rail = clampSize(sizes.rail ?? railMin, railMin, railMax);
+	const rail =
+		mode === 'compact'
+			? 71
+			: mode === 'drawer'
+				? 321
+				: clampSize(
+						sizes.rail ?? (viewport.width <= 1240 ? railMin : 321),
+						railMin,
+						railMax,
+					);
 	return {
 		sizes,
 		setSize,
@@ -78,31 +168,99 @@ export function useShellLayout() {
 		rail,
 		paneGutter,
 		railHidden,
-		setRailHidden,
+		opening:
+			railHidden ||
+			(!settings && !small && next !== 'hidden' && next !== 'compact'),
+		action,
+		mode,
+		shortcut,
+		settings,
+		toggle,
+		toggleRef,
+		preferences,
 	};
 }
 
 export function SidebarToggle({
 	layout,
 }: {
-	layout: Pick<
-		ReturnType<typeof useShellLayout>,
-		'railHidden' | 'setRailHidden'
-	>;
+	layout: ReturnType<typeof useShellLayout>;
 }) {
-	const {railHidden, setRailHidden} = layout;
-	const label = railHidden ? 'show sidebar' : 'hide sidebar';
+	const {railHidden, settings, toggle, toggleRef} = layout;
+	const label = layout.action;
+	const mac =
+		typeof navigator !== 'undefined' && navigator.platform?.startsWith('Mac');
 	return (
 		<button
 			type="button"
 			className="shell-rail-toggle"
+			ref={toggleRef}
 			aria-label={label}
-			title={label}
+			title={
+				settings || !layout.shortcut
+					? label
+					: label + ' (' + formatKeyboardChord(sidebarShortcut(mac), mac) + ')'
+			}
 			aria-expanded={!railHidden}
-			onClick={() => setRailHidden(hidden => !hidden)}
+			aria-keyshortcuts={
+				settings || !layout.shortcut
+					? undefined
+					: ariaKeyboardChord(sidebarShortcut(mac), mac)
+			}
+			onClick={toggle}
 		>
-			<Icon name="sidebar" />
+			<Icon name={layout.opening ? 'sidebarOpen' : 'sidebarClose'} size={18} />
 		</button>
+	);
+}
+
+function SidebarDrawer({
+	shortcut,
+	children,
+	onDismiss,
+}: {
+	children: React.ReactNode;
+	onDismiss: () => void;
+	shortcut: boolean;
+}) {
+	const ref = React.useRef<HTMLDialogElement>(null);
+	React.useLayoutEffect(() => {
+		const el = ref.current;
+		el?.showModal();
+		return () => el?.close();
+	}, []);
+	return (
+		<dialog
+			ref={ref}
+			onKeyDown={event => {
+				const mac = navigator.platform.startsWith('Mac');
+				if (
+					shortcut &&
+					matchesKeyboardChord(sidebarShortcut(mac), event.nativeEvent, mac)
+				) {
+					event.preventDefault();
+					if (!event.repeat) onDismiss();
+				}
+			}}
+			aria-label="Workspace sidebar"
+			className="sidebar-drawer"
+			onCancel={event => {
+				event.preventDefault();
+				onDismiss();
+			}}
+			onClick={event => {
+				if (event.target === event.currentTarget) onDismiss();
+				else if (
+					event.target instanceof Element &&
+					event.target.closest(
+						'.thread-open,.thread-new,.projects-open-folder,.sidebar-link,.project-preview button,.footer-icon-button,.projects-add,.sidebar-manage,.project-compose',
+					)
+				)
+					onDismiss();
+			}}
+		>
+			{children}
+		</dialog>
 	);
 }
 
@@ -126,24 +284,13 @@ export function ShellFrame({
 	onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
 	const {rail, railMax, railHidden, setSize} = layout;
-	return (
-		<div
-			className={settings ? 'app-shell dialog-shell--settings' : 'app-shell'}
-			data-rail-hidden={railHidden}
-			style={
-				{
-					...style,
-					'--shell-pane-gutter': `${paneGutter}px`,
-					'--shell-rail-width': `${rail}px`,
-				} as React.CSSProperties
-			}
-			onFocusCapture={onFocusCapture}
+	const railPanel = (
+		<aside
+			className="shell-project-rail"
+			aria-label={settings ? 'settings navigation' : 'project rail'}
+			data-focus-region={settings ? undefined : 'rail'}
 		>
-			<aside
-				className="shell-project-rail"
-				aria-label={settings ? 'settings navigation' : 'project rail'}
-				data-focus-region={settings ? undefined : 'rail'}
-			>
+			{layout.mode === 'expanded' && (
 				<ResizeHandle
 					label="resize sidebar"
 					axis="x"
@@ -155,12 +302,54 @@ export function ShellFrame({
 					onResize={size => setSize('rail', size)}
 					onReset={() => setSize('rail', undefined)}
 				/>
-				<h1 className="shell-brand">
-					{logoSrc && <img className="official-logo" src={logoSrc} alt="" />}
-					<span className="shell-brand-title">{title}</span>
+			)}
+			<div className="shell-brand">
+				{logoSrc && <img className="official-logo" src={logoSrc} alt="" />}
+				<h1
+					className={
+						settings || !logoSrc ? 'shell-brand-title' : 'overlay-sr-only'
+					}
+				>
+					{title}
 				</h1>
-				{sidebar}
-			</aside>
+				{!settings && !railHidden && <SidebarToggle layout={layout} />}
+			</div>
+			{sidebar}
+		</aside>
+	);
+	return (
+		<div
+			data-sidebar={settings ? undefined : layout.mode}
+			data-translucent={
+				(!settings && layout.preferences.transparency > 0) || undefined
+			}
+			data-vibrancy={
+				(!settings && navigator.platform?.startsWith('Mac')) || undefined
+			}
+			className={settings ? 'app-shell dialog-shell--settings' : 'app-shell'}
+			data-rail-hidden={railHidden}
+			style={
+				{
+					...style,
+					'--shell-pane-gutter': `${paneGutter}px`,
+					'--shell-rail-width': `${rail}px`,
+					'--sidebar-transparency': `${layout.preferences.transparency}%`,
+				} as React.CSSProperties
+			}
+			onFocusCapture={onFocusCapture}
+		>
+			{!settings && (
+				<div className="workspace-window-controls">
+					{railHidden && <SidebarToggle layout={layout} />}
+				</div>
+			)}
+			{layout.mode === 'drawer' ? (
+				<SidebarDrawer shortcut={layout.shortcut} onDismiss={layout.toggle}>
+					{railPanel}
+				</SidebarDrawer>
+			) : (
+				railPanel
+			)}
 			{children}
 		</div>
 	);

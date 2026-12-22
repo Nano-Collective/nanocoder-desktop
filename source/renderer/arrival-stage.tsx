@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {placeStageGlyph} from '@/renderer/halftone';
 import {Crosshairs, Halftone} from '@/renderer/halftone-canvas';
 import {ProviderLogo} from '@/renderer/provider-logo';
 
@@ -10,8 +11,7 @@ const STRIP_PROVIDERS = [
 	'openai',
 	'groq',
 ] as const;
-// Below the pale core, so the mark stays behind the work rather than greeting it.
-const STAGE_GLOW = 0.45;
+const STAGE_GLOW = 0.68;
 
 /** The still backdrop behind an empty thread, and a way to connect a provider while none exists. */
 export function ArrivalStage({
@@ -45,6 +45,7 @@ export function ArrivalStage({
 					quiet={quiet}
 					still
 					strength={STAGE_GLOW}
+					place={placeStageGlyph}
 				/>
 				<Crosshairs />
 			</div>

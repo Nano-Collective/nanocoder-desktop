@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
+import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
 import {
 	compactAge,
 	threadGroups,
@@ -11,6 +12,7 @@ import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 
 interface ProjectSwitchProps {
 	tasks?: React.ReactNode;
+	onSearch?(opener: HTMLElement): void;
 	selected: ProjectInfo | undefined;
 	standalone?: ProjectInfo | null;
 	standaloneCount?: number;
@@ -37,6 +39,7 @@ interface ProjectSwitchProps {
 }
 
 export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
+	const preferences = useSidebarPreferences();
 	const {ids: pins, update} = useProjectIds('pinned-projects');
 	const manage = React.useRef<HTMLButtonElement>(null);
 	const standaloneActive = props.selected?.scope === 'standalone';
@@ -67,104 +70,166 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				className="thread-new"
 				data-region-focus-target={standaloneActive ? '' : undefined}
 				disabled={!props.selected || props.pending}
-				title={!props.selected ? 'select a project first' : undefined}
+				title={
+					!props.selected
+						? 'select a project first'
+						: 'New thread (' + props.shortcut + ')'
+				}
 				aria-label="new thread"
 				aria-keyshortcuts={props.ariaShortcut}
 				keyHint={props.shortcut}
 				onClick={props.onNew}
 			>
-				<Icon name="newThread" /> New thread
+				<Icon name="newThread" size={18} /> <span>New thread</span>
 			</Button>
-			{standaloneActive ? (
-				<section className="standalone-section" aria-label="Standalone threads">
-					<div className="threads-heading">
-						<h2>Threads</h2>
-						{props.standaloneCount !== undefined &&
-							props.standaloneCount > 0 && (
-								<span className="threads-count">{props.standaloneCount}</span>
-							)}
-						<button
-							type="button"
-							className="threads-archives"
-							aria-label="Archived standalone threads"
-							title="Archived standalone threads"
-							disabled={props.pending}
-							onClick={event => props.onArchives(event.currentTarget)}
-						>
-							<Icon name="archive" size={14} />
-						</button>
-					</div>
-					<div className="standalone-threads">{props.children}</div>
-				</section>
-			) : (
-				props.standalone && (
-					<StandalonePreview
-						standalone={props.standalone}
-						pending={props.pending}
-						onOpen={id => props.onOpenStandalone?.(id)}
-					/>
-				)
-			)}
-			<div className="projects-heading">
-				<h2>Projects</h2>
-				{props.tasks}
-				{props.onAddFolder && (
+
+			<div className="rail-links">
+				{props.onSearch && (
+					<button
+						className="sidebar-link"
+						type="button"
+						title="Search"
+						aria-label="Search"
+						onClick={event => props.onSearch?.(event.currentTarget)}
+					>
+						<Icon name="search" size={18} />
+						<span>Search</span>
+					</button>
+				)}
+				{props.selected && props.onAddFolder && (
 					<button
 						type="button"
-						className="projects-add"
-						aria-label="Add a project folder"
-						title={props.addFolderReason ?? 'Add a project folder'}
+						className="projects-open-folder"
+						data-empty={visibleProjects.length === 0 || undefined}
+						aria-label="Open a project folder"
+						title={props.addFolderReason ?? 'Open a project folder'}
 						disabled={props.addFolderReason !== undefined}
 						onClick={props.onAddFolder}
 					>
-						<Icon name="plus" />
+						<span className="project-folder-mark">
+							<Icon name="folderOpen" size={18} />
+						</span>
+						<span>Open a project folder</span>
 					</button>
 				)}
+
+				<button
+					className="sidebar-link"
+					type="button"
+					data-archives=""
+					title="Archived threads"
+					aria-label={
+						standaloneActive
+							? 'Archived standalone threads'
+							: 'Archived threads'
+					}
+					disabled={!props.selected || props.pending}
+					onClick={event => props.onArchives(event.currentTarget)}
+				>
+					<Icon name="archive" size={18} />
+					<span>Archived threads</span>
+				</button>
+			</div>
+			<div className="rail-shortcuts">
+				<button
+					type="button"
+					aria-label="Show threads"
+					title="Show threads"
+					onClick={() => preferences.setMode('expanded')}
+				>
+					<Icon name="threads" />
+				</button>
 				<button
 					type="button"
 					aria-label="Manage projects"
-					ref={manage}
+					title="Manage projects"
 					onClick={event => props.onOpen(event.currentTarget)}
 				>
-					<Icon name="more" />
+					<Icon name="project" />
 				</button>
 			</div>
+			<div className="workspace-list">
+				<div className="projects-heading">
+					<h2>Workspaces</h2>
+					{props.onSearch && (
+						<button
+							type="button"
+							title="Search threads and commands"
+							aria-label="Search threads and commands"
+							onClick={event => props.onSearch?.(event.currentTarget)}
+						>
+							<Icon name="commands" />
+						</button>
+					)}
+					{props.tasks}
+					{props.onAddFolder && (
+						<button
+							type="button"
+							className="projects-add"
+							aria-label="Add a project folder"
+							title={props.addFolderReason ?? 'Add a project folder'}
+							disabled={props.addFolderReason !== undefined}
+							onClick={props.onAddFolder}
+						>
+							<Icon name="folderAdd" />
+						</button>
+					)}
+					<button
+						type="button"
+						className="sidebar-manage"
+						title="Manage projects"
+						aria-label="Manage projects"
+						ref={manage}
+						onClick={event => props.onOpen(event.currentTarget)}
+					>
+						<Icon name="manage" />
+					</button>
+				</div>
 
-			{!props.selected && <ProjectRow {...props} active />}
-			{visibleProjects.map(project => {
-				const active = activeFolder?.id === project.id;
-				const pinned = pins.includes(project.id);
-				return (
-					<ProjectRow
-						{...props}
-						key={project.id}
-						active={active}
-						selected={project}
-						pinned={pinned}
-						onPin={() => update(project.id, !pinned)}
-						remove={() => {
-							update(project.id, false);
-							props.onHide?.(project.id);
-							manage.current?.focus();
-						}}
-					/>
-				);
-			})}
-			{props.selected && props.onAddFolder && (
-				<button
-					type="button"
-					className="projects-open-folder"
-					data-empty={visibleProjects.length === 0 || undefined}
-					title={props.addFolderReason}
-					disabled={props.addFolderReason !== undefined}
-					onClick={props.onAddFolder}
-				>
-					<span className="project-folder-mark">
-						<Icon name="folderAdd" />
-					</span>
-					<span>Open a project folder</span>
-				</button>
-			)}
+				{standaloneActive ? (
+					<section
+						className="standalone-section"
+						aria-label="Standalone threads"
+					>
+						<div className="threads-heading">
+							<h2>Threads</h2>
+							{props.standaloneCount !== undefined &&
+								props.standaloneCount > 0 && (
+									<span className="threads-count">{props.standaloneCount}</span>
+								)}
+						</div>
+						<div className="standalone-threads">{props.children}</div>
+					</section>
+				) : (
+					props.standalone && (
+						<StandalonePreview
+							standalone={props.standalone}
+							pending={props.pending}
+							onOpen={id => props.onOpenStandalone?.(id)}
+						/>
+					)
+				)}
+				{!props.selected && <ProjectRow {...props} active />}
+				{visibleProjects.map(project => {
+					const active = activeFolder?.id === project.id;
+					const pinned = pins.includes(project.id);
+					return (
+						<ProjectRow
+							{...props}
+							key={project.id}
+							active={active}
+							selected={project}
+							pinned={pinned}
+							onPin={() => update(project.id, !pinned)}
+							remove={() => {
+								update(project.id, false);
+								props.onHide?.(project.id);
+								manage.current?.focus();
+							}}
+						/>
+					);
+				})}
+			</div>
 		</section>
 	);
 }
@@ -423,7 +488,7 @@ function ProjectRow(
 					}}
 				>
 					<span className="project-folder-mark">
-						<Icon name={project && expanded ? 'folderOpen' : 'folder'} />
+						<Icon name={project && expanded ? 'folderOpen' : 'project'} />
 					</span>
 					{props.pinned && <Icon name="pin" size={12} />}
 					<span className="project-switch-name">

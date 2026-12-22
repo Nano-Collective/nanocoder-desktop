@@ -84,6 +84,7 @@ export function createStreamAnnouncer(
 	let pending: Message[] = [];
 	let current: Message | undefined;
 	let implicitEnd: Message | undefined;
+	let awaitingText: Message | undefined;
 	let cancel: (() => void) | undefined;
 	let disposed = false;
 	let delivering = false;
@@ -124,6 +125,7 @@ export function createStreamAnnouncer(
 				turnStart = start;
 				summarised = start;
 				implicitEnd = undefined;
+				awaitingText = undefined;
 			}
 			const waiting = transcript.permissions.length > 0;
 			if (!initialized) {
@@ -145,6 +147,7 @@ export function createStreamAnnouncer(
 				active = true;
 				wasWaiting = false;
 				implicitEnd = undefined;
+				awaitingText = undefined;
 				enqueue({kind: 'state', text: 'turn started'});
 			}
 			if (active && waiting && !wasWaiting && !modal)
@@ -161,9 +164,17 @@ export function createStreamAnnouncer(
 				outcome !== undefined &&
 				outcome !== previousOutcome;
 			const result = outcome ?? 'interrupted';
+			// The final renderer batch can arrive after the running flag clears.
+			const completion =
+				awaitingText &&
+				result === 'completed' &&
+				(pending.includes(awaitingText) ||
+					(delivering && current === awaitingText))
+					? awaitingText
+					: undefined;
 			let summary = '';
 			if (
-				(active || correcting) &&
+				(active || correcting || completion) &&
 				(!(ending || correcting) || result === 'completed')
 			) {
 				for (let index = transcript.items.length - 1; index > start; index--) {
@@ -171,7 +182,7 @@ export function createStreamAnnouncer(
 					if (
 						item.kind !== 'agent' ||
 						index <= summarised ||
-						(!(ending || correcting) &&
+						(!(ending || correcting || completion) &&
 							(index === transcript.items.length - 1 ||
 								transcript.items.at(-1)?.kind === 'failure'))
 					)
@@ -192,6 +203,11 @@ export function createStreamAnnouncer(
 				if (correcting && current === implicitEnd && delivering) emit(message);
 				else enqueue(message);
 				implicitEnd = outcome === undefined ? message : undefined;
+				awaitingText = result === 'completed' && !summary ? message : undefined;
+			} else if (completion && summary) {
+				completion.text += '. ' + summary;
+				awaitingText = undefined;
+				if (current === completion) emit(completion);
 			} else if (summary) enqueue({kind: 'response', text: summary});
 			wasRunning = running;
 			wasWaiting = waiting;
@@ -204,6 +220,7 @@ export function createStreamAnnouncer(
 			pending = [];
 			current = undefined;
 			implicitEnd = undefined;
+			awaitingText = undefined;
 		},
 	};
 }

@@ -18,6 +18,16 @@ const project: ProjectInfo = {
 	lastOpenedAt: '2026-01-01T00:00:00.000Z',
 	scope: 'project',
 };
+const standaloneProject: ProjectInfo = {
+	...project,
+	id: '33333333-3333-4333-8333-333333333333',
+	canonicalRoot: '/tmp/user-data/standalone',
+	sessionCwd: '/tmp/user-data/standalone',
+	displayName: 'Standalone',
+	trusted: true,
+	availability: 'available',
+	scope: 'standalone',
+};
 const available: ProjectInfo = {
 	...project,
 	id: '22222222-2222-4222-8222-222222222222',
@@ -65,6 +75,73 @@ test('the active folder and name share one session toggle with escaped text', t 
 		html,
 		/role="menuitem"[^>]*disabled[^>]*>[\s\S]*?Import saved sessions…/,
 	);
+});
+
+test('standalone active lists Threads within Workspaces, keeps folder rows visible and offers Open a project folder', t => {
+	const base = {
+		selected: standaloneProject,
+		standalone: standaloneProject,
+		standaloneCount: 2,
+		expanded: true,
+		pending: false,
+		importReady: false,
+		shortcut: '⌘N',
+		onToggle() {},
+		onNew() {},
+		onFiles() {},
+		onImport() {},
+		onArchives() {},
+		onOpen() {},
+		onAddFolder() {},
+		children: createElement('div', null, 'standalone rail fixture'),
+	};
+	const emptyFolders = renderToStaticMarkup(
+		createElement(ProjectSwitch, {...base, projects: []}),
+	);
+	t.true(
+		emptyFolders.indexOf('standalone-section') >
+			emptyFolders.indexOf('projects-heading'),
+	);
+	t.true(emptyFolders.includes('standalone rail fixture'));
+	t.true(emptyFolders.includes('<span class="threads-count">2</span>'));
+	t.regex(
+		emptyFolders,
+		/class="sidebar-link"[^>]*aria-label="Archived standalone threads"/,
+	);
+	t.false(emptyFolders.includes('Choose a project'));
+	t.false(emptyFolders.includes('project-switch-name">Standalone<'));
+	t.regex(
+		emptyFolders,
+		/class="projects-open-folder" data-empty="true"[^>]*>[\s\S]*?Open a project folder/,
+	);
+
+	const zeroCount = renderToStaticMarkup(
+		createElement(ProjectSwitch, {...base, standaloneCount: 0, projects: []}),
+	);
+	t.false(zeroCount.includes('threads-count'));
+	t.true(zeroCount.includes('Archived standalone threads'));
+
+	const withFolders = renderToStaticMarkup(
+		createElement(ProjectSwitch, {...base, projects: [available]}),
+	);
+	t.true(withFolders.includes('ready'));
+	t.false(withFolders.includes('data-empty='));
+	t.regex(
+		withFolders,
+		/class="projects-open-folder"[^>]*>[\s\S]*?Open a project folder/,
+	);
+
+	// On Welcome (no selected workspace), ProjectSwitch leaves recent folders to SidebarRecents so they are not duplicated.
+	const onWelcome = renderToStaticMarkup(
+		createElement(ProjectSwitch, {
+			...base,
+			selected: undefined,
+			projects: [available],
+		}),
+	);
+	t.true(onWelcome.includes('Choose a project'));
+	t.false(onWelcome.includes('Expand ready chats'));
+	t.false(onWelcome.includes('projects-open-folder'));
 });
 
 test('waiting for main disables every recent-project action and states the reason', t => {

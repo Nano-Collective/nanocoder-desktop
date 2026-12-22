@@ -36,3 +36,39 @@ test('CHAT-08 restoring replaces the previous transcript and keeps the draft mou
 	t.false(html.includes('previous chat'));
 	t.true(html.includes('draft fixture'));
 });
+
+test('one sidebar toggle follows the app title in normal and expanded views', t => {
+	const normal = renderToStaticMarkup(
+		createElement(AppShell, {
+			title: 'Nanocoder',
+			threadTitle: 'fixture thread',
+			children: null,
+		}),
+	);
+	t.regex(
+		normal,
+		/class="shell-brand-title">Nanocoder<\/h1><button[^>]*class="shell-rail-toggle"[^>]*aria-label="collapse sidebar"/,
+	);
+	t.is(normal.split('class="shell-rail-toggle"').length - 1, 1);
+
+	const expanded = renderToStaticMarkup(
+		createElement(AppShell, {
+			title: 'Nanocoder',
+			threadTitle: 'fixture thread',
+			children: 'chat',
+			workbench: {
+				title: 'files',
+				children: 'panel',
+				expanded: true,
+				onClose() {},
+				onToggleFullscreen() {},
+			},
+		}),
+	);
+	t.false(expanded.includes('class="shell-title-bar"'));
+	t.regex(
+		expanded,
+		/class="shell-brand-title">Nanocoder<\/h1><button[^>]*class="shell-rail-toggle"[^>]*aria-label="collapse sidebar"/,
+	);
+	t.is(expanded.split('class="shell-rail-toggle"').length - 1, 1);
+});

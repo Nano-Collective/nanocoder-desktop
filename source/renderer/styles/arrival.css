@@ -12,6 +12,11 @@
 	flex: none;
 }
 
+/* Leave room to scroll below a long draft even when the title wraps above Find. */
+.shell-stream[data-stage] .shell-conversation-footer {
+	max-height: 72%;
+}
+
 .shell-stream[data-stage]::before {
 	flex: 1 1 0;
 	content: "";

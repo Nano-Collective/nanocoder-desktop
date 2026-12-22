@@ -12,8 +12,12 @@ export type WorkbenchTab =
 	| BrowserTabId
 	| ToolTab
 	| 'new'
+	| 'subagents'
 	| `chat:${number}`
 	| `file:${string}`;
+export function standaloneTab(tab: WorkbenchTab | null) {
+	return tab === 'new' || tab === 'subagents' || !!tab?.startsWith('chat:');
+}
 export interface TabState {
 	tabs: WorkbenchTab[];
 	active: WorkbenchTab | null;

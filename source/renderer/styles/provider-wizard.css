@@ -68,14 +68,14 @@
 .setup-dialog .dropdown-trigger {
 	font: inherit;
 	background: var(--colors-surface);
-	border: 1px solid var(--colors-stroke);
+	border: 1px solid var(--control-border);
 	border-radius: var(--rounded-md);
 	color: inherit;
 	padding: 8px 10px;
 	min-width: 0;
 	width: 100%;
 	box-sizing: border-box;
-	height: 35px;
+	height: 34px;
 }
 .setup-dialog .setup-filter {
 	position: relative;

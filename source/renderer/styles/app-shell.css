@@ -1,3 +1,30 @@
+/* Electron reports the usable title area in CSS pixels, including at page zoom. */
+:root {
+	--window-left: env(titlebar-area-x, 0px);
+	--window-right: max(
+		0px,
+		100vw -
+		env(titlebar-area-width, 100vw) -
+		var(--window-left)
+	);
+	--window-header: max(46px, env(titlebar-area-height, 0px));
+}
+
+.shell-brand,
+.shell-title-bar,
+.workbench-bar {
+	app-region: drag;
+	user-select: none;
+}
+
+.shell-title-bar button,
+.shell-workbench-header button,
+.workbench-bar > *,
+.terminal-toolbar,
+.resize-handle {
+	app-region: no-drag;
+}
+
 .app-shell {
 	display: grid;
 	grid-template-columns: var(--spacing-rail-width) minmax(0, 1fr);
@@ -19,15 +46,19 @@
 }
 
 .shell-brand {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	background: var(--colors-surface-elevated);
 	display: flex;
 	flex: none;
 	align-items: center;
-	gap: 8px;
-	min-height: 46px;
+	gap: 6px;
+	min-height: var(--window-header);
 	margin: 0;
-	padding: 0 6px;
+	padding: 0 4px 0 max(6px, var(--window-left) - 8px);
 	color: var(--colors-on-surface);
-	font-size: 14px;
+	font-size: 13px;
 }
 
 .official-logo {
@@ -45,7 +76,7 @@
 	gap: 2px;
 	margin-top: auto;
 	padding: 6px 0 0;
-	border-top: 1px solid var(--colors-stroke);
+	border-top: 1px solid var(--panel-border);
 	font-size: 12px;
 }
 
@@ -62,7 +93,7 @@
 }
 
 .shell-main-area {
-	--workspace-header-height: 46px;
+	--workspace-header-height: var(--window-header);
 	position: relative;
 	flex-direction: column;
 	background: var(--colors-surface);
@@ -80,7 +111,7 @@
 	z-index: 2;
 	inset: 0;
 	border-radius: inherit;
-	box-shadow: inset 0 0 0 1px var(--colors-stroke);
+	box-shadow: inset 0 0 0 1px var(--panel-border);
 	pointer-events: none;
 }
 
@@ -90,15 +121,16 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) var(--shell-workbench-width);
 
-	grid-template-rows: auto auto minmax(0, 1fr);
+	grid-template-rows: auto auto auto minmax(0, 1fr);
 	grid-template-areas:
 		"title panel"
+		"views panel"
 		"notice panel"
 		"chat panel";
 }
 
 .shell-main-area[data-split="true"] .shell-workbench {
-	border-inline-start: 1px solid var(--colors-stroke);
+	border-inline-start: 1px solid var(--panel-border);
 }
 
 .shell-main-area[data-split="true"] .shell-canvas {
@@ -137,10 +169,18 @@
 	align-items: center;
 	gap: 16px;
 	min-height: var(--workspace-header-height);
-	padding: 0 20px;
-	border-bottom: 1px solid var(--colors-stroke);
+	padding: 0 var(--header-inset, 20px);
+	border-bottom: 1px solid var(--row-divider);
 	color: var(--colors-on-surface-muted);
 	font-size: var(--typography-tab-font-size);
+}
+
+.app-shell[data-rail-hidden="true"] .shell-title-bar {
+	padding-inline-start: max(var(--header-inset, 20px), var(--window-left));
+}
+
+.shell-main-area:not([data-split="true"]) .shell-title-bar {
+	padding-inline-end: max(var(--header-inset, 20px), var(--window-right) + 8px);
 }
 
 .shell-identity {
@@ -379,7 +419,7 @@
 		padding-inline: 8px;
 	}
 	.shell-title-bar {
-		padding-inline: 18px;
+		--header-inset: 18px;
 		gap: 10px;
 	}
 	.shell-header-actions {
@@ -398,11 +438,8 @@
 }
 
 @media (max-width: 840px) {
-	.shell-brand {
-		font-size: 13px;
-	}
 	.shell-title-bar {
-		padding-inline: 16px;
+		--header-inset: 16px;
 	}
 	.shell-header-actions {
 		gap: 0;
@@ -508,6 +545,8 @@
 }
 
 .shell-brand-title {
+	margin: 0;
+	font: inherit;
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;

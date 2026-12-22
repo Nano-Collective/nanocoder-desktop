@@ -1,4 +1,4 @@
-import {FoldVertical, Lightbulb} from 'lucide-react';
+import {FoldVertical, Lightbulb, ListChecks} from 'lucide-react';
 import * as React from 'react';
 import {AgentMarkdown, LocalUrlContext} from '@/renderer/agent-markdown';
 import {CopyButton, CopyContext, type CopyText} from '@/renderer/copy-button';
@@ -463,25 +463,25 @@ const StreamRow = React.memo(function StreamRow({
 			break;
 		}
 		case 'plan':
-			content = (
-				<>
-					<div className="stream-action-heading">
-						Plan
-						{item.content.kind === 'items' &&
-							item.content.entries.length > 0 && (
+			if (item.content.kind === 'items') {
+				const {entries} = item.content;
+				content = (
+					<details
+						className="stream-plan-details"
+						open={inWork || findOpen || undefined}
+					>
+						<summary className="stream-action-heading">
+							<ListChecks size={15} aria-hidden="true" /> Plan
+							{entries.length > 0 && (
 								<span className="stream-plan-count">
-									{
-										item.content.entries.filter(
-											entry => entry.status === 'completed',
-										).length
-									}
-									/{item.content.entries.length}
+									{entries.filter(entry => entry.status === 'completed').length}
+									/{entries.length}
 								</span>
 							)}
-					</div>
-					{item.content.kind === 'items' ? (
+							<span className="stream-disclosure" aria-hidden="true" />
+						</summary>
 						<ol className="stream-plan">
-							{item.content.entries.map((entry, index) => {
+							{entries.map((entry, index) => {
 								const details = `${entry.status.replaceAll('_', ' ')}, ${entry.priority} priority`;
 								const current =
 									active && !stopping && entry.status === 'in_progress';
@@ -501,7 +501,17 @@ const StreamRow = React.memo(function StreamRow({
 								);
 							})}
 						</ol>
-					) : item.content.kind === 'markdown' ? (
+					</details>
+				);
+				break;
+			}
+			content = (
+				<>
+					<div className="stream-action-heading">
+						<ListChecks size={15} aria-hidden="true" />
+						Plan
+					</div>
+					{item.content.kind === 'markdown' ? (
 						<AgentMarkdown text={item.content.text} />
 					) : item.content.projectFile && openFile ? (
 						<p>

@@ -249,6 +249,18 @@ test('UI state refuses content fields and unbounded lists or window sizes', asyn
 	}
 });
 
+test('only a saved theme change updates the native controls', async t => {
+	const themes: string[] = [];
+	const request = registered({
+		store: {updateSettings: (patch: unknown) => patch},
+		onThemeChanged: (theme: string) => themes.push(theme),
+	} as unknown as WorkspaceServices);
+	await request('updateSettings', {patch: {theme: 'light'}});
+	await request('updateSettings', {patch: {theme: 'invalid'}});
+	await request('updateSettings', {patch: {terminalAutoStart: true}});
+	t.deepEqual(themes, ['light']);
+});
+
 test('issue 71 settings:update refuses other schemes, credentials, bad types and main-only keys before reaching the store (SEC-10)', async t => {
 	let calls = 0;
 	const request = registered({

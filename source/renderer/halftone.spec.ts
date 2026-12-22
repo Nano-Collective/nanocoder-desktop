@@ -8,7 +8,6 @@ import {
 	isTextureDot,
 	mixColour,
 	modulation,
-	QUIET_FLOOR,
 	quietField,
 	type Rgb,
 } from '@/renderer/halftone';
@@ -49,8 +48,8 @@ test('blurring keeps the total and spreads a point evenly', t => {
 test('the quiet area fades back to the full glow at its falloff', t => {
 	const field = new Float32Array(30).fill(1);
 	quietField(field, 30, 1, {left: 0, top: 0, right: 9, bottom: 0}, 10);
-	t.true(Math.abs(field[5] - QUIET_FLOOR) < 1e-6);
-	t.true(field[14] > QUIET_FLOOR && field[14] < 1);
+	t.is(field[5], 0);
+	t.is(field[14], 0.5);
 	t.is(field[25], 1);
 });
 

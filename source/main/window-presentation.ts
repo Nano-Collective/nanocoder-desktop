@@ -1,4 +1,44 @@
+import type {DesktopSettings} from '@/shared/ipc';
+
 export const E2E_HIDDEN_SWITCH = '--nanocoder-e2e-hidden';
+
+// Below about 560px the header actions leave the window.
+export const MIN_WINDOW_WIDTH = 640;
+
+export function initialWindowSize(workArea: {width: number; height: number}) {
+	return {
+		width: Math.max(MIN_WINDOW_WIDTH, Math.min(1400, workArea.width - 32)),
+		height: Math.min(916, workArea.height - 32),
+	};
+}
+
+export function windowControls(
+	platform: NodeJS.Platform,
+	theme: DesktopSettings['theme'],
+	systemDark: boolean,
+) {
+	if (platform === 'darwin') {
+		return {
+			titleBarStyle: 'hiddenInset',
+			vibrancy: 'sidebar',
+			visualEffectState: 'active',
+			backgroundColor: '#00000000',
+			titleBarOverlay: true,
+			trafficLightPosition: {x: 16, y: 16},
+		} as const;
+	}
+	const dark = theme === 'system' ? systemDark : theme === 'dark';
+	return {
+		titleBarStyle: 'hidden',
+		autoHideMenuBar: true,
+		titleBarOverlay: {
+			height: 46,
+			// On Linux a fully transparent background can fall back to the system colour.
+			color: platform === 'linux' ? '#01000000' : '#00000000',
+			symbolColor: dark ? '#e6e6e6' : '#0a0a0a',
+		},
+	} as const;
+}
 
 export function hiddenTestWindows(
 	isPackaged: boolean,

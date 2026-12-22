@@ -3,6 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {App} from '@/renderer/app';
 import {FirstRun} from '@/renderer/onboarding';
 import {PanelSizesProvider} from '@/renderer/resize-handle';
+import {SidebarProvider} from '@/renderer/sidebar-preferences';
 import '@/renderer/styles/recovery-tools.css';
 import '@xterm/xterm/css/xterm.css';
 import '@/renderer/styles/foundations.css';
@@ -31,6 +32,7 @@ import '@/renderer/styles/zoom-indicator.css';
 import '@/renderer/styles/halftone.css';
 import '@/renderer/styles/arrival.css';
 import '@/renderer/styles/onboarding.css';
+import '@/renderer/styles/workspace.css';
 import {ZoomWatcher} from '@/renderer/zoom-indicator';
 
 const root = document.getElementById('root');
@@ -71,7 +73,9 @@ createRoot(root).render(
 	<StrictMode>
 		<FirstRun>
 			<PanelSizesProvider>
-				<App />
+				<SidebarProvider>
+					<App />
+				</SidebarProvider>
 			</PanelSizesProvider>
 		</FirstRun>
 		<ZoomWatcher />

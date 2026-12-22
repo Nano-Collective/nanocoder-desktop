@@ -6,9 +6,11 @@ import {
 	app,
 	BrowserWindow,
 	dialog,
+	nativeTheme,
 	net,
 	protocol,
 	safeStorage,
+	screen,
 	session,
 } from 'electron';
 import {resolveAppIconPath, setDevelopmentDockIcon} from '@/main/app-icon';
@@ -38,9 +40,13 @@ import {loadPromptKey} from '@/main/store/prompt-authenticator';
 import {
 	createWindowRecovery,
 	hiddenTestWindows,
+	initialWindowSize,
+	MIN_WINDOW_WIDTH,
 	presentWindow,
+	windowControls,
 } from '@/main/window-presentation';
 import {APP_NAME} from '@/shared/app-info';
+import type {DesktopSettings} from '@/shared/ipc';
 
 const devServerUrl = process.env.ELECTRON_RENDERER_URL;
 // Used by the packaged-app smoke test in CI: start, then exit.
@@ -203,12 +209,30 @@ async function finishSmokeTest(): Promise<void> {
 	app.exit(result.ok ? 0 : 1);
 }
 
+let windowTheme: DesktopSettings['theme'] = 'dark';
+const controls = () =>
+	windowControls(
+		process.platform,
+		windowTheme,
+		nativeTheme.shouldUseDarkColors,
+	);
+
+function refreshWindowControls() {
+	const {titleBarOverlay} = controls();
+	if (typeof titleBarOverlay === 'object') {
+		for (const window of BrowserWindow.getAllWindows()) {
+			window.setTitleBarOverlay(titleBarOverlay);
+		}
+	}
+}
+
 function createWindow(): void {
 	const window = new BrowserWindow({
 		title: APP_NAME,
-		// Below about 560px the header actions leave the window.
-		minWidth: 640,
+		minWidth: MIN_WINDOW_WIDTH,
 		show: false,
+		...initialWindowSize(screen.getPrimaryDisplay().workAreaSize),
+		...controls(),
 		...(process.platform === 'linux' || process.platform === 'win32'
 			? {icon: appIconPath}
 			: {}),
@@ -297,9 +321,19 @@ void app
 		}
 		serveRenderer();
 		lockDownSession();
+		windowTheme = store.getSettings().theme;
+		nativeTheme.on('updated', refreshWindowControls);
 		registerIpcHandlers(
 			allowedOrigins,
-			{store, quiet: hiddenWindows, requestWindow: windowRequests.request},
+			{
+				store,
+				quiet: hiddenWindows,
+				requestWindow: windowRequests.request,
+				onThemeChanged: theme => {
+					windowTheme = theme;
+					refreshWindowControls();
+				},
+			},
 			promptRecallKey,
 		);
 		windowRequests.ready();

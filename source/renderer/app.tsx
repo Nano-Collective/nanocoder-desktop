@@ -105,6 +105,7 @@ import {SessionImportList} from '@/renderer/session-import-list';
 import {shouldOpenBrowserDefault} from '@/renderer/settings-controller';
 import {SidebarFooter} from '@/renderer/sidebar-footer';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
+import {SubagentPanel} from '@/renderer/subagent-run-card';
 import {
 	acpBadge,
 	observeSupervisor,
@@ -165,6 +166,7 @@ import {
 	nextBrowserTab,
 	openTab,
 	type ProjectTabMemory,
+	standaloneTab,
 	switchProjectTabs,
 	type TabState,
 	type WorkbenchTab,
@@ -186,7 +188,11 @@ import type {
 	ThreadInfo,
 } from '@/shared/ipc';
 import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
-import {ariaKeyboardChord, formatKeyboardChord} from '@/shared/keyboard';
+import {
+	ariaKeyboardChord,
+	formatKeyboardChord,
+	sidebarShortcutAvailable,
+} from '@/shared/keyboard';
 import {reviewedPageTitle} from '@/shared/page-title';
 import {REPLAY_FAILURE_REASON, REPLAY_REASON} from '@/shared/thread-replay';
 
@@ -436,9 +442,15 @@ export function App() {
 			tabs,
 		);
 		projectTabs.current = switched.remembered;
-		lastWorkbenchTab.current =
-			switched.state.active ?? switched.state.tabs.at(-1) ?? 'new';
-		setTabs(switched.state);
+		const next = isStandalone ? {tabs: [], active: null} : switched.state;
+		lastWorkbenchTab.current = next.active ?? next.tabs.at(-1) ?? 'new';
+		setTabs(next);
+	} else if (isStandalone && tabs.tabs.some(tab => !standaloneTab(tab))) {
+		lastWorkbenchTab.current = 'new';
+		setTabs({
+			tabs: tabs.tabs.filter(standaloneTab),
+			active: standaloneTab(inspector) ? inspector : null,
+		});
 	}
 	const browserTabOpen = isBrowserTab(inspector) && folderProjectId !== null;
 	const filesTabOpen =
@@ -453,8 +465,13 @@ export function App() {
 		!isTool(inspector) &&
 		!!folderProjectId &&
 		(inspector === 'new' || projectTrusted);
+	const standalonePanel = isStandalone && standaloneTab(inspector);
 	const inspectorOpen =
-		browserTabOpen || filesTabOpen || terminalOpen || extraOpen;
+		browserTabOpen ||
+		filesTabOpen ||
+		terminalOpen ||
+		extraOpen ||
+		standalonePanel;
 	const files = useFiles(
 		folderProjectId,
 		filesTabOpen ||
@@ -563,7 +580,7 @@ export function App() {
 	const turnStatus = transcript.permissions.length
 		? 'approval'
 		: sending
-			? null
+			? 'running'
 			: failed || (opened && !opened.ok)
 				? 'failed'
 				: thread?.runState === 'interrupted'
@@ -1184,11 +1201,12 @@ export function App() {
 	};
 	const showPanel = useCallback(
 		(tab: WorkbenchTab) => {
-			if (!folderProjectId) return false;
+			if (!folderProjectId && !(isStandalone && standaloneTab(tab)))
+				return false;
 			setSearchReturn(null);
 			return setInspector(tab);
 		},
-		[folderProjectId, setInspector],
+		[folderProjectId, isStandalone, setInspector],
 	);
 	const {open: openBrowserAddress} = browser;
 	const {openInProject: openReviewFile} = reviewPanel;
@@ -1330,7 +1348,7 @@ export function App() {
 	const toggleTerminal = () => togglePanel('terminal');
 	const workbenchToggleTab =
 		(inspectorOpen && inspector) ||
-		(projectTrusted ? lastWorkbenchTab.current : 'browser');
+		(projectTrusted || isStandalone ? lastWorkbenchTab.current : 'new');
 	const workbenchBinding = isTool(workbenchToggleTab)
 		? keyboardBindings[workbenchToggleTab]
 		: undefined;
@@ -1514,7 +1532,7 @@ export function App() {
 		else if (action === 'archives') {
 			archiveOpener.current = document.querySelector<HTMLButtonElement>(
 				isStandalone
-					? '.threads-archives'
+					? '.rail-links [data-archives]'
 					: '.project-switch ~ .project-actions',
 			);
 			setImportFor(null);
@@ -2276,6 +2294,22 @@ export function App() {
 			]}
 		>
 			<AppShell
+				sidebarShortcut={sidebarShortcutAvailable(keyboardBindings, mac)}
+				conversationMode={
+					readingChat && thread && !showArrival ? thread.mode : undefined
+				}
+				changes={
+					readingChat && thread && folderProjectId && !showArrival
+						? {
+								active: inspectorOpen && inspector === 'review',
+								open: () => showPanel('review'),
+								close: () => {
+									if (inspectorOpen && inspector === 'review') hidePanel();
+									else showChat();
+								},
+							}
+						: undefined
+				}
 				loadingConversation={loadingConversation}
 				onTakeoverChange={setTakeover}
 				logoSrc={logoUrl}
@@ -2298,6 +2332,12 @@ export function App() {
 				sidebarFooter={
 					<SidebarFooter
 						profile={profileState.profile}
+						onToggleTheme={() => {
+							void overlays.current?.selectTheme(
+								effectiveTheme === 'dark' ? 'light' : 'dark',
+							);
+						}}
+						light={effectiveTheme === 'light'}
 						onOpenProfile={opener => openDialog('profile', opener)}
 						runtimeSetup={setup}
 						onRuntimeSetup={() => openDialog('runtime')}
@@ -2353,14 +2393,18 @@ export function App() {
 									}}
 								/>
 							)}
-						{folderProjectId && (
+						{(folderProjectId || isStandalone) && (
 							<Button
 								ref={workbenchTrigger}
-								className="workspace-tool-button"
+								className="workspace-tool-button workbench-trigger"
 								title={
-									workbenchShortcut
-										? `Toggle ${workbenchToggleTab} (${workbenchShortcut})`
-										: 'Toggle workbench'
+									isStandalone
+										? inspectorOpen
+											? 'Close workspace panel'
+											: 'Open workspace panel'
+										: workbenchShortcut
+											? `Toggle ${workbenchToggleTab} (${workbenchShortcut})`
+											: 'Toggle workbench'
 								}
 								keyHint={workbenchShortcut}
 								aria-label="Toggle workbench"
@@ -2373,28 +2417,30 @@ export function App() {
 								}
 								onClick={() => togglePanel(workbenchToggleTab)}
 							>
-								<Icon name="workbench" />
+								<Icon name="workbench" size={19} />
 							</Button>
 						)}
 						<PaletteButton ref={paletteTrigger} />
 					</>
 				}
 				workbench={
-					folderProjectId &&
+					(folderProjectId || isStandalone) &&
 					(inspectorOpen ||
 						keepTerminal ||
-						(projectTrusted &&
+						((projectTrusted || isStandalone) &&
 							tabs.tabs.some(
 								id => id.startsWith('chat:') || id.startsWith('file:'),
 							)))
 						? {
 								hidden: !inspectorOpen,
 								inert: projectControls.pending,
-								title: terminalOpen
-									? 'terminal'
-									: isBrowserTab(inspector)
-										? 'browser'
-										: 'files and review',
+								title: isStandalone
+									? 'Workspace'
+									: terminalOpen
+										? 'terminal'
+										: isBrowserTab(inspector)
+											? 'browser'
+											: 'files and review',
 								terminal: terminalOpen,
 								onClose: hidePanel,
 								expanded: reviewPanel.expanded || panelFull,
@@ -2405,6 +2451,20 @@ export function App() {
 									<Workbench
 										key={projectId}
 										openTabs={tabs.tabs}
+										standalone={
+											isStandalone
+												? {
+														chatProjectId: currentProject?.trusted
+															? currentProject.id
+															: null,
+														onOpenFolder: projectControls.onAdd,
+														openFolderReason,
+													}
+												: undefined
+										}
+										subagents={
+											<SubagentPanel transcripts={controls} running={sending} />
+										}
 										chatSettings={{
 											projectName:
 												currentProject?.displayName ?? 'selected project',
@@ -2413,7 +2473,7 @@ export function App() {
 													if (result) void projectControls.refresh();
 												});
 											},
-											defaultMode: currentProject?.defaultMode ?? 'normal',
+											defaultMode: activeDefaultMode ?? 'normal',
 											locked: !!rootControlReason || projectControls.pending,
 											projectTurnRunning: rootBusy,
 											start:
@@ -2535,6 +2595,7 @@ export function App() {
 				threadRail={
 					<>
 						<ProjectSwitch
+							onSearch={opener => openOverlay('palette', opener)}
 							tasks={
 								folderProject && (
 									<TaskCentre
@@ -2860,9 +2921,20 @@ export function App() {
 								onOpenFiles={
 									folderProjectId ? () => showPanel('files') : undefined
 								}
+								onOpenFolderForFiles={
+									isStandalone ? projectControls.onAdd : undefined
+								}
+								openFolderReason={openFolderReason}
+								terminalProviderSetup={needsTerminalProviderGuidance(
+									processState,
+									composerControls,
+								)}
 								filesDisabledReason={
 									isStandalone
-										? (attachReason ?? undefined)
+										? (attachReason ??
+											(sending
+												? 'Wait for the current turn to finish'
+												: undefined))
 										: folderProjectId && projectTrusted
 											? undefined
 											: 'open a trusted project first'
@@ -2874,6 +2946,7 @@ export function App() {
 									sendReason ?? (startModels.loading ? 'Loading models…' : null)
 								}
 								onProviderAdded={startModels.reload}
+								modelsLoading={modelControls.loading || startModels.loading}
 								onPrepareModels={
 									projectId &&
 									!thread.nanocoderSessionId &&

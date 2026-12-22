@@ -3,8 +3,6 @@
 export const HALFTONE_CELL = 3;
 // A still frame at full breath, for reduced motion.
 export const HALFTONE_STILL_TIME = 1500;
-// The most of the glow kept behind the step content, low enough to stay on the two darkest levels.
-export const QUIET_FLOOR = 0.16;
 
 const NC_GLYPH = ['#..#.###', '##.#.#..', '#.##.#..', '#..#.###'] as const;
 
@@ -42,6 +40,16 @@ export function placeGlyph(cols: number, rows: number): GlyphPlacement {
 		block,
 		left: cols - Math.round(block * 8.2),
 		top: rows - Math.round(block * 4.2),
+	};
+}
+
+/** The empty thread has a shallow band below the draft, with space for half a block of glow. */
+export function placeStageGlyph(cols: number, rows: number): GlyphPlacement {
+	const block = Math.max(1, Math.floor(Math.min(cols * 0.06, rows / 5)));
+	return {
+		block,
+		left: cols - Math.round(block * 8.5),
+		top: rows - Math.round(block * 4.5),
 	};
 }
 
@@ -114,8 +122,8 @@ export function glowField(
 	cols: number,
 	rows: number,
 	strength = 1,
+	placement = placeGlyph(cols, rows),
 ): Float32Array {
-	const placement = placeGlyph(cols, rows);
 	const mask = glyphMask(cols, rows, placement);
 	const core = blurField(
 		mask,
@@ -138,25 +146,28 @@ export function glowField(
 	return field;
 }
 
-/** Dims the glow behind the content, so text there always sits on the surface or the softest level. */
+/** Fade the mark and its grain together, keeping overlapping quiet areas clear. */
 export function quietField(
-	field: Float32Array,
+	visibility: Float32Array,
 	cols: number,
 	rows: number,
-	quiet: CellRect | null,
+	quiet: CellRect,
 	falloff: number,
 ): void {
-	if (!quiet) return;
-	for (let y = 0; y < rows; y++) {
+	const radius = Math.max(1, falloff);
+	const left = Math.max(0, Math.floor(quiet.left - radius));
+	const right = Math.min(cols, Math.ceil(quiet.right + radius));
+	const top = Math.max(0, Math.floor(quiet.top - radius));
+	const bottom = Math.min(rows, Math.ceil(quiet.bottom + radius));
+	for (let y = top; y < bottom; y++) {
 		const dy = Math.max(quiet.top - y, 0, y - quiet.bottom);
-		for (let x = 0; x < cols; x++) {
+		for (let x = left; x < right; x++) {
 			const index = y * cols + x;
-			if (field[index] === 0) continue;
 			const dx = Math.max(quiet.left - x, 0, x - quiet.right);
-			const distance = Math.hypot(dx, dy);
-			if (distance >= falloff) continue;
-			field[index] *=
-				QUIET_FLOOR + (1 - QUIET_FLOOR) * (distance / Math.max(1, falloff));
+			visibility[index] = Math.min(
+				visibility[index],
+				Math.hypot(dx, dy) / radius,
+			);
 		}
 	}
 }
@@ -199,12 +210,14 @@ export function renderFrame(
 	block: number,
 	palette: HalftonePalette,
 	time: number,
+	visibility: Float32Array,
 ): void {
 	const count = palette.levels.length;
 	for (let y = 0; y < rows; y++) {
 		for (let x = 0; x < cols; x++) {
 			const index = y * cols + x;
-			const value = field[index];
+			const opacity = visibility[index];
+			const value = field[index] * opacity;
 			const level =
 				value > 0
 					? ditherLevel(value * modulation(x, y, block, time), count, x, y)
@@ -220,7 +233,7 @@ export function renderFrame(
 				pixels[offset] = colour[0];
 				pixels[offset + 1] = colour[1];
 				pixels[offset + 2] = colour[2];
-				pixels[offset + 3] = 255;
+				pixels[offset + 3] = level > 0 ? 255 : 255 * opacity;
 			} else pixels[offset + 3] = 0;
 		}
 	}

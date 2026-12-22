@@ -46,7 +46,7 @@
 .approval-requests .ui-card--approval {
 	padding: 0;
 	border: 1px solid var(--colors-stroke);
-	border-radius: 16px;
+	border-radius: var(--dialog-radius);
 	background: var(--colors-surface-panel);
 	color: var(--colors-on-surface);
 	font-size: 13px;
@@ -157,8 +157,8 @@
 	min-width: 0;
 	padding: 7px 10px;
 	min-height: 36px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 9px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
 	background: transparent;
 	color: var(--colors-on-surface);
 	font: inherit;
@@ -185,7 +185,7 @@
 	line-height: 19px;
 	color: var(--colors-on-surface-muted);
 	background: var(--colors-surface-elevated);
-	border-radius: 5px;
+	border-radius: var(--rounded-sm);
 }
 
 .approval-option:hover,
@@ -273,8 +273,8 @@
 	margin: auto;
 	padding: 0;
 	overflow: auto;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 16px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--dialog-radius);
 	background: var(--colors-surface-panel);
 	color: var(--colors-on-surface);
 	font-size: 14px;
@@ -298,7 +298,7 @@
 	min-height: 28px;
 	padding: 5px;
 	border-color: transparent;
-	border-radius: 7px;
+	border-radius: var(--rounded-md);
 	background: transparent;
 	color: var(--colors-on-surface-muted);
 }
