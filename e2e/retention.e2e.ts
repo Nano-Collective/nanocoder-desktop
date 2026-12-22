@@ -103,9 +103,20 @@ test('a chat Nanocoder may delete soon says so in the thread list and is announc
 		'title',
 		/Open the chat to keep it/,
 	);
+	await page.locator('.thread-open').first().click();
+	const reply = page.getByRole('textbox', {name: 'message', exact: true});
+	await reply.fill('new activity');
+	await expect(
+		page.getByRole('button', {name: 'send', exact: true}),
+	).toBeEnabled();
+	await reply.press('Enter');
+	await expect(reply).toHaveValue('');
+	await expect(page.locator('.thread-retention')).toHaveCount(0);
 	await app?.close();
 
-	changeDatabase('UPDATE thread SET session_pinned = 1');
+	changeDatabase(
+		`UPDATE thread SET session_pinned = 1, last_activity_at = '${aged}'`,
+	);
 	page = await launch();
 	await expect(page.locator('.thread-open')).toHaveCount(1);
 	await expect(page.locator('.thread-retention')).toHaveCount(0);

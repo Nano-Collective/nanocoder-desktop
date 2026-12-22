@@ -118,11 +118,19 @@ test('the first thread starts on the provider and model chosen before its first 
 });
 
 test('CHAT-10 add a provider and send the first prompt on its model', async () => {
-	await app.evaluate(({dialog}) => {
-		dialog.showMessageBox = (async () => ({
-			response: 1,
-			checkboxChecked: false,
-		})) as typeof dialog.showMessageBox;
+	const confirm = await app.evaluateHandle(({dialog}) => {
+		let release!: () => void;
+		const ready = new Promise<void>(resolve => {
+			release = resolve;
+		});
+		dialog.showMessageBox = (async () => {
+			await ready;
+			return {
+				response: 1,
+				checkboxChecked: false,
+			};
+		}) as typeof dialog.showMessageBox;
+		return release;
 	});
 	const model = page.getByRole('combobox', {
 		name: 'model for this thread in project project',
@@ -138,6 +146,10 @@ test('CHAT-10 add a provider and send the first prompt on its model', async () =
 	const setup = page.getByRole('dialog', {name: 'Add provider'});
 	await setup.getByRole('textbox').fill('qwen:7b');
 	await setup.getByRole('button', {name: 'Add provider'}).click();
+	await expect(setup.getByRole('button', {name: 'Cancel'})).toBeDisabled();
+	await expect(setup.getByRole('combobox')).toBeDisabled();
+	await expect(setup.getByRole('textbox')).toBeDisabled();
+	await confirm.evaluate(release => release());
 	await setup.getByRole('button', {name: 'Done'}).click();
 	await expectValue(provider, 'Ollama');
 	await expectValue(model, 'qwen:7b');

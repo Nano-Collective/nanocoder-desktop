@@ -185,6 +185,27 @@ function fixture(
 	};
 }
 
+test('BRW-01 an outstanding allow and open cannot navigate a different tab or project', async t => {
+	for (const switchProject of [false, true]) {
+		const f = fixture();
+		await f.controller.select('one');
+		const pending = f.controller.allowAndOpen('https://example.com');
+		if (switchProject) await f.controller.select('two');
+		else f.controller.selectTab('browser:2');
+		t.false(await pending);
+		t.false(f.calls.some(call => call.startsWith('open ')));
+	}
+});
+
+test('BRW-02 switching tabs keeps the pending project profile list', async t => {
+	const f = fixture();
+	const initial = f.controller.select('one');
+	f.controller.selectTab('browser:2');
+	await initial;
+	t.is(f.controller.getState().profiles?.current, 'project');
+	t.is(f.controller.getState().snapshot?.tabId, 'browser:2');
+});
+
 test('#75 BRW-02 browser Find accepts only the current page and latest request', async t => {
 	const f = fixture();
 	const {controller} = f;

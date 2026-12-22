@@ -135,7 +135,9 @@ test('the preload bridge exposes typed methods only', async () => {
 	);
 	expect(nested.profile).toEqual([
 		'chooseAvatarImage',
+		'discardAvatarPreview',
 		'get',
+		'previewAvatar',
 		'randomiseAvatar',
 		'update',
 	]);
@@ -144,6 +146,13 @@ test('the preload bridge exposes typed methods only', async () => {
 });
 
 test('project selection uses main and cancellation saves no project', async () => {
+	const runtime = await page.evaluate(() =>
+		(window as unknown as {desktop: DesktopApi}).desktop.getNanocoderRuntime(),
+	);
+	if (runtime.ok)
+		await expect(
+			page.getByRole('button', {name: 'Add a project folder', exact: true}),
+		).toBeEnabled();
 	await app.evaluate(({dialog}) => {
 		const state = globalThis as {appProjectPickerCalls?: number};
 		state.appProjectPickerCalls = 0;

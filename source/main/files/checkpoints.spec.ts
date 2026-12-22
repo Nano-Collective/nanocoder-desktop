@@ -23,6 +23,7 @@ test('DEC-57 only an existing, matched checkpoint file can be previewed', async 
 		text: 'new',
 		size: 3,
 		modified: 2,
+		version: 'a'.repeat(64),
 	});
 	const read = async () => ({kind: 'text' as const, content: 'old'});
 	const result = await resolveCheckpoint(request, [entry], read, preview);

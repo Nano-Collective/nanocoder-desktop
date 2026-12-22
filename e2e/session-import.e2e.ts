@@ -192,8 +192,7 @@ for (const theme of ['dark', 'light'] as const) {
 				async () => {
 					await page
 						.getByRole('button', {
-							name: '<script>saved fixture</script> · ready',
-							exact: true,
+							name: /^<script>saved fixture<\/script> · ready(?:, |$)/u,
 						})
 						.click({timeout: 5_000});
 					await expect(

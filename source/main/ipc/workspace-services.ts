@@ -63,4 +63,5 @@ export interface WorkspaceServices {
 	restartProject?: (projectId: string) => Promise<SupervisorState>;
 	// Hidden test runs: no operating system notifications.
 	quiet?: boolean;
+	requestWindow?(): void;
 }

@@ -87,6 +87,27 @@ test('GIT-05 only tool calls that change files label them as touched, once each'
 	t.true(f.tracker.latest('p')?.running);
 });
 
+test('GIT-05 locations inherit a matching edit kind only within the live turn', async t => {
+	const f = fixture();
+	await f.tracker.begin('p', 'thread');
+	f.tracker.observe(f.turn([f.tool('edit')]));
+	f.tracker.observe(
+		f.turn([
+			{type: 'tool', id: 'other', details: {locations: [{path: 'other.ts'}]}},
+		]),
+	);
+	f.tracker.observe(f.turn([f.tool('read')], 'thread', true));
+	f.tracker.observe(f.turn([f.tool(undefined, 'one.ts')]));
+	f.tracker.observe(f.turn([f.tool(undefined, 'two.ts', '../outside')]));
+	f.tracker.observe(f.turn([f.tool('read'), f.tool(undefined, 'ignored.ts')]));
+	t.deepEqual(f.tracker.latest('p')?.touched, ['one.ts', 'two.ts']);
+	f.tracker.observe(f.turn([f.tool('move')]));
+	await f.tracker.end('p', 'thread', true);
+	await f.tracker.begin('p', 'thread');
+	f.tracker.observe(f.turn([f.tool(undefined, 'later.ts')]));
+	t.deepEqual(f.tracker.latest('p')?.touched, []);
+});
+
 test('GIT-05 events from another thread, replays and unrelated events are ignored', async t => {
 	const f = fixture();
 	await f.tracker.begin('p', 'thread');

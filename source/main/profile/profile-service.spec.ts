@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {
 	chmodSync,
+	copyFileSync,
 	linkSync,
 	mkdirSync,
 	mkdtempSync,
@@ -567,4 +568,178 @@ test('DATA-04 profile operations write nothing to the console', async t => {
 		});
 	}
 	t.deepEqual(written, []);
+});
+
+test('DEC-59 previewing an avatar never changes the saved profile until an explicit update', async t => {
+	const f = await fixture(t);
+	const before = await f.service.get();
+	const draft = await f.service.previewAvatar('generated');
+	t.truthy(draft);
+	if (!draft) return;
+	t.not(draft.avatar.url, before.avatar.url);
+	t.deepEqual(await f.service.get(), before);
+	f.picks.push(f.image('preview.png', storedPng));
+	const next = await f.service.previewAvatar('image');
+	if (!next) return t.fail('missing image preview');
+	t.is(next.avatar.url, storedUrl);
+	t.deepEqual(f.avatars(), []);
+	t.deepEqual(await f.service.get(), before);
+	await t.throwsAsync(
+		f.service.update({name: 'Lost', avatarPreviewId: draft.id}),
+	);
+	await f.service.discardAvatarPreview(draft.id);
+	const saved = await f.service.update({
+		name: 'Ada',
+		role: 'designer',
+		avatarPreviewId: next.id,
+	});
+	t.deepEqual(saved, {name: 'Ada', role: 'designer', avatar: next.avatar});
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	await t.throwsAsync(f.service.update({avatarPreviewId: next.id}));
+	const discarded = await f.service.previewAvatar('generated');
+	if (!discarded) return t.fail('missing generated preview');
+	await f.service.discardAvatarPreview(discarded.id);
+	await t.throwsAsync(f.service.update({avatarPreviewId: discarded.id}));
+	t.deepEqual(await f.service.get(), saved);
+	const fresh = await f.service.previewAvatar('generated');
+	if (!fresh) return t.fail('missing generated preview');
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	const updated = await f.service.update({
+		role: null,
+		avatarPreviewId: fresh.id,
+	});
+	t.deepEqual(updated, {name: 'Ada', role: null, avatar: fresh.avatar});
+	t.deepEqual(f.avatars(), []);
+});
+
+test('DEC-59 an open image preview allows reads and cannot replace a later preview', async t => {
+	let release: (file: string) => void = () => {};
+	const f = await fixture(t, {
+		pick: () =>
+			new Promise(resolve => {
+				release = resolve;
+			}),
+	});
+	const before = await f.service.get();
+	const pending = f.service.previewAvatar('image');
+	const read = await Promise.race([
+		f.service.get(),
+		new Promise<null>(resolve => setImmediate(() => resolve(null))),
+	]);
+	const latest = f.service.previewAvatar('generated');
+	release(f.image('photo.png', storedPng));
+	t.deepEqual(read, before);
+	t.is(await pending, null);
+	const draft = await latest;
+	if (!draft) return t.fail('missing generated preview');
+	const saved = await f.service.update({avatarPreviewId: draft.id});
+	t.deepEqual(saved.avatar, draft.avatar);
+	t.deepEqual(f.avatars(), []);
+});
+
+test('DEC-59 an avatar saved elsewhere invalidates an older preview before saving any fields', async t => {
+	const f = await fixture(t);
+	const draft = await f.service.previewAvatar('generated');
+	if (!draft) return t.fail('missing generated preview');
+	const saved = await f.service.randomiseAvatar();
+	await t.throwsAsync(
+		f.service.update({name: 'Stale', avatarPreviewId: draft.id}),
+		{code: 'UNAVAILABLE'},
+	);
+	t.deepEqual(await f.service.get(), saved);
+});
+
+test('DEC-59 a restart just after the fields commit finishes the same avatar replacement', async t => {
+	const f = await fixture(t, {
+		profiles: real => ({
+			get: real.get,
+			update: patch => {
+				const stored = real.update(patch);
+				if (patch.name) {
+					mkdirSync(recovery);
+					for (const file of f.avatars())
+						copyFileSync(path.join(f.root, file), path.join(recovery, file));
+				}
+				return stored;
+			},
+		}),
+	});
+	const recovery = path.join(f.root, 'interrupted');
+	f.picks.push(
+		f.image('first.png', storedPng),
+		f.image('second.png', otherPng),
+	);
+	await f.service.chooseAvatarImage();
+	f.outputs.push(otherPng);
+	const draft = await f.service.previewAvatar('image');
+	if (!draft) return t.fail('missing upload');
+	const saved = await f.service.update({
+		name: 'Grace',
+		avatarPreviewId: draft.id,
+	});
+	const restarted = createProfileService({
+		profiles: f.store.profile,
+		folder: recovery,
+		pickImage: async () => null,
+		codec: headerCodec([], []),
+	});
+	t.deepEqual(await restarted.get(), saved);
+	t.deepEqual(readdirSync(recovery), [AVATAR_FILE]);
+});
+
+test('DEC-59 recovery rejects a linked avatar even when its staged name matches', async t => {
+	if (!posix) return t.pass();
+	const f = await fixture(t);
+	f.picks.push(f.image('first.png', storedPng));
+	const saved = await f.service.chooseAvatarImage();
+	const {avatarSeed} = f.store.profile.get();
+	const other = f.image('other.png', otherPng);
+	chmodSync(other, 0o600);
+	symlinkSync(other, path.join(f.root, `profile-avatar-${avatarSeed}.partial`));
+	const restarted = createProfileService({
+		profiles: f.store.profile,
+		folder: f.root,
+		pickImage: async () => null,
+		codec: headerCodec([], []),
+	});
+	t.deepEqual(await restarted.get(), saved);
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	t.deepEqual(readFileSync(other), otherPng);
+});
+
+test('DEC-59 a refused profile update preserves an uploaded photo and leaves the draft available for retry', async t => {
+	let refuse = true;
+	const f = await fixture(t, {
+		profiles: real => ({
+			get: real.get,
+			update: patch => {
+				if (refuse && patch.name) throw new Error('disk full');
+				return real.update(patch);
+			},
+		}),
+	});
+	f.picks.push(
+		f.image('first.png', storedPng),
+		f.image('second.png', otherPng),
+	);
+	const before = await f.service.chooseAvatarImage();
+	f.outputs.push(otherPng);
+	const draft = await f.service.previewAvatar('image');
+	if (!draft) return t.fail('missing upload');
+	const patch = {
+		name: 'Grace',
+		role: 'other',
+		avatarPreviewId: draft.id,
+	} as const;
+	await t.throwsAsync(f.service.update(patch), {message: 'disk full'});
+	t.deepEqual(await f.service.get(), before);
+	t.true(readFileSync(f.file).equals(storedPng));
+	t.deepEqual(f.avatars(), [AVATAR_FILE]);
+	refuse = false;
+	t.deepEqual(await f.service.update(patch), {
+		name: 'Grace',
+		role: 'other',
+		avatar: draft.avatar,
+	});
+	t.true(readFileSync(f.file).equals(otherPng));
 });

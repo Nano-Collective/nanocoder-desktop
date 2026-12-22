@@ -143,6 +143,14 @@ function selectionFixture(t: ExecutionContext, initial = 'original\n') {
 	};
 }
 
+test('GIT-03 stage a replacement when the same path has a staged deletion', async t => {
+	const {act, file, git} = selectionFixture(t);
+	git('rm', '--cached', 'file.txt');
+	writeFileSync(file, 'replacement\n');
+	await act({projectId, action: 'stage', path: 'file.txt'});
+	t.is(git('show', ':file.txt'), 'replacement');
+});
+
 test('GIT-16 stage and unstage one adjacent addition without touching the working file', async t => {
 	const {act, file, git, select, confirmations} = selectionFixture(t);
 	const edits = 'original\nuser edit\nagent edit\n';

@@ -455,7 +455,7 @@ for (const version of [1, 2] as const)
 		t.true(store.threads.getTitleManuallySet(owner.id, saved.id));
 		t.deepEqual(store.threads.get(owner.id, saved.id), saved);
 		t.is(backups.length, 1);
-		const backup = f.driver.open(backups[0]);
+		const backup = f.driver.open(backups[0].replace(/\.partial$/, ''));
 		try {
 			t.is(schemaVersion(backup), version);
 			t.false(
@@ -871,7 +871,7 @@ test('previous version is backed up before upgrade with metadata preserved', asy
 	t.teardown(() => store.close());
 	t.is(store.getSettings().theme, 'light');
 	t.is(calls.length, 1);
-	const backup = f.driver.open(calls[0]);
+	const backup = f.driver.open(calls[0].replace(/\.partial$/, ''));
 	t.teardown(() => backup.close());
 	t.is(schemaVersion(backup), 1);
 	t.is(
@@ -970,7 +970,8 @@ test('backup failure stops the upgrade and closes the connection', async t => {
 				},
 			};
 		},
-		backup: async () => {
+		backup: async (_database, destination) => {
+			writeFileSync(destination, 'incomplete');
 			throw new Error('fixture sensitive details');
 		},
 	};
@@ -980,9 +981,31 @@ test('backup failure stops the upgrade and closes the connection', async t => {
 	);
 	t.false(error?.message.includes('sensitive'));
 	t.true(closed);
+	t.deepEqual(readdirSync(f.root), ['desktop.sqlite']);
 	const db = f.driver.open(f.filename);
 	t.teardown(() => db.close());
 	t.is(schemaVersion(db), 0);
+});
+
+test('DATA-08 quarantine keeps uploaded and staged profile images with the old database', async t => {
+	const f = fixture(t);
+	const avatar = 'profile-avatar.png';
+	const partial = `profile-avatar-${randomUUID()}.partial`;
+	writeFileSync(f.filename, 'broken database');
+	for (const file of [avatar, partial, 'profile-avatar-notes.partial'])
+		writeFileSync(path.join(f.root, file), file);
+	const store = await f.open();
+	t.teardown(() => store.close());
+	t.false(store.profile.get().avatarImage);
+	t.truthy(store.recoveredFrom);
+	for (const file of [avatar, partial]) {
+		t.false(readdirSync(f.root).includes(file));
+		t.is(
+			readFileSync(path.join(store.recoveredFrom as string, file), 'utf8'),
+			file,
+		);
+	}
+	t.true(readdirSync(f.root).includes('profile-avatar-notes.partial'));
 });
 
 test('corrupt bytes are moved aside and a fresh database starts (DATA-08)', async t => {
@@ -1438,7 +1461,7 @@ test('concurrent opens recheck the migration version under the write lock', asyn
 	}
 	t.is(backups.length, 2);
 	for (const filename of backups) {
-		const db = f.driver.open(filename);
+		const db = f.driver.open(filename.replace(/\.partial$/, ''));
 		t.is(schemaVersion(db), 1);
 		db.close();
 	}

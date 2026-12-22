@@ -95,36 +95,35 @@ export const SubagentRunCard = React.memo(function SubagentRunCard({
 					{state}
 				</span>
 			</div>
-			<p className="subagent-role">
-				{reportedRole ? `reported role · ${reportedRole}` : 'role not reported'}
-			</p>
 			{progress && (
 				<p className="subagent-progress">
-					<span aria-hidden="true">↳ </span>Nanocoder reports:{' '}
 					<span data-find-id={findId}>{progress}</span>
 				</p>
 			)}
-			<details className="subagent-fallback">
-				<summary>Reported details</summary>
-				<p>
-					display-only progress · depth, elapsed time and child tool details
-					were not reported.
-				</p>
-			</details>
-			{canStop && (
-				<div className="subagent-foot">
+			<div className="subagent-foot">
+				<details className="subagent-fallback">
+					<summary>Details</summary>
+					<div>
+						{reportedRole
+							? `reported role · ${reportedRole}`
+							: 'role not reported'}
+					</div>
+					<p>
+						display-only progress · depth, elapsed time and child tool details
+						were not reported.
+					</p>
+				</details>
+				{canStop && (
 					<Button
 						ref={stopButton}
-						variant="reject"
 						disabled={stopping}
 						aria-label={`stop whole turn: ${name}; stops the entire turn and all subagents`}
 						onClick={onStopTurn}
 					>
-						<span aria-hidden="true">✕ </span>
 						{stopping ? 'stopping whole turn' : 'stop whole turn'}
 					</Button>
-				</div>
-			)}
+				)}
+			</div>
 		</section>
 	);
 });

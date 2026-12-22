@@ -108,6 +108,7 @@ function PresetDialog({controls, onClose, onAdded}: Props) {
 					<>
 						<Dropdown
 							aria-label="Provider"
+							disabled={busy}
 							value={preset}
 							options={options}
 							onChange={v => {
@@ -121,6 +122,7 @@ function PresetDialog({controls, onClose, onAdded}: Props) {
 							Model ID
 							<input
 								required
+								disabled={busy}
 								maxLength={200}
 								value={model}
 								onChange={e => setModel(e.target.value)}

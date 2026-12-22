@@ -107,6 +107,23 @@ test('CHAT-05 active tools take priority over pending work, with bounded preview
 	);
 });
 
+test('CHAT-05 delegated turns omit partial tool totals as children return approvals', t => {
+	const delegation = {
+		...command,
+		delegation: {history: false, role: 'explore'},
+		title: 'review',
+	};
+	const child = {...command, id: 'subagent:one', title: 'find_files (explore)'};
+	for (const item of [
+		child,
+		{...child, approvalOnly: true as const, status: 'completed'},
+	]) {
+		const html = activity([prompt, delegation, item]);
+		t.false(/\d+ tools?\b/.test(html));
+		t.true(html.includes('1m 05s'));
+	}
+});
+
 test('CHAT-05 ACP-12 compaction starts and ends with the reported events', t => {
 	const step: TranscriptItem = {
 		kind: 'compaction',

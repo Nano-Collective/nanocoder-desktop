@@ -2,9 +2,12 @@ import test from 'ava';
 import {createActivityNotifier} from '@/main/activity-notifier';
 import type {ProjectActivityStatus} from '@/shared/ipc';
 
-function fixture(options: {supported?: boolean; focused?: boolean} = {}) {
+function fixture(
+	options: {supported?: boolean; focused?: boolean; closed?: boolean} = {},
+) {
 	const shown: Array<{title: string; body: string}> = [];
 	const opened: string[] = [];
+	const restored: string[] = [];
 	let click: (() => void) | undefined;
 	const notify = createActivityNotifier({
 		supported: () => options.supported ?? true,
@@ -15,13 +18,15 @@ function fixture(options: {supported?: boolean; focused?: boolean} = {}) {
 			click = onClick;
 		},
 		open: id => opened.push(id),
+		windowReady: () => !options.closed,
+		reopen: id => restored.push(id),
 	});
 	const change = (
 		status: ProjectActivityStatus,
 		projectId = 'b',
 		previous: ProjectActivityStatus = 'running',
 	) => notify({projectId, previous, status});
-	return {shown, opened, change, click: () => click?.()};
+	return {shown, opened, restored, change, click: () => click?.()};
 }
 
 test('CHAT-22 an unfocused window notifies for approval, completion and failure in both active and background projects', t => {
@@ -81,6 +86,8 @@ test('CHAT-22 a long project name is shortened', t => {
 		windowFocused: () => false,
 		projectName: () => 'x'.repeat(200),
 		show: notification => shown.push(notification.body),
+		windowReady: () => true,
+		reopen: () => undefined,
 		open: () => undefined,
 	});
 	notify({projectId: 'b', previous: 'running', status: 'finished'});
@@ -94,4 +101,12 @@ test('CHAT-22 clicking the notification opens that project', t => {
 	f.change('finished', 'a');
 	f.click();
 	t.deepEqual(f.opened, ['b', 'a']);
+});
+
+test('CHAT-22 notification click restores the project when its window has closed', t => {
+	const f = fixture({closed: true});
+	f.change('finished', 'a');
+	f.click();
+	t.deepEqual(f.restored, ['a']);
+	t.deepEqual(f.opened, []);
 });

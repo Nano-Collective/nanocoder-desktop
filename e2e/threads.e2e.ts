@@ -182,7 +182,9 @@ for (const [state, label] of [
 				.fill('synthetic glyph');
 			await page.getByRole('button', {name: 'send', exact: true}).click();
 			if (state === 'running' || state === 'interrupted') {
-				await expect(page.locator('.ui-badge--running')).toBeVisible();
+				await expect(
+					page.getByRole('region', {name: 'current turn'}),
+				).toBeVisible();
 				if (state === 'interrupted') {
 					await page
 						.getByRole('button', {name: 'cancel turn', exact: true})

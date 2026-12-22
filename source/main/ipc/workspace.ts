@@ -2,6 +2,7 @@ import {z} from 'zod';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {registerHandler as registerIpcHandler} from '@/main/ipc/register';
 import type {WorkspaceServices} from '@/main/ipc/workspace-services';
+import {MAX_PERMISSION_OPTION_ID} from '@/main/nanocoder/permissions';
 import {workspaceProjects} from '@/main/projects/standalone';
 import {
 	defaultMode,
@@ -155,7 +156,7 @@ const workspaceSchemas: {
 	answerThreadPermission: z.strictObject({
 		...thread,
 		requestId: z.string().min(1).max(200),
-		optionId: z.string().min(1).max(200),
+		optionId: z.string().min(1).max(MAX_PERMISSION_OPTION_ID),
 	}),
 	discoverSessions: projectRequest,
 	importSession: z.strictObject({

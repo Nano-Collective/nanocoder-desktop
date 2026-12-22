@@ -23,6 +23,9 @@ export type WorkspaceApi = {
 };
 
 import type {CheckpointApi} from '@/shared/checkpoints';
+export type DictationUpdate =
+	| {id: string; text: string}
+	| {id: string; error: string};
 export interface DesktopApi extends WorkspaceApi {
 	gitAction: GitActionApi;
 	checkpoint: CheckpointApi;
@@ -32,9 +35,7 @@ export interface DesktopApi extends WorkspaceApi {
 	review: ReviewApi;
 	terminal: TerminalApi;
 	browser: BrowserApi;
-	onDictationPartial?(
-		listener: (value: {id: string; text: string}) => void,
-	): () => void;
+	onDictationPartial?(listener: (value: DictationUpdate) => void): () => void;
 	dictation?(request: {
 		id: string;
 		action: 'start' | 'finish' | 'cancel';

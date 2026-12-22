@@ -4,6 +4,17 @@ export interface SubagentDisplay {
 	history: boolean;
 }
 
+export function mergeDelegation(
+	previous?: SubagentDisplay,
+	next?: SubagentDisplay,
+): SubagentDisplay | undefined {
+	if (!previous || !next) return previous ?? next;
+	if (previous.history !== next.history) return previous;
+	const role = previous.role ?? next.role;
+	const task = previous.task ?? next.task;
+	return {history: previous.history, ...(role && {role}), ...(task && {task})};
+}
+
 export interface SubagentPermissionSource {
 	kind: 'subagent';
 	toolCallId: string;

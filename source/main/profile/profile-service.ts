@@ -18,6 +18,7 @@ import {
 	isStoredAvatarPng,
 } from '@/main/profile/avatar-image';
 import {readCheckedFile} from '@/main/profile/checked-file';
+import {AVATAR_FILE, PARTIAL_AVATAR} from '@/main/store/paths';
 import {
 	newAvatarSeed,
 	type ProfileRepository,
@@ -27,7 +28,9 @@ import {
 	AVATAR_STORED_MAX_BYTES,
 	AVATAR_STORED_SIDE,
 	AVATAR_UPLOAD_MAX_BYTES,
+	type AvatarPreview,
 	type LocalProfile,
+	type ProfileAvatar,
 	type ProfilePatch,
 } from '@/shared/profile';
 
@@ -50,14 +53,15 @@ export interface ProfileServiceOptions {
 
 export interface ProfileService {
 	get(): Promise<LocalProfile>;
+	previewAvatar(kind: ProfileAvatar['kind']): Promise<AvatarPreview | null>;
+	discardAvatarPreview(id: string): Promise<void>;
 	update(patch: ProfilePatch): Promise<LocalProfile>;
 	randomiseAvatar(): Promise<LocalProfile>;
 	chooseAvatarImage(): Promise<LocalProfile | null>;
 }
 
-export const AVATAR_FILE = 'profile-avatar.png';
-const PARTIAL_AVATAR =
-	/^profile-avatar-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.partial$/;
+export {AVATAR_FILE};
+
 // palletface has few distinct images, so a new seed can repeat the current one.
 const RANDOMISE_ATTEMPTS = 32;
 
@@ -115,23 +119,38 @@ export function createProfileService(
 ): ProfileService {
 	const {profiles, folder, codec, newSeed = newAvatarSeed} = options;
 	let picking = false;
-	// Avatar changes are numbered when asked for, so an upload is dropped only
-	// when a randomise asked for after it has already been saved.
+	type Fields = Omit<ProfilePatch, 'avatarPreviewId'>;
+	let preview: ({id: string} & ({seed: string} | {png: Buffer})) | undefined;
+	// A native picker can outlive the settings view that opened it.
 	let avatarRequests = 0;
 	let newestSaved = 0;
+	let newestPreview = 0;
+	const avatarSaved = (request: number) => {
+		newestSaved = Math.max(newestSaved, request);
+		if (newestPreview < request) preview = undefined;
+	};
 	let queue: Promise<unknown> = Promise.resolve();
+	let pending: {partial: string; file: string} | undefined;
 	const serial = <T>(action: () => Promise<T>): Promise<T> => {
-		const run = queue.then(action, action);
+		const run = queue.then(async () => {
+			if (pending) {
+				await rename(pending.partial, pending.file).catch(() => {
+					throw unavailable();
+				});
+				pending = undefined;
+			}
+			return action();
+		});
 		queue = run.catch(() => undefined);
 		return run;
 	};
 	const avatarPath = async () => path.join(await realpath(folder), AVATAR_FILE);
-	const partialPath = (root: string) =>
-		path.join(root, `profile-avatar-${randomUUID()}.partial`);
+	const partialPath = (root: string, seed: string) =>
+		path.join(root, `profile-avatar-${seed}.partial`);
 
-	const readStoredAvatar = async () => {
+	const readStoredAvatar = async (staged?: string) => {
 		try {
-			const file = await avatarPath();
+			const file = staged ?? (await avatarPath());
 			const info = await lstat(file);
 			if (!info.isFile() || info.nlink !== 1 || !isPrivate(info)) return;
 			const bytes = await readCheckedFile(file, info, AVATAR_STORED_MAX_BYTES);
@@ -188,7 +207,11 @@ export function createProfileService(
 		await removePartials(root);
 	};
 
-	const saveAvatar = async (png: Buffer, request: number) => {
+	const saveAvatar = async (
+		png: Buffer,
+		request: number,
+		fields: Fields = {},
+	) => {
 		const before = profiles.get();
 		let root: string;
 		try {
@@ -197,9 +220,11 @@ export function createProfileService(
 			throw unavailable();
 		}
 		const file = path.join(root, AVATAR_FILE);
-		const partial = partialPath(root);
+		const seed = newAvatarSeed();
+		const partial = partialPath(root, seed);
 		let handle: FileHandle | undefined;
 		let placed = false;
+		let fieldsUpdated = false;
 		try {
 			handle = await open(
 				partial,
@@ -213,18 +238,31 @@ export function createProfileService(
 			await handle.sync();
 			await handle.close();
 			handle = undefined;
+			// When replacing an existing photo, a refused update must leave that photo intact.
+			let stored = before;
+			if (
+				before.avatarImage &&
+				(fields.name !== undefined || fields.role !== undefined)
+			) {
+				// The same commit identifies which staged PNG to finish after a crash.
+				stored = profiles.update({...fields, avatarSeed: seed});
+				fieldsUpdated = true;
+			}
 			// Replaces the old file, or a link in its place, never a link's target.
 			await rename(partial, file);
 			placed = true;
-			// Replacing an uploaded image is committed by the rename alone.
-			const stored = before.avatarImage
-				? before
-				: profiles.update({avatarImage: true});
-			newestSaved = request;
+			if (!before.avatarImage)
+				stored = profiles.update({...fields, avatarImage: true});
+			avatarSaved(request);
 			await removePartials(root);
 			return view(stored);
 		} catch (error) {
 			await handle?.close().catch(() => undefined);
+			if (fieldsUpdated && !placed) {
+				pending = {partial, file};
+				profiles.update(before);
+				pending = undefined;
+			}
 			if (!placed) await unlink(partial).catch(() => undefined);
 			else if (!before.avatarImage) await unlink(file).catch(() => undefined);
 			if (error instanceof IpcFailure) throw error;
@@ -237,76 +275,143 @@ export function createProfileService(
 	// image the store does not use; both hold a photo.
 	void serial(async () => {
 		const root = await realpath(folder);
-		if (!profiles.get().avatarImage)
-			await unlink(path.join(root, AVATAR_FILE)).catch(() => undefined);
+		const stored = profiles.get();
+		const file = path.join(root, AVATAR_FILE);
+		const partial = partialPath(root, stored.avatarSeed);
+		if (!stored.avatarImage) await unlink(file).catch(() => undefined);
+		else if (await readStoredAvatar(partial)) {
+			pending = {partial, file};
+			await rename(partial, file);
+			pending = undefined;
+		}
 		await removePartials(root);
 	}).catch(() => undefined);
 
+	const pickPng = async () => {
+		if (picking)
+			throw new IpcFailure('BUSY', 'the image picker is already open.');
+
+		picking = true;
+		let file: string | null;
+		try {
+			file = await options.pickImage();
+		} finally {
+			picking = false;
+		}
+		if (file === null) return null;
+		const bytes = await readChosenImage(file);
+		const header = inspectAvatarImage(bytes);
+		let decoded: ReturnType<AvatarCodec['squarePng']>;
+		try {
+			decoded = codec.squarePng(bytes, AVATAR_STORED_SIDE);
+		} catch {
+			throw avatarRefusal.unreadable();
+		}
+		// A decoder may apply the image's rotation, so swapped sides still match.
+		const matches =
+			(decoded.width === header.width && decoded.height === header.height) ||
+			(decoded.width === header.height && decoded.height === header.width);
+		if (!matches || !isStoredAvatarPng(decoded.png))
+			throw avatarRefusal.unreadable();
+
+		return decoded.png;
+	};
+	const nextSeed = (previousSeed: string) => {
+		const current = generatedAvatarSvg(previousSeed);
+		let seed = newSeed();
+		for (
+			let attempt = 1;
+			attempt < RANDOMISE_ATTEMPTS && generatedAvatarSvg(seed) === current;
+			attempt++
+		)
+			seed = newSeed();
+
+		return seed;
+	};
+	const saveGenerated = async (
+		seed: string,
+		request: number,
+		fields: Fields = {},
+	) => {
+		const before = profiles.get();
+		const stored = profiles.update({
+			...fields,
+			avatarSeed: seed,
+			avatarImage: false,
+		});
+		try {
+			await removeAvatarFile();
+		} catch (error) {
+			try {
+				profiles.update(before);
+			} catch {
+				// The next start deletes an image the store does not use.
+			}
+			throw error;
+		}
+		avatarSaved(request);
+		return view(stored);
+	};
+
 	return {
 		get: () => serial(() => view(profiles.get())),
-		update: patch => serial(() => view(profiles.update(patch))),
-		randomiseAvatar: () => {
+		previewAvatar: async kind => {
 			const request = ++avatarRequests;
+			const png = kind === 'image' ? await pickPng() : null;
+			if (kind === 'image' && !png) return null;
 			return serial(async () => {
-				const before = profiles.get();
-				const current = generatedAvatarSvg(before.avatarSeed);
-				let seed = newSeed();
-				for (
-					let attempt = 1;
-					attempt < RANDOMISE_ATTEMPTS && generatedAvatarSvg(seed) === current;
-					attempt++
-				)
-					seed = newSeed();
-				// The store changes first and goes back if the image stays, so a failure
-				// loses no image and success always means it is gone.
-				const stored = profiles.update({avatarSeed: seed, avatarImage: false});
-				try {
-					await removeAvatarFile();
-				} catch (error) {
-					try {
-						profiles.update({
-							avatarSeed: before.avatarSeed,
-							avatarImage: before.avatarImage,
-						});
-					} catch {
-						// The next start deletes an image the store does not use.
-					}
-					throw error;
+				if (request < newestSaved || request < newestPreview) return null;
+				newestPreview = request;
+				const id = randomUUID();
+				if (png) {
+					preview = {id, png};
+					return {id, avatar: {kind: 'image', url: dataUrl('image/png', png)}};
 				}
-				newestSaved = Math.max(newestSaved, request);
-				return view(stored);
+				const seed = nextSeed(
+					preview && 'seed' in preview
+						? preview.seed
+						: profiles.get().avatarSeed,
+				);
+				preview = {id, seed};
+				return {
+					id,
+					avatar: {
+						kind: 'generated',
+						url: dataUrl('image/svg+xml', generatedAvatarSvg(seed)),
+					},
+				};
 			});
 		},
-		chooseAvatarImage: async () => {
-			if (picking)
-				throw new IpcFailure('BUSY', 'the image picker is already open.');
+		discardAvatarPreview: id =>
+			serial(async () => {
+				if (preview?.id === id) preview = undefined;
+			}),
+		update: ({avatarPreviewId, ...fields}) => {
+			const request = avatarPreviewId ? ++avatarRequests : 0;
+			return serial(async () => {
+				if (!avatarPreviewId) return view(profiles.update(fields));
+				if (!preview || preview.id !== avatarPreviewId)
+					throw new IpcFailure(
+						'UNAVAILABLE',
+						'Choose your avatar again before saving.',
+					);
+				return 'png' in preview
+					? saveAvatar(preview.png, request, fields)
+					: saveGenerated(preview.seed, request, fields);
+			});
+		},
+		randomiseAvatar: () => {
 			const request = ++avatarRequests;
-			picking = true;
-			let file: string | null;
-			try {
-				file = await options.pickImage();
-			} finally {
-				picking = false;
-			}
-			if (file === null) return null;
-			const bytes = await readChosenImage(file);
-			const header = inspectAvatarImage(bytes);
-			let decoded: ReturnType<AvatarCodec['squarePng']>;
-			try {
-				decoded = codec.squarePng(bytes, AVATAR_STORED_SIDE);
-			} catch {
-				throw avatarRefusal.unreadable();
-			}
-			// A decoder may apply the image's rotation, so swapped sides still match.
-			const matches =
-				(decoded.width === header.width && decoded.height === header.height) ||
-				(decoded.width === header.height && decoded.height === header.width);
-			if (!matches || !isStoredAvatarPng(decoded.png))
-				throw avatarRefusal.unreadable();
 			return serial(() =>
-				request > newestSaved
-					? saveAvatar(decoded.png, request)
-					: view(profiles.get()),
+				saveGenerated(nextSeed(profiles.get().avatarSeed), request),
+			);
+		},
+		chooseAvatarImage: async () => {
+			const request = ++avatarRequests;
+			const png = await pickPng();
+			if (!png) return null;
+			return serial(() =>
+				request > newestSaved ? saveAvatar(png, request) : view(profiles.get()),
 			);
 		},
 	};

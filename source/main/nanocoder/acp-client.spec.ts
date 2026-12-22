@@ -18,6 +18,7 @@ import {
 	fakeRuntime,
 	removeFakeProjects,
 } from '@/main/nanocoder/fixtures/fake-project';
+import {launchNanocoder} from '@/main/nanocoder/launch';
 
 function connect(root: string, options: Partial<ConnectOptions> = {}) {
 	return connectNanocoder({
@@ -439,6 +440,29 @@ test('marks a prompt refused when the ACP write queue closes before sending it',
 			event => event.method === 'session/prompt',
 		),
 	);
+});
+
+test('ACP-15 a fatal frame after startup retires even a process ignoring termination', async t => {
+	let writeGarbage!: () => void;
+	const connection = await connect(fakeProject('ignore-shutdown'), {
+		shutdownGraceMs: 30,
+		launch: (...args) => {
+			const child = launchNanocoder(...args);
+			writeGarbage = () => child.stdout.push(Buffer.from('invalid frame\n'));
+			return child;
+		},
+	});
+	t.teardown(() => connection.close());
+	writeGarbage();
+	const deadline = AbortSignal.timeout(2000);
+	const result = await Promise.race([
+		connection.exited,
+		new Promise<null>(resolve =>
+			deadline.addEventListener('abort', () => resolve(null)),
+		),
+	]);
+	t.truthy(result, 'the child should exit without an explicit close');
+	if (process.platform !== 'win32') t.is(result?.signal, 'SIGKILL');
 });
 
 test('quitting mid-turn cancels the turn instead of waiting out the grace period', async t => {

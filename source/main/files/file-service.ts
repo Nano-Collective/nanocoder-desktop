@@ -1,5 +1,14 @@
+import {createHash, randomUUID} from 'node:crypto';
 import {constants, type Dirent, type Stats} from 'node:fs';
-import {type FileHandle, lstat, open, opendir, stat} from 'node:fs/promises';
+import {
+	type FileHandle,
+	lstat,
+	open,
+	opendir,
+	rename,
+	stat,
+	unlink,
+} from 'node:fs/promises';
 import path from 'node:path';
 import {decodeText} from '@/main/files/encoding';
 import {FILE_LIMITS} from '@/main/files/limits';
@@ -22,6 +31,7 @@ import type {
 	FileSearchEntry,
 	FileSearchResult,
 	FileSearchTruncationReason,
+	FilesRequests,
 	ImageMime,
 	PreviewReason,
 	TextEncoding,
@@ -72,6 +82,7 @@ export interface FileServiceOptions {
 	platform?: NodeJS.Platform;
 	// Overrides for unit testing search bounds without huge fixtures or sleeps.
 	searchLimits?: Partial<SearchLimits>;
+	write?(handle: FileHandle, bytes: Buffer): Promise<void>;
 }
 
 export interface Located {
@@ -87,6 +98,8 @@ export function refuseGitFolder(segments: readonly string[]): void {
 }
 
 export class FileService {
+	private readonly saving = new Set<string>();
+
 	constructor(private readonly options: FileServiceOptions) {}
 
 	async locate(projectId: string, input: string): Promise<Located> {
@@ -499,38 +512,89 @@ export class FileService {
 		return this.read(located.resolved);
 	}
 
-	async save(request: {
-		projectId: string;
-		path: string;
-		text: string;
-		expected: {size: number; modified: number};
-	}): Promise<FilePreview> {
+	async save(request: FilesRequests['save']): Promise<FilePreview> {
 		const {resolved} = await this.locate(request.projectId, request.path);
-		const current = await this.read(resolved);
-		if (current.kind !== 'text')
-			throw new IpcFailure('DENIED', 'Only a text file can be saved');
-		if (
-			current.size !== request.expected.size ||
-			current.modified !== request.expected.modified
-		)
-			throw new IpcFailure(
-				'DENIED',
-				'The file changed on disk since it was opened. Reload it first.',
-			);
+		if (this.saving.has(resolved.real))
+			throw new IpcFailure('BUSY', 'This file is already being saved.');
+		this.saving.add(resolved.real);
+		try {
+			return await this.saveVersion(request, resolved);
+		} finally {
+			this.saving.delete(resolved.real);
+		}
+	}
+
+	private async saveVersion(
+		request: FilesRequests['save'],
+		resolved: ResolvedPath,
+	) {
+		const check = async () => {
+			const current = await this.read(resolved);
+			const {size, modified, version} = request.expected;
+			if (
+				current.kind !== 'text' ||
+				current.size !== size ||
+				current.modified !== modified ||
+				current.version !== version
+			)
+				throw new IpcFailure(
+					'DENIED',
+					'The file changed on disk since it was opened. Reload it first.',
+				);
+			return current;
+		};
+		const current = await check();
 		const bytes = encodeText(request.text, current.encoding);
 		if (bytes.length > FILE_LIMITS.previewBytes)
 			throw new IpcFailure(
 				'LIMIT',
 				`Files over ${FILE_LIMITS.previewBytes / 1_048_576} MiB cannot be saved here.`,
 			);
-		const handle = await openVerifiedForWrite(resolved.real);
+		const decoded = decodeText(bytes);
+		if (decoded.kind !== 'text' || decoded.text !== request.text)
+			throw new IpcFailure(
+				'VALIDATION',
+				'These edits cannot be saved in the original text encoding.',
+			);
+		const writable = await openVerifiedForWrite(resolved.real);
+		const original = await writable.stat().finally(() => writable.close());
+		const partial = path.join(
+			path.dirname(resolved.real),
+			`.nanocoder-${randomUUID()}.partial`,
+		);
+		const handle = await open(partial, 'wx', 0o600);
+		let published = false;
 		try {
-			await handle.truncate(0);
-			await handle.write(bytes, 0, bytes.length, 0);
+			const staged = await writeReplacement(
+				handle,
+				partial,
+				bytes,
+				original,
+				this.options.write,
+			);
+			const latest = await this.locate(request.projectId, request.path);
+			const temporary = await lstat(partial);
+			if (
+				latest.resolved.real !== resolved.real ||
+				!temporary.isFile() ||
+				!sameIdentity(staged, temporary) ||
+				temporary.nlink !== 1 ||
+				temporary.size !== bytes.length
+			)
+				throw new IpcFailure('DENIED', 'The file changed while saving.');
+			await check();
+			await rename(partial, resolved.real);
+			published = true;
 		} finally {
-			await handle.close();
+			if (!published) await unlink(partial).catch(() => undefined);
 		}
-		return this.read(resolved);
+		const saved = await this.read(resolved);
+		if (saved.kind !== 'text' || saved.text !== request.text)
+			throw new IpcFailure(
+				'DENIED',
+				'The saved file changed on disk. Reload it first.',
+			);
+		return saved;
 	}
 
 	private async read(resolved: ResolvedPath): Promise<FilePreview> {
@@ -565,9 +629,31 @@ export class FileService {
 		try {
 			const handle = await openVerified(resolved.real);
 			try {
-				const buffer = Buffer.alloc(limit + 1);
-				const {bytesRead} = await handle.read(buffer, 0, buffer.length, 0);
-				bytes = buffer.subarray(0, bytesRead);
+				const buffer = Buffer.alloc(info.size + 1);
+				let count = 0;
+				while (count < buffer.length) {
+					const {bytesRead} = await handle.read(
+						buffer,
+						count,
+						buffer.length - count,
+						count,
+					);
+					if (!bytesRead) break;
+					count += bytesRead;
+				}
+				const after = await handle.stat();
+				if (
+					!sameIdentity(info, after) ||
+					info.ctimeMs !== after.ctimeMs ||
+					info.mtimeMs !== after.mtimeMs ||
+					info.size !== count
+				)
+					return metadata(
+						known,
+						'unreadable',
+						'The file changed while it was read.',
+					);
+				bytes = buffer.subarray(0, count);
 			} finally {
 				await handle.close();
 			}
@@ -580,8 +666,6 @@ export class FileService {
 					: 'The file could not be read. It may be locked by another program.',
 			);
 		}
-		if (bytes.length > limit)
-			return metadata(known, 'too-large', 'The file grew while it was read.');
 		const mime = image ? sniffImage(bytes) : null;
 		if (mime)
 			return {...known, kind: 'image', mime, data: bytes.toString('base64')};
@@ -599,10 +683,44 @@ export class FileService {
 		return {
 			...known,
 			kind: 'text',
+			version: createHash('sha256')
+				.update(`${info.dev}:${info.ino}:${info.ctimeMs}:`)
+				.update(bytes)
+				.digest('hex'),
 			text: decoded.text,
 			encoding: decoded.encoding,
 			highlight: bytes.length <= FILE_LIMITS.highlightBytes,
 		};
+	}
+}
+
+async function writeReplacement(
+	handle: FileHandle,
+	partial: string,
+	bytes: Buffer,
+	original: Stats,
+	write: FileServiceOptions['write'],
+): Promise<Stats> {
+	try {
+		if ((await canonicalPath(partial)) !== partial)
+			throw new IpcFailure('DENIED', 'The folder changed while saving.');
+		if (write) await write(handle, bytes);
+		else await handle.writeFile(bytes);
+		const staged = await handle.stat();
+		if (staged.size !== bytes.length)
+			throw new IpcFailure(
+				'UNAVAILABLE',
+				'The file could not be written completely.',
+			);
+		if (process.platform !== 'win32') {
+			if (original.uid !== staged.uid || original.gid !== staged.gid)
+				await handle.chown(original.uid, original.gid);
+			await handle.chmod(original.mode & 0o777);
+		}
+		await handle.sync();
+		return staged;
+	} finally {
+		await handle.close();
 	}
 }
 

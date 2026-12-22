@@ -682,7 +682,7 @@ function Profiles({
 }
 
 function Sessions({retention}: Pick<SettingsDialogProps, 'retention'>) {
-	const nearing = retention?.threads.length ?? 0;
+	const nearing = retention?.total ?? 0;
 	return (
 		<>
 			{retention ? (

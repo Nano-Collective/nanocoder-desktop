@@ -619,6 +619,7 @@ export function createThreadService(
 		thread: ThreadInfo,
 		connection: () => NanocoderConnection,
 		sessionId: string,
+		source: 'resume' | 'prompt',
 	): Promise<void> => {
 		const attempt = async () => {
 			if (
@@ -630,16 +631,17 @@ export function createThreadService(
 			)
 				return;
 			await connection().pinSession(sessionId, true);
-			if (
-				!disposed &&
-				options.store.threads.get(thread.projectId, thread.id)
-					?.nanocoderSessionId === sessionId
-			)
+			if (disposed) return;
+			const current = options.store.threads.get(thread.projectId, thread.id);
+			if (current?.nanocoderSessionId === sessionId) {
 				options.store.threads.setSessionPinned(
 					thread.projectId,
 					thread.id,
 					true,
 				);
+				// Sending already refreshed lastActivityAt. A resume can still have an idle warning.
+				if (source === 'resume') publishThread(current);
+			}
 		};
 		const done = attempt().catch(() => {});
 		pinning.add(done);
@@ -687,7 +689,7 @@ export function createThreadService(
 			});
 		resume.prepare(thread.id, session, source);
 		if (source === 'resume')
-			void keepSession(thread, () => connection, session.id);
+			void keepSession(thread, () => connection, session.id, 'resume');
 	};
 	const startSession = async (
 		lease: ProjectOperationLease,
@@ -936,7 +938,12 @@ export function createThreadService(
 			const reusable = reuseDraftId
 				? options.store.threads.get(projectId, reuseDraftId)
 				: undefined;
-			if (reusable && untouched(reusable)) {
+			if (
+				reusable &&
+				untouched(reusable) &&
+				!options.composer?.get({projectId, threadId: reusable.id}).stashes
+					.length
+			) {
 				if (options.store.getUiState().activeThreadId !== reusable.id)
 					metadata.select({projectId, threadId: reusable.id});
 				return presentThread(saveThread({...reusable, lastActivityAt: now()}));
@@ -1206,7 +1213,7 @@ export function createThreadService(
 				{threadId: request.threadId},
 			),
 		promptThread: async request => {
-			modelDrafts.delete(request.threadId);
+			let dispatched = false;
 			const scope = attachment.signal;
 			const requestedMode = getThread(request).mode;
 			let completed: TurnResult | undefined;
@@ -1301,7 +1308,6 @@ export function createThreadService(
 					};
 					let userAppended = false;
 					let wasPrompted = false;
-					let dispatched = false;
 					const owns = (
 						current: ThreadInfo | undefined,
 					): current is ThreadInfo => {
@@ -1465,6 +1471,7 @@ export function createThreadService(
 								recorder.log(thread.id)?.sequence !== sequenceBeforeUser;
 						}
 						resume.markPrompted(thread.id, connection);
+						modelDrafts.delete(request.threadId);
 						dispatched = true;
 						const result = await options.supervisor.prompt(
 							project.id,
@@ -1537,6 +1544,7 @@ export function createThreadService(
 								current,
 								() => options.supervisor.getConnection(project.id),
 								sessionId,
+								'prompt',
 							);
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
@@ -1667,6 +1675,10 @@ export function createThreadService(
 					(completed.stopReason === 'cancelled' || scope.aborted)
 				)
 					return completed;
+				if (!dispatched) {
+					const safe = requestFailure(error);
+					throw new IpcFailure(safe.code, safe.message, safe.retryable, true);
+				}
 				return failure(error);
 			});
 		},

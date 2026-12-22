@@ -65,11 +65,16 @@ export function useDictation(
 	}, [input, draft, phase]);
 	React.useEffect(() => {
 		if (!api || typeof window === 'undefined') return;
-		return window.desktop.onDictationPartial?.(({id, text}) => {
-			if (id === current.current)
-				setPartial(correctSpeech(text, terms.current));
+		return window.desktop.onDictationPartial?.(update => {
+			if (update.id !== current.current) return;
+			if ('error' in update) {
+				cancel();
+				setError(update.error);
+				return;
+			}
+			setPartial(correctSpeech(update.text, terms.current));
 		});
-	}, [api]);
+	}, [api, cancel]);
 	const run = async (action: 'start' | 'finish') => {
 		const field = input.current;
 		if (!api || !field || !enabled) return;

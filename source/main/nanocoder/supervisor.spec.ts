@@ -307,6 +307,38 @@ test('a cancel Nanocoder ignores stops the process after the grace period and le
 	t.is(supervisor.getState(chosen.id).reason, null);
 });
 
+for (const delivery of ['pending', 'rejected']) {
+	test(`ACP-09 cancellation still stops a stuck turn when the write is ${delivery}`, async t => {
+		const clock = new FakeClock();
+		const supervisor = make({
+			clock,
+			cancelGraceMs: 500,
+			connect: options => connectProject({...options, shutdownGraceMs: 30}),
+		});
+		t.teardown(() => supervisor.close());
+		const chosen = project('ignore-cancel');
+		await supervisor.ensureProcess(chosen);
+		const connection = supervisor.getConnection(chosen.id);
+		const {id} = await connection.newSession('normal');
+		connection.cancel = () =>
+			delivery === 'pending'
+				? new Promise<void>(() => {})
+				: Promise.reject(new Error('closed'));
+		const turn = supervisor.prompt(chosen.id, id, 'never ends');
+		const cancel = supervisor.cancel(chosen.id, id);
+		cancel.catch(() => {});
+		clock.advance(499);
+		t.is(supervisor.getState(chosen.id).status, 'ready');
+		clock.advance(1);
+		t.deepEqual(await turn, {stopReason: 'cancelled'});
+		await new Promise(resolve => setImmediate(resolve));
+		t.not(supervisor.getState(chosen.id).status, 'ready');
+		await cancel;
+		t.is(supervisor.getState(chosen.id).status, 'stopped');
+		t.is((await supervisor.ensureProcess(chosen)).status, 'ready');
+	});
+}
+
 test('a cancel Nanocoder honours settles without stopping the process', async t => {
 	const clock = new FakeClock();
 	const supervisor = make({clock, cancelGraceMs: 10_000});

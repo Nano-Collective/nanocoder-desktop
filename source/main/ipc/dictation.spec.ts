@@ -1,5 +1,13 @@
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'ava';
-import {Dictation, dictationSchema, SpeechFrames} from '@/main/ipc/dictation';
+import {
+	Dictation,
+	dictationSchema,
+	recordEnglish,
+	SpeechFrames,
+} from '@/main/ipc/dictation';
 
 test('dictation only accepts a session ID and known commands', t => {
 	const id = crypto.randomUUID();
@@ -58,3 +66,26 @@ test('native dictation frames handle splits, repeated hypotheses and final resul
 	t.throws(() => new SpeechFrames(() => {}).push('partial:{}\n'));
 	t.throws(() => new SpeechFrames(() => {}).push('a'.repeat(100000)));
 });
+
+if (process.platform !== 'win32') {
+	test('a helper exit after ready ends recording without waiting for Finish', async t => {
+		const dir = await mkdtemp(join(tmpdir(), 'dictation-'));
+		t.teardown(() => rm(dir, {recursive: true, force: true}));
+		const binary = join(dir, 'speech');
+		await writeFile(binary, "#!/bin/sh\nprintf 'ready\\n'\nexit 1\n", {
+			mode: 0o700,
+		});
+		let notify!: (message: string) => void;
+		const stopped = new Promise<string>(resolve => {
+			notify = resolve;
+		});
+		const finish = await recordEnglish(
+			binary,
+			new AbortController().signal,
+			() => {},
+			notify,
+		);
+		t.regex(await stopped, /Could not record/);
+		await t.throwsAsync(finish);
+	});
+}

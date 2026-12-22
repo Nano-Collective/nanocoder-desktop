@@ -507,6 +507,78 @@ test('the stop reason stays in a data attribute and shows a line only when it is
 	t.true(interrupted.includes('turn interrupted'));
 });
 
+test('CHAT-05 a burst of searches shows just the latest lookup and keeps failure counts', t => {
+	const search = {
+		kind: 'tool' as const,
+		id: 'first',
+		title: 'search_file_contents: source/main (explore)',
+		status: 'completed',
+		approvalOnly: true as const,
+		details: {output: 'earlier output'},
+	};
+	const next = {
+		...search,
+		id: 'next',
+		title: 'find_files: docs',
+		status: 'in_progress',
+	};
+	const html = render(
+		[
+			search,
+			{
+				...search,
+				id: 'read',
+				title: 'read_file: main.ts (explore)',
+				status: 'failed',
+			},
+			next,
+		],
+		true,
+	);
+	t.is(html.match(/class="stream-tool-group"/g)?.length, 1);
+	t.true(html.includes('Search docs'));
+	t.true(html.includes('3 calls'));
+	t.true(html.includes('1 failed'));
+	t.false(html.includes('earlier output'));
+	const settled = render([search, {...next, status: 'completed'}]);
+	t.true(settled.includes('2 searches'));
+	t.false(settled.includes('Search docs'));
+	const batch = render(
+		[
+			search,
+			{...search, id: 'subagent:git', title: 'git_diff (explore)'},
+			{
+				...search,
+				id: 'subagent:read',
+				approvalOnly: undefined,
+				title: 'read_file: path.ts (review)',
+				status: 'failed',
+			},
+			{
+				...search,
+				id: 'subagent:find',
+				title: 'find_files (explore)',
+				toolKind: 'search',
+			},
+		],
+		true,
+	);
+	t.true(batch.includes('4 calls'));
+	t.true(batch.includes('Find files'));
+	t.false(batch.includes('earlier output'));
+	for (const boundary of [
+		{kind: 'agent' as const, text: 'update'},
+		{...search, id: 'pending', status: 'pending'},
+		{...search, id: 'shell', title: 'execute_bash: test', toolKind: 'execute'},
+	]) {
+		const split = render([search, boundary, next], true);
+		t.true(split.includes('earlier output'));
+		t.true(split.includes('approved · output received'));
+		t.true(split.includes('Search docs'));
+		t.false(split.includes('2 searches'));
+	}
+});
+
 test('CHAT-05 only uninterrupted successful tools fold, with accurate file counts', t => {
 	const read = (
 		id: string,
@@ -636,6 +708,7 @@ test('CHAT-05 find reveals a tool title inside a group even when the title itsel
 		kind: 'tool',
 		id,
 		title: id,
+		toolKind: 'search',
 		status: 'completed',
 	}));
 	const html = renderToStaticMarkup(
@@ -657,6 +730,7 @@ test('CHAT-05 find reveals a tool title inside a group even when the title itsel
 		}),
 	);
 	t.regex(html, /class="stream-tool-group"><details open/);
+	t.true(html.includes('data-find-id="tool:b:0:tool-title:0"'));
 });
 
 test('a live edit beside a completed read stays visible with its own status (C-17 C-18 C-19)', t => {

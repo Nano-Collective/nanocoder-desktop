@@ -452,11 +452,18 @@ test('browser shows the browser error it is given', t => {
 test('sessions is read-only in every state', t => {
 	for (const retention of [
 		null,
-		{retentionDays: 30, maxSessions: 100, reported: false, threads: []},
+		{
+			retentionDays: 30,
+			maxSessions: 100,
+			reported: false,
+			total: 0,
+			threads: [],
+		},
 		{
 			retentionDays: 1,
 			maxSessions: 1,
 			reported: true,
+			total: 1,
 			threads: [
 				{
 					projectId: 'p1',
@@ -495,6 +502,7 @@ test('sessions shows limits Nanocoder reported', t => {
 			retentionDays: 1,
 			maxSessions: 1,
 			reported: true,
+			total: 0,
 			threads: [],
 		},
 	});
@@ -513,6 +521,7 @@ test('sessions marks defaults as not yet reported', t => {
 			retentionDays: 30,
 			maxSessions: 100,
 			reported: false,
+			total: 0,
 			threads: [],
 		},
 	});
@@ -535,13 +544,19 @@ test('sessions counts the unpinned threads nearing retention', t => {
 		daysLeft: 2,
 	};
 	const limits = {retentionDays: 30, maxSessions: 100, reported: true};
-	const one = render('sessions', {retention: {...limits, threads: [thread]}});
+	const one = render('sessions', {
+		retention: {...limits, total: 1, threads: [thread]},
+	});
 	t.true(one.includes('1 unpinned thread is nearing retention.'));
 	t.false(one.includes('private title'));
 	t.true(
 		render('sessions', {
-			retention: {...limits, threads: [thread, {...thread, threadId: 't2'}]},
-		}).includes('2 unpinned threads are nearing retention.'),
+			retention: {
+				...limits,
+				total: 80,
+				threads: [thread, {...thread, threadId: 't2'}],
+			},
+		}).includes('80 unpinned threads are nearing retention.'),
 	);
 });
 

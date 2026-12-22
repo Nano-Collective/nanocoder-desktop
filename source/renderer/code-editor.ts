@@ -152,6 +152,11 @@ export interface CodeViewHandle {
 	destroy(): void;
 }
 
+export function editorText(doc: Text, base: string): string {
+	const separator = /\r\n?|\n/u.exec(base)?.[0] ?? '\n';
+	return doc.sliceString(0, doc.length, separator);
+}
+
 // FILE-13: the text is edited here, but only main writes it. It lives in a
 // shadow root so CodeMirror's stylesheet is adopted rather than injected as a
 // <style> element, which the app's Content Security Policy forbids.
@@ -176,6 +181,8 @@ export async function mountCodeView(
 	const key = options.highlight ? languageKey(options.path) : null;
 	const language = key ? await loadLanguage(key).catch(() => null) : null;
 	const editable = options.editable ?? false;
+	let base = options.text;
+	const save = (doc: Text) => options.onSave?.(editorText(doc, base));
 	let saved: Text | null = null;
 	let dirty = false;
 	const report = (doc: Text) => {
@@ -197,7 +204,7 @@ export async function mountCodeView(
 						key: 'Mod-s',
 						preventDefault: true,
 						run: view => {
-							options.onSave?.(view.state.doc.toString());
+							save(view.state.doc);
 							return true;
 						},
 					},
@@ -249,6 +256,7 @@ export async function mountCodeView(
 	};
 	saved = view.state.doc;
 	const setSaved = (text: string) => {
+		base = text;
 		saved = EditorState.create({doc: text}).doc;
 		if (!dirty && !view.state.doc.eq(saved))
 			view.dispatch({
@@ -261,7 +269,7 @@ export async function mountCodeView(
 	return {
 		goToLine,
 		setSaved,
-		save: () => options.onSave?.(view.state.doc.toString()),
+		save: () => save(view.state.doc),
 		setWrap: wrap =>
 			view.dispatch({
 				effects: wrapping.reconfigure(wrap ? EditorView.lineWrapping : []),

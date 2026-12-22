@@ -122,11 +122,15 @@ function fixture(
 	};
 }
 
-const text = (path: string, body: string): FilePreview => ({
+const text = (
+	path: string,
+	body: string,
+): Extract<FilePreview, {kind: 'text'}> => ({
 	path,
 	name: path.split('/').at(-1) ?? path,
 	size: body.length,
 	modified: 1,
+	version: 'a'.repeat(64),
 	kind: 'text',
 	text: body,
 	encoding: 'utf-8',
@@ -726,7 +730,11 @@ test('FILE-13 a save sends the version that was read and shows a refusal', async
 			projectId: 'p',
 			path: 'a.ts',
 			text: 'mine',
-			expected: {size: read.size, modified: read.modified},
+			expected: {
+				size: read.size,
+				modified: read.modified,
+				version: read.version,
+			},
 		},
 	]);
 	t.is(f.controller.getState().preview?.saveError, 'changed on disk');

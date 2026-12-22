@@ -232,7 +232,11 @@ export class FilesController {
 				projectId,
 				path: preview.path,
 				text,
-				expected: {size: value.size, modified: value.modified},
+				expected: {
+					size: value.size,
+					modified: value.modified,
+					version: value.version,
+				},
 			})
 			.catch(() => null);
 		const latest = this.state.preview;

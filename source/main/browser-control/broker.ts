@@ -232,7 +232,9 @@ async function approved(
 		throw new AgentRefusal(
 			`The user did not approve it, so nothing was done (${describeRisks(risks)}).`,
 		);
+	checkActive(action.signal);
 	const again = await locate(action.driver, {ref: found.ref}, true);
+	checkActive(action.signal);
 	if (
 		again.ref !== found.ref ||
 		again.framed ||
@@ -245,6 +247,11 @@ async function approved(
 		action.permit('data');
 	if (risks.includes('download')) action.permit('downloads');
 	return again;
+}
+
+function checkActive(signal: AbortSignal) {
+	if (signal.aborted)
+		throw new AgentRefusal('The browser action was interrupted.');
 }
 
 export function browserBrokerTools(
@@ -401,6 +408,7 @@ export function browserBrokerTools(
 					'click',
 					async action => {
 						let found = await locate(action.driver, args, true);
+						checkActive(action.signal);
 						action.note(`click ${describe(found)}`);
 						if (!found.visible || !found.inView)
 							throw new AgentRefusal(
@@ -423,6 +431,7 @@ export function browserBrokerTools(
 								clickRisks,
 							);
 						clicked = describe(found);
+						checkActive(action.signal);
 						await action.driver.click(found.x, found.y);
 					},
 				);
@@ -453,6 +462,7 @@ export function browserBrokerTools(
 					'type',
 					async action => {
 						let found = await locate(action.driver, args, true);
+						checkActive(action.signal);
 						action.note(`type into ${describe(found)}`);
 						const risks = typeRisks(found.facts);
 						if (risks.includes('file')) throw new AgentRefusal(UPLOADS);
@@ -470,6 +480,7 @@ export function browserBrokerTools(
 								`The agent wants to type ${characterCount} into ${describe(found)} on ${origin(context)}: ${describeRisks(risks)}. Allow it?`,
 								typeRisks,
 							);
+						checkActive(action.signal);
 						const focus = await call(
 							action.driver,
 							'prepareType',
@@ -486,6 +497,7 @@ export function browserBrokerTools(
 								`${describe(found)} could not be focused.`,
 							);
 						typed = describe(found);
+						checkActive(action.signal);
 						await action.driver.insertText(`${keep ?? ''}${args.text}`);
 					},
 				);
@@ -514,9 +526,10 @@ export function browserBrokerTools(
 				const outcome = await browser.agentUse(
 					context,
 					args.direction ? `scroll ${args.direction}` : 'scroll to an element',
-					async ({driver}) => {
+					async ({driver, signal}) => {
 						if (args.direction === undefined) {
 							const found = await locate(driver, args, false);
+							checkActive(signal);
 							const moved = await call(
 								driver,
 								'scroll',

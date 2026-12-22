@@ -44,11 +44,13 @@ function summarise(
 } {
 	let tool: Tool | undefined;
 	let tools = 0;
+	let delegated = false;
 	let plan: string | undefined;
 	let step: string | undefined;
 	let compacting = false;
 	for (let i = start + 1; i < items.length; i++) {
 		const item = items[i];
+		if (item.kind === 'tool' && item.delegation) delegated = true;
 		if (item.kind === 'tool' && !item.approvalOnly) {
 			tools++;
 			if (
@@ -92,7 +94,7 @@ function summarise(
 									: 'working',
 					detail: step,
 				};
-	return {...state, tools, plan};
+	return {...state, tools: delegated ? undefined : tools, plan};
 }
 
 function Elapsed({start, now}: {start: number; now: () => number}) {

@@ -33,6 +33,8 @@ function bridge() {
 		});
 	const api = {
 		get: call('get'),
+		previewAvatar: async () => ok(null),
+		discardAvatarPreview: async () => ok(undefined),
 		update: call('update'),
 		randomiseAvatar: call('randomiseAvatar'),
 		chooseAvatarImage: call('chooseAvatarImage'),
@@ -343,4 +345,28 @@ test('DEC-59 one image picker at a time, and a cancelled pick keeps the avatar',
 	t.is(controller.snapshot().error, null);
 	t.deepEqual(controller.snapshot().profile, base);
 	await settle();
+});
+
+test('DEC-59 a settings save publishes the committed profile once and keeps it on a refused change', async t => {
+	const b = bridge();
+	const controller = new ProfileController(b.api);
+	const loading = controller.load();
+	const patch = {
+		name: 'Ada',
+		role: 'designer',
+		avatarPreviewId: '790713a9-f6b3-41ec-95f0-04e5723fa0ca',
+	} as const;
+	const saved = {...base, name: 'Ada', role: 'designer'} as const;
+	const save = controller.saveSettings(patch);
+	t.deepEqual(b.calls[1].patch, patch);
+	b.calls[1].answer(ok(saved));
+	t.is(await save, null);
+	b.calls[0].answer(ok(base));
+	await loading;
+	t.deepEqual(controller.snapshot().profile, saved);
+	const another = controller.saveSettings({role: null});
+	b.calls[2].answer(refused('Please try again.'));
+	t.is(await another, 'Please try again.');
+	t.deepEqual(controller.snapshot().profile, saved);
+	t.is(b.calls.length, 3);
 });

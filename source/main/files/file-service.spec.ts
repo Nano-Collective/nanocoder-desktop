@@ -1,10 +1,14 @@
 import {
+	chmodSync,
 	mkdirSync,
 	mkdtempSync,
+	readdirSync,
 	readFileSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	symlinkSync,
+	utimesSync,
 	writeFileSync,
 } from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -624,8 +628,13 @@ test('FILE-12 an image over its own limit gives metadata only', async t => {
 const save = (
 	file: string,
 	text: string,
-	expected: {size: number; modified: number},
-) => ({projectId: 'project', path: file, text, expected});
+	expected: {size: number; modified: number; version?: string},
+) => ({
+	projectId: 'project',
+	path: file,
+	text,
+	expected: {...expected, version: expected.version ?? 'a'.repeat(64)},
+});
 
 test('FILE-13 a save writes the text in the encoding it was read with', async t => {
 	const f = fixture(t);
@@ -645,6 +654,17 @@ test('FILE-13 a save writes the text in the encoding it was read with', async t 
 	t.deepEqual(readFileSync(wide), Buffer.from([0xfe, 0xff, 0, 0x61, 0, 0x62]));
 });
 
+test('FILE-13 edits that cannot round-trip as text never replace the original', async t => {
+	const f = fixture(t);
+	const file = path.join(f.root, 'file.txt');
+	writeFileSync(file, 'original');
+	const read = await f.service.preview(request('file.txt'));
+	for (const text of ['invalid \ud800', 'binary \0']) {
+		await t.throwsAsync(f.service.save(save('file.txt', text, read)));
+		t.is(readFileSync(file, 'utf8'), 'original');
+	}
+});
+
 test('FILE-13 a save over a file changed on disk is refused and changes nothing', async t => {
 	const f = fixture(t);
 	const file = path.join(f.root, 'a.ts');
@@ -656,6 +676,78 @@ test('FILE-13 a save over a file changed on disk is refused and changes nothing'
 	);
 	t.regex(error?.message ?? '', /changed on disk/);
 	t.is(readFileSync(file, 'utf8'), 'two, longer\n');
+});
+
+test('FILE-13 an external edit with identical length and timestamp cannot be overwritten', async t => {
+	const f = fixture(t);
+	const file = path.join(f.root, 'a.ts');
+	const time = new Date('2026-05-01T00:00:00Z');
+	writeFileSync(file, 'old');
+	utimesSync(file, time, time);
+	const read = await f.service.preview(request('a.ts'));
+	writeFileSync(file, 'new');
+	utimesSync(file, time, time);
+	t.is(statSync(file).mtimeMs, read.modified);
+	await t.throwsAsync(f.service.save(save('a.ts', 'mine', read)), {
+		code: 'DENIED',
+	});
+	t.is(readFileSync(file, 'utf8'), 'new');
+});
+
+test('FILE-13 only one simultaneous save from the same version can win', async t => {
+	const f = fixture(t);
+	const file = path.join(f.root, 'a.ts');
+	writeFileSync(file, 'old');
+	const read = await f.service.preview(request('a.ts'));
+	const results = await Promise.allSettled(
+		['new A', 'new B'].map(text => f.service.save(save('a.ts', text, read))),
+	);
+	t.is(results.filter(r => r.status === 'fulfilled').length, 1);
+	t.regex(readFileSync(file, 'utf8'), /^new [AB]$/);
+});
+
+for (const fault of [
+	'short write',
+	'disk full',
+	'changed during save',
+] as const)
+	test(`FILE-13 safe replacement protects the destination on failure (${fault})`, async t => {
+		const f = fixture(t);
+		const file = path.join(f.root, 'a.ts');
+		writeFileSync(file, 'original');
+		const service = new FileService({
+			project: () => f.project,
+			write: async (handle, bytes) => {
+				if (fault === 'changed during save') {
+					await handle.writeFile(bytes);
+					writeFileSync(file, 'external');
+				} else {
+					await handle.writeFile(bytes.subarray(0, 1));
+					if (fault === 'disk full') throw new Error('disk full');
+				}
+			},
+		});
+		const read = await service.preview(request('a.ts'));
+		await t.throwsAsync(service.save(save('a.ts', 'mine', read)));
+		t.is(
+			readFileSync(file, 'utf8'),
+			fault === 'changed during save' ? 'external' : 'original',
+		);
+		t.deepEqual(readdirSync(f.root), ['a.ts']);
+	});
+
+test('FILE-13 durable replacement preserves executable permissions and the selected link', async t => {
+	if (process.platform === 'win32') return t.pass();
+	const f = fixture(t);
+	const file = path.join(f.root, 'a.sh');
+	writeFileSync(file, 'old');
+	chmodSync(file, 0o751);
+	t.true(f.link(file, 'alias.sh', 'file'));
+	const read = await f.service.preview(request('alias.sh'));
+	await f.service.save(save('alias.sh', 'new', read));
+	t.is(readFileSync(file, 'utf8'), 'new');
+	t.is(statSync(file).mode & 0o777, 0o751);
+	t.is(realpathSync(path.join(f.root, 'alias.sh')), file);
 });
 
 test('FILE-13 SEC-03 a save never writes outside the project, into .git, or a file it cannot preview as text', async t => {

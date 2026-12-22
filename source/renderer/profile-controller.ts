@@ -2,6 +2,7 @@ import type {IpcResult} from '@/shared/ipc';
 import {
 	type LocalProfile,
 	type ProfileApi,
+	type ProfilePatch,
 	type ProfileRole,
 	profileNameProblem,
 } from '@/shared/profile';
@@ -69,6 +70,14 @@ export class ProfileController {
 		this.#settle('load', sequence, result);
 	}
 
+	async saveSettings(patch: ProfilePatch): Promise<string | null> {
+		const sequence = this.#next('load');
+		const result = await this.#api.update(patch);
+		if (!result.ok) return result.error.message;
+		if (!this.#settle('load', sequence, result)) void this.load();
+		return null;
+	}
+
 	setDraftName(value: string): void {
 		this.#set({draftName: value, nameProblem: null});
 	}
@@ -82,7 +91,6 @@ export class ProfileController {
 			return Promise.resolve(false);
 		}
 		const name = draft.trim();
-		// Enter and then leaving the field ask for the same save.
 		if (this.#nameSave?.name === name) return this.#nameSave.done;
 		if (!this.#nameSave && name === this.#state.profile?.name) {
 			this.#errors.delete('name');

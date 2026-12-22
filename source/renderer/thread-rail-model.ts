@@ -38,8 +38,10 @@ export function threadGroups(
 export function untouchedThread(
 	thread: ThreadInfo,
 	defaultMode: DefaultMode = 'normal',
+	attachmentCount = 0,
 ): boolean {
 	return (
+		attachmentCount === 0 &&
 		thread.runState === 'new' &&
 		thread.mode === defaultMode &&
 		thread.archiveState === 'active' &&

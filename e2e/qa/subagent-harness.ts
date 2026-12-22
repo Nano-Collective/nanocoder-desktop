@@ -15,7 +15,7 @@ const items: Extract<TranscriptItem, {kind: 'tool'}>[] = [
 	kind: 'tool',
 	id,
 	title: `${id} • 1k tokens`,
-	status: 'in_progress',
+	status: id === 'first' ? 'pending' : 'in_progress',
 	delegation: {role: 'explore', task: `fixture ${id}`, history: false},
 }));
 
@@ -24,6 +24,7 @@ export const subagentHarness = {
 		owner: string,
 		reject = false,
 		stage: 'running' | 'append' | 'admitting' | 'next-turn' = 'running',
+		lookups?: number,
 	) {
 		if (!root) {
 			container = document.createElement('div');
@@ -38,7 +39,7 @@ export const subagentHarness = {
 			...item,
 			turnOutcome: 'completed' as const,
 		}));
-		const next = {...items[0]};
+		const next = {...items[1]};
 		const transcript =
 			stage === 'append'
 				? [...items, {...next, id: 'third'}]
@@ -54,7 +55,25 @@ export const subagentHarness = {
 		flushSync(() =>
 			root?.render(
 				createElement(ConversationStream, {
-					transcript: {items: transcript, permissions: []},
+					transcript: {
+						items: lookups
+							? Array.from(
+									{length: lookups},
+									(_, i): TranscriptItem => ({
+										kind: 'tool',
+										id: String(i),
+										title:
+											i === 2
+												? 'read_file: main.ts (explore)'
+												: `search_file_contents: source/${i} (explore)`,
+										status: i === 2 ? 'failed' : 'completed',
+										approvalOnly: true,
+										details: {output: i === 2 ? 'read failed' : `result ${i}`},
+									}),
+								)
+							: transcript,
+						permissions: [],
+					},
 					running: true,
 					onStopTurn: () => {
 						calls.push(owner);
@@ -67,6 +86,21 @@ export const subagentHarness = {
 				}),
 			),
 		);
+	},
+	showAnswer(text: string) {
+		flushSync(() =>
+			root?.render(
+				createElement(ConversationStream, {
+					transcript: {
+						items: [...items, {kind: 'agent', text, rowId: 'answer'}],
+						permissions: [],
+					},
+					running: true,
+				}),
+			),
+		);
+		return container?.querySelector('.stream-cursor .stream-markdown')
+			?.textContent;
 	},
 	calls: () => [...calls],
 	release() {

@@ -159,7 +159,9 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 					disabled={props.addFolderReason !== undefined}
 					onClick={props.onAddFolder}
 				>
-					<Icon name="folderAdd" size={15} />
+					<span className="project-folder-mark">
+						<Icon name="folderAdd" />
+					</span>
 					<span>Open a project folder</span>
 				</button>
 			)}

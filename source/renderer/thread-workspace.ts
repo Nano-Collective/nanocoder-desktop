@@ -238,12 +238,22 @@ export function createThreadWorkspace(options: {
 				return null;
 			const ticket = conversations.beginTurn(threadId, text);
 			if (!ticket) return null;
+			const {revision} = conversations.readDraft(ticket.projectId, threadId);
 			const result = await controller.prompt(
 				threadId,
 				ticket.text,
 				attachments,
 				followUpClaim,
 				start,
+				() => {
+					if (ticket.draft !== undefined)
+						conversations.setDraftIfMatch(
+							ticket.projectId,
+							threadId,
+							revision,
+							ticket.draft,
+						);
+				},
 			);
 			conversations.finishTurn(ticket, result);
 			return result;

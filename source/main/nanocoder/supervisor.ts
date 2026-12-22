@@ -927,19 +927,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		if (!entry || !turn || turn.sessionId !== sessionId) return;
 		turn.cancelled = true;
 		entry.permissions.get(sessionId)?.cancelAll();
-		let overdue = false;
 		const grace = this.cancelGraceMs;
-		const stopTimer = this.clock.setTimeout(() => {
-			overdue = true;
-			turn.abandon();
-		}, grace);
-		try {
-			await connection.cancel(sessionId);
-		} finally {
-			await turn.settled;
-			stopTimer();
-		}
-		if (!overdue || this.entries.get(projectId) !== entry) return;
+		const delivery = (async () => connection.cancel(sessionId))();
+		const overdue = await this.pastCancelGrace(
+			Promise.allSettled([delivery, turn.settled]),
+		);
+		if (!overdue) return;
+		turn.abandon();
+		await turn.settled;
+		if (
+			this.entries.get(projectId) !== entry ||
+			entry.connection !== connection
+		)
+			return;
 		// Nanocoder ignored the cancel, so its process may still be acting on the turn (CHAT-07, ACP-09).
 		await this.stop(projectId).catch(() => {});
 		if (entry.state.status !== 'stopped') return;
@@ -950,11 +950,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		this.publish(entry);
 	}
 
-	async cancelPreparation(
-		projectId: string,
-		settled: Promise<void>,
-		abandon: () => void,
-	): Promise<void> {
+	private async pastCancelGrace(settled: Promise<unknown>): Promise<boolean> {
 		let stopTimer = () => {};
 		const overdue = new Promise<true>(resolve => {
 			stopTimer = this.clock.setTimeout(
@@ -962,9 +958,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				this.cancelGraceMs,
 			);
 		});
-		const expired = await Promise.race([settled, overdue]);
-		stopTimer();
-		if (!expired) return;
+		try {
+			return await Promise.race([settled.then(() => false), overdue]);
+		} finally {
+			stopTimer();
+		}
+	}
+
+	async cancelPreparation(
+		projectId: string,
+		settled: Promise<void>,
+		abandon: () => void,
+	): Promise<void> {
+		if (!(await this.pastCancelGrace(settled))) return;
 		abandon();
 		await this.stop(projectId);
 	}

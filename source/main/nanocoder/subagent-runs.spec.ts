@@ -70,6 +70,23 @@ for (const [outcome, expected] of [
 	});
 }
 
+test('SUB-05 an inferred role can be enriched once by a later valid role', t => {
+	const {rows, observer, context, tool} = fixture();
+	const update = (sequence: number, role?: string) =>
+		observer.observe(
+			{...context, sequence},
+			{...tool, delegation: {history: false, role}},
+		);
+	t.true(update(1));
+	t.is(rows.get(context.executionId)?.role, 'subagent');
+	t.true(update(2, 'bad role'));
+	t.is(rows.get(context.executionId)?.role, 'subagent');
+	t.true(update(3, 'explore'));
+	t.is(rows.get(context.executionId)?.role, 'explore');
+	t.true(update(4, 'other'));
+	t.is(rows.get(context.executionId)?.role, 'explore');
+});
+
 test('SUB-05 passive observer needs main identity and stores no task or tool input', t => {
 	const f = fixture();
 	t.true(

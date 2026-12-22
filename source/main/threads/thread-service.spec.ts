@@ -7240,6 +7240,31 @@ test('CHAT-23 opening a saved thread pins its session and remembers that it did 
 	t.is(p.pins.length, 1, 'a pinned session is not pinned again');
 });
 
+test('CHAT-23 a late pin confirmation refreshes the thread after the retention count changes', async t => {
+	const {f, thread} = await pinFixture(t, 'extensions');
+	const pin = deferred<void>();
+	const started = deferred<void>();
+	f.supervisor.getConnection(f.project.id).pinSession = async () => {
+		started.resolve();
+		await pin.promise;
+	};
+	await f.service.openThread({projectId: f.project.id, threadId: thread.id});
+	await started.promise;
+	let refreshed = false;
+	const unsubscribe = f.supervisor.subscribe(event => {
+		if (
+			event.type === 'thread' &&
+			event.thread.id === thread.id &&
+			f.store.threads.getSessionPinned(f.project.id, thread.id)
+		)
+			refreshed = true;
+	});
+	pin.resolve();
+	await f.service.settlePins();
+	unsubscribe();
+	t.true(refreshed);
+});
+
 test('CHAT-23 a pin that Nanocoder refuses or cannot answer never stops the thread opening, and the thread stays marked unpinned', async t => {
 	for (const outcome of ['missing', 'down'] as const) {
 		const p = await pinFixture(t, 'extensions');
@@ -7380,6 +7405,24 @@ test('CHAT-02 reusing an untouched thread refreshes its position in the rail', a
 		store.threads.get(projectId, thread.id)?.lastActivityAt,
 		reused.lastActivityAt,
 	);
+});
+
+test('CHAT-02 an early prompt refusal keeps the unused model draft eligible for cleanup', async t => {
+	const {service, store, project} = await fixture(t, true);
+	const thread = await service.createThread({projectId: project.id});
+	const scope = {projectId: project.id, threadId: thread.id};
+	await service.openThread({...scope, prepareModels: true});
+	const error = await t.throwsAsync(
+		service.promptThread({
+			...scope,
+			text: 'unsent',
+			attachments: [{kind: 'file', path: 'file.ts'}],
+		}),
+		{code: 'UNSUPPORTED'},
+	);
+	t.true(error instanceof IpcFailure && error.preDispatch);
+	service.dispose();
+	t.is(store.threads.get(project.id, thread.id), undefined);
 });
 
 test('CHAT-02 closing the app drops an abandoned model selection', async t => {

@@ -77,6 +77,7 @@ export class BrowserController {
 		error: null,
 	};
 	private epoch = 0;
+	private profileEpoch = 0;
 	private tabId = 'browser';
 	private readonly tabs = new Set(['browser']);
 	private disposed = false;
@@ -165,6 +166,7 @@ export class BrowserController {
 
 	async select(projectId: string | null): Promise<void> {
 		const epoch = ++this.epoch;
+		const profilesAt = ++this.profileEpoch;
 		this.tabId = 'browser';
 		this.tabs.clear();
 		this.tabs.add(this.tabId);
@@ -189,13 +191,14 @@ export class BrowserController {
 					: this.bridge.getSettings({}).catch(() => undefined),
 				this.bridge.browser.profiles({projectId}).catch(() => undefined),
 			]);
+			if (!this.disposed && profilesAt === this.profileEpoch && profiles?.ok)
+				this.update({profiles: profiles.value});
 			if (!this.current(epoch)) return;
 			if (settings?.ok)
 				this.update({
 					publicSites: settings.value.publicBrowsingEnabled,
 					nanocoderBrowser: settings.value.nanocoderBrowserEnabled,
 				});
-			if (profiles?.ok) this.update({profiles: profiles.value});
 			if (snapshot.ok) this.apply(snapshot.value);
 			else this.update({error: snapshot.error.message});
 			if (this.wantedBounds !== undefined) this.setBounds(this.wantedBounds);
@@ -455,7 +458,10 @@ export class BrowserController {
 	}
 
 	async allowAndOpen(url: string): Promise<boolean> {
-		return (await this.setPublicSites(true)) && this.open(url);
+		const epoch = this.epoch;
+		return (
+			(await this.setPublicSites(true)) && this.current(epoch) && this.open(url)
+		);
 	}
 
 	async still(): Promise<string | null> {
@@ -516,10 +522,10 @@ export class BrowserController {
 	private async refreshProfiles(): Promise<void> {
 		const {projectId} = this.state;
 		if (!projectId) return;
-		const epoch = this.epoch;
+		const epoch = ++this.profileEpoch;
 		try {
 			const result = await this.bridge.browser.profiles({projectId});
-			if (this.current(epoch) && result.ok)
+			if (!this.disposed && epoch === this.profileEpoch && result.ok)
 				this.update({profiles: result.value});
 		} catch {}
 	}
@@ -530,15 +536,17 @@ export class BrowserController {
 		const {projectId} = this.state;
 		if (!projectId || this.disposed) return false;
 		const epoch = this.epoch;
+		const profilesAt = ++this.profileEpoch;
 		this.update({pending: true, error: null});
 		try {
 			const result = await send(projectId);
+			if (!this.disposed && profilesAt === this.profileEpoch && result.ok)
+				this.update({profiles: result.value});
 			if (!this.current(epoch)) return false;
 			if (!result.ok) {
 				this.update({error: result.error.message});
 				return false;
 			}
-			this.update({profiles: result.value});
 			return true;
 		} catch {
 			if (this.current(epoch))

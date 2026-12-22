@@ -41,15 +41,15 @@ function watchPixelRatio(onChange: () => void): () => void {
 
 export function ZoomWatcher(): React.ReactElement | null {
 	const [percent, setPercent] = React.useState<number | null>(null);
-	const [held, setHeld] = React.useState(false);
-	const shownAt = React.useRef(0);
+	const [hovered, setHovered] = React.useState(false);
+	const [focused, setFocused] = React.useState(false);
+	const held = hovered || focused;
 
 	React.useEffect(
 		() =>
 			watchPixelRatio(() => {
 				void window.desktop.getZoom().then(result => {
 					if (!result.ok) return;
-					shownAt.current = Date.now();
 					setPercent(result.value);
 				});
 			}),
@@ -72,10 +72,10 @@ export function ZoomWatcher(): React.ReactElement | null {
 	return (
 		<div
 			className="zoom-indicator-layer"
-			onPointerEnter={() => setHeld(true)}
-			onPointerLeave={() => setHeld(false)}
-			onFocus={() => setHeld(true)}
-			onBlur={() => setHeld(false)}
+			onPointerEnter={() => setHovered(true)}
+			onPointerLeave={() => setHovered(false)}
+			onFocus={() => setFocused(true)}
+			onBlur={() => setFocused(false)}
 		>
 			<ZoomIndicator percent={percent} onReset={reset} />
 		</div>

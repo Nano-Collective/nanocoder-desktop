@@ -7,6 +7,8 @@ export interface ActivityNotifierOptions {
 	windowFocused(): boolean;
 	projectName(projectId: string): string | undefined;
 	show(notification: {title: string; body: string}, onClick: () => void): void;
+	windowReady(): boolean;
+	reopen(projectId: string): void;
 	open(projectId: string): void;
 }
 
@@ -36,7 +38,9 @@ export function createActivityNotifier(options: ActivityNotifierOptions) {
 			MAX_NAME,
 		);
 		options.show({title: 'Nanocoder', body: `${name} ${wording}`}, () =>
-			options.open(change.projectId),
+			options.windowReady()
+				? options.open(change.projectId)
+				: options.reopen(change.projectId),
 		);
 	};
 }

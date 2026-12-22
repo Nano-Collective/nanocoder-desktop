@@ -134,7 +134,7 @@ export function useProjects(
 		if (!result.ok) report({status: 'failed', message: result.error.message});
 		else if (result.value.status === 'selected')
 			await open(result.value.project.id);
-		else report({status: 'cancelled', message: 'no folder selected'});
+		else report({status: 'cancelled', message: 'No folder selected'});
 	};
 	const run = async (work: () => Promise<void>) => {
 		if (waiting.current) return;

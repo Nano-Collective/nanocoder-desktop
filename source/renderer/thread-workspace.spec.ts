@@ -486,6 +486,38 @@ test('late initial UI preferences cannot select a thread after a newer project h
 	t.is(model.getState().conversation.projectId, 'project-b');
 });
 
+test('CHAT-04 a late pre-dispatch refusal restores the original project draft only if unchanged', async t => {
+	for (const edited of [false, true]) {
+		const {model, bridge} = fixture();
+		await model.selectProject('project-a');
+		const result = deferred<IpcResult<TurnResult>>();
+		bridge.promptThread = () => result.promise;
+		model.setDraft('  original draft  ');
+		const sending = model.send();
+		await model.selectProject('project-b');
+		if (edited) {
+			await model.selectProject('project-a');
+			model.setDraft('new draft');
+			await model.selectProject('project-b');
+		}
+		model.setDraft('unrelated');
+		result.resolve({
+			ok: false,
+			error: {
+				code: 'DENIED',
+				message: 'refused',
+				retryable: false,
+				preDispatch: true,
+			},
+		});
+		t.is(await sending, null);
+		t.is(model.getDraft(), 'unrelated');
+		await model.selectProject('project-a');
+		t.is(model.getDraft(), edited ? 'new draft' : '  original draft  ');
+		model.dispose();
+	}
+});
+
 test('project switches and disposal prevent in-flight command results or callbacks from writing into the replacement view (CHAT-03, ACP-10)', async t => {
 	const {model, bridge, changes, timers, emit} = fixture();
 	await model.selectProject('project-a');

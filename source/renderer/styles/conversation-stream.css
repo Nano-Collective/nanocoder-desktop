@@ -573,6 +573,19 @@
 .stream-work > details > ol > .gate-message-agent {
 	margin-block: 6px;
 }
+.stream-lookup {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.stream-lookup-count,
+.stream-lookup-failed {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+.stream-lookup-failed {
+	color: var(--colors-error);
+}
 .stream-tool-group ol {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -746,6 +759,9 @@ details[open] > summary .stream-disclosure::before {
 	color: var(--colors-on-surface-muted);
 }
 @media (prefers-reduced-motion: no-preference) {
+	.stream-lookup {
+		animation: turn-phase 160ms ease-out;
+	}
 	.turn-activity:not([data-paused]) strong {
 		animation: turn-phase 160ms ease-out;
 	}

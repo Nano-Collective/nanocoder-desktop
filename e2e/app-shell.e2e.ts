@@ -845,10 +845,15 @@ test('English dictation edits the selection without sending and Escape discards 
 	await open(project('dictation'));
 	await app.evaluate(({ipcMain}) => {
 		ipcMain.removeHandler('composer:dictation');
-		ipcMain.handle('composer:dictation', (_event, {action}) => ({
-			ok: true,
-			value: action === 'finish' ? 'my' : null,
-		}));
+		let starts = 0;
+		ipcMain.handle('composer:dictation', (event, {id, action}) => {
+			if (action === 'start' && ++starts === 3)
+				event.sender.send('composer:dictation-partial', {
+					id,
+					error: 'Microphone stopped.',
+				});
+			return {ok: true, value: action === 'finish' ? 'my' : null};
+		});
 	});
 	const message = page.getByRole('textbox', {name: 'message', exact: true});
 	await message.fill('Check this file');
@@ -870,12 +875,20 @@ test('English dictation edits the selection without sending and Escape discards 
 	await page.keyboard.press('Escape');
 	await expect(mic).toBeEnabled();
 	await expect(message).toHaveValue('Check my file');
+	await mic.click();
+	await expect(
+		page.getByText('Microphone stopped.', {exact: true}),
+	).toBeVisible();
+	await expect(mic).toBeEnabled();
+	await expect(message).toHaveValue('Check my file');
 	await page.getByRole('button', {name: 'Toggle workbench'}).click();
 	await page.locator('.launch-actions').getByText('Side chat').click();
 	const side = page.locator('.side-chat');
 	await side.getByRole('button', {name: 'Dictate in English'}).click();
 	await side.getByRole('button', {name: 'Insert dictated text'}).click();
 	await expect(side.getByRole('textbox')).toHaveValue('my');
+	// An unsent side chat asks for confirmation on the next project switch.
+	await side.getByRole('textbox').fill('');
 	await page.getByRole('button', {name: 'Toggle workbench'}).click();
 	await expect(message).toHaveValue('Check my file');
 	await expect(page.locator('.thread-open')).toHaveCount(0);

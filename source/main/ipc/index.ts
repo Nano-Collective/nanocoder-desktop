@@ -53,7 +53,7 @@ import {registerTerminalHandlers} from '@/main/ipc/terminal';
 import {registerWorkspaceHandlers} from '@/main/ipc/workspace';
 import type {WorkspaceServices} from '@/main/ipc/workspace-services';
 import {getZoomPercent, resetZoom, zoomRequestSchema} from '@/main/ipc/zoom';
-import {disposeDesktop} from '@/main/lifecycle';
+import {disposeDesktop, settleServices} from '@/main/lifecycle';
 import {untilAborted} from '@/main/nanocoder/abort';
 import {NanocoderFailure} from '@/main/nanocoder/acp-client';
 import {DiagnosticsExporter} from '@/main/nanocoder/diagnostics';
@@ -355,13 +355,13 @@ export function closeNanocoder(): Promise<void> {
 		unsubscribe: unsubscribeProjectEvents,
 		cancelPermissions: async () => {
 			try {
-				await Promise.all([
-					terminal?.close(),
-					browser?.close(),
-					browserServer?.close(),
-					rendererCleanup,
-					connecting,
-					threads?.detach(workspaceServices.store?.projects.list() ?? []),
+				await settleServices([
+					() => terminal?.close(),
+					() => browser?.close(),
+					() => browserServer?.close(),
+					() => rendererCleanup,
+					() => connecting,
+					() => threads?.detach(workspaceServices.store?.projects.list() ?? []),
 				]);
 			} finally {
 				composerState?.dispose();
@@ -556,6 +556,19 @@ export function registerIpcHandlers(
 				const notification = new Notification({title, body});
 				notification.on('click', onClick);
 				notification.show();
+			},
+			windowReady: () =>
+				BrowserWindow.getAllWindows().some(
+					window => !window.webContents.isLoadingMainFrame(),
+				),
+			reopen: projectId => {
+				try {
+					if (services.store?.projects.get(projectId))
+						services.store.updateUiState({activeProjectId: projectId});
+				} catch {
+					// The project may have been removed since the notification was shown.
+				}
+				services.requestWindow?.();
 			},
 			open: projectId => {
 				const [window] = BrowserWindow.getAllWindows();
@@ -1193,10 +1206,18 @@ export function registerIpcHandlers(
 				const binary = app.isPackaged
 					? join(process.resourcesPath, 'dictation')
 					: join(app.getAppPath(), '.cache', 'dictation');
-				return recordEnglish(binary, signal, text => {
-					if (!signal.aborted && focused())
-						sender.send(CHANNELS.dictationPartial, {id, text});
-				});
+				return recordEnglish(
+					binary,
+					signal,
+					text => {
+						if (!signal.aborted && focused())
+							sender.send(CHANNELS.dictationPartial, {id, text});
+					},
+					error => {
+						cancel();
+						if (focused()) sender.send(CHANNELS.dictationPartial, {id, error});
+					},
+				);
 			});
 		},
 		allowedOrigins,

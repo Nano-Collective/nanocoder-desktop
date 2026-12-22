@@ -43,7 +43,7 @@ export function TrustFeedback({
 			aria-label="project trust feedback"
 		>
 			<p>
-				{feedback.status !== 'ready' && (
+				{(failed || feedback.status === 'untrusted') && (
 					<span aria-hidden="true">{failed ? '✕' : '○'} </span>
 				)}
 				{feedback.message}

@@ -100,6 +100,7 @@ test('CHAT-23 the list is bounded and says when the limits are only the defaults
 		now,
 	);
 	t.is(result.threads.length, 50);
+	t.is(result.total, 80);
 	t.false(result.reported);
 });
 

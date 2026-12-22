@@ -35,6 +35,7 @@ export function retentionWarnings(
 		retentionDays: limits.days,
 		maxSessions: limits.maxSessions,
 		reported,
+		total: threads.length,
 		threads: threads.slice(0, MAX_LISTED),
 	};
 }

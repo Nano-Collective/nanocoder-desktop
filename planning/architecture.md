@@ -356,6 +356,8 @@ sequenceDiagram
 
 ### Crash recovery
 
+If the workspace fails to load or its renderer exits unexpectedly, main reloads the configured workspace URL once per window. A second failure offers Retry or Quit. Closing the window or superseding a navigation with a reload does not start recovery. Smoke tests and hidden windows never open a recovery dialog.
+
 ```mermaid
 sequenceDiagram
     participant R as Renderer

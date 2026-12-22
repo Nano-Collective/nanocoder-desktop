@@ -1,5 +1,6 @@
 import {
 	BookOpen,
+	FileDiff,
 	FilePenLine,
 	Files,
 	FolderOpen,
@@ -43,6 +44,87 @@ const names = new Map([
 	['find_files', 'search'],
 ]);
 
+function toolAction(item: ToolItem) {
+	const match = /^([a-z_]+):\s+(?=\S)/u.exec(item.title);
+	const name = match && names.get(match[1]);
+	return {kind: name || item.toolKind, prefix: name ? match[0] : ''};
+}
+
+export function isLookup(item: ToolItem) {
+	if (
+		item.delegation ||
+		!['completed', 'in_progress', 'failed'].includes(item.status)
+	)
+		return false;
+	const {kind} = toolAction(item);
+	if (kind === 'search') return true;
+	if (!item.approvalOnly && !item.id.startsWith('subagent:')) return false;
+	return (
+		kind === 'read' ||
+		kind === 'list_directory' ||
+		/^git_diff\b/u.test(item.title)
+	);
+}
+
+function lookupLabel(item: ToolItem): [LucideIcon, string] {
+	if (/^git_diff\b/u.test(item.title)) return [FileDiff, 'Review changes'];
+	if (/^find_files(?:\s|$)/u.test(item.title)) return [Search, 'Find files'];
+	const {kind, prefix} = toolAction(item);
+	const [Icon, verb] = actions.get(kind ?? '') ?? [Search, 'Search'];
+	const target = item.title.slice(prefix.length);
+	return [
+		Icon,
+		target.toLowerCase().startsWith(verb.toLowerCase() + ' ')
+			? target
+			: verb + ' ' + target,
+	];
+}
+
+export function LookupGroup({
+	tools,
+	live,
+	reveal,
+	children,
+}: {
+	tools: ToolItem[];
+	live: boolean;
+	reveal: boolean;
+	children: () => React.ReactNode;
+}) {
+	const [expanded, setExpanded] = React.useState(false);
+	const latest = tools[tools.length - 1];
+	const [Icon, label] = lookupLabel(latest);
+	const failed = tools.filter(tool => tool.status === 'failed').length;
+	const searches = tools.every(tool => toolAction(tool).kind === 'search');
+	return (
+		<li className="stream-tool-group">
+			<details
+				open={reveal || expanded}
+				onToggle={event => setExpanded(event.currentTarget.open)}
+			>
+				<summary>
+					<Icon size={15} strokeWidth={1.75} aria-hidden="true" />
+					{live && (
+						<span className="stream-lookup" key={latest.id} title={label}>
+							{label}
+						</span>
+					)}
+					{tools.length > 1 && (
+						<span className="stream-lookup-count">
+							{tools.length} {searches ? 'searches' : 'calls'}
+						</span>
+					)}
+					{failed > 0 && (
+						<span className="stream-lookup-failed">{failed} failed</span>
+					)}
+					<span className="stream-disclosure" aria-hidden="true" />
+				</summary>
+				{(expanded || reveal) && <ol>{children()}</ol>}
+			</details>
+		</li>
+	);
+}
+
 export function ToolLine({
 	item,
 	rowKey,
@@ -57,10 +139,8 @@ export function ToolLine({
 	foldable: boolean;
 }) {
 	const {title, status} = item;
-	const match = /^([a-z_]+):\s+(?=\S)/u.exec(title);
-	const name = match && names.get(match[1]);
-	const prefix = name ? match[0] : '';
-	const action = actions.get(name || item.toolKind || '');
+	const {kind, prefix} = toolAction(item);
+	const action = actions.get(kind ?? '');
 	const SymbolIcon = action?.[0] ?? Wrench;
 	const finished = status === 'completed' && !item.approvalOnly;
 	const running = status === 'in_progress' && active;
@@ -75,7 +155,9 @@ export function ToolLine({
 			? 'interrupted'
 			: 'result not reported'
 		: item.approvalOnly && status === 'completed'
-			? 'approved · execution result not reported'
+			? item.details?.output || item.details?.content?.length
+				? 'approved · output received'
+				: 'approved · execution result not reported'
 			: status === 'in_progress'
 				? 'running'
 				: status.replaceAll('_', ' ');

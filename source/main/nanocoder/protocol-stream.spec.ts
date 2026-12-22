@@ -86,6 +86,21 @@ test('a frame past the size limit ends the stream', async t => {
 	t.true(error instanceof ProtocolViolation);
 });
 
+test('ACP-15 the frame size limit applies before parsing regardless of newline boundaries', async t => {
+	const line = '{"jsonrpc":"2.0","method":"a"}';
+	for (const chunks of [
+		[line + '\n'],
+		[line, '\n'],
+		[line.slice(0, 5), line.slice(5) + '\n'],
+	]) {
+		const {frames, violations, error} = await collect(chunks, line.length - 1);
+		t.true(error instanceof ProtocolViolation);
+		t.is(violations.length, 1);
+		t.is(frames.length, 0);
+		t.is((await collect(chunks, line.length)).frames.length, 1);
+	}
+});
+
 test('the violation error carries no stdout content', t => {
 	const error = new ProtocolViolation();
 	t.deepEqual(Object.keys(error), []);

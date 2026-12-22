@@ -20,6 +20,8 @@ export function registerProfileHandlers(
 		[K in keyof ProfileRequests]: z.ZodType<ProfileRequests[K]>;
 	} = {
 		get: empty,
+		previewAvatar: z.strictObject({kind: z.enum(['generated', 'image'])}),
+		discardAvatarPreview: z.strictObject({id: z.uuid()}),
 		update: z
 			.strictObject({
 				name: z
@@ -28,8 +30,14 @@ export function registerProfileHandlers(
 					.refine(name => !profileNameProblem(name))
 					.optional(),
 				role: z.enum(PROFILE_ROLES).nullable().optional(),
+				avatarPreviewId: z.uuid().optional(),
 			})
-			.refine(patch => patch.name !== undefined || patch.role !== undefined),
+			.refine(
+				patch =>
+					patch.name !== undefined ||
+					patch.role !== undefined ||
+					patch.avatarPreviewId !== undefined,
+			),
 		randomiseAvatar: empty,
 		chooseAvatarImage: empty,
 	};
@@ -60,6 +68,10 @@ export function registerProfileHandlers(
 			allowedOrigins,
 		);
 	handle('get', active => active.get());
+	handle('previewAvatar', (active, {kind}) => active.previewAvatar(kind));
+	handle('discardAvatarPreview', (active, {id}) =>
+		active.discardAvatarPreview(id),
+	);
 	handle('update', (active, request) => active.update(request));
 	handle('randomiseAvatar', active => active.randomiseAvatar());
 	handle('chooseAvatarImage', active => active.chooseAvatarImage());

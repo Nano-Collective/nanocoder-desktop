@@ -147,7 +147,8 @@ test('cancel closes every pending permission as Interrupted, never allowed, and 
 test('cancel also interrupts an active turn with no permission request', async () => {
 	await open('wait-for-cancel');
 	await prompt();
-	await expect(page.locator('.ui-badge--running')).toBeVisible();
+	await expect(page.getByRole('region', {name: 'current turn'})).toBeVisible();
+	await expect(page.locator('.shell-header-actions .ui-badge')).toHaveCount(0);
 	await expect(cards()).toHaveCount(0);
 	await expect(
 		page.getByRole('button', {name: 'cancel turn', exact: true}),
@@ -448,8 +449,11 @@ for (const side of [false, true]) {
 		await cards().getByRole('button', {name: 'Confirm'}).click();
 		await expect(draft).toBeFocused();
 		await expect(draft).toHaveValue('Keep this draft2');
-		if (side)
+		if (side) {
+			// Clear the fixture draft before the next test switches projects.
+			await draft.fill('');
 			await page.getByRole('button', {name: 'Toggle workbench'}).click();
+		}
 		await page.setViewportSize({width: 1240, height: 900});
 	});
 }

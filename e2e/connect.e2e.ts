@@ -780,15 +780,17 @@ test('a refusal for a known folder stays visible after connecting it again', asy
 	).toBeVisible();
 });
 
+function subscribeToRecovery() {
+	const state = window as unknown as {
+		desktop: DesktopApi;
+		recoveryEvents: ProjectEvent[];
+	};
+	state.recoveryEvents = [];
+	state.desktop.onProjectEvent(event => state.recoveryEvents.push(event));
+}
+
 async function recordRecoveryProjects(): Promise<void> {
-	await page.evaluate(() => {
-		const state = window as unknown as {
-			desktop: DesktopApi;
-			recoveryEvents: ProjectEvent[];
-		};
-		state.recoveryEvents = [];
-		state.desktop.onProjectEvent(event => state.recoveryEvents.push(event));
-	});
+	await page.evaluate(subscribeToRecovery);
 }
 
 async function recoveryProjectId(root: string): Promise<string> {
@@ -1034,11 +1036,16 @@ test('idle reconnect replays all feature reasons and the version warning before 
 	});
 	await page.keyboard.press('Escape');
 	await expect(capabilitiesDialog()).toBeHidden();
-	await page.reload();
+	// Restoring a trusted active project replays state before the renderer shows it as ready.
+	const subscription = await page.addInitScript(subscribeToRecovery);
+	try {
+		await page.reload();
+	} finally {
+		await subscription.dispose();
+	}
 	await expect(page.getByLabel('project trust feedback')).toContainText(
 		'project ready',
 	);
-	await recordRecoveryProjects();
 	await openFolder(root);
 	await showCapabilities();
 	await expect

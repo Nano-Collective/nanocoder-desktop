@@ -187,9 +187,24 @@ test('SUB-03 prefixed child completion means approval, not successful execution'
 });
 
 test('SUB-01/04 renders a flat U.7 card with truthful depth and whole-turn stop', t => {
+	const pending = applyEvent(emptyTranscript, delegation());
+	const active = applyEvent(pending, {
+		type: 'tool',
+		id: 'parent-call',
+		status: 'in_progress',
+	});
+	t.false(
+		renderToStaticMarkup(
+			createElement(ConversationStream, {
+				transcript: pending,
+				running: true,
+				onStopTurn: async () => {},
+			}),
+		).includes('stop whole turn'),
+	);
 	const html = renderToStaticMarkup(
 		createElement(ConversationStream, {
-			transcript: applyEvent(emptyTranscript, delegation()),
+			transcript: active,
 			running: true,
 			onStopTurn: async () => {},
 		}),

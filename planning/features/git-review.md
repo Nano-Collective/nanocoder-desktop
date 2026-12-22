@@ -3,7 +3,7 @@
 Real Git status and diffs, honest last-turn labelling, and the proposed baseline from #109.
 
 - Status: Draft
-- Last updated: 2026-12-18
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 ## Purpose
@@ -17,7 +17,7 @@ Review must represent the repository, not only what the agent says it changed ([
 | GIT-01 | Detect whether the project is a Git work tree and whether a usable `git` is installed; show which `git` is used. | Suggestion (not discussed) |
 | GIT-02 | Read status with NUL-delimited porcelain output, covering staged, unstaged, untracked, renamed, added and deleted entries. | Decided ([whitepaper][wp-git]) |
 | GIT-03 | Filter staged and unstaged changes. | Decided ([whitepaper][wp-git]) |
-| GIT-04 | Show a unified text diff per file within size limits; show binary, rename, add and delete states without a text diff. | Decided ([whitepaper][wp-git]) |
+| GIT-04 | Show a read-only unified text diff per file within size limits. Wrap long lines by default and offer horizontal scrolling when Wrap is off. Show binary, rename, add and delete states without a text diff. | Decided ([whitepaper][wp-git]) |
 | GIT-05 | Label files touched by the latest Nanocoder turn, from tool call locations (and `timeline/list` when available), and show their current repository diff. | Decided ([whitepaper, Honest last-turn labelling][wp-git]) |
 | GIT-06 | Refresh from the real work tree and index on file changes, turn completion and manual refresh. | Decided ([whitepaper][wp-git]) |
 | GIT-07 | Select a line range, add a comment, and insert both transiently into the composer. | Decided ([whitepaper][wp-git]) |

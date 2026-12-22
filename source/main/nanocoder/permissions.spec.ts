@@ -49,6 +49,30 @@ test("shows Nanocoder's options unchanged and waits for the user", async t => {
 	t.deepEqual(events.at(-1), {type: 'permission-closed', id: 'permission-1'});
 });
 
+test('ACP-10 long option identifiers round trip through a bounded request-local choice', async t => {
+	const {events, broker: b} = broker();
+	const long = 'x'.repeat(201);
+	const response = b.request({
+		...request,
+		options: [
+			{...request.options[0], optionId: long},
+			{...request.options[1], optionId: 'option-0'},
+		],
+	});
+	const first = events[0];
+	if (first.type !== 'permission') return t.fail();
+	const {id, options} = first.request;
+	t.true(
+		options.every(option => option.id.length > 0 && option.id.length <= 200),
+	);
+	t.not(options[0].id, options[1].id);
+	t.false(b.answer(id, long));
+	t.false(b.answer(id, 'unoffered'));
+	t.true(b.answer(id, options[0].id));
+	t.deepEqual(await response, {outcome: {outcome: 'selected', optionId: long}});
+	t.false(b.answer(id, options[1].id));
+});
+
 test('the question flag is display only and never changes answers', async t => {
 	const {events, broker: b} = broker();
 	const questionRequest: RequestPermissionRequest = {

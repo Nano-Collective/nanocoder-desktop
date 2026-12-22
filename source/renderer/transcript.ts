@@ -8,6 +8,7 @@ import type {
 	StreamToolDetails,
 	TurnEvent,
 } from '@/shared/ipc';
+import {mergeDelegation} from '@/shared/subagents';
 import {
 	joinUserMessagePresentation,
 	type UserMessagePresentation,
@@ -500,6 +501,10 @@ function applyContent(
 				(event.status === 'pending' || event.status === 'in_progress')
 					? known
 					: (() => {
+							const delegation = mergeDelegation(
+								known?.delegation,
+								event.delegation,
+							);
 							const reported = event.history?.outcome;
 							const historyOutcome =
 								reported === 'unknown' ||
@@ -523,9 +528,7 @@ function applyContent(
 								...(event.details || known?.details
 									? {details: {...known?.details, ...event.details}}
 									: {}),
-								...(known?.delegation || event.delegation
-									? {delegation: known?.delegation ?? event.delegation}
-									: {}),
+								...(delegation && {delegation}),
 								...(known?.approvalOnly || event.approvalOnly
 									? {approvalOnly: true}
 									: {}),

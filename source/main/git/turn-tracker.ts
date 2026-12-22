@@ -48,6 +48,7 @@ export class TurnTracker {
 			previous: TurnReview | undefined;
 			previousSnapshots: ReadonlyMap<string, TurnFileSnapshot> | undefined;
 			events: number;
+			editing: Set<string>;
 		}
 	>();
 
@@ -71,6 +72,7 @@ export class TurnTracker {
 			previous: this.turns.get(projectId),
 			previousSnapshots: this.snapshots.get(projectId),
 			events: 0,
+			editing: new Set(),
 		});
 		this.turns.set(projectId, review);
 		this.snapshots.delete(projectId);
@@ -89,8 +91,16 @@ export class TurnTracker {
 		if (begun) begun.events++;
 		let added = false;
 		for (const update of event.events) {
-			if (update.type !== 'tool' || !EDITING.has(update.toolKind ?? ''))
+			if (update.type !== 'tool') continue;
+			const editing = update.toolKind
+				? EDITING.has(update.toolKind)
+				: begun?.editing.has(update.id);
+			if (!editing) {
+				begun?.editing.delete(update.id);
 				continue;
+			}
+			if (begun && begun.editing.size < MAX_TOUCHED && update.id.length <= 512)
+				begun.editing.add(update.id);
 			for (const location of update.details?.locations ?? []) {
 				const path = this.options.relative(event.projectId, location.path);
 				if (

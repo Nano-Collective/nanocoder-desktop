@@ -4,6 +4,7 @@ import {
 	Keyboard,
 	RotateCw,
 	Search,
+	WrapText,
 } from 'lucide-react';
 import * as React from 'react';
 import {
@@ -13,6 +14,7 @@ import {
 	groupDiffMatches,
 	sliceRowHighlights,
 } from '@/renderer/diff-find';
+import {measureDiff} from '@/renderer/diff-layout';
 import {
 	type DiffRow,
 	diffKey,
@@ -22,6 +24,8 @@ import {
 } from '@/renderer/diff-parse';
 import {
 	DIFF_ROW_HEIGHT,
+	diffOffsets,
+	diffRowAt,
 	diffRowKey,
 	diffWindow,
 	MAX_DIFF_ROWS,
@@ -152,23 +156,34 @@ function DiffView({
 }): React.ReactElement {
 	const rows = React.useMemo(() => parseDiff(diff.diff), [diff.diff]);
 	const shown = React.useMemo(() => rows.slice(0, MAX_DIFF_ROWS), [rows]);
+	const numberWidth = React.useMemo(() => {
+		const largest = shown.reduce(
+			(max, row) => Math.max(max, row.oldLine ?? 0, row.newLine ?? 0),
+			0,
+		);
+		return Math.max(2, String(largest).length);
+	}, [shown]);
 	const fingerprint = diff.selectionId ?? diff.diff;
 	const {cursor, comment} = interaction;
 	const diffRoot = React.useRef<HTMLDivElement | null>(null);
 	const scroller = React.useRef<HTMLDivElement | null>(null);
-	const [window, setWindow] = React.useState(() =>
-		diffWindow(shown.length, 0, 0),
+	const [wrap, setWrap] = React.useState(
+		() => scrollPositions.get(scrollKey)?.wrap ?? true,
 	);
+	const [layout, setLayout] = React.useState(() => ({
+		fingerprint: '',
+		width: 0,
+		offsets: diffOffsets(shown.length),
+		wrap,
+	}));
+	const {offsets} = layout;
+	const [window, setWindow] = React.useState(() => diffWindow(offsets, 0, 0));
 	const [viewportHeight, setViewportHeight] = React.useState(0);
-	const [contentWidth, setContentWidth] = React.useState<{
-		fingerprint: string;
-		width: number;
-	}>({fingerprint: '', width: 0});
 	const nodes = React.useRef(new Map<number, HTMLElement>());
 	const pending = React.useRef<number | null>(null);
 	const findInput = React.useRef<HTMLInputElement | null>(null);
 	const findOpener = React.useRef<HTMLElement | null>(null);
-	const pendingHorizontalReveal = React.useRef<string | null>(null);
+	const pendingReveal = React.useRef<string | null>(null);
 	const [findFocusRequest, setFindFocusRequest] = React.useState(0);
 	const [findFingerprint, setFindFingerprint] = React.useState(fingerprint);
 	const [find, setFind] = React.useState(closedFind);
@@ -210,11 +225,9 @@ function DiffView({
 	const hiddenRowCount = rows.length - shown.length;
 	const updateWindow = React.useCallback(
 		(top: number, height: number) => {
-			const next = diffWindow(
-				shown.length,
-				top + headerCount * DIFF_ROW_HEIGHT,
-				height,
-			);
+			const next = diffWindow(offsets, top, height);
+			next.start += headerCount;
+			next.end += headerCount;
 			setWindow(current =>
 				next.start === current.start &&
 				next.end === current.end &&
@@ -223,7 +236,7 @@ function DiffView({
 					: next,
 			);
 		},
-		[shown.length, headerCount],
+		[offsets, headerCount],
 	);
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
@@ -242,40 +255,30 @@ function DiffView({
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
 		if (!element) return;
-		let disposed = false;
+		let measured = 0;
 		const measure = () => {
-			if (disposed) return;
-			const style = getComputedStyle(element);
-			const context = document.createElement('canvas').getContext('2d');
-			if (!context) {
-				setContentWidth(current =>
-					current.fingerprint === fingerprint && current.width === 0
-						? current
-						: {fingerprint, width: 0},
-				);
-				return;
-			}
-			context.font = `${style.fontSize} ${style.fontFamily}`;
-			const gutter = context.measureText('0'.repeat(12)).width + 36;
-			let width = 0;
-			for (const row of shown)
-				width = Math.max(
-					width,
-					context.measureText(row.text.replace(/\t/gu, '        ')).width,
-				);
-			const nextWidth = Math.ceil(width + gutter);
-			setContentWidth(current =>
-				current.fingerprint === fingerprint && current.width === nextWidth
-					? current
-					: {fingerprint, width: nextWidth},
-			);
+			const width = element.clientWidth;
+			if (!width || width === measured) return;
+			measured = width;
+			setLayout({
+				fingerprint,
+				wrap,
+				...measureDiff(element, shown.slice(headerCount), wrap),
+			});
 		};
 		measure();
-		void document.fonts.ready.then(measure);
-		return () => {
-			disposed = true;
+		const observer = new ResizeObserver(measure);
+		observer.observe(element);
+		const remeasure = () => {
+			measured = 0;
+			measure();
 		};
-	}, [shown, fingerprint]);
+		document.fonts.addEventListener('loadingdone', remeasure);
+		return () => {
+			observer.disconnect();
+			document.fonts.removeEventListener('loadingdone', remeasure);
+		};
+	}, [shown, headerCount, fingerprint, wrap]);
 	const activeCursor =
 		cursor && interaction.cursorFingerprint === fingerprint ? cursor : null;
 	const [focused, setFocused] = React.useState<{
@@ -341,13 +344,13 @@ function DiffView({
 				index - headerCount,
 				element.scrollTop,
 				element.clientHeight,
-				shown.length - headerCount,
+				offsets,
 				alignment,
 			);
 			if (top !== element.scrollTop) element.scrollTop = top;
 			updateWindow(top, element.clientHeight);
 		},
-		[shown.length, headerCount, updateWindow],
+		[offsets, headerCount, updateWindow],
 	);
 	const focusRow = (index: number) => {
 		pending.current = index;
@@ -360,18 +363,28 @@ function DiffView({
 	const navigatedRevision = React.useRef<number | null>(null);
 	React.useLayoutEffect(() => {
 		const element = scroller.current;
-		if (!element || contentWidth.fingerprint !== fingerprint) return;
+		if (!element || layout.fingerprint !== fingerprint) return;
 		const saved = scrollPositions.get(scrollKey);
-		const matches = saved?.fingerprint === fingerprint;
-		element.scrollTop = matches ? saved.top : 0;
+		const matches =
+			saved?.fingerprint === fingerprint && saved.row + 1 < offsets.length;
+		element.scrollTop = matches
+			? offsets[saved.row] +
+				Math.min(saved.inset, offsets[saved.row + 1] - offsets[saved.row] - 1)
+			: 0;
 		element.scrollLeft = matches ? saved.left : 0;
 		navigatedRevision.current = matches ? saved.targetRevision : null;
 		updateWindow(element.scrollTop, element.clientHeight);
 		return () => {
+			const row = Math.max(
+				0,
+				Math.min(offsets.length - 2, diffRowAt(offsets, element.scrollTop)),
+			);
 			scrollPositions.delete(scrollKey);
 			scrollPositions.set(scrollKey, {
 				fingerprint,
-				top: element.scrollTop,
+				row,
+				inset: element.scrollTop - offsets[row],
+				wrap: layout.wrap,
 				left: element.scrollLeft,
 				targetRevision: navigatedRevision.current,
 			});
@@ -381,7 +394,9 @@ function DiffView({
 				scrollPositions.delete(oldest.value);
 		};
 	}, [
-		contentWidth.fingerprint,
+		layout.fingerprint,
+		layout.wrap,
+		offsets,
 		fingerprint,
 		scrollPositions,
 		scrollKey,
@@ -452,7 +467,7 @@ function DiffView({
 			activeMatch.target.rowIndex < headerCount &&
 			disclosure
 		) {
-			pendingHorizontalReveal.current = null;
+			pendingReveal.current = null;
 			if (!disclosure.open) {
 				openedForFind.current = true;
 				disclosure.open = true;
@@ -468,36 +483,48 @@ function DiffView({
 			openedForFind.current = false;
 		}
 		if (!activeMatch) {
-			pendingHorizontalReveal.current = null;
+			pendingReveal.current = null;
 			return;
 		}
-		pendingHorizontalReveal.current = activeMatch.id;
+		pendingReveal.current = activeMatch.id;
 		scrollToRow(activeMatch.target.rowIndex);
 	}, [activeMatch, headerCount, scrollToRow]);
 	// Runs once per active-match navigation after the target row mounts, so
 	// manual horizontal panning is never undone by vertical scrolling.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: window changes mount the target row
+	// biome-ignore lint/correctness/useExhaustiveDependencies: wrapping moves the target even if the mounted rows stay the same
 	React.useLayoutEffect(() => {
-		if (!activeMatch || pendingHorizontalReveal.current !== activeMatch.id)
-			return;
+		if (!activeMatch || pendingReveal.current !== activeMatch.id) return;
 		const element = scroller.current;
 		if (!element) return;
 		const mark = element.querySelector<HTMLElement>(
 			'[data-find-active="true"] mark.find-hit--active',
 		);
 		if (!mark) return;
-		pendingHorizontalReveal.current = null;
-		const markRect = mark.getBoundingClientRect();
+		pendingReveal.current = null;
+		const markRect = mark.getClientRects()[0];
+		if (!markRect) return;
 		const viewRect = element.getBoundingClientRect();
+		const gutter =
+			element.querySelector('.diff-gutter')?.getBoundingClientRect().width ?? 0;
 		if (
-			markRect.width > 0 &&
-			(markRect.left < viewRect.left || markRect.right > viewRect.right)
+			markRect.top < viewRect.top ||
+			markRect.bottom > viewRect.top + element.clientHeight
 		) {
-			const delta =
-				markRect.left - viewRect.left - (viewRect.width - markRect.width) / 2;
-			element.scrollLeft = Math.max(0, element.scrollLeft + delta);
+			element.scrollTop +=
+				markRect.top -
+				viewRect.top -
+				(element.clientHeight - markRect.height) / 2;
 		}
-	}, [activeMatch, window.start, window.end]);
+		if (
+			markRect.left < viewRect.left + gutter ||
+			markRect.right > viewRect.left + element.clientWidth
+		) {
+			element.scrollLeft +=
+				markRect.left -
+				viewRect.left -
+				(element.clientWidth + gutter - markRect.width) / 2;
+		}
+	}, [activeMatch, offsets, window.start, window.end]);
 	// Runs after Find scrolling and width measurement so an explicit transcript
 	// jump is not overridden by an open Find match or clipped by a new scrollbar.
 	React.useLayoutEffect(() => {
@@ -516,11 +543,11 @@ function DiffView({
 			!element ||
 			viewportHeight <= 0 ||
 			element.clientHeight <= 0 ||
-			contentWidth.fingerprint !== fingerprint
+			layout.fingerprint !== fingerprint
 		)
 			return;
 		navigatedRevision.current = targetLine.revision;
-		pendingHorizontalReveal.current = null;
+		pendingReveal.current = null;
 		setFocusedIndex(targetRow);
 		scrollToRow(targetRow, 'center');
 	}, [
@@ -528,7 +555,7 @@ function DiffView({
 		loading,
 		targetRow,
 		viewportHeight,
-		contentWidth.fingerprint,
+		layout.fingerprint,
 		fingerprint,
 		scrollToRow,
 		setFocusedIndex,
@@ -556,6 +583,12 @@ function DiffView({
 				onClose={hideFind}
 			/>
 			<header className="diff-header">
+				<div className="diff-file">
+					<span className="diff-name" title={displayName(diff.path)}>
+						{displayName(diff.path).split('/').at(-1)}
+					</span>
+					<span className="diff-readonly">Read-only</span>
+				</div>
 				{headerCount > 0 ? (
 					<details ref={source} className="diff-source">
 						<summary
@@ -582,34 +615,46 @@ function DiffView({
 				) : (
 					<span className="diff-side">{label}</span>
 				)}
-				<Button
-					className="find-open review-tool"
-					aria-label="find"
-					onClick={event => showFind(event.currentTarget)}
-					title="find in this diff"
-				>
-					<Search size={15} aria-hidden="true" />
-				</Button>
-				<Button
-					className="review-tool"
-					aria-label="diff shortcuts"
-					title="diff shortcuts"
-					aria-controls={keysId}
-					aria-expanded={showKeys}
-					onClick={() => setShowKeys(open => !open)}
-				>
-					<Keyboard size={15} aria-hidden="true" />
-				</Button>
-				<Button
-					onClick={() =>
-						onOpenEditor(diff.path, selection?.startLine ?? targetLine?.line)
-					}
-					className="review-tool"
-					aria-label="open in editor"
-					title="open this file in your editor"
-				>
-					<ExternalLink size={15} aria-hidden="true" />
-				</Button>
+				<div className="diff-tools">
+					<Button
+						className="review-tool diff-wrap"
+						aria-label="Wrap diff lines"
+						title="Wrap diff lines"
+						aria-pressed={wrap}
+						onClick={() => setWrap(value => !value)}
+					>
+						<WrapText size={14} aria-hidden="true" />
+						Wrap
+					</Button>
+					<Button
+						className="find-open review-tool"
+						aria-label="find"
+						onClick={event => showFind(event.currentTarget)}
+						title="find in this diff"
+					>
+						<Search size={15} aria-hidden="true" />
+					</Button>
+					<Button
+						className="review-tool"
+						aria-label="diff shortcuts"
+						title="diff shortcuts"
+						aria-controls={keysId}
+						aria-expanded={showKeys}
+						onClick={() => setShowKeys(open => !open)}
+					>
+						<Keyboard size={15} aria-hidden="true" />
+					</Button>
+					<Button
+						onClick={() =>
+							onOpenEditor(diff.path, selection?.startLine ?? targetLine?.line)
+						}
+						className="review-tool"
+						aria-label="open in editor"
+						title="open this file in your editor"
+					>
+						<ExternalLink size={15} aria-hidden="true" />
+					</Button>
+				</div>
 			</header>
 			{missingTargetLine !== null && (
 				<p className="files-hint" role="status">
@@ -624,6 +669,13 @@ function DiffView({
 			<div
 				ref={scroller}
 				className="diff-lines"
+				data-wrap={wrap}
+				style={
+					{
+						'--diff-number': `${numberWidth}ch`,
+						lineHeight: `${DIFF_ROW_HEIGHT}px`,
+					} as React.CSSProperties
+				}
 				role="listbox"
 				aria-label={`${described} in ${displayName(diff.path)}. select lines to comment on them${diff.selectionId ? ' or ' + (diff.staged ? 'unstage' : 'stage') + ' them' : ''}`}
 				aria-multiselectable="true"
@@ -665,8 +717,8 @@ function DiffView({
 				<div
 					className="diff-spacer"
 					style={{
-						height: (shown.length - headerCount) * DIFF_ROW_HEIGHT,
-						minWidth: contentWidth.width,
+						height: offsets.at(-1),
+						minWidth: layout.width,
 					}}
 				>
 					{orderedMounted.map(index => {
@@ -696,9 +748,10 @@ function DiffView({
 										: ''
 								}`}
 								style={{
-									transform: `translateY(${(index - headerCount) * DIFF_ROW_HEIGHT}px)`,
-									height: DIFF_ROW_HEIGHT,
-									lineHeight: `${DIFF_ROW_HEIGHT}px`,
+									top: offsets[index - headerCount],
+									height:
+										offsets[index - headerCount + 1] -
+										offsets[index - headerCount],
 								}}
 								onClick={event => {
 									if (!row.selectable) return;
@@ -712,14 +765,16 @@ function DiffView({
 									});
 								}}
 							>
-								<span className="diff-no" aria-hidden="true">
-									{row.oldLine ?? ''}
-								</span>
-								<span className="diff-no" aria-hidden="true">
-									{row.newLine ?? ''}
-								</span>
-								<span className="diff-sign" aria-hidden="true">
-									{row.kind === 'add' ? '+' : row.kind === 'remove' ? '−' : ''}
+								<span className="diff-gutter" aria-hidden="true">
+									<span className="diff-no">{row.oldLine ?? ''}</span>
+									<span className="diff-no">{row.newLine ?? ''}</span>
+									<span className="diff-sign">
+										{row.kind === 'add'
+											? '+'
+											: row.kind === 'remove'
+												? '−'
+												: ''}
+									</span>
 								</span>
 								<span className="sr-only">
 									{KIND_WORDS[row.kind]}

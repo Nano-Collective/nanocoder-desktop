@@ -71,6 +71,24 @@ test('DEC-51 choosing a provider reloads its models and holds the choice for tha
 	);
 });
 
+test('CHAT-10 an unavailable lookup on draft reselection retains the confirmed route', async t => {
+	const {controller, fail} = setup();
+	await controller.select('p', 'draft');
+	await controller.setConfig('provider', 'beta');
+	await controller.setConfig('model', 'beta-2');
+	await controller.select('p', 'another');
+	fail();
+	await controller.select('p', 'draft');
+	const {controls, error} = controller.getState();
+	t.is(error, 'no models');
+	t.is(controls?.configOptions[0]?.currentValue, 'beta');
+	t.is(controls?.configOptions[1]?.currentValue, 'beta-2');
+	t.deepEqual(controller.startFor('draft'), {
+		provider: 'beta',
+		model: 'beta-2',
+	});
+});
+
 test('DEC-51 a model that was not listed is refused', async t => {
 	const {controller} = setup();
 	await controller.select('p', 't1');

@@ -3,7 +3,7 @@
 How Milestone 2 is built and where it stops. The requirements are in [`features/file-browser.md`](features/file-browser.md) and [`features/git-review.md`](features/git-review.md); the path rules are in [`security.md`](security.md#path-canonicalisation).
 
 - Status: Implemented, awaiting Windows and Linux CI evidence
-- Last updated: 2026-11-24
+- Last updated: 2026-12-22
 
 Everything here is read-only. The desktop never edits, stages, discards or commits (`GIT-14`, `DEC-24`).
 
@@ -89,7 +89,7 @@ An attached file is checked through the file service. If Nanocoder advertises em
 - A prompt that is refused before it starts leaves the earlier labels in place.
 - A sole visible change opens when Review opens, not when Files first reads status. With multiple changes, refresh and filtering preserve a selection that is still visible and clear one that is not. Staged and unstaged filters open their own side, including when Git reports a staged deletion and an untracked replacement at the same path.
 - The file list keeps a bounded share of the panel and the selected diff stays visible beside or below it. Arrow keys, Home and End move through the file list and change the diff without moving DOM focus out of the list.
-- The parser reads all rows of the bounded diff. The first 5,000 are addressable; remaining rows only contribute to the omitted count. `source/renderer/diff-virtual.ts` mounts the viewport, eight rows of overscan on each side and keyboard pins in full-model DOM order, with stable keys, `aria-posinset` and `aria-setsize`. Keyboard navigation and future scroll-to-row callers share one minimal-scroll function. Long lines remain unwrapped and their horizontal extent remains available when the row unmounts.
+- The parser reads all rows of the bounded diff. The first 5,000 are addressable; remaining rows only contribute to the omitted count. `source/renderer/diff-virtual.ts` mounts the viewport, eight rows of overscan on each side and keyboard pins in full-model DOM order, with stable keys, `aria-posinset` and `aria-setsize`. The read-only diff wraps long lines by default. The virtual window uses measured row heights so keyboard navigation, Find, comments and staging still refer to the original lines. Turn off Wrap to scroll horizontally with the old and new line numbers pinned. The full width remains available when the widest row unmounts.
 - A comment is made by selecting rows with the pointer (click, Shift+click) or the keyboard (arrows, Shift+arrows, Home, End, Escape), then adding text. Only lines of change and context can be selected. Selection and comment coordinates always refer to the capped full model, not the mounted window.
 - `source/renderer/review-interaction.ts` keeps each draft and range by project, canonical path, staged side and agent/all view in the app-owned review hook, so workbench tab unmounts do not discard them. A range also belongs to the exact diff text; an edit while a file is offscreen invalidates its range but preserves its draft. Selected excerpts are memoised rather than rebuilt on scroll.
 - Comment admission uses the same limits as IPC: a maximum end-minus-start line span of 2,000 and 20,000 excerpt characters. Larger selections show guidance and cannot attach. The composer chips, not a saved review-panel success message, show what still belongs to the next message.

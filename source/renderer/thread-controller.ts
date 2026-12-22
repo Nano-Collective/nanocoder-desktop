@@ -102,6 +102,7 @@ export function createThreadController(options: {
 		key: string,
 		kind: 'prompt' | 'cancel' | 'answer',
 		work: (projectId: string) => Promise<IpcResult<T>>,
+		onLateRefusal?: () => void,
 	): Promise<IpcResult<T> | null> => {
 		const projectId = state.projectId;
 		if (
@@ -125,7 +126,10 @@ export function createThreadController(options: {
 			state.threads.some(thread => thread.id === threadId);
 		try {
 			const result = await work(projectId);
-			return isCurrent() ? result : null;
+			if (isCurrent()) return result;
+			if (!disposed && !result.ok && result.error.preDispatch)
+				onLateRefusal?.();
+			return null;
 		} catch {
 			return isCurrent()
 				? {
@@ -396,6 +400,7 @@ export function createThreadController(options: {
 			attachments?: PromptAttachment[],
 			followUpClaim?: {token: string; mode: 'auto' | 'manual'},
 			start?: StartSelection,
+			onLateRefusal?: () => void,
 		) => {
 			const thread = state.threads.find(row => row.id === threadId);
 			if (
@@ -405,15 +410,20 @@ export function createThreadController(options: {
 				thread.runState === 'view-only'
 			)
 				return Promise.resolve(null);
-			return command(threadId, 'prompt', 'prompt', projectId =>
-				options.bridge.promptThread({
-					projectId,
-					threadId,
-					text,
-					...(attachments?.length ? {attachments} : {}),
-					...(followUpClaim ? {followUpClaim} : {}),
-					...(start ? {start} : {}),
-				}),
+			return command(
+				threadId,
+				'prompt',
+				'prompt',
+				projectId =>
+					options.bridge.promptThread({
+						projectId,
+						threadId,
+						text,
+						...(attachments?.length ? {attachments} : {}),
+						...(followUpClaim ? {followUpClaim} : {}),
+						...(start ? {start} : {}),
+					}),
+				onLateRefusal,
 			);
 		},
 		cancel: (threadId: string) =>

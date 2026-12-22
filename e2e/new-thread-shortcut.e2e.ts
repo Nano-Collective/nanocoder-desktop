@@ -12,11 +12,12 @@ import {expect, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {openProjectFolderButton} from './qa/open-folder';
+import {openProjectFolder, openProjectFolderButton} from './qa/open-folder';
 
 import {turnEnded} from './qa/turn-state';
 
 const newThreadKey = process.platform === 'darwin' ? 'Meta+n' : 'Control+n';
+const stashKey = process.platform === 'darwin' ? 'Meta+s' : 'Control+s';
 
 test('the new thread shortcut focuses the standalone draft on arrival and the inline draft in a project', async () => {
 	const root = path.resolve(import.meta.dirname, '..');
@@ -62,10 +63,7 @@ test('the new thread shortcut focuses the standalone draft on arrival and the in
 				filePaths: [folder],
 			})) as typeof dialog.showOpenDialog;
 		}, project);
-		await openProjectFolderButton(page).click();
-		await expect(
-			page.getByRole('textbox', {name: 'message', exact: true}),
-		).toBeEnabled();
+		await openProjectFolder(page, project);
 
 		const rowIds = () =>
 			page
@@ -102,11 +100,24 @@ test('the new thread shortcut focuses the standalone draft on arrival and the in
 		expect(await activeThread()).toBe(original);
 		expect(await rowIds()).toEqual([]);
 
-		await message.fill('original draft');
+		await message.fill('stashed draft');
+		await message.press(stashKey);
+		await expect(message).toHaveValue('');
+		const stashes = page.getByRole('combobox', {name: 'stashed drafts'});
+		await expect(stashes).toHaveText('1 stashed draft');
 		await page.keyboard.press(newThreadKey);
 		await expect.poll(activeThread).not.toBe(original);
+		await expect(stashes).toHaveCount(0);
+		await expect(message).toBeFocused();
+
+		const second = await activeThread();
+		await message.fill('original draft');
+		await page.keyboard.press(newThreadKey);
+		await expect.poll(activeThread).not.toBe(second);
 		await expect(message).toBeFocused();
 		await expect(message).toHaveValue('');
+		expect(await activeThread()).not.toBe(original);
+		await expect(stashes).toHaveCount(0);
 		await expect.poll(rowIds).toEqual([]);
 		await page.reload();
 		await message.fill('after reload');

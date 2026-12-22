@@ -83,7 +83,12 @@ const valid = (channel: string): Record<string, unknown> =>
 			: channel === REVIEW_CHANNELS.diff
 				? {projectId, path: 'a', staged: true}
 				: channel === FILES_CHANNELS.save
-					? {projectId, path: 'a', text: '', expected: {size: 0, modified: 0}}
+					? {
+							projectId,
+							path: 'a',
+							text: '',
+							expected: {size: 0, modified: 0, version: 'a'.repeat(64)},
+						}
 					: {projectId, path: 'a'};
 
 test('SEC-02 every file and review channel is registered and answers a valid request', async t => {
@@ -104,7 +109,7 @@ test('SEC-02 requests with extra fields, bad ids or oversized paths are refused 
 				projectId,
 				path: 'a',
 				text: 'x'.repeat(FILE_LIMITS.previewBytes + 1),
-				expected: {size: 0, modified: 0},
+				expected: {size: 0, modified: 0, version: 'a'.repeat(64)},
 			},
 		],
 		[
@@ -113,8 +118,12 @@ test('SEC-02 requests with extra fields, bad ids or oversized paths are refused 
 				projectId,
 				path: 'a',
 				text: '',
-				expected: {size: 0, modified: 0, mode: 1},
+				expected: {size: 0, modified: 0, version: 'a'.repeat(64), mode: 1},
 			},
+		],
+		[
+			FILES_CHANNELS.save,
+			{...valid(FILES_CHANNELS.save), expected: {size: 0, modified: 0}},
 		],
 		[FILES_CHANNELS.list, {projectId, path: 'a'.repeat(4_097)}],
 		[FILES_CHANNELS.list, {projectId}],

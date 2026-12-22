@@ -35,7 +35,11 @@ import {
 import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
 import {loadPromptKey} from '@/main/store/prompt-authenticator';
-import {hiddenTestWindows, presentWindow} from '@/main/window-presentation';
+import {
+	createWindowRecovery,
+	hiddenTestWindows,
+	presentWindow,
+} from '@/main/window-presentation';
 import {APP_NAME} from '@/shared/app-info';
 
 const devServerUrl = process.env.ELECTRON_RENDERER_URL;
@@ -186,7 +190,13 @@ async function finishSmokeTest(): Promise<void> {
 		result = {ok: false, reason: 'The runtime check failed'};
 	}
 	rmSync(workDir, {recursive: true, force: true});
-	const text = JSON.stringify({...result, idleMemoryMb});
+	const text = JSON.stringify({
+		...result,
+		idleMemoryMb,
+		desktopVersion: app.getVersion(),
+		arch: process.arch,
+		platform: process.platform,
+	});
 	if (smokeResult && path.isAbsolute(smokeResult))
 		writeFileSync(smokeResult, text);
 	else process.stdout.write(`${text}\n`);
@@ -212,9 +222,14 @@ function createWindow(): void {
 	});
 	// Closing the window detaches the renderer, which stops running turns, so it asks too.
 	const scope = `window-${window.id}`;
-	window.on('close', event =>
-		exitGuard.check(event, () => window.close(), scope),
-	);
+	let closing = false;
+	const stopped = () =>
+		closing || windowRequests.stopped || window.isDestroyed();
+	window.on('close', event => {
+		exitGuard.check(event, () => window.close(), scope);
+		// Closing can reject a pending load before the window is destroyed.
+		closing = !event.defaultPrevented;
+	});
 	window.on('focus', () => {
 		if (!window.isMinimized()) notifyWindowFocused();
 	});
@@ -223,19 +238,38 @@ function createWindow(): void {
 	});
 	window.once('closed', () => exitGuard.release(scope));
 	window.once('ready-to-show', () => {
-		if (windowRequests.stopped) return;
+		if (stopped()) return;
 		if (smokeTest) {
 			void finishSmokeTest();
 			return;
 		}
 		presentWindow(window, hiddenWindows);
 	});
-	window.webContents.once('did-fail-load', () => {
-		if (smokeTest) {
-			app.exit(1);
-		}
+	const recovery = createWindowRecovery({
+		load: () => window.loadURL(devServerUrl ?? `${APP_ORIGIN}/index.html`),
+		stopped,
+		smokeTest,
+		hidden: hiddenWindows,
+		askRetry: async () => {
+			const options = {
+				type: 'error' as const,
+				message: 'Nanocoder Desktop could not load the workspace.',
+				detail: 'Try opening the workspace again or quit the app.',
+				buttons: ['Retry', 'Quit'],
+				defaultId: 0,
+				cancelId: 1,
+			};
+			const result = await (window.isVisible()
+				? dialog.showMessageBox(window, options)
+				: dialog.showMessageBox(options));
+			return result.response === 0;
+		},
+		quit: () => (smokeTest ? app.exit(1) : app.quit()),
 	});
-	void window.loadURL(devServerUrl ?? `${APP_ORIGIN}/index.html`);
+	window.webContents.on('render-process-gone', (_event, details) => {
+		if (details.reason !== 'clean-exit') void recovery.rendererGone();
+	});
+	void recovery.load();
 }
 
 void app
@@ -265,7 +299,7 @@ void app
 		lockDownSession();
 		registerIpcHandlers(
 			allowedOrigins,
-			{store, quiet: hiddenWindows},
+			{store, quiet: hiddenWindows, requestWindow: windowRequests.request},
 			promptRecallKey,
 		);
 		windowRequests.ready();

@@ -1,6 +1,6 @@
 .subagent-run-card {
 	display: grid;
-	gap: 8px;
+	gap: 2px;
 	min-width: 0;
 	padding: 8px 12px;
 	color: var(--colors-on-surface);
@@ -37,25 +37,30 @@
 	color: var(--colors-error);
 }
 
-.subagent-role,
+.subagent-progress,
 .subagent-fallback,
 .subagent-foot {
 	color: var(--colors-on-surface-muted);
 }
 
 .subagent-foot {
-	margin-top: 1px;
+	justify-content: flex-start;
+}
+
+.subagent-fallback summary {
+	cursor: pointer;
 }
 
 .subagent-foot .ui-button {
-	gap: 6px;
-	padding: 5px 11px;
-	border-radius: 7px;
+	min-height: 26px;
+	padding: 1px 6px;
+	border-color: transparent;
 	background: transparent;
+	color: inherit;
 	font-size: 13px;
-	line-height: 22px;
+	line-height: 20px;
 }
 
-.subagent-foot .ui-button:not(:disabled) {
-	color: var(--colors-on-surface);
+.subagent-foot .ui-button:not(:disabled):is(:hover, :focus-visible) {
+	color: var(--colors-error);
 }

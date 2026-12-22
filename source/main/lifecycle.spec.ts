@@ -3,8 +3,27 @@ import {
 	createQuitHandler,
 	createWindowRequestHandler,
 	disposeDesktop,
+	settleServices,
 } from '@/main/lifecycle';
 
+test('TERM-02 shutdown waits for pending detach even after a host rejects', async t => {
+	const pending = deferred();
+	let released = false;
+	const cleanup = settleServices([
+		async () => {
+			throw new Error('terminal');
+		},
+		() => pending.promise,
+	]).finally(() => {
+		released = true;
+	});
+	const rejection = t.throwsAsync(cleanup);
+	await new Promise<void>(resolve => setImmediate(resolve));
+	t.false(released);
+	pending.resolve();
+	await rejection;
+	t.true(released);
+});
 function deferred() {
 	let resolve!: () => void;
 	const promise = new Promise<void>(done => {

@@ -74,6 +74,15 @@ test('DEC-59 profile requests take no paths, files or extra fields', async t => 
 	const f = fixture({});
 	const refusals: Array<[Channel, unknown]> = [
 		['get', {path: '/etc/passwd'}],
+		['previewAvatar', {kind: 'image', path: '/tmp/avatar.png'}],
+		['previewAvatar', {kind: 'generated', seed: 'x'}],
+		['previewAvatar', {kind: 'other'}],
+		['discardAvatarPreview', {id: 'not-an-id'}],
+		['update', {avatarPreviewId: 'bad'}],
+		[
+			'update',
+			{avatarPreviewId: '79e8dfba-4b8d-444e-b80d-b837872ca746', bytes: 'png'},
+		],
 		['get', undefined],
 		['randomiseAvatar', {seed: 'chosen-seed'}],
 		['chooseAvatarImage', {path: '/tmp/avatar.png'}],

@@ -158,7 +158,8 @@ test.describe('fc01-shaped delegation cards', () => {
 
 	test('same-name cards never claim ambiguous approvals and one stop closes every pending request (SUB-03/04)', async () => {
 		await prompt('fixture two approvals');
-		await expect(stop()).toHaveCount(2);
+		await expect(cards().filter({hasText: 'running'})).toHaveCount(2);
+		await expect(stop()).toHaveCount(1);
 		await expect(page.getByRole('alertdialog')).toHaveCount(1);
 		const names = await cards().evaluateAll(elements =>
 			elements.map(element => element.getAttribute('aria-label')),
@@ -432,6 +433,56 @@ test.describe('passive card stop owner', () => {
 		);
 	});
 
+	test('CHAT-05 a live answer shows every received chunk in the same render', async () => {
+		await page.emulateMedia({reducedMotion: 'no-preference'});
+		const text = 'The files were read. The next update should appear in full.';
+		const visible = await page.evaluate(answer => {
+			const harness = (window as unknown as HarnessWindow).subagentFixture
+				.subagentHarness;
+			harness.render('live');
+			harness.showAnswer('The files');
+			return harness.showAnswer(answer);
+		}, text);
+		expect(visible).toBe(text);
+	});
+
+	test('CHAT-05 repeated searches replace one line and allow keyboard access to every result', async () => {
+		const show = (count: number) =>
+			page.evaluate(n => {
+				(
+					window as unknown as HarnessWindow
+				).subagentFixture.subagentHarness.render('search', false, 'running', n);
+			}, count);
+		const group = page.locator('#subagent-stop-fixture .stream-tool-group');
+		const latest = group.locator('.stream-lookup');
+		const summary = group.locator('summary').first();
+		await page.emulateMedia({reducedMotion: 'no-preference'});
+		await show(1);
+		await expect(latest).toHaveText('Search source/0 (explore)');
+		const first = await group.boundingBox();
+		await summary.focus();
+		await show(600);
+		await expect(summary).toBeFocused();
+		await expect(latest).toHaveText('Search source/599 (explore)');
+		await expect(latest).toHaveCSS('animation-name', 'turn-phase');
+		await expect(summary).toContainText('600 calls');
+		await expect(summary).toContainText('1 failed');
+		await expect(group.locator('ol')).toHaveCount(0);
+		expect((await group.boundingBox())?.height).toBe(first?.height);
+		await page.emulateMedia({reducedMotion: 'reduce'});
+		await show(601);
+		await expect(latest).toHaveCSS('animation-name', 'none');
+		await summary.press('Enter');
+		await expect(group.locator('ol > li')).toHaveCount(601);
+		await group.locator('ol summary').first().click();
+		await expect(group.getByText('result 0', {exact: true})).toBeVisible();
+		await show(602);
+		await expect(group.getByText('result 0', {exact: true})).toBeVisible();
+		await summary.press('Enter');
+		await expect(group.locator('ol')).toHaveCount(0);
+		await page.emulateMedia({reducedMotion: 'no-preference'});
+	});
+
 	test('stop captures the clicked owner, not a replacement callback (SUB-04)', async () => {
 		await page.evaluate(() => {
 			const harness = (window as unknown as HarnessWindow).subagentFixture
@@ -453,19 +504,26 @@ test.describe('passive card stop owner', () => {
 			.toEqual(['original-owner']);
 	});
 
-	test('two card stops share one pending operation (SUB-04)', async () => {
+	test('SUB-04 only one active card offers stop and repeated clicks cancel once', async () => {
 		await page.evaluate(() => {
 			const harness = (window as unknown as HarnessWindow).subagentFixture
 				.subagentHarness;
 			harness.render('same-owner');
-			document
-				.querySelectorAll<HTMLButtonElement>('#subagent-stop-fixture button')
-				.forEach(button => button.click());
+			const button = document.querySelector<HTMLButtonElement>(
+				'#subagent-stop-fixture button',
+			);
+			button?.click();
+			button?.click();
 		});
 		const buttons = page.locator('#subagent-stop-fixture button');
-		await expect(buttons).toHaveCount(2);
-		await expect(buttons.first()).toBeDisabled();
-		await expect(buttons.last()).toBeDisabled();
+		await expect(buttons).toHaveCount(1);
+		await expect(
+			page
+				.locator('#subagent-stop-fixture .subagent-run-card')
+				.first()
+				.getByRole('button'),
+		).toHaveCount(0);
+		await expect(buttons).toBeDisabled();
 		expect(
 			await page.evaluate(() =>
 				(
@@ -518,6 +576,7 @@ test.describe('passive card stop owner', () => {
 			),
 		);
 		await expect(cards).toHaveCount(3);
+		await expect(cards.getByRole('button')).toHaveCount(1);
 		for (const [index, element] of original.entries()) {
 			expect(
 				await element.evaluate(

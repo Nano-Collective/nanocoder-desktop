@@ -3,6 +3,7 @@ import {
 	compactAge,
 	threadGroups,
 	threadStateLabel,
+	untouchedThread,
 } from '@/renderer/thread-rail-model';
 import type {ThreadInfo} from '@/shared/ipc';
 
@@ -18,6 +19,12 @@ const thread: ThreadInfo = {
 	mode: 'normal',
 	viewOnlyReason: null,
 };
+
+test('CHAT-02 a pending attachment disqualifies a background draft from reuse', t => {
+	const draft = {...thread, runState: 'new' as const, title: 'new thread'};
+	t.true(untouchedThread(draft, 'normal', 0));
+	t.false(untouchedThread(draft, 'normal', 1));
+});
 
 test('rail groups only its project by local today earlier and separate archives in activity order (CHAT-03, CHAT-13)', t => {
 	const rows: ThreadInfo[] = [

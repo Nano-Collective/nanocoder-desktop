@@ -81,6 +81,7 @@ export function recordEnglish(
 	binary: string,
 	signal: AbortSignal,
 	onPartial: (text: string) => void,
+	onStopped: (message: string) => void,
 ): Promise<Finish> {
 	return new Promise((resolve, reject) => {
 		const child = spawn(binary, [], {
@@ -109,6 +110,7 @@ export function recordEnglish(
 			stop();
 			reject(error);
 			failure?.(error);
+			if (ready && !failure && !signal.aborted) onStopped(error.message);
 		}
 		signal.addEventListener('abort', () => fail(), {once: true});
 		child.once('error', () => fail());
@@ -127,13 +129,13 @@ export function recordEnglish(
 			output += chunk;
 			if (output.length > 64000) return fail();
 			if (!ready && output.startsWith('ready\n')) {
-				ready = true;
 				try {
 					frames.push(output.slice(6));
 				} catch {
 					return fail();
 				}
 				clearTimeout(timer);
+				ready = true;
 				timer = setTimeout(() => fail('Recording timed out.'), 130000);
 				resolve(
 					() =>

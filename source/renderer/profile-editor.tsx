@@ -4,21 +4,30 @@ import type {ProfileState} from '@/renderer/profile-controller';
 import {Button, Loading} from '@/renderer/ui';
 import {useProfile} from '@/renderer/use-profile';
 import {
+	type AvatarPreview,
 	PROFILE_NAME_PROBLEMS,
 	PROFILE_ROLES,
+	type ProfileAvatar,
+	type ProfilePatch,
 	type ProfileRole,
+	profileNameProblem,
 } from '@/shared/profile';
 
 export interface ProfileEditorProps {
 	state: ProfileState;
 	onDraftName: (value: string) => void;
-	onSaveName: () => void;
+	onValidateName: () => void;
+	onSave: () => void;
+	onDiscard: () => void;
+	dirty: boolean;
+	saving: boolean;
+	saved: boolean;
 	onRole: (role: ProfileRole | null) => void;
 	onRandomise: () => void;
 	onUpload: () => void;
 }
 
-const UNSAVED_NOTE = 'not saved yet. press enter to save.';
+const UNSAVED_NOTE = 'Unsaved changes';
 // Hidden copies of every message share the feedback line's cell, so it is as
 // tall as the longest one at any width and showing one never moves the rows.
 const NAME_FEEDBACK = [
@@ -43,7 +52,12 @@ function nextRole(key: string, index: number): number | null {
 export function ProfileEditor({
 	state,
 	onDraftName,
-	onSaveName,
+	onValidateName,
+	onSave,
+	onDiscard,
+	dirty,
+	saving,
+	saved,
 	onRole,
 	onRandomise,
 	onUpload,
@@ -56,6 +70,7 @@ export function ProfileEditor({
 	const clearing = React.useRef(false);
 	const {profile} = state;
 	const role = profile?.role ?? null;
+	const busy = saving || state.choosing;
 	// Clearing removes the focused clear button, so focus moves to the first role.
 	React.useEffect(() => {
 		if (!clearing.current) return;
@@ -104,13 +119,16 @@ export function ProfileEditor({
 						draggable={false}
 					/>
 					<Button
-						onClick={onUpload}
-						aria-disabled={state.choosing || undefined}
+						onClick={busy ? undefined : onUpload}
+						aria-disabled={busy || undefined}
 					>
 						<Icon name="upload" />
 						upload image
 					</Button>
-					<Button onClick={onRandomise}>
+					<Button
+						onClick={busy ? undefined : onRandomise}
+						aria-disabled={busy || undefined}
+					>
 						<Icon name="shuffle" />
 						randomise
 					</Button>
@@ -120,14 +138,7 @@ export function ProfileEditor({
 				<label className="profile-label" htmlFor={nameId}>
 					name
 				</label>
-				<form
-					className="profile-field profile-name-form"
-					noValidate
-					onSubmit={event => {
-						event.preventDefault();
-						onSaveName();
-					}}
-				>
+				<div className="profile-field profile-name-form">
 					<input
 						id={nameId}
 						className="settings-input profile-name"
@@ -141,8 +152,11 @@ export function ProfileEditor({
 							state.nameProblem || unsaved ? nameNote : undefined
 						}
 						onChange={event => onDraftName(event.target.value)}
-						onBlur={() => {
-							if (state.draftName !== null) onSaveName();
+						readOnly={saving}
+						onBlur={onValidateName}
+						onKeyDown={event => {
+							if (event.key === 'Enter' && !event.nativeEvent.isComposing)
+								onValidateName();
 						}}
 					/>
 					<div className="profile-name-feedback">
@@ -167,7 +181,7 @@ export function ProfileEditor({
 							)
 						)}
 					</div>
-				</form>
+				</div>
 			</div>
 			<div className="profile-row">
 				<span className="profile-label" id={roleLabel}>
@@ -185,6 +199,7 @@ export function ProfileEditor({
 								key={role}
 								type="button"
 								role="radio"
+								disabled={saving}
 								className="profile-role"
 								aria-checked={profile.role === role}
 								tabIndex={index === focusable ? 0 : -1}
@@ -206,6 +221,7 @@ export function ProfileEditor({
 					{profile.role && (
 						<Button
 							aria-label="clear role"
+							disabled={saving}
 							onClick={() => {
 								clearing.current = true;
 								onRole(null);
@@ -221,23 +237,142 @@ export function ProfileEditor({
 					{state.error}
 				</p>
 			)}
-			<p className="settings-note">
-				your profile stays on this device and is never sent anywhere.
-			</p>
+			<footer className="profile-actions">
+				<p className="settings-note">
+					your profile stays on this device and is never sent anywhere.
+				</p>
+				<div className="profile-buttons">
+					<span role="status" className="settings-note">
+						{saved ? 'Saved' : ''}
+					</span>
+					{dirty && (
+						<Button disabled={busy} onClick={onDiscard}>
+							Discard
+						</Button>
+					)}
+					<Button
+						className="profile-save"
+						disabled={!dirty || busy || !!state.nameProblem}
+						onClick={onSave}
+					>
+						{saving ? 'Saving…' : 'Save changes'}
+					</Button>
+				</div>
+			</footer>
 		</section>
 	);
 }
 
 export function ProfileSettings() {
 	const {state, controller} = useProfile();
+	const {profile} = state;
+	const [name, setName] = React.useState<string | null>(null);
+	const [role, setRole] = React.useState<ProfileRole | null>();
+	const [avatar, setAvatar] = React.useState<AvatarPreview | null>(null);
+	const [nameProblem, setNameProblem] = React.useState<string | null>(null);
+	const [error, setError] = React.useState<string | null>(null);
+	const [choosing, setChoosing] = React.useState(false);
+	const [saving, setSaving] = React.useState(false);
+	const [saved, setSaved] = React.useState(false);
+	const mounted = React.useRef(false);
+	React.useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
+	React.useEffect(
+		() => () => {
+			if (avatar) void window.desktop.profile.discardAvatarPreview(avatar.id);
+		},
+		[avatar],
+	);
+
+	const patch: ProfilePatch = {};
+	if (
+		name !== null &&
+		(name.trim() !== (profile?.name ?? '') || (name.length > 0 && !name.trim()))
+	)
+		patch.name = name.trim();
+	if (role !== undefined && role !== profile?.role) patch.role = role;
+	if (avatar) patch.avatarPreviewId = avatar.id;
+	const dirty = Object.keys(patch).length > 0;
+	const validateName = () => {
+		const problem =
+			patch.name === undefined ? null : profileNameProblem(patch.name);
+		setNameProblem(problem);
+		return !problem;
+	};
+	const reset = (saved: boolean) => {
+		setName(null);
+		setRole(undefined);
+		setAvatar(null);
+		setNameProblem(null);
+		setError(null);
+		setSaved(saved);
+	};
+	const preview = async (kind: ProfileAvatar['kind']) => {
+		if (choosing || saving) return;
+		setChoosing(true);
+		setError(null);
+		setSaved(false);
+		try {
+			const result = await window.desktop.profile.previewAvatar(kind);
+			if (!result.ok) setError(result.error.message);
+			else if (result.value) {
+				if (mounted.current) setAvatar(result.value);
+				else void window.desktop.profile.discardAvatarPreview(result.value.id);
+			}
+		} catch {
+			setError('Could not preview the avatar. Try again.');
+		} finally {
+			setChoosing(false);
+		}
+	};
+	const save = async () => {
+		if (!controller || saving || choosing || !dirty || !validateName()) return;
+		setSaving(true);
+		setError(null);
+		try {
+			const problem = await controller.saveSettings(patch);
+			if (problem) setError(problem);
+			else reset(true);
+		} catch {
+			setError('Could not save the profile. Try again.');
+		} finally {
+			setSaving(false);
+		}
+	};
 	return (
 		<ProfileEditor
-			state={state}
-			onDraftName={value => controller?.setDraftName(value)}
-			onSaveName={() => void controller?.saveName()}
-			onRole={role => void controller?.setRole(role)}
-			onRandomise={() => void controller?.randomise()}
-			onUpload={() => void controller?.chooseImage()}
+			state={{
+				profile: profile && {
+					...profile,
+					role: role === undefined ? profile.role : role,
+					avatar: avatar?.avatar ?? profile.avatar,
+				},
+				draftName: name,
+				nameProblem,
+				choosing,
+				error: error ?? state.error,
+			}}
+			onDraftName={value => {
+				setName(value);
+				setNameProblem(null);
+				setSaved(false);
+			}}
+			onValidateName={validateName}
+			onSave={() => void save()}
+			onDiscard={() => reset(false)}
+			onRole={value => {
+				setRole(value);
+				setSaved(false);
+			}}
+			onRandomise={() => void preview('generated')}
+			onUpload={() => void preview('image')}
+			dirty={dirty}
+			saving={saving}
+			saved={saved}
 		/>
 	);
 }

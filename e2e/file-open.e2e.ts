@@ -241,6 +241,7 @@ test('FILE-03 transcript tool locations open preview at line or review diff, and
 		page.locator('.diff-row[tabindex="0"]', {hasText: 'agent edit'}),
 	).toBeVisible();
 
+	await page.getByRole('button', {name: 'Wrap diff lines'}).click();
 	// Growing the already-open diff (with an active Find match at line 1 and a wide
 	// line that triggers a horizontal scrollbar) still scrolls line 202 into view.
 	await page

@@ -189,6 +189,32 @@ test.afterAll(async () => {
 	if (work) rmSync(work, {recursive: true, force: true});
 });
 
+test('DEC-59 editing the profile only updates the preview until Save changes', async () => {
+	const dialog = await openProfile();
+	const before = await desktop(page);
+	const name = dialog.getByRole('textbox', {name: 'name', exact: true});
+	await name.fill('Jane Doe');
+	await dialog.getByRole('radio', {name: 'designer'}).click();
+	const avatar = dialog.getByRole('img', {name: 'your generated avatar'});
+	const start = await avatar.getAttribute('src');
+	await dialog.getByRole('button', {name: 'randomise'}).click();
+	await expect(avatar).not.toHaveAttribute('src', String(start));
+	expect(await desktop(page)).toEqual(before);
+	const save = dialog.getByRole('button', {name: 'Save changes'});
+	await expect(save).toBeEnabled();
+	await dialog.getByRole('button', {name: 'Discard'}).click();
+	await expect(avatar).toHaveAttribute('src', String(start));
+	await expect(name).toHaveValue('');
+	await expect(dialog.getByRole('radio', {checked: true})).toHaveCount(0);
+	await expect(save).toBeDisabled();
+	await name.fill('Jane Doe');
+	await page.keyboard.press('Escape');
+	await expect(dialog).toHaveCount(0);
+	await openProfile();
+	await expect(name).toHaveValue('');
+	expect(await desktop(page)).toEqual(before);
+});
+
 test('the profile section shows a square generated avatar that randomise replaces', async () => {
 	const dialog = await openProfile();
 	const avatar = dialog.getByRole('img', {name: 'your generated avatar'});
@@ -223,11 +249,9 @@ test('name and role are checked, saved and editable with the keyboard', async ()
 	await expect(name).toHaveAttribute('aria-invalid', 'true');
 	await name.fill(`  ${NAME}  `);
 	await expect(
-		dialog
-			.getByText('not saved yet. press enter to save.')
-			.filter({visible: true}),
+		dialog.getByText('Unsaved changes').filter({visible: true}),
 	).toBeVisible();
-	await name.press('Enter');
+	await dialog.getByRole('button', {name: 'Save changes'}).press('Enter');
 	await expect
 		.poll(async () => (await desktop(page)).ok && (await desktop(page)))
 		.toMatchObject({value: {name: NAME}});
@@ -257,6 +281,7 @@ test('name and role are checked, saved and editable with the keyboard', async ()
 	await expect(engineer).toBeFocused();
 	await page.keyboard.press('Space');
 	await expect(engineer).toHaveAttribute('aria-checked', 'true');
+	await dialog.getByRole('button', {name: 'Save changes'}).click();
 	await expect
 		.poll(async () => desktop(page))
 		.toMatchObject({
@@ -277,15 +302,14 @@ test('checking the name when the field loses focus never moves the role being cl
 			const designer = roles.getByRole('radio', {name: 'designer'});
 			// The note only shows for a change from a saved name.
 			await name.fill(NAME);
-			await name.press('Enter');
+			const save = dialog.getByRole('button', {name: 'Save changes'});
+			if (await save.isEnabled()) await save.click();
 			await expect
 				.poll(async () => desktop(page))
 				.toMatchObject({ok: true, value: {name: NAME}});
 			await name.fill('   ');
 			await expect(
-				dialog
-					.getByText('not saved yet. press enter to save.')
-					.filter({visible: true}),
+				dialog.getByText('Unsaved changes').filter({visible: true}),
 			).toBeVisible();
 			const before = await designer.boundingBox();
 			if (!before) throw new Error('The designer role is not on screen');
@@ -300,8 +324,8 @@ test('checking the name when the field loses focus never moves the role being cl
 			await expect(designer).toHaveAttribute('aria-checked', 'true');
 
 			await name.fill(NAME);
-			await name.press('Enter');
 			await roles.getByRole('radio', {name: 'engineer'}).click();
+			if (await save.isEnabled()) await save.click();
 			await expect
 				.poll(async () => desktop(page))
 				.toMatchObject({ok: true, value: {name: NAME, role: 'engineer'}});
@@ -364,6 +388,10 @@ test('an uploaded image becomes a private 256 pixel square PNG, and bad files ar
 		'base64',
 	);
 	expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([256, 256]);
+	expect(avatarFiles()).toEqual([]);
+	const save = dialog.getByRole('button', {name: 'Save changes'});
+	await save.click();
+	await expect(dialog.getByText('Saved', {exact: true})).toBeVisible();
 	expect(avatarFiles()).toEqual(['profile-avatar.png']);
 	expect(readFileSync(avatarFile()).equals(png)).toBe(true);
 	if (process.platform !== 'win32')
@@ -415,6 +443,9 @@ test('an uploaded image becomes a private 256 pixel square PNG, and bad files ar
 		`data:image/png;base64,${png.toString('base64')}`,
 	);
 	expect(avatarFiles()).toEqual(['profile-avatar.png']);
+	expect(readFileSync(avatarFile()).equals(png)).toBe(true);
+	await save.click();
+	await expect(dialog.getByText('Saved', {exact: true})).toBeVisible();
 	expect(readFileSync(avatarFile()).equals(png)).toBe(false);
 });
 

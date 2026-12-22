@@ -181,12 +181,24 @@ export function createStartModelsController(options: {
 				return;
 			}
 			if (projectId === state.projectId && threadId === state.threadId) return;
-			update({projectId, threadId, controls: null});
-			await load(
-				projectId,
-				threadId,
-				held.get(key(projectId, threadId))?.provider,
-			);
+			const choice = held.get(key(projectId, threadId));
+			const controls =
+				choice?.provider && choice.model
+					? toControls(
+							projectId,
+							threadId,
+							{
+								projectId,
+								provider: choice.provider,
+								providers: [choice.provider],
+								model: choice.model,
+								models: [choice.model],
+							},
+							choice,
+						)
+					: null;
+			update({projectId, threadId, controls});
+			await load(projectId, threadId, choice?.provider);
 		},
 		reload: async (
 			added?: string,

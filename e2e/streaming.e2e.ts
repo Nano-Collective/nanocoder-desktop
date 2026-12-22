@@ -435,6 +435,11 @@ test('transcript follows only at the end and copies exact message and fence text
 	await scrollBack();
 	const latest = page.getByRole('button', {name: 'latest', exact: true});
 	await expect(latest).toBeVisible();
+	const viewport = await scroller.boundingBox();
+	const jump = await latest.boundingBox();
+	expect(jump?.y).toBeGreaterThanOrEqual(
+		(viewport?.y ?? 0) + (viewport?.height ?? 0) - 1,
+	);
 	const readingPosition = await scroller.evaluate(element => element.scrollTop);
 	advance(60);
 	await expect.poll(itemCount).toBe(120);

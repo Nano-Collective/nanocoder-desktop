@@ -2150,3 +2150,20 @@ test('BRW-08 changing profile retires every open view', async t => {
 	t.true(f.views.every(view => view.destroyed === 1));
 	t.is(tabs.tab({projectId, id: 'browser', action: 'select'}).url, null);
 });
+
+test('BRW-16 stop during site permission prevents the approved action from starting', async t => {
+	const {policy} = scripted();
+	const f = await agentReady(t, 'http://localhost:5173/', {policy});
+	policy.admit = async () => {
+		f.service.interruptAgent({projectId: first});
+	};
+	let used = false;
+	await refusal(
+		f.service.agentUse(ctx, 'click', async () => {
+			used = true;
+		}),
+	);
+	t.false(used);
+	await refusal(f.service.agentOpen(ctx, 'http://localhost:5173/next'));
+	t.is(f.views[0].loads.length, 1);
+});

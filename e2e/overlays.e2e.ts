@@ -386,6 +386,37 @@ test('settled toast contrast passes in both themes and active hosts without focu
 	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
+test('A11Y-02 leaving the zoom indicator keeps keyboard focus on Reset', async () => {
+	const zoomApp = await launchApp();
+	try {
+		const page = await zoomApp.firstWindow();
+		const palette = page.getByRole('button', {name: 'command palette'});
+		await expect(palette).toBeVisible();
+		const time = new Date('2030-01-01T00:00:00Z');
+		await page.clock.install({time});
+		await page.clock.pauseAt(new Date(time.getTime() + 60_000));
+		await zoomApp.evaluate(({BrowserWindow}) =>
+			BrowserWindow.getAllWindows()[0].webContents.setZoomFactor(1.2),
+		);
+		const reset = page
+			.getByRole('status', {name: 'zoom level'})
+			.getByRole('button', {name: 'Reset'});
+		await expect(reset).toBeVisible();
+		await reset.focus();
+		const box = await reset.boundingBox();
+		if (!box) throw new Error('Missing zoom button');
+		await page.mouse.move(box.x + 4, box.y + 4);
+		await page.mouse.move(10, 10);
+		await page.clock.runFor(2600);
+		await expect(reset).toBeFocused();
+		await palette.focus();
+		await page.clock.runFor(2600);
+		await expect(reset).toBeHidden();
+	} finally {
+		await zoomApp.close();
+	}
+});
+
 test('Tab passes a departing notification on the way to the conversation', async () => {
 	const focusApp = await launchApp();
 	try {

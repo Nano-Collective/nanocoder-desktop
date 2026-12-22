@@ -600,12 +600,14 @@ test('a recent-project action opens by id without reopening the folder picker (C
 	);
 	const notice = page.getByLabel('project trust feedback');
 	const rect = await notice.boundingBox();
-	const column = await page.locator('.shell-composer').boundingBox();
-	if (!rect || !column) throw new Error('Missing project notice');
-	expect(rect.height).toBeLessThanOrEqual(42);
-	expect(Math.abs(rect.width - column.width)).toBeLessThan(1);
-	expect(Math.abs(rect.x - column.x)).toBeLessThan(1);
-	expect(column.y - rect.y - rect.height).toBeCloseTo(10, 0);
+	const column = await page.locator('form.composer').boundingBox();
+	const heading = await page.locator('.arrival-heading').boundingBox();
+	if (!rect || !column || !heading) throw new Error('Missing project notice');
+	expect(rect.height).toBeGreaterThanOrEqual(36);
+	expect(rect.width).toBe(column.width);
+	expect(rect.x).toBe(column.x);
+	expect(rect.y).toBeGreaterThanOrEqual(heading.y + heading.height);
+	expect(rect.y + rect.height).toBeLessThanOrEqual(column.y);
 	await expect(notice).toHaveCSS('box-shadow', 'none');
 	await expect(page.locator('.shell-stream-scroll')).toHaveCSS(
 		'mask-image',
@@ -663,7 +665,7 @@ test('cancelling the recent-project picker leaves the list unchanged and reports
 		.getByRole('button', {name: /add project folder/})
 		.click();
 	await expect(page.getByLabel('project trust feedback')).toContainText(
-		'no folder selected',
+		'No folder selected',
 	);
 	expect(await call('listProjects', {})).toMatchObject({ok: true, value: []});
 });
@@ -828,9 +830,7 @@ test('opening a recent project exposes only its own thread and restores each pro
 		'second-project',
 	);
 	await expect(
-		page
-			.locator('[data-shell-slot="stream-tools"]')
-			.getByLabel('project trust feedback'),
+		page.locator('.shell-composer').getByLabel('project trust feedback'),
 	).toBeVisible();
 	await page.emulateMedia({reducedMotion: 'reduce'});
 	for (const [theme, color] of [

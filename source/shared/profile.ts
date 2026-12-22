@@ -20,6 +20,8 @@ export const AVATAR_STORED_MAX_BYTES = 1024 * 1024;
 export const PROFILE_CHANNELS = {
 	get: 'profile:get',
 	update: 'profile:update',
+	previewAvatar: 'profile:preview-avatar',
+	discardAvatarPreview: 'profile:discard-avatar-preview',
 	randomiseAvatar: 'profile:randomise-avatar',
 	chooseAvatarImage: 'profile:choose-avatar-image',
 } as const;
@@ -36,7 +38,13 @@ export interface LocalProfile {
 	avatar: ProfileAvatar;
 }
 
+export interface AvatarPreview {
+	id: string;
+	avatar: ProfileAvatar;
+}
+
 export interface ProfilePatch {
+	avatarPreviewId?: string;
 	name?: string;
 	role?: ProfileRole | null;
 }
@@ -44,6 +52,8 @@ export interface ProfilePatch {
 export interface ProfileRequests {
 	get: Record<string, never>;
 	update: ProfilePatch;
+	previewAvatar: {kind: ProfileAvatar['kind']};
+	discardAvatarPreview: {id: string};
 	randomiseAvatar: Record<string, never>;
 	chooseAvatarImage: Record<string, never>;
 }
@@ -51,6 +61,8 @@ export interface ProfileRequests {
 export interface ProfileResults {
 	get: LocalProfile;
 	update: LocalProfile;
+	previewAvatar: AvatarPreview | null;
+	discardAvatarPreview: void;
 	randomiseAvatar: LocalProfile;
 	// Null when the picker was cancelled.
 	chooseAvatarImage: LocalProfile | null;
@@ -59,6 +71,10 @@ export interface ProfileResults {
 export interface ProfileApi {
 	get(): Promise<IpcResult<LocalProfile>>;
 	update(patch: ProfilePatch): Promise<IpcResult<LocalProfile>>;
+	previewAvatar(
+		kind: ProfileAvatar['kind'],
+	): Promise<IpcResult<AvatarPreview | null>>;
+	discardAvatarPreview(id: string): Promise<IpcResult<void>>;
 	randomiseAvatar(): Promise<IpcResult<LocalProfile>>;
 	chooseAvatarImage(): Promise<IpcResult<LocalProfile | null>>;
 }

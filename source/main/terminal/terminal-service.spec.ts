@@ -7,7 +7,10 @@ import {TerminalService} from '@/main/terminal/terminal-service';
 import type {ProjectInfo} from '@/shared/ipc';
 import type {AgentCommandInfo, TerminalEvent} from '@/shared/terminal';
 
-async function fixture(t: {teardown(fn: () => Promise<void>): void}) {
+async function fixture(
+	t: {teardown(fn: () => Promise<void>): void},
+	duringStart?: () => void,
+) {
 	const root = await realpath(
 		await mkdtemp(path.join(tmpdir(), 'terminal-spec-')),
 	);
@@ -39,6 +42,7 @@ async function fixture(t: {teardown(fn: () => Promise<void>): void}) {
 		createHost: async (launch, handlers) => {
 			launches.push(launch);
 			callbacks.push(handlers);
+			duringStart?.();
 			return {
 				write: data => writes.push(data),
 				resize: (cols, rows) => sizes.push([cols, rows]),
@@ -62,6 +66,16 @@ async function fixture(t: {teardown(fn: () => Promise<void>): void}) {
 		stops: () => stops,
 	};
 }
+
+test('TERM-02 the PTY receives the latest resize while starting', async t => {
+	const request = {projectId: 'project'};
+	const f = await fixture(t, () => {
+		f.service.resize({...request, cols: 90, rows: 30});
+		f.service.resize({...request, cols: 121, rows: 41});
+	});
+	await f.service.start(request);
+	t.deepEqual(f.sizes, [[121, 41]]);
+});
 
 test('TERM-01/03/04 canonical root, one PTY, UTF-8 and a clean launch environment', async t => {
 	const f = await fixture(t);

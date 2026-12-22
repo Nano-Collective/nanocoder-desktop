@@ -135,7 +135,7 @@ function writeLargeRepo(project: string): void {
 	).join('\n');
 	const newText = Array.from({length: 2_505}, (_, index) =>
 		index === 2_449
-			? `new line ${index + 1} ${'padding '.repeat(30)}far-right-token`
+			? `new line ${index + 1} ${'padding '.repeat(240)}far-right-token`
 			: `new line ${index + 1}`,
 	).join('\n');
 	const git = (...args: string[]) =>
@@ -457,11 +457,13 @@ test('#72 diff find covers the 5,000-row cap, routes by focus and leaves termina
 		);
 		await capture(page, 'after-diff-find-dark.png');
 
-		// A match at the far right of an unwrapped line scrolls horizontally into view.
 		await diffInput.fill('far-right-token');
 		await expect(diffStatus(page)).toHaveText(`1 of 1 · ${diffScope}`);
 		const farMark = active.locator('mark.find-hit--active');
 		await expect(farMark).toHaveText('far-right-token');
+		await expect(farMark).toBeInViewport();
+		await page.getByRole('button', {name: 'Wrap diff lines'}).click();
+		await expect(farMark).toBeInViewport();
 		await expect
 			.poll(async () => {
 				const [scrollerBox, markBox] = await Promise.all([

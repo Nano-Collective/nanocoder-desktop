@@ -102,6 +102,21 @@ test('CHAT-05 snapshots keep structured replay attachments in order without chan
 	]);
 });
 
+test('SUB-01 live and folded cards retain the first reported role and task across tool updates', t => {
+	const tool = {type: 'tool' as const, id: 'child', status: 'in_progress'};
+	const events: TurnEvent[] = [
+		{...tool, delegation: {history: false}},
+		{...tool, delegation: {history: false, role: 'explore'}},
+		{...tool, delegation: {history: false, task: 'review', role: 'other'}},
+		{...tool, title: 'progress'},
+	];
+	const delegation = {history: false, role: 'explore', task: 'review'};
+	const log = sameTranscript(t, events);
+	t.is(log.length, 1);
+	t.like(log[0], {delegation});
+	t.like(rendered(events).items[0], {delegation});
+});
+
 test('CHAT-05 repeated tool, compaction and session message updates fold into one', t => {
 	const events: TurnEvent[] = [
 		{type: 'user', text: 'prompt'},

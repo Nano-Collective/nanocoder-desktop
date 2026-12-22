@@ -20,6 +20,7 @@ const warnings = (
 	retentionDays: 30,
 	maxSessions: 100,
 	reported,
+	total: threads.length,
 	threads,
 });
 
@@ -39,6 +40,16 @@ test('DEC-45 the hint says what retention does, how to keep the chat and where t
 	t.regex(
 		retentionHint({...warnings([]), retentionDays: 1}),
 		/not opened for 1 day\./,
+	);
+});
+
+test('CHAT-23 warning totals follow changes beyond the visible list', t => {
+	const rows = warnings([warning(1)]);
+	const first = retentionAnnouncement({...rows, total: 80}, '');
+	t.regex(first.message ?? '', /^80 chats/);
+	t.regex(
+		retentionAnnouncement({...rows, total: 79}, first.key).message ?? '',
+		/^79 chats/,
 	);
 });
 

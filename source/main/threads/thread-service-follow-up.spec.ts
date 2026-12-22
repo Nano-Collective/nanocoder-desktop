@@ -176,6 +176,17 @@ async function setup(
 	};
 }
 
+test('CHAT-02 a thread with a stashed draft cannot be recycled into New Thread', async t => {
+	const {scope, composer, service} = await setup(t);
+	composer.stashDraft({...scope, text: 'save me'});
+	const created = await service.createThread({
+		projectId: scope.projectId,
+		reuseDraftId: scope.threadId,
+	});
+	t.not(created.id, scope.threadId);
+	t.is(composer.get(scope).stashes.length, 1);
+});
+
 test('natural end_turn allows one atomic auto-claim of an armed follow-up (#70)', async t => {
 	const {scope, service, composer, nextPermission, root, store} =
 		await setup(t);

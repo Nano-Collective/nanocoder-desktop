@@ -23,7 +23,12 @@ function render(state: Partial<ProfileState> = {}) {
 		createElement(ProfileEditor, {
 			state: {...loaded, ...state},
 			onDraftName: () => {},
-			onSaveName: () => {},
+			onValidateName: () => {},
+			onSave: () => {},
+			onDiscard: () => {},
+			dirty: true,
+			saving: false,
+			saved: false,
 			onRole: () => {},
 			onRandomise: () => {},
 			onUpload: () => {},
@@ -72,7 +77,7 @@ test('DEC-59 roles are one radio group with a single tab stop and no clear butto
 	t.regex(html, /role="radiogroup" aria-labelledby="[^"]+"/);
 });
 
-const UNSAVED = 'not saved yet. press enter to save.';
+const UNSAVED = 'Unsaved changes';
 const feedback = (html: string) =>
 	html.match(/<div class="profile-name-feedback">(.*?)<\/div>/)?.[1] ?? null;
 const shown = (html: string) =>
@@ -137,7 +142,7 @@ test('DEC-59 an uploaded avatar is named as such and upload waits for an open pi
 		html,
 		/<button[^>]*aria-disabled="true"[^>]*>.*?upload image<\/button>/,
 	);
-	t.notRegex(html, /<button[^>]* disabled=""/);
+	t.regex(html, /<button[^>]*disabled=""[^>]*>Save changes<\/button>/);
 	t.false(render().includes('aria-disabled'));
 });
 

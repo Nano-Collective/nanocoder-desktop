@@ -22,7 +22,9 @@ export type ReviewScrollPositions = Map<
 	string,
 	{
 		fingerprint: string;
-		top: number;
+		row: number;
+		inset: number;
+		wrap: boolean;
 		left: number;
 		targetRevision: number | null;
 	}

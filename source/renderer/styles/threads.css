@@ -517,12 +517,12 @@
 .projects-open-folder {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 4px;
 	width: 100%;
 	min-height: 32px;
-	margin-top: 2px;
-	padding: 5px 8px;
-	border: 1px solid transparent;
+	margin-top: var(--spacing-xl);
+	padding: 2px 1px;
+	border: 1px solid var(--colors-stroke-soft);
 	border-radius: 8px;
 	background: transparent;
 	color: var(--colors-on-surface-muted);
@@ -535,7 +535,7 @@
 .projects-open-folder[data-empty] {
 	min-height: 36px;
 	margin-top: 4px;
-	padding: 6px 10px;
+	padding-block: 4px;
 	border-style: dashed;
 	border-color: var(--colors-stroke);
 }
@@ -716,6 +716,7 @@
 	color: inherit;
 }
 .project-navigation-row :is(.project-switch, .project-other) {
+	border: 0;
 	display: flex;
 	align-items: center;
 	gap: 4px;

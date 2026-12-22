@@ -5,7 +5,7 @@ import {
 	type BrowserRegionFocus,
 } from '@/shared/browser';
 import {COMPOSER_CHANNELS} from '@/shared/composer';
-import type {DesktopApi} from '@/shared/desktop-api';
+import type {DesktopApi, DictationUpdate} from '@/shared/desktop-api';
 import {FILES_CHANNELS, type FilesEvent} from '@/shared/files';
 import {GIT_ACTION_CHANNEL} from '@/shared/git-actions';
 import {CHANNELS} from '@/shared/ipc';
@@ -51,6 +51,10 @@ const api: DesktopApi = {
 	},
 	profile: {
 		get: () => ipcRenderer.invoke(PROFILE_CHANNELS.get, {}),
+		previewAvatar: kind =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.previewAvatar, {kind}),
+		discardAvatarPreview: id =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.discardAvatarPreview, {id}),
 		update: patch => ipcRenderer.invoke(PROFILE_CHANNELS.update, patch),
 		randomiseAvatar: () =>
 			ipcRenderer.invoke(PROFILE_CHANNELS.randomiseAvatar, {}),
@@ -176,13 +180,9 @@ const api: DesktopApi = {
 	importSession: request => ipcRenderer.invoke(CHANNELS.importSession, request),
 	...(process.platform === 'darwin'
 		? {
-				onDictationPartial: (
-					listener: (value: {id: string; text: string}) => void,
-				) => {
-					const handler = (
-						_event: unknown,
-						value: {id: string; text: string},
-					) => listener(value);
+				onDictationPartial: (listener: (value: DictationUpdate) => void) => {
+					const handler = (_event: unknown, value: DictationUpdate) =>
+						listener(value);
 					ipcRenderer.on(CHANNELS.dictationPartial, handler);
 					return () =>
 						ipcRenderer.removeListener(CHANNELS.dictationPartial, handler);

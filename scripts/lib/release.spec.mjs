@@ -4,10 +4,32 @@ import {
 	auditWorkflowProblems,
 	checksumFile,
 	extractChangelog,
+	installerName,
 	releaseDecision,
 	releaseGateProblems,
 	releaseNotes,
+	verifyDesktopBuild,
 } from './release.mjs';
+
+test('REL-05 select only an installer built for the current version and architecture', t => {
+	for (const [platform, arch, suffix, extension] of [
+		['darwin', 'arm64', 'mac-arm64', 'dmg'],
+		['win32', 'x64', 'win-x64', 'exe'],
+		['linux', 'x64', 'linux-amd64', 'deb'],
+		['linux', 'arm64', 'linux-arm64', 'deb'],
+	]) {
+		const name = `nanocoder-desktop-1.2.3-${suffix}.${extension}`;
+		const stale = [
+			name.replace('1.2.3', '0.8.0'),
+			name.replace(suffix, 'other'),
+		];
+		t.is(
+			installerName([...stale, name], '1.2.3', platform, arch, extension),
+			name,
+		);
+		t.throws(() => installerName(stale, '1.2.3', platform, arch, extension));
+	}
+});
 
 test('REL-09 a version that was never bumped is not released', t => {
 	const decision = releaseDecision({version: '0.0.0', exists: false});
@@ -244,4 +266,23 @@ test('REL-12 the publish job attests every installer before the release is creat
 		publish.slice(attest),
 		/^[^\n]*\n {8}with:\n {10}subject-path: installers\/\*\n/,
 	);
+});
+
+test('REL-05 a correctly named installer must also launch the intended desktop build', t => {
+	const build = {
+		desktopVersion: '1.2.3',
+		platform: process.platform,
+		arch: process.arch,
+	};
+	t.notThrows(() => verifyDesktopBuild(build, '1.2.3'));
+	for (const mismatch of [
+		{desktopVersion: '1.2.2'},
+		{arch: 'another'},
+		{platform: 'unknown'},
+		{desktopVersion: undefined},
+	]) {
+		t.throws(() => verifyDesktopBuild({...build, ...mismatch}, '1.2.3'), {
+			message: /Desktop build/,
+		});
+	}
 });

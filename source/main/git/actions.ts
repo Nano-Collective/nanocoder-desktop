@@ -188,13 +188,14 @@ export function createGitActions(deps: Services) {
 			const staged = await index();
 			if ('path' in request) {
 				const stage = action === 'stage' || action === 'stageSelection';
-				const entry = status.entries.find(e => e.path === request.path);
+				const entries = status.entries.filter(e => e.path === request.path);
 				if (
-					!entry ||
-					entry.oldPath ||
+					entries.some(entry => entry.oldPath) ||
 					(stage
-						? !entry.untracked && entry.unstaged === 'none'
-						: entry.staged === 'none' || !status.head)
+						? !entries.some(
+								entry => entry.untracked || entry.unstaged !== 'none',
+							)
+						: !entries.some(entry => entry.staged !== 'none') || !status.head)
 				)
 					throw new IpcFailure(
 						'VALIDATION',

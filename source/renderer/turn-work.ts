@@ -4,6 +4,7 @@ import type {TranscriptItem} from '@/renderer/transcript';
 export interface ActivityRow {
 	index: number;
 	tools?: ToolItem[];
+	lookup?: boolean;
 	answerText?: string;
 }
 

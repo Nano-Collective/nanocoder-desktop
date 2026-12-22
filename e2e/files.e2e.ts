@@ -401,6 +401,26 @@ test('FILE-04 FILE-13 a preview stays beside chat and retains edits across full 
 	await expect(preview).toHaveCount(0);
 });
 
+test('FILE-13 keyboard and toolbar saves preserve CRLF across replacements', async () => {
+	await start({source: 'first\r\nsecond\r\n'});
+	await openFiles();
+	await item('src').click();
+	await item('a.ts').click();
+	const editor = page.getByRole('textbox', {name: 'contents of src/a.ts'});
+	const save = page.getByRole('button', {name: 'save file'});
+	for (const action of ['shortcut', 'button']) {
+		await editor.press('Home');
+		await page.keyboard.type(action);
+		await expect(save).toBeVisible();
+		if (action === 'shortcut') await editor.press('ControlOrMeta+s');
+		else await save.click();
+		await expect(save).toHaveCount(0);
+		const contents = readFileSync(path.join(project, 'src/a.ts'), 'utf8');
+		expect(contents).toContain(action);
+		expect(contents.split(/\r\n/)).toHaveLength(3);
+	}
+});
+
 test('FILE-13 cancelling a folder picker or declining relocation or workspace switch preserves unsaved file edits', async () => {
 	await start();
 	await openFiles();
@@ -1575,7 +1595,7 @@ test('SP-09 GIT-07 file arrows swap the diff without leaving the list and restor
 	).toBeVisible();
 });
 
-test('SP-08 GIT-04 long lines scroll horizontally and binary changes keep their metadata state', async () => {
+test('SP-08 GIT-04 long lines wrap or scroll horizontally and binary changes keep their metadata state', async () => {
 	await start();
 	const marker = 'FAKE_LONG_LINE_END_MARKER';
 	writeFileSync(
@@ -1589,9 +1609,27 @@ test('SP-08 GIT-04 long lines scroll horizontally and binary changes keep their 
 	const lines = page.getByRole('listbox', {
 		name: /unstaged changes in README\.md/,
 	});
-	await expect(
-		lines.getByRole('option', {name: new RegExp(marker)}),
-	).toBeVisible();
+	const wrap = page.getByRole('button', {name: 'Wrap diff lines'});
+	await expect(wrap).toHaveAttribute('aria-pressed', 'true');
+	const row = lines.getByRole('option', {name: new RegExp(marker)});
+	await expect(row).toBeVisible();
+	expect(
+		await row.evaluate(element => (element as HTMLElement).isContentEditable),
+	).toBe(false);
+	expect(
+		await row.evaluate(
+			element =>
+				element.clientHeight >
+					2 * Number.parseFloat(getComputedStyle(element).lineHeight) &&
+				element.scrollHeight <= element.clientHeight + 1 &&
+				element.scrollWidth <= element.clientWidth,
+		),
+	).toBe(true);
+	await wrap.click();
+	await expect(wrap).toHaveAttribute('aria-pressed', 'false');
+	const gutter = row.locator('.diff-gutter');
+	await expect(gutter).toBeVisible();
+	const left = (await gutter.boundingBox())?.x;
 	const horizontal = await lines.evaluate(element => {
 		const before = element.scrollWidth > element.clientWidth;
 		element.scrollLeft = element.scrollWidth;
@@ -1599,6 +1637,16 @@ test('SP-08 GIT-04 long lines scroll horizontally and binary changes keep their 
 	});
 	expect(horizontal.before).toBe(true);
 	expect(horizontal.after).toBeGreaterThan(0);
+	expect((await gutter.boundingBox())?.x).toBe(left);
+	const diff = page.locator('.diff-view');
+	await diff.getByRole('button', {name: 'find', exact: true}).click();
+	await diff.getByRole('searchbox').fill(marker);
+	const match = lines.locator('mark.find-hit--active');
+	await expect(match).toBeInViewport();
+	await wrap.click();
+	await expect(match).toBeInViewport();
+	await wrap.click();
+	await expect(match).toBeInViewport();
 	await list.getByRole('button', {name: /data\/blob\.bin/}).click();
 	await expect(page.getByText(/binary file/i)).toBeVisible();
 	await expect(page.getByRole('listbox')).toHaveCount(0);
@@ -1799,6 +1847,22 @@ test('GIT-03 mixed staged and unstaged files honour the active filter for click 
 	const filters = page.getByRole('group', {name: 'filter changes'});
 	const totals = filters.locator('.diff-counts');
 	await expect(totals).toHaveText('+2 −2');
+	const centres = await Promise.all(
+		[
+			changeFilter(),
+			filters
+				.getByRole('button', {name: 'refresh', exact: true})
+				.locator('svg'),
+			totals,
+		].map(item =>
+			item.evaluate(el => {
+				const rect = el.getBoundingClientRect();
+				return rect.y + rect.height / 2;
+			}),
+		),
+	);
+	expect(Math.max(...centres) - Math.min(...centres)).toBeLessThanOrEqual(0.5);
+
 	await choose(
 		filters.getByRole('combobox', {name: 'filter changes'}),
 		'staged',
@@ -1917,6 +1981,7 @@ test('GIT-04 virtual scrolling preserves tab entry, DOM order and horizontal ext
 	await openWorkbenchTab(page, 'review');
 	const lines = page.getByRole('listbox');
 	await expect(lines).toBeVisible();
+	await page.getByRole('button', {name: 'Wrap diff lines'}).click();
 	const width = await lines.evaluate(element => element.scrollWidth);
 	await lines.evaluate(element => {
 		element.scrollTop = element.scrollHeight;
@@ -2294,7 +2359,16 @@ test('GIT-02 compact review keeps file rows and Git actions together in full scr
 	await page.getByRole('button', {name: 'full screen panel'}).click();
 	const row = page.locator('.review-entry').filter({hasText: 'README.md'});
 	await expect(row).toBeVisible();
-	await page.getByText('Git actions', {exact: true}).click();
+	const actions = page.getByText('Git actions', {exact: true});
+	const closed = await actions.boundingBox();
+	await actions.click();
+	expect(await actions.boundingBox()).toEqual(closed);
+	const headings = page.locator('.git-actions section h3');
+	await expect(headings).toHaveText([
+		'Staging and commit',
+		'Branches and worktrees',
+		'GitHub',
+	]);
 	const inputs = page.locator('.git-actions input');
 	await expect(inputs).toHaveCount(3);
 	const groups = page.locator('.git-actions section');
@@ -2310,6 +2384,31 @@ test('GIT-02 compact review keeps file rows and Git actions together in full scr
 	await row.click();
 	await expect(page.locator('.review-diff')).toBeVisible();
 	expect((await row.boundingBox())?.height).toBeLessThanOrEqual(56);
+	const stage = page.getByRole('button', {
+		name: 'Stage entire file',
+		exact: true,
+	});
+	const unstage = page.getByRole('button', {
+		name: 'Unstage entire file',
+		exact: true,
+	});
+	await expect(stage).toBeEnabled();
+	await expect(unstage).toBeDisabled();
+	expect((await stage.boundingBox())?.y).toBe((await unstage.boundingBox())?.y);
+	const branch = page.getByRole('textbox', {name: 'Branch name'});
+	await branch.fill('topic');
+	await actions.click();
+	await expect(branch).toBeHidden();
+	await actions.click();
+	await expect(branch).toHaveValue('topic');
+	await page.getByRole('button', {name: 'exit full screen'}).click();
+	await expect(actions).toBeVisible();
+	await expect(page.locator('.git-actions fieldset')).toBeVisible();
+	expect(
+		await groups.evaluateAll(nodes =>
+			nodes.every(node => node.scrollWidth <= node.clientWidth),
+		),
+	).toBe(true);
 });
 
 test('CHAT-16 the attachment menu offers only files and pictures', async () => {

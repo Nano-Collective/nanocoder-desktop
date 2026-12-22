@@ -15,8 +15,8 @@ import {
 } from '@/main/store/migrations';
 import {
 	prepareDatabasePath,
+	publishBackup,
 	quarantineDatabase,
-	reserveBackupPath,
 } from '@/main/store/paths';
 import {profileRepository} from '@/main/store/profile';
 import {repositories} from '@/main/store/repositories';
@@ -206,7 +206,10 @@ async function openStore(options: StoreOptions): Promise<DesktopStore> {
 		}
 		if (version < migrations.length) {
 			if (existed) {
-				await options.driver.backup(database, reserveBackupPath(filename));
+				const current = database;
+				await publishBackup(filename, partial =>
+					options.driver.backup(current, partial),
+				);
 			}
 			migrate(database);
 		}

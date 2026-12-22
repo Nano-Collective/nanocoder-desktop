@@ -146,6 +146,61 @@ test('an empty thread centres its draft under one question over a still halftone
 	).toHaveCount(0);
 });
 
+test('CHAT-01 folder cancellation fits between the new thread heading and draft without moving them', async () => {
+	const heading = page.getByRole('heading', {name: 'What should we work on?'});
+	const form = page.locator('form.composer');
+	const before = [await heading.boundingBox(), await form.boundingBox()];
+	await app.evaluate(({dialog}) => {
+		dialog.showOpenDialog = (async () => ({
+			canceled: true,
+			filePaths: [],
+		})) as typeof dialog.showOpenDialog;
+	});
+	await openProjectFolderButton(page).click();
+	const notice = page.getByRole('status', {name: 'project trust feedback'});
+	await expect(notice).toBeVisible();
+	const bounds = await notice.boundingBox();
+	if (!bounds || !before[0] || !before[1])
+		throw new Error('Missing draft geometry');
+	expect(bounds.y).toBeGreaterThanOrEqual(before[0].y + before[0].height);
+	expect(bounds.y + bounds.height).toBeLessThanOrEqual(before[1].y);
+	expect(bounds.x).toBe(before[1].x);
+	expect(bounds.width).toBe(before[1].width);
+	expect(bounds.height).toBeGreaterThanOrEqual(36);
+	await expect(notice).toHaveCSS('font-size', '15px');
+	await expect(notice).toHaveText('No folder selected');
+	expect([await heading.boundingBox(), await form.boundingBox()]).toEqual(
+		before,
+	);
+	await notice.getByRole('button', {name: 'dismiss notice'}).click();
+	await expect(notice).toHaveCount(0);
+	expect([await heading.boundingBox(), await form.boundingBox()]).toEqual(
+		before,
+	);
+	await openProjectFolderButton(page).click();
+	await expect(notice).toBeVisible();
+	expect(await notice.boundingBox()).toEqual(bounds);
+});
+
+test('CHAT-01 the outlined open folder action aligns with the saved projects', async () => {
+	const button = openProjectFolderButton(page);
+	const row = page.locator('.project-navigation-row .project-switch');
+	const left = async (selector: string) =>
+		page
+			.locator(selector)
+			.first()
+			.evaluate(el => el.getBoundingClientRect().left);
+	await expect(row).toBeVisible();
+	expect(await left('.projects-open-folder svg')).toBe(
+		await left('.project-switch .project-folder-mark svg'),
+	);
+	await expect(button).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+	const folder = await row.boundingBox();
+	const action = await button.boundingBox();
+	if (!folder || !action) throw new Error('Missing project row');
+	expect(action.y - folder.y - folder.height).toBeGreaterThanOrEqual(12);
+});
+
 test('with no provider yet, the strip opens provider setup and hands focus to the draft once one is added', async () => {
 	await app.evaluate(({dialog}) => {
 		dialog.showMessageBox = (async options => ({
@@ -213,7 +268,7 @@ test('with no provider yet, a short window keeps project notices and the strip i
 		.getByRole('button', {name: 'Add a project folder', exact: true})
 		.click();
 	const notice = page.getByRole('status', {name: 'project trust feedback'});
-	await expect(notice).toContainText('no folder selected');
+	await expect(notice).toContainText('No folder selected');
 	await expect(notice).toBeInViewport({ratio: 1});
 	await notice.getByRole('button', {name: 'dismiss notice'}).click();
 	await expect(notice).toHaveCount(0);
@@ -236,12 +291,14 @@ test('the profile row opens settings at the profile and shows the saved name', a
 	).toHaveAttribute('aria-selected', 'true');
 	const name = dialog.getByRole('textbox', {name: 'name', exact: true});
 	await name.fill('Ada Lovelace');
-	await name.press('Enter');
+	await name.press('Tab');
 	await expect(name).toHaveValue('Ada Lovelace');
 	await dialog
 		.getByRole('radiogroup', {name: 'role'})
 		.getByRole('radio', {name: 'researcher'})
 		.click();
+	await dialog.getByRole('button', {name: 'Save changes'}).click();
+	await expect(dialog.getByText('Saved', {exact: true})).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(dialog).toHaveCount(0);
 	await expect(row).toBeFocused();

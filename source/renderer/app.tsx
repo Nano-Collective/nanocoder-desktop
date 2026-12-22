@@ -358,6 +358,19 @@ export function App() {
 		activeReplay === undefined &&
 		transcript.empty &&
 		!sending;
+	const showArrival = centredComposer && renderComposer && !!thread;
+	const projectNotice = (
+		<TrustFeedback
+			feedback={
+				projectControls.feedback?.status === 'untrusted' &&
+				processState?.status === 'untrusted'
+					? null
+					: projectControls.feedback
+			}
+			announceReadyOnly={!centredComposer || !readingChat}
+			onDismiss={projectControls.clearFeedback}
+		/>
+	);
 	const rootControlReason =
 		replayReason ??
 		(rootBusy
@@ -550,7 +563,7 @@ export function App() {
 	const turnStatus = transcript.permissions.length
 		? 'approval'
 		: sending
-			? 'running'
+			? null
 			: failed || (opened && !opened.ok)
 				? 'failed'
 				: thread?.runState === 'interrupted'
@@ -750,8 +763,9 @@ export function App() {
 	useBackgroundAnnouncements(background, message =>
 		overlays.current?.notify(message),
 	);
+	const [retentionRevision, setRetentionRevision] = useState(0);
 	const retention = useRetentionWarnings(
-		`${projectId ?? ''}:${workspace.activeThreadId ?? ''}`,
+		`${projectId ?? ''}:${workspace.activeThreadId ?? ''}:${retentionRevision}`,
 	);
 	const retentionView = useMemo(
 		() =>
@@ -926,6 +940,12 @@ export function App() {
 
 	useEffect(() => {
 		return window.desktop.onProjectEvent(event => {
+			if (
+				(event.type === 'thread' && event.thread.nanocoderSessionId) ||
+				event.type === 'thread-removed' ||
+				event.type === 'project-removed'
+			)
+				setRetentionRevision(revision => revision + 1);
 			// Attachment cleanup runs regardless of supervisor state or active project,
 			// so a background deletion after switching projects never leaks attachments.
 			if (event.type === 'thread-removed') {
@@ -1414,7 +1434,11 @@ export function App() {
 					row =>
 						row.projectId === projectId &&
 						row.id !== thread?.id &&
-						untouchedThread(row, activeDefaultMode) &&
+						untouchedThread(
+							row,
+							activeDefaultMode,
+							attachments[attachmentKey(projectId, row.id)]?.length,
+						) &&
 						!controls.readDraft(projectId, row.id).text,
 				)?.id;
 		const request = {};
@@ -2665,16 +2689,7 @@ export function App() {
 				}
 				streamTools={
 					<>
-						<TrustFeedback
-							feedback={
-								projectControls.feedback?.status === 'untrusted' &&
-								processState?.status === 'untrusted'
-									? null
-									: projectControls.feedback
-							}
-							announceReadyOnly={!centredComposer || !readingChat}
-							onDismiss={projectControls.clearFeedback}
-						/>
+						{!showArrival && projectNotice}
 						{processState?.status !== 'ready' &&
 							!recoveryInFailure &&
 							!startingAtInput &&
@@ -2708,7 +2723,7 @@ export function App() {
 					centredComposer && readingChat ? 'centred' : 'bottom'
 				}
 				stage={
-					centredComposer && renderComposer && thread
+					showArrival
 						? footer => (
 								<ArrivalStage
 									composer={footer}
@@ -2774,7 +2789,12 @@ export function App() {
 					renderComposer &&
 					thread && (
 						<>
-							{centredComposer && <ArrivalHeading logoSrc={logoUrl} />}
+							{showArrival && (
+								<>
+									<ArrivalHeading logoSrc={logoUrl} />
+									{projectNotice}
+								</>
+							)}
 							{composerControls &&
 								stripSetup === composerControls.projectId && (
 									<ProviderDialog

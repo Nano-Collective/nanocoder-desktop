@@ -1,4 +1,5 @@
 import type {TurnEvent, TurnTiming} from '@/shared/ipc';
+import {mergeDelegation} from '@/shared/subagents';
 import {joinUserMessagePresentation} from '@/shared/user-message-presentation';
 
 const SNAPSHOT_LIMIT = 16 * 1024 * 1024;
@@ -90,7 +91,7 @@ function join(previous: TurnEvent, next: TurnEvent): TurnEvent | undefined {
 				...previous.details,
 				...next.details,
 			};
-			const delegation = previous.delegation ?? next.delegation;
+			const delegation = mergeDelegation(previous.delegation, next.delegation);
 			return {
 				...previous,
 				...next,

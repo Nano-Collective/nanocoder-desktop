@@ -36,11 +36,16 @@
 	pointer-events: none;
 }
 
+.shell-composer:has(> .arrival-heading) {
+	--notice-height: 36px;
+	--notice-gap: var(--spacing-md);
+}
+
 .arrival-heading {
 	display: grid;
 	justify-items: center;
 	gap: var(--spacing-xxl);
-	margin-bottom: 28px;
+	margin-bottom: calc(var(--notice-height) + 2 * var(--notice-gap));
 	text-align: center;
 }
 

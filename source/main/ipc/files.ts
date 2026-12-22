@@ -30,6 +30,7 @@ const filesSchemas: {[K in keyof FilesRequests]: z.ZodType<FilesRequests[K]>} =
 			expected: z.strictObject({
 				size: z.number().int().min(0),
 				modified: z.number().min(0),
+				version: z.string().regex(/^[a-f0-9]{64}$/u),
 			}),
 		}),
 		openInEditor: z.strictObject({

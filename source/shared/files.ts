@@ -80,6 +80,7 @@ interface PreviewBase {
 export type FilePreview =
 	| (PreviewBase & {
 			kind: 'text';
+			version: string;
 			text: string;
 			encoding: TextEncoding;
 			// Highlighting is only offered up to its own, smaller size limit.
@@ -118,7 +119,7 @@ export interface FilesRequests {
 		projectId: string;
 		path: string;
 		text: string;
-		expected: {size: number; modified: number};
+		expected: {size: number; modified: number; version: string};
 	};
 	openInEditor: {projectId: string; path: string; line?: number};
 	reveal: {projectId: string; path: string};
