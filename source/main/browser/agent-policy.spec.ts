@@ -60,6 +60,18 @@ test('local addresses never ask, and other schemes or bad addresses are refused 
 	t.deepEqual(p.asked, []);
 });
 
+test('BRW-16 a private address is refused without asking, even when public sites are on', async t => {
+	const p = policy();
+	for (const url of [
+		'http://192.168.1.1/',
+		'http://metadata.google.internal/',
+	]) {
+		t.regex(await refusal(p.policy.admit(context, url)), /private network/);
+		t.false(p.policy.admitted(context, url));
+	}
+	t.deepEqual(p.asked, []);
+});
+
 test('SEC-11 public sites need normal mode, checked at every call', async t => {
 	for (const mode of ['auto-accept', 'yolo', 'plan', undefined] as const) {
 		const p = policy({mode});

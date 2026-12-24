@@ -47,7 +47,9 @@ function checked(url: string): {local: boolean; origin: string} {
 		throw new AgentRefusal(
 			verdict.reason === 'scheme'
 				? 'Only http and https pages open in the in-app browser.'
-				: 'That is not a valid http or https address.',
+				: verdict.reason === 'private'
+					? 'That address is on a private network, which the in-app browser does not open.'
+					: 'That is not a valid http or https address.',
 		);
 	return {local: verdict.local, origin: pageOrigin(url) ?? url};
 }

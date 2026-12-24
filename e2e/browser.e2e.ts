@@ -334,6 +334,22 @@ test('BRW-03 a public address in the bar stops, asks, and opens after the user t
 	).toContainText(`${PUBLIC_HOST}:${port}`);
 });
 
+test('BRW-03 a private network address is refused with public sites on and offers no way round', async () => {
+	const saved = await page.evaluate(() =>
+		(window as unknown as {desktop: DesktopApi}).desktop.updateSettings({
+			patch: {publicBrowsingEnabled: true},
+		}),
+	);
+	expect(saved).toMatchObject({ok: true});
+	await openBrowserTab();
+	await page.getByRole('textbox', {name: 'address'}).fill('192.168.1.1');
+	await page.getByRole('button', {name: 'go', exact: true}).click();
+	const notice = page.getByRole('alert');
+	await expect(notice).toContainText('192.168.1.1 is on a private network');
+	await expect(notice.getByRole('button')).toHaveText(['dismiss']);
+	expect(await viewBounds()).toBeNull();
+});
+
 const loadingStatus = async () => {
 	const result = await call('get', {projectId});
 	return result.ok ? result.value?.status : null;

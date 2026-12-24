@@ -1,6 +1,38 @@
 export type PageCheck =
 	| {allowed: true; local: boolean}
-	| {allowed: false; reason: 'scheme' | 'public-off' | 'invalid'};
+	| {allowed: false; reason: 'scheme' | 'public-off' | 'private' | 'invalid'};
+
+function privateIpv4([a, b]: number[]): boolean {
+	return (
+		a === 0 ||
+		a === 10 ||
+		a === 127 ||
+		(a === 100 && b >= 64 && b <= 127) ||
+		(a === 169 && b === 254) ||
+		(a === 172 && b >= 16 && b <= 31) ||
+		(a === 192 && b === 168)
+	);
+}
+
+// By name only: a public name that resolves to a private address is not caught here.
+function isPrivateHost(host: string): boolean {
+	if (/^\d+(\.\d+){3}$/.test(host))
+		return privateIpv4(host.split('.').map(Number));
+	if (host.startsWith('[')) {
+		const address = host.slice(1, -1);
+		const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(address);
+		if (mapped) {
+			const [high, low] = [mapped[1], mapped[2]].map(part =>
+				Number.parseInt(part, 16),
+			);
+			return privateIpv4([high >> 8, high & 255, low >> 8, low & 255]);
+		}
+		return (
+			address === '::' || /^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(address)
+		);
+	}
+	return /(^|\.)(localhost|local|internal)\.?$/.test(host);
+}
 
 export function isLoopbackPage(value: string): boolean {
 	const result = checkPage(value, {publicSites: false});
@@ -28,6 +60,7 @@ export function checkPage(
 		/^127(\.\d{1,3}){3}$/.test(host)
 	)
 		return {allowed: true, local: true};
+	if (isPrivateHost(host)) return {allowed: false, reason: 'private'};
 	return options.publicSites
 		? {allowed: true, local: false}
 		: {allowed: false, reason: 'public-off'};

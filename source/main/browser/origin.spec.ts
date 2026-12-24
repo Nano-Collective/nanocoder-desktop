@@ -78,3 +78,64 @@ test('SEC-12 other schemes, credentials and malformed values are refused even wi
 	])
 		t.deepEqual(checkPage(url, on), {allowed: false, reason: 'invalid'}, url);
 });
+
+test('BRW-03 private, link-local and metadata addresses are refused with public browsing on or off', t => {
+	for (const url of [
+		'http://10.0.0.5/',
+		'http://172.16.0.1/',
+		'http://172.31.255.255/',
+		'http://192.168.1.1/',
+		'http://169.254.169.254/latest/meta-data/',
+		'http://100.64.0.1/',
+		'http://0.0.0.0/',
+		'http://[fd00::1]/',
+		'http://[fc00::1]/',
+		'http://[fe80::1]/',
+		'http://[::]/',
+		'http://[::ffff:127.0.0.1]/',
+		'http://[::ffff:192.168.1.1]/',
+		'http://metadata.google.internal/',
+		'http://printer.local/',
+		'http://printer.local./',
+		'http://localhost./',
+		'http://foo.localhost/',
+	])
+		for (const publicSites of [true, false])
+			t.deepEqual(
+				checkPage(url, {publicSites}),
+				{allowed: false, reason: 'private'},
+				`${url} ${publicSites}`,
+			);
+});
+
+test('BRW-03 addresses just outside the private ranges and look-alike names stay public', t => {
+	for (const url of [
+		'http://8.8.8.8/',
+		'http://11.0.0.1/',
+		'http://172.15.255.255/',
+		'http://172.32.0.1/',
+		'http://192.167.1.1/',
+		'http://192.169.0.1/',
+		'http://169.253.1.1/',
+		'http://100.63.255.255/',
+		'http://100.128.0.1/',
+		'http://[2001:db8::1]/',
+		'http://[::ffff:8.8.8.8]/',
+		'https://example.com/',
+		'https://local.example.com/',
+		'https://notlocal.com/',
+		'https://internal.example.com/',
+		'https://mylocalhost.com/',
+	]) {
+		t.deepEqual(
+			checkPage(url, {publicSites: true}),
+			{allowed: true, local: false},
+			url,
+		);
+		t.deepEqual(
+			checkPage(url, {publicSites: false}),
+			{allowed: false, reason: 'public-off'},
+			url,
+		);
+	}
+});
