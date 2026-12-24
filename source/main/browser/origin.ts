@@ -31,7 +31,7 @@ function isPrivateHost(host: string): boolean {
 			address === '::' || /^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(address)
 		);
 	}
-	return /(^|\.)(localhost|local|internal)\.?$/.test(host);
+	return /(^|\.)(local|internal)\.?$/.test(host);
 }
 
 export function isLoopbackPage(value: string): boolean {
@@ -54,8 +54,9 @@ export function checkPage(
 	if (url.username !== '' || url.password !== '')
 		return {allowed: false, reason: 'invalid'};
 	const host = url.hostname;
+	// localhost, localhost. and names under .localhost all resolve to loopback.
 	if (
-		host === 'localhost' ||
+		/(^|\.)localhost\.?$/.test(host) ||
 		host === '[::1]' ||
 		/^127(\.\d{1,3}){3}$/.test(host)
 	)

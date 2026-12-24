@@ -12,7 +12,6 @@ test('BRW-03/SEC-12 public hosts and look-alikes are refused', t => {
 		'http://10.0.0.1/',
 		'http://0.0.0.0:3000/',
 		'http://[::ffff:8.8.8.8]/',
-		'http://foo.localhost/',
 	])
 		t.false(isLoopbackPage(url), url);
 });
@@ -97,8 +96,6 @@ test('BRW-03 private, link-local and metadata addresses are refused with public 
 		'http://metadata.google.internal/',
 		'http://printer.local/',
 		'http://printer.local./',
-		'http://localhost./',
-		'http://foo.localhost/',
 	])
 		for (const publicSites of [true, false])
 			t.deepEqual(
@@ -138,4 +135,20 @@ test('BRW-03 addresses just outside the private ranges and look-alike names stay
 			url,
 		);
 	}
+});
+
+test('BRW-03 localhost., names under .localhost and plain loopback are local with public browsing on or off', t => {
+	for (const url of [
+		'http://localhost./',
+		'http://foo.localhost/',
+		'http://app.dev.localhost:3000/',
+		'http://foo.localhost./',
+	])
+		for (const publicSites of [true, false])
+			t.deepEqual(
+				checkPage(url, {publicSites}),
+				{allowed: true, local: true},
+				`${url} ${publicSites}`,
+			);
+	t.true(isLoopbackPage('http://foo.localhost/'));
 });

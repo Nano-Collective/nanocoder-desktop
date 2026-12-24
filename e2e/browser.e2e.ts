@@ -350,6 +350,17 @@ test('BRW-03 a private network address is refused with public sites on and offer
 	expect(await viewBounds()).toBeNull();
 });
 
+test('BRW-03 a name under .localhost opens with public sites off', async () => {
+	const opened = await call('open', {
+		projectId,
+		url: `http://app.localhost:${port}/a`,
+	});
+	expect(opened).toMatchObject({
+		ok: true,
+		value: {status: 'ready', security: 'local'},
+	});
+});
+
 const loadingStatus = async () => {
 	const result = await call('get', {projectId});
 	return result.ok ? result.value?.status : null;
