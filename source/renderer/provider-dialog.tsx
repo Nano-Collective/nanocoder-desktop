@@ -16,8 +16,13 @@ const presets: Record<Preset, string> = {
 
 interface Props {
 	controls: ProjectControls;
+	standalone?: boolean;
 	onClose(): void;
-	onAdded?(preset: string, model?: string): Promise<string | null>;
+	onAdded?(
+		preset: string,
+		model?: string,
+		target?: {projectId?: string; adopt?: boolean},
+	): Promise<string | null>;
 }
 export function ProviderDialog(props: Props) {
 	return props.controls.providerSetup ? (
@@ -61,7 +66,10 @@ function PresetDialog({controls, onClose, onAdded}: Props) {
 			if (!dialog.current?.isConnected) return;
 			if (!result.ok) setMessage(result.error.message);
 			else if (result.value) {
-				if (!controls.revision) await onAdded?.(preset, model.trim());
+				await onAdded?.(preset, model.trim(), {
+					projectId: controls.projectId,
+					adopt: !controls.revision,
+				});
 				setSaved(true);
 			}
 		} catch {
@@ -100,6 +108,7 @@ function PresetDialog({controls, onClose, onAdded}: Props) {
 					<>
 						<Dropdown
 							aria-label="Provider"
+							disabled={busy}
 							value={preset}
 							options={options}
 							onChange={v => {
@@ -113,6 +122,7 @@ function PresetDialog({controls, onClose, onAdded}: Props) {
 							Model ID
 							<input
 								required
+								disabled={busy}
 								maxLength={200}
 								value={model}
 								onChange={e => setModel(e.target.value)}

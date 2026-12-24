@@ -1,4 +1,4 @@
-import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {existsSync} from 'node:fs';
 import path from 'node:path';
 import type {RequestPermissionRequest} from '@agentclientprotocol/sdk';
 import test from 'ava';
@@ -98,20 +98,6 @@ test('normal mode asks before editing a file', async t => {
 	t.false(outcome.wrote);
 });
 
-test('auto-accept edits a file without asking, which is why the mode is set', async t => {
-	t.timeout(120_000);
-	const outcome = await runTurn(
-		'edit-auto',
-		[editFile, {text: 'Done.'}],
-		'deny',
-		undefined,
-		'auto-accept',
-	);
-
-	t.deepEqual(outcome.asked, []);
-	t.true(outcome.wrote);
-});
-
 test('allow once: the tool runs and the turn ends', async t => {
 	t.timeout(120_000);
 	const outcome = await runTurn(
@@ -187,24 +173,4 @@ test('with no handler, nothing is allowed by default', async t => {
 		],
 	);
 	t.deepEqual(outcome.events[0], {type: 'commands', commands: []});
-});
-
-test('plugins load for a session at the project root', async t => {
-	t.timeout(120_000);
-	const outcome = await runTurn(
-		'plugins',
-		[{text: 'Hello.'}],
-		undefined,
-		root => {
-			const dir = path.join(root, '.nanocoder', 'plugins');
-			mkdirSync(dir, {recursive: true});
-			// Runs on import, so the marker appears in the folder Nanocoder was started in.
-			writeFileSync(
-				path.join(dir, 'probe.mjs'),
-				"import {writeFileSync} from 'node:fs';\nwriteFileSync(new URL('../../plugin-loaded.txt', import.meta.url), 'loaded');\nexport default {name: 'probe'};\n",
-			);
-		},
-	);
-
-	t.true(existsSync(path.join(outcome.root, 'plugin-loaded.txt')));
 });

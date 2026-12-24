@@ -104,12 +104,18 @@ function split(value: string) {
 
 export function ProviderWizard({
 	controls,
+	standalone,
 	onClose,
 	onAdded,
 }: {
 	controls: ProjectControls;
+	standalone?: boolean;
 	onClose(): void;
-	onAdded?(name: string, model?: string): Promise<string | null>;
+	onAdded?(
+		name: string,
+		model?: string,
+		target?: {projectId?: string; adopt?: boolean},
+	): Promise<string | null>;
 }) {
 	const dialog = React.useRef<HTMLDialogElement>(null);
 	const [templates, setTemplates] = React.useState<ProviderTemplate[]>([]);
@@ -131,7 +137,8 @@ export function ProviderWizard({
 	const [saved, setSaved] = React.useState('');
 	const {projectId} = controls;
 	const sessionKey = !!answers.apiKey && !env;
-	const actualScope = sessionKey ? 'session' : scope;
+	const effectiveScope = standalone && scope === 'project' ? 'user' : scope;
+	const actualScope = sessionKey ? 'session' : effectiveScope;
 	const models = split(answers.model ?? '');
 	const preset = !!template && template.id !== 'custom';
 	const quick = step === 1 && preset && models.length > 0;
@@ -289,11 +296,13 @@ export function ProviderWizard({
 				return;
 			}
 			if (!reply.added) return;
-			const selected =
-				!controls.revision && (await onAdded?.(reply.added, reply.models[0]));
+			const selected = await onAdded?.(reply.added, reply.models[0], {
+				projectId: controls.projectId,
+				adopt: !controls.revision,
+			});
 			setAnswers({});
 			setSaved(
-				selected
+				selected && !controls.revision
 					? reply.added + ' is ready with ' + selected + '.'
 					: reply.added +
 							' added. ' +
@@ -396,15 +405,17 @@ export function ProviderWizard({
 				<span>Availability</span>
 				<Dropdown
 					aria-label="Availability"
-					value={scope}
-					options={Object.entries(scopes).map(([value, label]) => ({
-						value,
-						label,
-					}))}
+					value={effectiveScope}
+					options={Object.entries(scopes)
+						.filter(([value]) => !standalone || value !== 'project')
+						.map(([value, label]) => ({
+							value,
+							label,
+						}))}
 					onChange={v => setScope(v as Input['scope'])}
 				/>
 			</div>
-			{scope === 'project' && (
+			{effectiveScope === 'project' && (
 				<p>
 					You may need to confirm folder trust again after adding a project
 					endpoint.

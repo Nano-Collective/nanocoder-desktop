@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {calendarDaysSince} from '@/renderer/recency';
 import {Button} from '@/renderer/ui';
 import type {ThreadInfo} from '@/shared/ipc';
 
@@ -11,9 +12,8 @@ interface ArchivesProps {
 }
 
 export function archivedAge(lastActivityAt: string, now: Date): string {
-	const elapsed = now.getTime() - Date.parse(lastActivityAt);
-	if (Number.isNaN(elapsed)) return 'time unknown';
-	const days = Math.floor(elapsed / 86400000);
+	const days = calendarDaysSince(lastActivityAt, now);
+	if (days === null) return 'time unknown';
 	if (days < 1) return 'today';
 	if (days === 1) return '1 day ago';
 	if (days < 7) return `${days} days ago`;

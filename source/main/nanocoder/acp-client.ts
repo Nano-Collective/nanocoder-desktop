@@ -325,6 +325,7 @@ export async function connectNanocoder(
 			violated = true;
 			stderr.append(`[stdout] ${line}`);
 			child.kill();
+			void close();
 		},
 		message => {
 			connection.signal.throwIfAborted();

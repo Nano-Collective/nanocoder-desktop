@@ -43,7 +43,13 @@ export interface SubagentRunObserver {
 interface ObserverMemory {
 	seen: Map<
 		string,
-		{scope: string; turn: string; generation: number; sequence: number}
+		{
+			scope: string;
+			turn: string;
+			generation: number;
+			sequence: number;
+			inferredRole: boolean;
+		}
 	>;
 	generations: Map<string, number>;
 	removed: Set<string>;
@@ -120,12 +126,7 @@ function createObserver(
 	repository: AgentRunRepository,
 	memory?: ObserverMemory,
 ): SubagentRunObserver {
-	const seen =
-		memory?.seen ??
-		new Map<
-			string,
-			{scope: string; turn: string; generation: number; sequence: number}
-		>();
+	const seen: ObserverMemory['seen'] = memory?.seen ?? new Map();
 	const generations = memory?.generations ?? new Map<string, number>();
 	const removed = memory?.removed ?? new Set<string>();
 	const ended = memory?.ended ?? new Set<string>();
@@ -188,10 +189,10 @@ function createObserver(
 			if (!previous && !tool.delegation) return false;
 			const candidate = tool.delegation?.role;
 			const role =
-				previous?.role ??
+				(last?.inferredRole ? undefined : previous?.role) ??
 				(candidate && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(candidate)
 					? candidate
-					: 'subagent');
+					: undefined);
 			let status = statusFor(tool.status, previous);
 			if (context.terminalEvidence === 'replay-synthetic')
 				status =
@@ -207,10 +208,16 @@ function createObserver(
 				threadId,
 				parentRunId: null,
 				nanocoderChildId: null,
-				role,
+				role: role ?? 'subagent',
 				status,
 			});
-			seen.set(executionId, {scope, turn, generation, sequence});
+			seen.set(executionId, {
+				scope,
+				turn,
+				generation,
+				sequence,
+				inferredRole: !role,
+			});
 			generations.set(threadId, generation);
 			return true;
 		},

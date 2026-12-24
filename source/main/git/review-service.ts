@@ -39,7 +39,7 @@ export class ReviewService {
 		};
 	}
 
-	agentDiff(request: {projectId: string; path: string}): Promise<AgentDiff> {
+	agentDiff(request: ReviewRequests['agentDiff']): Promise<AgentDiff> {
 		return this.agent.diff(request);
 	}
 

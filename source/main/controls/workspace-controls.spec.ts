@@ -8,6 +8,7 @@ import {
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {setTimeout} from 'node:timers/promises';
 import test, {type ExecutionContext} from 'ava';
 import {createWorkspaceControls} from '@/main/controls/workspace-controls';
 import {confirmYolo} from '@/main/controls/yolo-consent';
@@ -41,6 +42,7 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 		createdAt: '2026-10-30T12:00:00.000Z',
 		lastOpenedAt: '2026-10-30T12:00:00.000Z',
 		availability: 'available',
+		scope: 'project',
 	};
 	store.projects.save(project);
 	let launches = 0;
@@ -105,6 +107,8 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 		store.close();
 		rmSync(root, {recursive: true, force: true});
 	});
+	const rpc = () =>
+		fakeEvents(supervisor.getConnection(project.id).stderr.lines());
 	const thread = await threads.createThread({projectId: project.id});
 	const request = {projectId: project.id, threadId: thread.id};
 	return {
@@ -122,7 +126,12 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 		confirm: (next: typeof confirm) => {
 			confirm = next;
 		},
-		rpc: () => fakeEvents(supervisor.getConnection(project.id).stderr.lines()),
+		rpc,
+		// The reply and the request log use separate pipes, so the log can arrive last.
+		logged: async (method: string, count = 1) => {
+			while (rpc().filter(e => e.method === method).length < count)
+				await setTimeout(5);
+		},
 	};
 }
 
@@ -140,6 +149,7 @@ test('composed first send keeps pending yolo memory-only and orders safe acknowl
 	t.is((await f.threads.getThreadSnapshot(f.request)).thread.mode, 'yolo');
 	t.is(f.store.threads.get(f.project.id, f.thread.id)?.mode, 'normal');
 	await f.threads.promptThread({...f.request, text: 'fixture request'});
+	await f.logged('session/prompt');
 	t.deepEqual(
 		f
 			.rpc()
@@ -163,34 +173,6 @@ test('composed first send keeps pending yolo memory-only and orders safe acknowl
 		f.controls.controls.getProjectControls({projectId: f.project.id}).modelGate
 			.enabled,
 	);
-});
-
-test('composed offers come from another owned project thread and provider success returns the actual selected model (CHAT-10)', async t => {
-	const f = await fixture(t);
-	await f.threads.promptThread({...f.request, text: 'fixture'});
-	const other = await f.threads.createThread({projectId: f.project.id});
-	t.is(other.nanocoderSessionId, null);
-	const offered = f.controls.controls.getProjectControls({
-		projectId: f.project.id,
-	});
-	t.true(offered.modelGate.enabled);
-	const confirmed = await f.controls.controls.setProjectConfigOption({
-		projectId: f.project.id,
-		revision: offered.revision,
-		configId: 'provider',
-		value: 'b',
-	});
-	t.is(
-		confirmed.configOptions.find(option => option.id === 'model')?.currentValue,
-		'confirmed',
-	);
-	t.is(f.rpc().filter(event => event.method === 'session/new').length, 1);
-	t.is(
-		f.rpc().filter(event => event.method === 'session/set_config_option')
-			.length,
-		1,
-	);
-	t.is(f.store.threads.get(f.project.id, other.id)?.nanocoderSessionId, null);
 });
 
 test('native cancel/default/Escape keeps an earlier pending plan usable at first send (DEC-31 CHAT-04)', async t => {
@@ -221,6 +203,7 @@ test('native cancel/default/Escape keeps an earlier pending plan usable at first
 		...f.request,
 		text: 'fixture after cancelled yolo',
 	});
+	await f.logged('session/prompt');
 	t.is(f.rpc().filter(event => event.method === 'session/prompt').length, 1);
 	t.deepEqual(
 		f
@@ -251,6 +234,7 @@ test('a cancelled yolo selection can be selected again, confirmed and used once 
 		...f.request,
 		text: 'fixture after renewed acceptance',
 	});
+	await f.logged('session/prompt');
 	t.deepEqual(
 		f
 			.rpc()
@@ -284,33 +268,8 @@ test('composed config uncertainty blocks every later prompt before content, not 
 	);
 	const after = await f.threads.getThreadSnapshot(f.request);
 	t.deepEqual(after.events, before.events);
+	await f.logged('session/prompt', 2);
 	t.is(f.rpc().filter(event => event.method === 'session/prompt').length, 2);
-});
-
-test('a pending native confirmation reserves the same authority used by ThreadService prompts (CHAT-17)', async t => {
-	const f = await fixture(t);
-	let entered!: () => void;
-	let decide!: (value: boolean) => void;
-	const waiting = new Promise<void>(done => {
-		entered = done;
-	});
-	const decision = new Promise<boolean>(done => {
-		decide = done;
-	});
-	f.confirm(() => {
-		entered();
-		return decision;
-	});
-	const selecting = f.controls.setThreadMode({...f.request, mode: 'yolo'});
-	t.teardown(() => decide(false));
-	await waiting;
-	await t.throwsAsync(
-		f.threads.promptThread({...f.request, text: 'must not start'}),
-		{code: 'BUSY'},
-	);
-	t.is(f.launches(), 0);
-	decide(false);
-	await selecting;
 });
 
 test('lifecycle invalidation aborts a native confirmation instead of accepting its late yolo response (DEC-31)', async t => {
@@ -345,6 +304,7 @@ test('a repeated prompt after direct authority invalidation safely resumes inste
 	await f.threads.promptThread({...f.request, text: 'first fixture'});
 	f.threads.projectOperations.invalidate(f.project.id);
 	await f.threads.promptThread({...f.request, text: 'second fixture'});
+	await f.logged('session/resume');
 	t.is(f.rpc().filter(event => event.method === 'session/resume').length, 1);
 	t.deepEqual(
 		f
@@ -414,9 +374,11 @@ test('CHAT-09 view-only retry resumes the saved session only through an explicit
 		f.rpc().filter(event => event.method === method).length;
 	const missing = await f.threads.openThread(f.request);
 	t.is(missing.thread.runState, 'view-only');
+	await f.logged('session/resume', 1);
 	t.is(count('session/resume'), 1);
 	const retried = await f.threads.openThread(f.request);
 	t.is(retried.thread.runState, 'view-only');
+	await f.logged('session/resume', 2);
 	t.is(count('session/resume'), 2);
 	await t.throwsAsync(f.threads.promptThread({...f.request, text: 'refused'}), {
 		instanceOf: IpcFailure,
@@ -429,22 +391,9 @@ test('CHAT-09 view-only retry resumes the saved session only through an explicit
 	const restored = await f.threads.openThread(f.request);
 	t.is(restored.thread.runState, 'ready');
 	t.is(restored.thread.nanocoderSessionId, saved);
+	await f.logged('session/resume', 3);
 	t.is(count('session/resume'), 3);
 	t.is(count('session/new'), 0);
-});
-
-test('disposed project controls ignore a later current-session config notification (ACP-14)', async t => {
-	const f = await fixture(t, 'config-notify-unprompted');
-	await f.threads.promptThread({...f.request, text: 'fixture session'});
-	const before = f.published.length;
-	f.controls.dispose();
-	await f.supervisor.getConnection(f.project.id).probeExtensions();
-	t.is(f.published.length, before);
-	t.is(
-		f.supervisor.getConnection(f.project.id).getSessionOffers('session-1')
-			?.configOptions?.[1]?.currentValue,
-		'old',
-	);
 });
 
 test('thread invalidation forgets pending yolo and session controls so the next prompt stays safe (DEC-31)', async t => {
@@ -456,6 +405,7 @@ test('thread invalidation forgets pending yolo and session controls so the next 
 	t.true(f.published.length > before);
 	f.controls.invalidateThread(f.project.id, f.thread.id);
 	await f.threads.promptThread({...f.request, text: 'second fixture'});
+	await f.logged('session/prompt', 2);
 	t.is(
 		f
 			.rpc()

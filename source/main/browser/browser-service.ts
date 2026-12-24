@@ -263,6 +263,7 @@ export class BrowserService {
 	agentOpen(context: AgentContext, url: string): Promise<AgentOutcome<null>> {
 		return this.agent(context, `open ${url}`, false, true, async action => {
 			await this.policy.admit(context, url, action.signal);
+			action.signal.throwIfAborted();
 			try {
 				await this.open({projectId: context.projectId, url});
 			} catch (error) {
@@ -282,6 +283,7 @@ export class BrowserService {
 				action === 'back' ? this.view?.peek('back') : this.state.url;
 			if (!target) throw new AgentRefusal('There is no earlier page.');
 			await this.policy.admit(context, target, running.signal);
+			running.signal.throwIfAborted();
 			this.navigate({projectId: context.projectId, action});
 			return null;
 		});
@@ -390,6 +392,7 @@ export class BrowserService {
 						this.state.url,
 						running.abort.signal,
 					);
+				running.abort.signal.throwIfAborted();
 				const driver = this.view?.driver;
 				if (needsPage && !driver)
 					throw new AgentRefusal('The in-app browser cannot be driven.');

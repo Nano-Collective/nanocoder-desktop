@@ -52,6 +52,7 @@ test('the preload bridge exposes typed methods only', async () => {
 				: []),
 			'composer',
 			'files',
+			'profile',
 			'review',
 			'terminal',
 			'browser',
@@ -100,10 +101,12 @@ test('the preload bridge exposes typed methods only', async () => {
 		return {
 			composer: Object.keys(desktop.composer).sort(),
 			files: Object.keys(desktop.files).sort(),
+			profile: Object.keys(desktop.profile).sort(),
 			review: Object.keys(desktop.review).sort(),
 			types: [
 				...Object.values(desktop.composer),
 				...Object.values(desktop.files),
+				...Object.values(desktop.profile),
 				...Object.values(desktop.review),
 			].map(value => typeof value),
 		};
@@ -130,11 +133,26 @@ test('the preload bridge exposes typed methods only', async () => {
 			'search',
 		].sort(),
 	);
+	expect(nested.profile).toEqual([
+		'chooseAvatarImage',
+		'discardAvatarPreview',
+		'get',
+		'previewAvatar',
+		'randomiseAvatar',
+		'update',
+	]);
 	expect(nested.review).toEqual(['agentDiff', 'diff', 'status']);
 	expect(new Set(nested.types)).toEqual(new Set(['function']));
 });
 
 test('project selection uses main and cancellation saves no project', async () => {
+	const runtime = await page.evaluate(() =>
+		(window as unknown as {desktop: DesktopApi}).desktop.getNanocoderRuntime(),
+	);
+	if (runtime.ok)
+		await expect(
+			page.getByRole('button', {name: 'Add a project folder', exact: true}),
+		).toBeEnabled();
 	await app.evaluate(({dialog}) => {
 		const state = globalThis as {appProjectPickerCalls?: number};
 		state.appProjectPickerCalls = 0;

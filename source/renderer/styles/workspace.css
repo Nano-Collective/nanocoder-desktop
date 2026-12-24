@@ -1,0 +1,852 @@
+/* Only the inset sidebar lets the native Mac material through. Its outer
+   shadow fills the space between the rounded edge and the window frame. */
+.app-shell[data-sidebar] {
+	position: relative;
+	background: var(--colors-surface);
+	--toggle-left: max(14px, var(--window-left) + 6px);
+	--toggle-width: 36px;
+	--toggle-end: calc(var(--toggle-left) + var(--toggle-width));
+}
+.app-shell {
+	--menu-depth: 0 10px 30px #00000059, 0 2px 6px #00000038;
+	--rail-surface: color-mix(
+		in srgb,
+		var(--colors-surface-panel) 97%,
+		var(--colors-primary)
+	);
+	--icon-ink: #acccff;
+	--glass-rim: inset 0 1px 1px #ffffff14;
+	--glass-shadow: 0 4px 12px #00000035, 0 1px 3px #00000026;
+	--glass-button: linear-gradient(155deg, #ffffff22, #ffffff13), #ffffff0a;
+	--glass-hover: #ffffff28;
+	--composer-fill:
+		linear-gradient(155deg, #ffffff05, transparent 60%), #28282bea;
+	--composer-line: transparent;
+	--composer-shadow: 0 7px 18px #00000047, 0 2px 5px #00000024;
+	--rail-glass:
+		radial-gradient(ellipse 108% 52% at 0% 0%, #a2bfff20, transparent 80%),
+		radial-gradient(ellipse 105% 51% at 100% 105%, #8be2e216, transparent 82%),
+		linear-gradient(
+			132deg,
+			#ffffff07,
+			transparent 24%,
+			transparent 72%,
+			#ffffff06
+		);
+	--rail-depth: 0 5px 16px #00000036, 0 1px 4px #00000024;
+	--rail-line: color-mix(in srgb, var(--colors-on-surface) 12%, transparent);
+	--chat-fill: color-mix(
+		in srgb,
+		var(--colors-surface-elevated) 98%,
+		var(--colors-primary)
+	);
+}
+:root[data-theme="light"] .app-shell {
+	--menu-depth: 0 10px 30px #1f396727, 0 2px 6px #1f396716;
+	--rail-surface: #edf5ff;
+	--rail-glass:
+		radial-gradient(ellipse 116% 54% at 0% -8%, #ffffffad, transparent 77%),
+		radial-gradient(ellipse 98% 55% at 108% 3%, #92bbff70, transparent 84%),
+		radial-gradient(ellipse 106% 58% at -16% 73%, #a0e3ff55, transparent 85%),
+		linear-gradient(160deg, #e6f3ff47 8%, #f8faff78 45%, #aed1ff3d 90%);
+	--glass-rim: inset 0 1px 1px #ffffffed;
+	--rail-depth: 0 5px 18px #294e871c, 0 1px 4px #294e8712;
+	--rail-line: #375e991f;
+	--icon-ink: #265caa;
+	--glass-button: linear-gradient(145deg, #ffffffea, #f7fbffc4);
+	--glass-hover: #fffffffa;
+	--glass-shadow: 0 2px 4px #254d8314, 0 5px 12px #254d830d;
+	--composer-fill: linear-gradient(158deg, #ffffff99, #eaf3ff66), #eff5ffbf;
+	--composer-line: #426daf12;
+	--composer-shadow: 0 6px 18px #355da91f, 0 2px 5px #3662a20d;
+	--chat-fill: #edf4ff;
+}
+.app-shell[data-sidebar] > .shell-main-area {
+	border-radius: 0;
+	--workspace-header-height: max(52px, var(--window-header));
+}
+.app-shell[data-sidebar] > .shell-main-area::after {
+	content: none;
+}
+.workspace-window-controls {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 4;
+	height: max(52px, var(--window-header));
+	width: var(--shell-rail-width);
+	display: flex;
+	align-items: center;
+	app-region: drag;
+}
+[data-sidebar]:is([data-sidebar="hidden"], [data-sidebar="drawer"])
+	.workspace-window-controls {
+	width: var(--toggle-end);
+	padding-left: var(--toggle-left);
+}
+.workspace-window-controls .shell-rail-toggle {
+	app-region: no-drag;
+	width: var(--toggle-width);
+	height: 32px;
+	border: 0;
+	border-radius: 11px;
+	background: var(--glass-button);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+	color: var(--colors-on-surface);
+}
+.workspace-window-controls .shell-rail-toggle:hover {
+	background: var(--colors-stroke);
+}
+.app-shell[data-sidebar] .shell-project-rail {
+	isolation: isolate;
+	margin: max(54px, var(--window-header) + 4px) 0 12px 12px;
+	min-height: 0;
+	padding: 12px 11px 10px;
+	border-radius: 24px;
+	corner-shape: superellipse(1.35);
+	border: none;
+	background: var(--rail-surface);
+	box-shadow:
+		var(--glass-rim),
+		var(--rail-depth),
+		0 0 0 100vmax var(--colors-surface);
+	gap: 10px;
+	scrollbar-width: thin;
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+	.app-shell[data-translucent] > .shell-project-rail {
+		backdrop-filter: blur(28px) saturate(155%);
+		/* An opaque, softly coloured backing on systems without native vibrancy. */
+		--glass-backing: color-mix(
+			in srgb,
+			var(--colors-primary) 11%,
+			var(--colors-surface)
+		);
+		background:
+			var(--rail-glass),
+			color-mix(
+				in srgb,
+				var(--rail-surface),
+				var(--glass-backing) var(--sidebar-transparency)
+			);
+	}
+	:root:has(
+		.app-shell[data-vibrancy][data-translucent]:is(
+				[data-sidebar="expanded"],
+				[data-sidebar="compact"]
+			)
+	),
+	.app-shell[data-vibrancy][data-translucent]:is(
+		[data-sidebar="expanded"],
+		[data-sidebar="compact"]
+	) {
+		background: transparent;
+	}
+	.app-shell[data-vibrancy][data-translucent] > .shell-project-rail {
+		--glass-backing: transparent;
+	}
+}
+/* Keep the native dark material from greying out a light workspace. */
+@media (prefers-color-scheme: dark) {
+	:root[data-theme="light"]
+		.app-shell[data-vibrancy][data-translucent]
+		> .shell-project-rail {
+		--glass-backing: #c2deff99;
+	}
+}
+[data-sidebar] .shell-brand {
+	position: static;
+	background: none;
+	min-height: 40px;
+	gap: 8px;
+	padding: 0 2px 0 6px;
+	font-weight: 500;
+	font-size: 14px;
+}
+[data-sidebar] .shell-brand .official-logo {
+	width: 36px;
+	height: 36px;
+	border-radius: 8px;
+	background: var(--colors-logo-tile);
+}
+[data-sidebar] .shell-brand .shell-rail-toggle {
+	app-region: no-drag;
+	margin-inline-start: auto;
+	width: 32px;
+	height: 32px;
+	border-radius: 10px;
+}
+[data-sidebar] .shell-brand .shell-rail-toggle:hover {
+	background: var(--glass-hover);
+}
+.rail-shortcuts button,
+.rail-links button,
+.profile-popover button,
+.conversation-views button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	border: 0;
+	border-radius: 9px;
+	background: none;
+	color: var(--colors-on-surface);
+	font: inherit;
+	cursor: pointer;
+	app-region: no-drag;
+}
+.rail-shortcuts button:hover,
+.rail-links button:hover:not(:disabled),
+.profile-popover button:hover {
+	background: var(--colors-stroke-soft);
+}
+[data-sidebar] .project-navigation .thread-new {
+	position: static;
+	justify-content: center;
+	gap: 9px;
+	border: none;
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+	background: var(--glass-button);
+	color: var(--colors-on-surface);
+	min-height: 42px;
+	font-size: 15px;
+	font-weight: 500;
+	border-radius: 14px;
+}
+[data-sidebar] .project-navigation .thread-new:hover:not(:disabled) {
+	background: var(--glass-hover);
+}
+[data-sidebar] .thread-new .ui-key-hint,
+.rail-shortcuts {
+	display: none;
+}
+.rail-links {
+	margin: 14px 0 16px;
+}
+.rail-links button,
+.rail-links .projects-open-folder[data-empty] {
+	width: 100%;
+	margin: 0;
+	padding: 0 11px;
+	min-height: 36px;
+	font-size: 14px;
+	border: 0;
+	background: none;
+	color: var(--colors-on-surface);
+}
+.rail-links button:disabled {
+	cursor: default;
+	color: var(--colors-on-surface-muted);
+}
+.rail-links .project-folder-mark {
+	display: contents;
+	margin-inline: 0;
+	opacity: 1;
+}
+[data-sidebar]
+	:is(
+		.rail-links,
+		.thread-new,
+		.footer-navigation,
+		.rail-shortcuts,
+		.shell-rail-toggle
+	)
+	.ui-icon {
+	color: var(--icon-ink);
+	opacity: 1;
+	width: 18px;
+	height: 18px;
+}
+[data-sidebar]
+	:is(
+		.lucide-folder-open,
+		.lucide-archive rect,
+		.lucide-search circle,
+		.lucide-shield-check,
+		.lucide-settings,
+		.lucide-folder-plus,
+		.lucide-panel-left-open rect,
+		.lucide-panel-left-close rect
+	) {
+	fill: currentColor;
+	fill-opacity: 0.14;
+}
+.workspace-list .projects-heading {
+	margin: 0 0 5px;
+	padding: 0 5px 0 11px;
+	gap: 3px;
+	min-height: 34px;
+}
+.workspace-list .projects-heading h2,
+.workspace-list .threads-heading h2 {
+	font-size: 14px;
+	letter-spacing: 0;
+	text-transform: none;
+	font-weight: 400;
+}
+.workspace-list .threads-heading h2,
+.workspace-list .threads-count {
+	font-size: 12px;
+}
+.workspace-list .threads-heading {
+	padding-inline: 11px;
+	margin: 0 0 4px;
+}
+.workspace-list .standalone-section:has(.standalone-threads:empty),
+.workspace-list .standalone-section:has(.thread-rail:empty) {
+	display: none;
+}
+.workspace-list .project-navigation-row .project-folder-mark {
+	color: var(--colors-primary);
+}
+.workspace-list .project-navigation-row :is(.project-switch, .project-other) {
+	gap: 8px;
+	padding-left: 8px;
+	height: 36px;
+	font-size: 14px;
+}
+.workspace-list :is(.thread-row, .project-navigation-row) {
+	border-radius: 10px;
+}
+.workspace-list .thread-open {
+	min-height: 36px;
+}
+
+.workspace-list .thread-title {
+	font-size: 14px;
+}
+.workspace-list .thread-age {
+	font-size: 12px;
+}
+[data-sidebar] .shell-sidebar-footer {
+	border: 0;
+}
+[data-sidebar] .footer-navigation {
+	order: -1;
+	border-bottom: 1px solid var(--rail-line);
+	padding: 0 4px 7px;
+	margin: 0 4px 7px;
+}
+[data-sidebar] .footer-icon-button {
+	font-size: 14px;
+	gap: 9px;
+	color: var(--colors-on-surface);
+}
+[data-sidebar] .footer-profile-avatar {
+	width: 31px;
+	height: 31px;
+	border-radius: 8px;
+}
+.footer-profile > .ui-icon {
+	margin-left: auto;
+	color: var(--colors-on-surface-muted);
+}
+.footer-profile {
+	anchor-name: --profile;
+}
+.profile-popover {
+	position: fixed;
+	position-anchor: --profile;
+	left: anchor(left);
+	bottom: calc(anchor(top) + 6px);
+	top: auto;
+	right: auto;
+	margin: 0;
+	width: 230px;
+	max-height: 80vh;
+	padding: 7px;
+	border-radius: 14px;
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+	border: 1px solid var(--panel-border);
+	box-shadow: 0 10px 32px #0003;
+	font-size: 14px;
+}
+.profile-popover strong {
+	display: block;
+	padding: 10px;
+	overflow-wrap: anywhere;
+	border-bottom: 1px solid var(--panel-border);
+	margin-bottom: 4px;
+}
+.profile-popover button {
+	width: 100%;
+	height: 36px;
+	padding-inline: 10px;
+}
+.app-shell[data-sidebar="compact"] .shell-project-rail {
+	padding: 12px 8px;
+	align-items: center;
+}
+[data-sidebar="compact"]
+	:is(
+		.shell-brand .official-logo,
+		.shell-brand-title,
+		.workspace-list,
+		.thread-new span,
+		.rail-links button > span:not(.project-folder-mark),
+		.footer-icon-button span,
+		.footer-profile-copy,
+		.footer-profile > .ui-icon,
+		[data-shell-slot="thread-rail"] > :not(.project-navigation)
+	) {
+	display: none;
+}
+[data-sidebar="compact"] .shell-brand {
+	padding: 0;
+	min-height: 38px;
+}
+[data-sidebar="compact"] .rail-shortcuts {
+	display: grid;
+	padding-top: 10px;
+	border-top: 1px solid var(--rail-line);
+	gap: 6px;
+}
+[data-sidebar="compact"] .rail-links {
+	display: grid;
+	gap: 6px;
+	margin: 8px 0 12px;
+}
+[data-sidebar="compact"]
+	.shell-project-rail
+	:is(
+		.rail-links button,
+		.rail-shortcuts button,
+		.thread-new,
+		.footer-icon-button,
+		.footer-profile
+	) {
+	justify-content: center;
+	margin: 0;
+	width: 38px;
+	height: 38px;
+	min-height: 38px;
+	padding: 0;
+	border-radius: 10px;
+}
+[data-sidebar="compact"] .shell-project-rail .ui-icon {
+	width: 18px;
+	height: 18px;
+}
+[data-sidebar="compact"] .footer-navigation {
+	flex-direction: column;
+	margin: 0;
+	border: none;
+	padding: 0;
+}
+[data-sidebar="compact"] .shell-sidebar-footer {
+	width: 100%;
+}
+[data-sidebar="compact"] .footer-alert {
+	font-size: 11px;
+	overflow-wrap: anywhere;
+}
+[data-sidebar="compact"] [data-shell-slot="thread-rail"] {
+	width: 100%;
+	scrollbar-width: none;
+}
+[data-sidebar] [data-shell-slot="thread-rail"] {
+	min-height: 100px;
+}
+.app-shell[data-sidebar="drawer"] {
+	grid-template-columns: minmax(0, 1fr);
+}
+[data-sidebar="drawer"] > .shell-main-area {
+	margin: 0;
+}
+.sidebar-drawer {
+	position: fixed;
+	inset: 0 auto 0 0;
+	width: var(--shell-rail-width);
+	height: 100dvh;
+	max-height: none;
+	padding: 0;
+	border: none;
+	background: none;
+	margin: 0;
+	overflow: hidden;
+	display: flex;
+}
+.sidebar-drawer::backdrop {
+	background: #0006;
+	backdrop-filter: blur(3px);
+}
+.app-shell .sidebar-drawer .shell-project-rail {
+	width: 100%;
+	box-shadow: var(--glass-rim), var(--rail-depth);
+}
+.app-shell[data-sidebar] .shell-title-bar {
+	border: none;
+	--header-inset: 28px;
+}
+.app-shell:is([data-sidebar="hidden"], [data-sidebar="drawer"]) {
+	--header-offset: var(--toggle-end);
+}
+.app-shell[data-sidebar="compact"] {
+	--header-offset: max(
+		0px,
+		var(--window-left) -
+		var(--shell-rail-width) -
+		var(--shell-pane-gutter)
+	);
+}
+/* Electron treats the title bar's padding as draggable, even behind the toggle. */
+.app-shell[data-sidebar]:not([data-sidebar="expanded"]) .shell-title-bar {
+	margin-inline-start: var(--header-offset);
+	padding-inline-start: 20px;
+}
+.app-shell[data-sidebar]:not([data-sidebar="expanded"])
+	.shell-workbench[data-expanded="true"] {
+	--panel-left: calc(var(--header-offset) + 20px);
+}
+[data-sidebar] .shell-identity {
+	gap: 8px;
+}
+[data-sidebar] .shell-identity h2 {
+	font-weight: 500;
+	font-size: 16px;
+}
+[data-sidebar]
+	:is(
+		.shell-identity h2,
+		.shell-breadcrumb,
+		.shell-mode span,
+		.footer-profile-name
+	)::first-letter {
+	text-transform: uppercase;
+}
+[data-sidebar] :is(.shell-breadcrumb, .shell-mode) {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	white-space: nowrap;
+	margin-left: 6px;
+	font-size: 13px;
+}
+.shell-mode {
+	flex: none;
+}
+.conversation-views {
+	grid-area: views;
+	display: flex;
+	gap: 28px;
+	padding-left: 28px;
+	border-bottom: 1px solid var(--rail-line);
+}
+.conversation-views button {
+	padding: 0 0 10px;
+	border-radius: 0;
+	border-bottom: 2px solid transparent;
+	color: var(--colors-on-surface-muted);
+	font-size: 14px;
+	margin-bottom: -1px;
+}
+.conversation-views button:hover {
+	color: var(--colors-on-surface);
+}
+.conversation-views button[aria-pressed="true"] {
+	color: var(--colors-primary);
+	border-color: currentColor;
+}
+.shell-main-area[data-split="true"] .shell-mode {
+	display: none;
+}
+@media (max-width: 900px) {
+	.shell-mode {
+		display: none;
+	}
+}
+/* Keep the turn summary above the composer even while reading earlier messages. */
+.workspace-activity {
+	width: min(100%, 700px);
+	margin-inline: auto;
+}
+.workspace-activity:empty {
+	display: none;
+}
+.workspace-activity .turn-activity {
+	position: static;
+	border-top: 1px solid var(--row-divider);
+	padding: 12px 0 8px;
+}
+.workspace-activity .turn-activity-line strong {
+	margin-right: auto;
+	color: var(--colors-primary);
+}
+.turn-plan {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 40px;
+	margin-top: 12px;
+	padding: 0 14px;
+	border-radius: 12px;
+	background: var(--chat-fill, var(--colors-surface-elevated));
+	font-size: 13px;
+}
+.turn-plan span:first-of-type {
+	flex: 1;
+	color: var(--colors-on-surface);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.turn-plan progress {
+	width: 40%;
+	height: 5px;
+	appearance: none;
+	border: none;
+	border-radius: 4px;
+	overflow: hidden;
+}
+.turn-plan progress::-webkit-progress-bar {
+	background: var(--colors-stroke);
+}
+.turn-plan progress::-webkit-progress-value {
+	background: var(--colors-primary);
+	border-radius: 4px;
+}
+.shell-chat-column .gate-transcript > .gate-message-user {
+	border-radius: 22px;
+	background: var(--chat-fill);
+	padding: 10px 18px;
+}
+[data-sidebar] .gate-composer.composer {
+	border: 1px solid var(--composer-line);
+	background: var(--colors-surface-elevated);
+	box-shadow: var(--glass-rim), var(--composer-shadow);
+	border-radius: 24px;
+	padding: 14px 12px 11px;
+}
+.shell-chat-column .composer textarea {
+	min-height: 49px;
+}
+[data-sidebar] .composer .composer-mode .dropdown-trigger {
+	color: var(--colors-on-surface-muted);
+	text-transform: capitalize;
+	padding-left: 5px;
+}
+[data-sidebar] .composer .composer-input-actions > .ui-button:first-child {
+	border-radius: 50%;
+	background: var(--glass-button);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+	margin-right: 5px;
+	width: 32px;
+	height: 32px;
+	min-height: 32px;
+	padding: 0;
+	justify-content: center;
+}
+[data-sidebar] .composer .composer-cancel {
+	background: var(--colors-primary);
+	color: var(--colors-surface);
+	border-radius: 50%;
+}
+[data-sidebar]
+	.composer
+	:is(.lucide-shield-check, .lucide-model-stack, .lucide-plus) {
+	color: var(--icon-ink);
+}
+[data-sidebar] .composer .composer-send:disabled[data-state="ready"] {
+	background: color-mix(
+		in srgb,
+		var(--icon-ink) 12%,
+		var(--colors-surface-elevated)
+	);
+}
+:root[data-theme="light"]
+	[data-sidebar]
+	.composer
+	.dictation-button:not(:hover, [data-listening="true"]) {
+	background: transparent;
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+	[data-sidebar] .gate-composer.composer {
+		background: var(--composer-fill);
+	}
+	[data-sidebar] .profile-popover {
+		background: color-mix(in srgb, var(--rail-surface) 84%, transparent);
+		border-color: transparent;
+		box-shadow: var(--glass-rim), var(--menu-depth);
+	}
+	/* A filter on the form traps the fixed picker lists in its overflow. */
+	[data-sidebar] .profile-popover,
+	[data-sidebar] .thread-new {
+		backdrop-filter: blur(18px) saturate(140%);
+	}
+}
+/* Fit the complete pixel mark between the draft and the provider hint. */
+[data-sidebar] .arrival-backdrop {
+	position: relative;
+	flex: 1 1 0;
+	min-height: 0;
+	align-self: flex-end;
+	margin-right: calc(-1 * var(--spacing-stream-padding));
+	width: min(100% + var(--spacing-stream-padding), 940px);
+	opacity: 0.36;
+	mask-image: radial-gradient(
+		ellipse 66% 80% at 94% 56%,
+		black 15%,
+		#000d 65%,
+		transparent
+	);
+}
+:root[data-theme="light"] [data-sidebar] .arrival-backdrop {
+	opacity: 0.5;
+}
+:root[data-theme="light"] [data-sidebar] .arrival-halftone {
+	filter: hue-rotate(-16deg);
+}
+[data-sidebar] .arrival-backdrop .halftone-cross {
+	display: none;
+}
+[data-sidebar] .arrival-logo {
+	width: 52px;
+	height: 52px;
+	padding: 3px;
+	border-radius: 14px;
+	box-shadow:
+		0 0 0 1px #517ec624,
+		0 4px 16px #2758bd12;
+}
+[data-sidebar] .arrival-heading h2 {
+	font-size: 25px;
+	letter-spacing: -0.8px;
+}
+[data-sidebar] .arrival-heading {
+	gap: 16px;
+	padding-top: 12px;
+}
+[data-sidebar] .shell-composer:has(> .arrival-heading) {
+	max-width: 672px;
+}
+@media (max-height: 600px) {
+	[data-sidebar] .arrival-heading {
+		gap: 8px;
+	}
+	[data-sidebar] .arrival-logo {
+		width: 32px;
+		height: 32px;
+	}
+	[data-sidebar] .arrival-heading h2 {
+		font-size: 20px;
+	}
+	[data-sidebar] .shell-brand {
+		min-height: 34px;
+	}
+	[data-sidebar] .footer-navigation {
+		padding-bottom: 0;
+		margin-bottom: 0;
+	}
+	.workspace-activity .turn-activity {
+		padding: 4px 0;
+	}
+	.workspace-activity .turn-plan {
+		height: 28px;
+		margin-top: 4px;
+	}
+}
+.app-shell[data-sidebar] .shell-project-rail {
+	--colors-on-surface-muted: color-mix(
+		in srgb,
+		var(--colors-on-surface) 78%,
+		var(--colors-surface)
+	);
+}
+.workspace-list .thread-open:has([data-run-state="running"])::before {
+	content: "";
+	flex: none;
+	width: 9px;
+	height: 9px;
+	border: 1.5px solid var(--control-border);
+	border-top-color: var(--colors-primary);
+	border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.workspace-list .thread-open:has([data-run-state="running"])::before {
+		animation: rail-busy 1s linear infinite;
+	}
+}
+@keyframes rail-busy {
+	to {
+		transform: rotate(1turn);
+	}
+}
+.composer-thread-meta {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 7px 14px 0;
+	line-height: 18px;
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+}
+.composer-thread-meta span {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.composer-thread-meta .ui-icon {
+	display: inline-block;
+	vertical-align: middle;
+	margin-right: 6px;
+}
+[data-sidebar] .shell-composer:has(.composer-thread-meta) {
+	max-width: 734px;
+	padding-bottom: 10px;
+}
+@media (max-height: 600px) {
+	.composer-thread-meta {
+		display: none;
+	}
+}
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+	.shell-chat-column .gate-transcript > .gate-message-user {
+		margin-bottom: 30px;
+	}
+	.shell-chat-column
+		.gate-message-user
+		> :is(.stream-author, .stream-message-actions) {
+		top: calc(100% + 5px);
+		bottom: auto;
+		opacity: 1;
+		height: 26px;
+		align-items: center;
+	}
+}
+
+[data-sidebar] .composer .dropdown-list,
+[data-sidebar] .composer-scope-select .dropdown-list,
+[data-sidebar] .thread-details-dialog {
+	border-color: transparent;
+	border-radius: 14px;
+	box-shadow: var(--glass-rim), var(--menu-depth);
+}
+[data-sidebar] .composer :is(.dropdown-option, .attachment-menu .ui-button) {
+	border-radius: 10px;
+}
+[data-sidebar]
+	.composer-input-actions
+	> .ui-button[popovertarget]:is(:hover, :focus-visible):enabled,
+[data-sidebar] .workbench-trigger[aria-expanded="true"] {
+	background: var(--colors-primary-soft);
+	color: var(--colors-primary);
+}
+[data-sidebar] .shell-header-actions > .workbench-trigger {
+	width: 34px;
+	height: 30px;
+	border-radius: 10px;
+	color: var(--icon-ink);
+	background: var(--colors-primary-soft);
+}
+[data-sidebar] .workbench-trigger:hover:enabled,
+[data-sidebar] .workbench-trigger[aria-expanded="true"] {
+	background: var(--glass-hover);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+}
+[data-sidebar] .shell-main-area[data-split="true"] .shell-workbench {
+	border-inline-start-color: transparent;
+	box-shadow:
+		-3px 0 16px #00000010,
+		-1px 0 3px #00000008;
+}

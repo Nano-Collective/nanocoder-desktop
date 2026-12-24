@@ -14,6 +14,7 @@ export interface RetentionWarnings {
 	maxSessions: number;
 	// False while the limits are Nanocoder's defaults, not what it reported.
 	reported: boolean;
+	total: number;
 	threads: RetentionWarning[];
 }
 

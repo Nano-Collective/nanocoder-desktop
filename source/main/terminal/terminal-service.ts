@@ -104,14 +104,15 @@ export class TerminalService {
 			};
 			this.publish();
 			try {
+				const {cols, rows} = this.state;
 				const host = await this.options.createHost(
 					{
 						root: project.canonicalRoot,
 						roots,
 						shell,
 						env: terminalEnvironment(this.options.env ?? process.env),
-						cols: this.state.cols,
-						rows: this.state.rows,
+						cols,
+						rows,
 					},
 					{
 						data: data => {
@@ -141,6 +142,8 @@ export class TerminalService {
 					throw this.changed();
 				}
 				this.host = host;
+				if (cols !== this.state.cols || rows !== this.state.rows)
+					host.resize(this.state.cols, this.state.rows);
 				this.state.status = 'running';
 				this.publish();
 				return this.get(request);
@@ -247,6 +250,8 @@ export class TerminalService {
 			throw this.changed();
 		const project = this.options.project(id);
 		if (!project) throw new IpcFailure('NOT_FOUND', 'Project not found');
+		if (trusted && project.scope !== 'project')
+			throw new IpcFailure('DENIED', 'Standalone threads have no terminal');
 		if (trusted && (!project.trusted || project.availability !== 'available'))
 			throw new IpcFailure(
 				'DENIED',

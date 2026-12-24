@@ -1,5 +1,7 @@
 import {rmSync} from 'node:fs';
 import {expect} from '@playwright/test';
+import type {DesktopApi} from '@/shared/desktop-api';
+import {openProjectFolderButton} from '../open-folder';
 import {
 	type Capture,
 	type CaptureState,
@@ -68,21 +70,25 @@ export const states: CaptureState[] = [
 		stem: 'welcome-main',
 		manifestId: 'welcome-main',
 		fixture: 'fake mode untrusted for both folders, no edits',
-		how: 'picked atlas-notes then tide (recents list newest first) with the folder picker and answered Cancel on the native trust prompt each time (a trusted open restores the project and its thread after restart, so the welcome screen would not show), then restarted on the same profile; the welcome screen lists both as recent projects with no project selected',
+		how: 'picked atlas-notes then tide (recents list newest first) with the folder picker and answered Cancel on the native trust prompt each time, cleared activeProjectId so standalone does not reopen, then restarted on the same profile; the welcome screen lists both as recent projects with no project selected',
 		async reach(capture) {
 			await capture.nativeAnswer(1);
 			const recents = () =>
 				capture.page.getByRole('region', {name: 'recent folders on welcome'});
+			const sidebar = capture.page.getByRole('region', {name: 'projects'});
 			for (const name of ['atlas-notes', 'tide']) {
 				await capture.openProject(capture.project(name, 'untrusted'));
-				await expect(recents()).toContainText(name);
-				await expect(
-					capture.page.getByRole('button', {
-						name: 'open a project folder',
-						exact: true,
-					}),
-				).toBeEnabled();
+				await expect(sidebar).toContainText(name);
+				await expect(openProjectFolderButton(capture.page)).toBeEnabled();
 			}
+			await capture.page.evaluate(async () => {
+				const result = await (
+					window as unknown as {desktop: DesktopApi}
+				).desktop.updateUiState({
+					patch: {activeProjectId: null},
+				});
+				if (!result.ok) throw new Error(result.error.message);
+			});
 			await capture.restart();
 			await expect(
 				capture.page.getByRole('region', {name: 'get started'}),
@@ -92,6 +98,12 @@ export const states: CaptureState[] = [
 			await expect(capture.page.locator('.project-switch-name')).toContainText(
 				'Choose a project',
 			);
+			await expect(capture.page.locator('.project-other')).toHaveCount(0);
+			const sidebarRecents = capture.page.getByRole('region', {
+				name: 'recent folders in sidebar',
+			});
+			await expect(sidebarRecents).toContainText('atlas-notes');
+			await expect(sidebarRecents).toContainText('tide');
 		},
 	},
 	{

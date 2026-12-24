@@ -24,6 +24,7 @@ export interface PaletteAction {
 export interface PaletteThread extends PaletteAction {
 	archived: boolean;
 	current: boolean;
+	projectName?: string;
 }
 
 type PaletteResult =
@@ -47,6 +48,7 @@ export const workspaceDialogLabels = {
 	projects: 'your projects',
 	usage: 'usage and stats',
 	runtime: 'settings',
+	profile: 'settings',
 	capabilities: 'capabilities, with reasons',
 	diagnostics: 'review captured diagnostics',
 	settings: 'settings',
@@ -138,8 +140,11 @@ export function filterPalette(
 		];
 	const fold = (value: string) =>
 		value.toLocaleLowerCase().replaceAll('ς', 'σ');
-	const text = fold(query.trim());
-	const matches = threads.filter(thread => fold(thread.label).includes(text));
+	const words = fold(query.trim()).split(/\s+/);
+	const matches = threads.filter(thread => {
+		const label = fold(thread.label);
+		return words.every(word => label.includes(word));
+	});
 	const groups: PaletteGroup[] = [
 		{
 			id: 'active-threads',
@@ -420,6 +425,15 @@ export function notifyImported(
 	};
 }
 
+// Settings and its runtime and profile entries are one dialog.
+export function showsSettings(
+	request: OverlayRequest | null | undefined,
+): request is 'settings' | 'runtime' | 'profile' {
+	return (
+		request === 'settings' || request === 'runtime' || request === 'profile'
+	);
+}
+
 export interface OverlayHooks {
 	canClose(request: OverlayRequest): boolean;
 	hide(): void;
@@ -427,23 +441,34 @@ export interface OverlayHooks {
 }
 
 // The open and close rules behind the overlay provider. A refused open or close keeps the current dialog.
+// A dialog opened over the current one goes back to it when it closes.
 export function overlayRules(hooks: OverlayHooks) {
 	let current: OverlayRequest | null = null;
+	let returnTo: OverlayRequest | null = null;
 	const closeNow = () => {
 		const request = current;
 		if (request === null) return;
-		hooks.hide();
-		current = null;
+		if (returnTo === null) {
+			hooks.hide();
+			current = null;
+		} else {
+			current = returnTo;
+			returnTo = null;
+		}
 		hooks.onClosed(request);
 	};
 	return {
 		current: () => current,
-		open(request: OverlayRequest): boolean {
+		returnTo: () => returnTo,
+		// An open made over `over` is refused once that is no longer the open dialog, so a late open never lands on what the user did next.
+		open(request: OverlayRequest, over?: OverlayRequest | null): boolean {
 			const replaced = current;
+			if (over !== undefined && over !== replaced) return false;
 			if (replaced !== null && replaced !== request) {
 				if (!hooks.canClose(replaced)) return false;
 				hooks.onClosed(replaced);
 			}
+			if (replaced !== request) returnTo = over ?? null;
 			current = request;
 			return true;
 		},

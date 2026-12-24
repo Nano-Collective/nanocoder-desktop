@@ -3,12 +3,16 @@
 How each part of the plan is tested, the measurable targets results are judged against, and the cross-platform CI that runs them.
 
 - Status: Draft
-- Last updated: 2026-12-02
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
+
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
 
 ## Conventions
 
-Decided ([Stack suggestions][stack]): AVA loaded through `tsx`, `.spec.ts` files beside the source they test, `serial: true` and `workerThreads: false`, c8 coverage with an 80% line floor and fail-on-drop, and `pnpm test:all` as the single gate.
+Decided ([Stack suggestions][stack]): AVA loaded through `tsx`, `.spec.ts` files beside the source they test, `workerThreads: false`, c8 coverage with an 80% line floor, and `pnpm test:all` as the single gate. Test files run in parallel, which replaced the suggested `serial: true` when the serial run passed four minutes; a test that changes `process.env` or another global uses `test.serial`. The ACP suite stays serial.
+
+During pre-v0.1 development the suite is kept small so that checks stay fast. On 2026-12-22 it was cut to about a third of its lines. The tests kept are those for security, trust, permissions and data loss, then those that cover the most code and requirements for their size. Other documents here record past milestones and may name a test file that was removed then; it is in the history at commit `566c698`.
 
 ## Test layers
 
@@ -16,8 +20,8 @@ Decided ([Stack suggestions][stack]): AVA loaded through `tsx`, `.spec.ts` files
 |---|---|---|---|
 | Unit | Pure logic: parsers, policies, state machine, canonicalisation | AVA in Node, all three platforms | Every pull request |
 | Main-process integration | Services against real files, real Git and a real SQLite file in a temporary directory | AVA, all three platforms | Every pull request |
-| ACP integration | The ACP client against a real `nanocoder --acp` with a scripted provider | AVA, all three platforms | Every pull request |
-| End to end | The built app driven through its UI | Playwright, against a test build with the `nodeCliInspect` fuse on, all three platforms | Every pull request to `main` once Milestone 1 starts |
+| ACP integration | The ACP client against a real `nanocoder --acp` with a scripted provider | AVA, all three platforms | Every pull request; Linux again after the merge |
+| End to end | The built app driven through its UI | Playwright, against a test build with the `nodeCliInspect` fuse on, all three platforms | Every pull request |
 | Shipped-build smoke | The shipped build starts, opens a project and exits, without an inspector; its fuses are set as `SEC-19` says | Script per platform | Every release candidate |
 | Packaged runtime | On a machine without Node installed the packaged app runs a turn; the sidecar's fuses are off; an inherited `NODE_OPTIONS` runs no extra script | Script per platform | Every release candidate |
 | Packaged | Installers on clean machines, real provider | Manual, then automated with a CI secret | Every release |
@@ -67,13 +71,13 @@ They live outside `ava.files` (their own pattern and script), so `pnpm test:ava`
 
 ## Technical gate test
 
-The scripted version of the gate in [`roadmap.md`](roadmap.md#technical-gate), run in CI on all three platforms, plus the manual provider-backed run.
+The scripted version of the gate in [`roadmap.md`](roadmap.md#technical-gate), run in CI on Linux, plus the manual provider-backed run.
 
 ## Interactive QA launcher
 
 Run `pnpm build`, then `pnpm qa:launch`. The test-only launcher at `e2e/qa/launch.ts` uses the built app, a copied fake Nanocoder fixture, a separate profile and project under git-ignored `.qa/`, and Playwright-only native dialog stubs. It uses the built renderer even when a development-server environment variable is inherited.
 
-All end-to-end tests and the QA launcher use `e2e/qa/electron.ts`. By default it adds `--force-device-scale-factor=1`, because the suite compares computed styles with whole CSS pixels and so needs a display scale of 1, and `--nanocoder-e2e-hidden`: development main keeps `show: false`, suppresses native restore/show/focus on startup, activation and second-instance requests, and uses a prohibited macOS activation policy with the Dock hidden before readiness. Startup error dialogs also stay hidden. Packaged apps ignore the switch, and normal unflagged launches retain their native presentation policy. No renderer capability, IPC, CSP or sandbox setting changes.
+All end-to-end tests and the QA launcher use `e2e/qa/electron.ts`. By default it adds `--force-device-scale-factor=1`, because the suite compares computed styles with whole CSS pixels and so needs a display scale of 1, and `--nanocoder-e2e-hidden`: development main keeps `show: false`, suppresses native restore/show/focus on startup, activation and second-instance requests, and uses a prohibited macOS activation policy with the Dock hidden before readiness. Startup error dialogs also stay hidden. Packaged apps ignore the switch, and normal unflagged launches retain their native presentation policy. No renderer capability, IPC, CSP or sandbox setting changes. It also adds `--nanocoder-e2e-onboarded`, which development main uses to mark first-run onboarding as done before the window opens, so tests start on the workspace. `e2e/onboarding.e2e.ts` launches with `{firstRun: true}` instead, and `NANOCODER_QA_FIRST_RUN=1 pnpm qa:launch` does the same for a QA profile that has not finished onboarding. Packaged apps ignore this switch too.
 
 Hidden renderers still paint, but Chromium throttles undrawn frames to one per second after three outstanding frames. For hidden development Linux/Windows runs only, `e2e/qa/hidden-frame-sink.ts` starts a 1×1 CDP screencast so real compositor frames are consumed (`PERF-03`, `PERF-04`). Frames are immediately acknowledged and discarded in memory, never read, logged, written or attached to artifacts; capture stops before app close. macOS needs no frame sink and retains its existing path. Packaged and unswitched runs never start a sink. The product main process and its default scheduling remain unchanged. Tests check actual frame cadence, native visibility, scope guards and frame disposal.
 
@@ -135,7 +139,7 @@ Suggestion (not discussed): starting budgets, to be confirmed after the first me
 | PERF-09 | Idle memory with one project open and no browser page is recorded every release; a rise of more than 20% blocks the release until explained. | OS process metrics. |
 | PERF-10 | Installer size per platform is recorded every release, as the whitepaper asks ("measured, not defended"). | Release artefact sizes. |
 
-Review virtualisation has a built-app benchmark in `e2e/review-performance.e2e.ts`. It uses 2,505 replaced lines, or 5,015 parsed rows before the existing 5,000-row addressability cap. Parsing still reads all rows of the bounded 1 MiB diff. On Instabox Linux x64 with 4 vCPUs and 8 GiB RAM, the historical baseline medians were 527.1 ms for first render and 347.9 ms for keyboard scrolling to the capped last row, mounting 5,001 rows. The retained virtualised five-run artefact has medians of 142.5 ms and 35.3 ms, mounting 24 rows; the earlier 74.4/15.7 ms warm run was a separate measurement. See [`files-and-review.md`](files-and-review.md#measurements) for immutable artefact links and limits. Run it with `xvfb-run -a pnpm exec playwright test e2e/review-performance.e2e.ts --repeat-each=5 --workers=1` on headless Linux.
+Review virtualisation had a built-app benchmark in `e2e/review-performance.e2e.ts`, removed on 2026-12-22 because timing tests were flaky on shared runners; restore it from commit `566c698` to measure again. It used 2,505 replaced lines, or 5,015 parsed rows before the existing 5,000-row addressability cap. Parsing still reads all rows of the bounded 1 MiB diff. On Instabox Linux x64 with 4 vCPUs and 8 GiB RAM, the historical baseline medians were 527.1 ms for first render and 347.9 ms for keyboard scrolling to the capped last row, mounting 5,001 rows. The retained virtualised five-run artefact has medians of 142.5 ms and 35.3 ms, mounting 24 rows; the earlier 74.4/15.7 ms warm run was a separate measurement. See [`files-and-review.md`](files-and-review.md#measurements) for immutable artefact links and limits. Run it with `xvfb-run -a pnpm exec playwright test e2e/review-performance.e2e.ts --repeat-each=5 --workers=1` on headless Linux.
 
 ## Accessibility targets
 
@@ -154,18 +158,22 @@ Behaviour only. Visual design: see [`DESIGN.md`](../DESIGN.md). The criteria nam
 
 ## Cross-platform CI
 
-Decided in [#10](https://github.com/Nano-Collective/nanocoder-desktop/issues/10) ([picks](https://github.com/Nano-Collective/nanocoder-desktop/issues/10#issuecomment-6412197487), [review](https://github.com/Nano-Collective/nanocoder-desktop/issues/10#issuecomment-6415011518)). The shared `pr-checks` workflow runs on Linux only, with one Node version ([source][shared-prchecks]), so these jobs live in our caller, as Nanocoder's Windows jobs do ([source][nc-prchecks]):
+Decided in [#10](https://github.com/Nano-Collective/nanocoder-desktop/issues/10) ([picks](https://github.com/Nano-Collective/nanocoder-desktop/issues/10#issuecomment-6412197487), [review](https://github.com/Nano-Collective/nanocoder-desktop/issues/10#issuecomment-6415011518)). The shared `pr-checks` workflow runs on Linux only, with one Node version ([source][shared-prchecks]), so these jobs live in our caller, as Nanocoder's Windows jobs do ([source][nc-prchecks]).
 
-| Job | Platforms | Runs on | Contents |
+Proposed for the NC core team on 2026-12-22: run unit, bundled ACP and end-to-end tests on Linux, macOS and Windows before merging. The target is under seven minutes per pull request job, including setup but not time waiting for a runner. A push to `main` runs the two Linux ACP checks and builds the macOS and Windows installers. For packaging changes, start Desktop Checks by hand on the branch to catch installer failures before merging.
+
+| Job | On a pull request | After the merge | Contents |
 |---|---|---|---|
-| Unit and main-process tests | `macos-latest`, `windows-latest`, each on Node 22 and 24 | Every pull request | The AVA suite, including the `node:sqlite` store specs on Node 24 |
-| ACP integration | All three | Every pull request | Its own test pattern and script, outside `ava.files`, so the shared unit job never needs Nanocoder. Runs against a pinned Nanocoder `main` build, built in CI and cached, until the next Nanocoder release |
-| Package smoke | Linux under Xvfb, `macos-latest` (arm64), `macos-15-intel` (x64), `windows-latest` | Pushes to `main`, and pull requests that touch packaging config | Build an unsigned installer, launch it, check it exits cleanly. Filtered by a job-level condition, never a workflow `paths:` filter, which would leave a required check pending |
-| End to end | All three, Linux under Xvfb | Every pull request to `main`, and every push to it. Switched on in the technical gate, ahead of Milestone 1, because the IPC and UI glue is covered only by these tests | Playwright against a test build with the `nodeCliInspect` fuse on |
+| Unit and main-process tests | Linux in the shared job, with coverage; `macos-latest`, `windows-latest` | None | The AVA suite on Node 24, the version Electron embeds |
+| ACP conformance, bundled | All three; on macOS inside the unit job, because hosted Macs are scarce | Linux | Its own test pattern and script, outside `ava.files`, so the shared unit job never needs Nanocoder. Runs against the Nanocoder the installers ship |
+| ACP integration | None | Linux | The same tests against a pinned Nanocoder `main` build, built in CI and cached, as an early warning |
+| Package smoke | Linux under Xvfb, when the change touches the main process, preload or packaging | `macos-latest` (arm64), `windows-latest` | Build an unsigned installer, launch it, check it exits cleanly. No macOS x64: the hosted Intel runner has no macOS 26 SDK, which `native/Dictation.swift` needs. Filtered by a job-level condition, never a workflow `paths:` filter, which would leave a required check pending |
+| End to end | All three, two files at once; Linux under Xvfb, macOS and Windows in two halves | None | Playwright against a test build with the `nodeCliInspect` fuse on. Windows uses the binary `node-pty` ships instead of compiling it |
 
 - **Required checks.** Only the six NC checks are required, as in Nanocoder. The local jobs start advisory; the unit jobs can become required once stable, which is the NC core team's call.
+- **By hand.** Desktop Checks runs unit, bundled ACP, end-to-end and package smoke tests on all three platforms. Notices and ACP against pinned Nanocoder `main` run on Linux. The shared pull request workflow is separate.
+- **No free Mac.** GitHub cancels a macOS job when it finds no machine within 15 minutes. That is not a test failure: use "Re-run failed jobs".
 - **Actions** are pinned by commit SHA.
-- **Nanocoder on macOS.** Nanocoder's own CI never builds on macOS, so the first macOS run of the ACP job shows whether its `main` build works there and whether caching is needed.
 - **To check in phase S.4:** how long each job takes on macOS and Windows, and the flake rate over the first two weeks.
 
 ## Security tests
@@ -183,7 +191,7 @@ Decided in [#10](https://github.com/Nano-Collective/nanocoder-desktop/issues/10)
 
 ### Browser security tests (Milestone 3)
 
-The browser rows above and the agent rules added in phases 3.7 to 3.10, with the tests that cover each. The end-to-end files run on macOS, Windows and Linux in Desktop Checks.
+The browser rows above and the agent rules added in phases 3.7 to 3.10, with the tests that cover each. The end-to-end files run on all three platforms in every pull request.
 
 | Rule | Tests | Requirement |
 |---|---|---|
@@ -200,11 +208,11 @@ The browser rows above and the agent rules added in phases 3.7 to 3.10, with the
 | Pause, take control and stop end the running action and withdraw its question | `browser-service.spec.ts`, `permissions.spec.ts`, `supervisor.spec.ts`, `browser-agent.e2e.ts` | `BRW-14` |
 | Nanocoder's own `browser` tool is off by default, and a session whose echo does not name it is refused | `disabled-tools.spec.ts`, `acp-client.spec.ts`, `nanocoder-browser.acp.ts` (real Nanocoder 1.32.0), `browser-agent.e2e.ts` | `BRW-18`, `DEC-48` |
 
-Known limits, recorded rather than tested away: the plain `<input type="file">` chooser cannot be blocked (Electron has no hook), and two download tests (`BRW-06`) are skipped on Windows because the native save dialog blocks the CI run.
+Known limits: the plain `<input type="file">` chooser cannot be blocked (Electron has no hook). Windows skips the download test (`BRW-06`) because the native save dialog blocks the CI run, and the terminal process-tree test (`TERM-07`) uses a POSIX shell.
 
 ## Coverage policy
 
-80% lines with fail-on-drop for `source/main` and `source/shared`. Electron bootstrap and renderer entry files can be excluded, the way Nanocoder excludes its app entry ([source][nc-c8]). If the project starts below the floor, pin `coverage-threshold` just under current coverage, comment it with the tracking issue, and remove it at 80 ([Project infrastructure][infra]).
+80% lines for `source/main` and `source/shared`. `pr-checks.yml` sets `fail-on-coverage-drop: false`, so only the floor fails a pull request. Electron bootstrap and renderer entry files can be excluded, the way Nanocoder excludes its app entry ([source][nc-c8]). If the project starts below the floor, pin `coverage-threshold` just under current coverage, comment it with the tracking issue, and remove it at 80 ([Project infrastructure][infra]).
 
 ## Flaky tests
 

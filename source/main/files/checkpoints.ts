@@ -30,6 +30,7 @@ export async function resolveCheckpoint(
 		text?: string;
 		size?: number;
 		modified?: number;
+		version?: string;
 	}>,
 ) {
 	const {path, checkpointId} = request;
@@ -48,6 +49,7 @@ export async function resolveCheckpoint(
 		current.kind !== 'text' ||
 		current.text === undefined ||
 		current.modified === undefined ||
+		current.version === undefined ||
 		current.size === undefined
 	)
 		throw new IpcFailure('DENIED', 'Only existing text files can be restored.');
@@ -58,7 +60,11 @@ export async function resolveCheckpoint(
 		before.content.includes('\0')
 	)
 		throw new IpcFailure('DENIED', 'No supported text snapshot is available.');
-	const expected = {size: current.size, modified: current.modified};
+	const expected = {
+		size: current.size,
+		modified: current.modified,
+		version: current.version,
+	};
 	const digest = createHash('sha256')
 		.update(
 			JSON.stringify([

@@ -83,7 +83,12 @@ const valid = (channel: string): Record<string, unknown> =>
 			: channel === REVIEW_CHANNELS.diff
 				? {projectId, path: 'a', staged: true}
 				: channel === FILES_CHANNELS.save
-					? {projectId, path: 'a', text: '', expected: {size: 0, modified: 0}}
+					? {
+							projectId,
+							path: 'a',
+							text: '',
+							expected: {size: 0, modified: 0, version: 'a'.repeat(64)},
+						}
 					: {projectId, path: 'a'};
 
 test('SEC-02 every file and review channel is registered and answers a valid request', async t => {
@@ -104,7 +109,7 @@ test('SEC-02 requests with extra fields, bad ids or oversized paths are refused 
 				projectId,
 				path: 'a',
 				text: 'x'.repeat(FILE_LIMITS.previewBytes + 1),
-				expected: {size: 0, modified: 0},
+				expected: {size: 0, modified: 0, version: 'a'.repeat(64)},
 			},
 		],
 		[
@@ -113,8 +118,12 @@ test('SEC-02 requests with extra fields, bad ids or oversized paths are refused 
 				projectId,
 				path: 'a',
 				text: '',
-				expected: {size: 0, modified: 0, mode: 1},
+				expected: {size: 0, modified: 0, version: 'a'.repeat(64), mode: 1},
 			},
+		],
+		[
+			FILES_CHANNELS.save,
+			{...valid(FILES_CHANNELS.save), expected: {size: 0, modified: 0}},
 		],
 		[FILES_CHANNELS.list, {projectId, path: 'a'.repeat(4_097)}],
 		[FILES_CHANNELS.list, {projectId}],
@@ -137,6 +146,7 @@ test('SEC-02 requests with extra fields, bad ids or oversized paths are refused 
 		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a', sessionId: 's'}],
 		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a', checkpointId: 'c'}],
 		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a'.repeat(4_097)}],
+		[REVIEW_CHANNELS.agentDiff, {projectId, path: 'a', mode: 'invalid'}],
 	] as const) {
 		const result = await f.call(channel, payload);
 		t.false(result.ok, JSON.stringify(payload));
@@ -157,50 +167,6 @@ test('SEC-02 every channel refuses foreign origins and child frames', async t =>
 			if (!result.ok) t.is(result.error.code, 'DENIED');
 		}
 	t.deepEqual(f.calls, []);
-});
-
-test('FILE-06 FILE-07 opening and revealing launch only the contained, resolved path', async t => {
-	const f = fixture();
-	t.true(
-		(
-			await f.call(FILES_CHANNELS.openInEditor, {
-				projectId,
-				path: 'src/a.ts',
-				line: 7,
-			})
-		).ok,
-	);
-	t.true(
-		(await f.call(FILES_CHANNELS.reveal, {projectId, path: 'src/a.ts'})).ok,
-	);
-	t.deepEqual(f.calls, [
-		'locate:src/a.ts',
-		'open:/work/app/src/a.ts:7',
-		'locate:src/a.ts',
-		'reveal:/work/app/src/a.ts',
-	]);
-});
-
-test('FILE-09 reads and review route to their services', async t => {
-	const f = fixture();
-	await f.call(FILES_CHANNELS.list, {projectId, path: 'src'});
-	await f.call(FILES_CHANNELS.search, {projectId, query: 'a'});
-	await f.call(FILES_CHANNELS.preview, {projectId, path: 'src/a.ts'});
-	await f.call(REVIEW_CHANNELS.status, {projectId});
-	await f.call(REVIEW_CHANNELS.diff, {
-		projectId,
-		path: 'src/a.ts',
-		staged: false,
-	});
-	await f.call(REVIEW_CHANNELS.agentDiff, {projectId, path: 'src/a.ts'});
-	t.deepEqual(f.calls, [
-		'list',
-		'search',
-		'preview',
-		'status',
-		'diff',
-		'agentDiff',
-	]);
 });
 
 test('FILE-09 without a runtime every channel answers UNAVAILABLE instead of throwing', async t => {

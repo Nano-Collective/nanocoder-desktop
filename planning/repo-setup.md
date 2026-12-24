@@ -3,7 +3,7 @@
 Everything to create at scaffold time, following the NC playbook, and the launch checklist. The phase S.1 files (`README.md`, `CONTRIBUTING.md`, `LICENSE`, `CODEOWNERS` and the templates) exist; the rest does not yet.
 
 - Status: Draft
-- Last updated: 2026-10-27
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 ## Source
@@ -21,7 +21,7 @@ To create at scaffold time:
   ISSUE_TEMPLATE/    bug_report.md, feature_request.md, config.yml
   pull_request_template.md
   nc-review/rubric.md
-  workflows/         pr-checks.yml, release-prepare.yml, changeset-check.yml, nc-review.yml, release.yml, update-badges.yml
+  workflows/         pr-checks.yml, release-prepare.yml, nc-review.yml, release.yml, update-badges.yml
 .husky/pre-commit
 badges/
 docs/                User-facing docs, published on docs.nanocollective.org
@@ -86,8 +86,8 @@ Add `semgrep` to `ignoreBinaries` in `knip.json`.
 | File | Kind | Notes |
 |---|---|---|
 | `pr-checks.yml` | Caller of `Nano-Collective/.github/.github/workflows/pr-checks.yml@main` | `validate-changesets: true`; `build-output-dir: out` (`electron-vite`'s output); the local jobs decided in #10 (`DEC-37`, [`testing-strategy.md`](testing-strategy.md#cross-platform-ci)). |
-| `release-prepare.yml`, `changeset-check.yml` | Callers of the shared workflows | Unchanged from other projects. |
-| `nc-review.yml` | Copy of [`templates/nc-review.caller.yml`][nc-review-template] | Needs the organisation secret `MINIMAX_API_KEY`. |
+| `release-prepare.yml` | Caller of the shared workflow | Unchanged from other projects. `changeset-check.yml` was removed on 2026-12-22: GitHub has refused to start its `pull_request_target` trigger since early December, so its reminder to add a changeset no longer appeared. `pr-checks.yml` still validates the changesets a pull request contains. |
+| `nc-review.yml` | Copy of [`templates/nc-review.caller.yml`][nc-review-template] | Needs the organisation secret `MINIMAX_API_KEY`. Runs from a comment or by hand; its `pull_request_target` trigger was removed because GitHub has refused to start it since early December. |
 | `release.yml` | Local | Desktop builds are not npm packages. Suggestion (not discussed): compare the `package.json` version with the latest GitHub Release, run the gate, build and upload installers per platform, create the release, notify Discord. Signing depends on `OQ-10`. |
 | `update-badges.yml` | Local | Copy Nanocoder's; `badges/coverage.svg` is the baseline for the coverage drop check. |
 

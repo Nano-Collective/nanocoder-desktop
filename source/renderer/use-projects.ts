@@ -4,6 +4,7 @@ import {
 	restoredProject,
 	subscribeProjectRefresh,
 } from '@/renderer/project-refresh';
+import {sanitiseStandaloneReason} from '@/renderer/recovery-tools';
 import type {ProjectFeedback} from '@/renderer/trust-feedback';
 import type {IpcResult, ProjectChoiceResult, ProjectInfo} from '@/shared/ipc';
 
@@ -27,9 +28,15 @@ export function useProjectIds(key: string) {
 	return {ids, update};
 }
 
-export function useProjects(onOpened?: () => void) {
+export function useProjects(
+	onOpened?: () => void,
+	confirmSwitch?: (projectId: string, relocate?: boolean) => boolean,
+) {
 	const hidden = useProjectIds('hidden-projects');
 	const [projects, setProjects] = useState<ProjectInfo[]>([]);
+	const [standalone, setStandalone] = useState<ProjectInfo | null>(null);
+	const [loaded, setLoaded] = useState(false);
+	const [loadFailed, setLoadFailed] = useState(false);
 	const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<ProjectFeedback | null>(null);
 	const [pending, setPending] = useState(false);
@@ -47,11 +54,17 @@ export function useProjects(onOpened?: () => void) {
 			current: () => mounted.current && sequence === refreshSequence.current,
 			projects: setProjects,
 			activeProject: setActiveProjectId,
-			failed: message => report({status: 'failed', message}),
-			loaded: (list, activeId) => {
+			standalone: setStandalone,
+			failed: message => {
+				if (restorePending.current) setLoadFailed(true);
+				report({status: 'failed', message});
+			},
+			loaded: (list, activeId, standaloneProject) => {
 				if (!restorePending.current) return;
 				restorePending.current = false;
-				const id = restoredProject(list, activeId);
+				setLoaded(true);
+				setLoadFailed(false);
+				const id = restoredProject(list, activeId, standaloneProject);
 				if (id) restore.current(id);
 			},
 		});
@@ -66,25 +79,54 @@ export function useProjects(onOpened?: () => void) {
 		};
 	}, [refresh]);
 
-	const open = async (projectId: string, quiet = false, after?: () => void) => {
+	const open = async (
+		projectId: string,
+		quiet = false,
+		after?: () => void,
+		standaloneRoot?: string | null,
+	) => {
+		if (!quiet && confirmSwitch && !confirmSwitch(projectId, false)) return;
 		const result = await window.desktop.openProject({projectId});
 		if (quiet && !(result.ok && result.value.status === 'opened')) return;
-		if (!result.ok) report({status: 'failed', message: result.error.message});
+		const hiddenRoot =
+			standaloneRoot ??
+			(projectId === standalone?.id ? standalone.canonicalRoot : null);
+		const isStandaloneTarget = hiddenRoot !== null;
+		if (!result.ok)
+			report({
+				status: 'failed',
+				message: sanitiseStandaloneReason(
+					result.error.message,
+					isStandaloneTarget,
+					hiddenRoot,
+				),
+			});
 		else if (result.value.status === 'opened') {
 			if (mounted.current) {
 				if (!quiet) hidden.update(projectId, false);
+				if (result.value.project.scope === 'standalone')
+					setStandalone(result.value.project);
 				setActiveProjectId(result.value.project.id);
 				onOpened?.();
 				after?.();
 			}
-			report({
-				status: 'ready',
-				message: `project ready: ${result.value.project.displayName}`,
-			});
+			if (!(quiet && result.value.project.scope === 'standalone')) {
+				report({
+					status: 'ready',
+					message:
+						result.value.project.scope === 'standalone'
+							? 'standalone threads ready'
+							: `project ready: ${result.value.project.displayName}`,
+				});
+			}
 		} else if (result.value.status === 'untrusted') {
 			report({
 				status: 'untrusted',
-				message: `not opened. ${result.value.message}`,
+				message: `not opened. ${sanitiseStandaloneReason(
+					result.value.message,
+					isStandaloneTarget,
+					hiddenRoot,
+				)}`,
 			});
 		} else report({status: 'cancelled', message: 'project opening cancelled'});
 	};
@@ -92,7 +134,7 @@ export function useProjects(onOpened?: () => void) {
 		if (!result.ok) report({status: 'failed', message: result.error.message});
 		else if (result.value.status === 'selected')
 			await open(result.value.project.id);
-		else report({status: 'cancelled', message: 'no folder selected'});
+		else report({status: 'cancelled', message: 'No folder selected'});
 	};
 	const run = async (work: () => Promise<void>) => {
 		if (waiting.current) return;
@@ -119,6 +161,9 @@ export function useProjects(onOpened?: () => void) {
 		hidden: hidden.ids,
 		hide: (id: string) => hidden.update(id, true),
 		projects,
+		standalone,
+		loaded,
+		loadFailed,
 		activeProjectId,
 		pending,
 		feedback,
@@ -132,7 +177,30 @@ export function useProjects(onOpened?: () => void) {
 		onOpen: (id: string, after?: () => void) => {
 			void run(() => open(id, false, after));
 		},
+		onArriveStandalone: () => {
+			if (!standalone) return;
+			void run(() => open(standalone.id, true));
+		},
+		onStandalone: (after?: (projectId: string) => void) => {
+			void run(async () => {
+				const known = standalone?.id;
+				const result = known
+					? null
+					: await window.desktop.getStandaloneProject({});
+				if (result && !result.ok) {
+					report({status: 'failed', message: result.error.message});
+					return;
+				}
+				const id = known ?? result?.value.id;
+				const root = result?.ok
+					? result.value.canonicalRoot
+					: standalone?.canonicalRoot;
+				if (id) await open(id, false, () => after?.(id), root ?? null);
+			});
+		},
 		onLocate: (id: string) => {
+			if (waiting.current) return;
+			if (confirmSwitch && !confirmSwitch(id, true)) return;
 			void run(async () =>
 				selected(await window.desktop.locateProject({projectId: id})),
 			);

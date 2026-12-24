@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {dayAge, shortRoot} from '@/renderer/recency';
+import type {RuntimeSetup} from '@/renderer/runtime-setup';
 import {Button, Card, Divider, LoadingMark} from '@/renderer/ui';
 import type {IpcResult, NanocoderRuntime, ProjectInfo} from '@/shared/ipc';
 
@@ -10,9 +11,11 @@ export interface WelcomePageProps {
 	busy: boolean;
 	connecting: boolean;
 	runtime: IpcResult<NanocoderRuntime> | null;
+	setup: RuntimeSetup | null;
 	// Where the saved data was moved to when it could not be read.
 	recoveredFrom?: string;
 	onConnect(): void;
+	onStandalone?(): void;
 	onOpen(projectId: string): void;
 	onLocate(projectId: string): void;
 	onRuntime(): void;
@@ -24,8 +27,10 @@ export function WelcomePage({
 	busy,
 	connecting,
 	runtime,
+	setup,
 	recoveredFrom,
 	onConnect,
+	onStandalone,
 	onOpen,
 	onLocate,
 	onRuntime,
@@ -55,11 +60,46 @@ export function WelcomePage({
 					</p>
 				</Card>
 			)}
-			{runtime?.ok && (
-				<Button className="welcome-open" onClick={onConnect} disabled={busy}>
-					{connecting ? <LoadingMark /> : <Icon name="folder" />}
-					{connecting ? 'starting Nanocoder' : 'open a project folder'}
-				</Button>
+			{runtime?.ok ? (
+				onStandalone ? (
+					<div className="welcome-actions">
+						<Button
+							className="welcome-open"
+							onClick={onConnect}
+							disabled={busy}
+						>
+							{connecting ? <LoadingMark /> : <Icon name="folder" />}
+							{connecting ? 'starting Nanocoder' : 'open a project folder'}
+						</Button>
+						<Button
+							className="welcome-standalone"
+							onClick={onStandalone}
+							disabled={busy}
+						>
+							<Icon name="thread" />
+							open standalone threads
+						</Button>
+					</div>
+				) : (
+					<Button className="welcome-open" onClick={onConnect} disabled={busy}>
+						{connecting ? <LoadingMark /> : <Icon name="folder" />}
+						{connecting ? 'starting Nanocoder' : 'open a project folder'}
+					</Button>
+				)
+			) : (
+				setup && (
+					<>
+						<p className="welcome-setup-reason">{setup.reason}</p>
+						<Button
+							className="welcome-open"
+							aria-haspopup="dialog"
+							onClick={onRuntime}
+						>
+							<Icon name="settings" />
+							{setup.label}
+						</Button>
+					</>
+				)
 			)}
 			{projects.length > 0 && (
 				<section

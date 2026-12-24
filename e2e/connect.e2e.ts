@@ -14,7 +14,6 @@ import path from 'node:path';
 import {
 	type ElectronApplication,
 	expect,
-	type Locator,
 	type Page,
 	test,
 } from '@playwright/test';
@@ -22,7 +21,6 @@ import type {DesktopApi} from '@/shared/desktop-api';
 import type {ProjectEvent} from '@/shared/ipc';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
-import {createDraftThread} from './qa/new-thread';
 import {openFolderFromPalette, startFolderFromPalette} from './qa/open-folder';
 import {openRuntimeSettings, runtimePanel} from './qa/runtime-settings';
 import {turnEnded} from './qa/turn-state';
@@ -68,6 +66,9 @@ async function openFolder(
 	);
 	await openFolderFromPalette(page, folder, result);
 }
+
+const notTrusted = () =>
+	page.getByRole('region', {name: 'project trust', exact: true});
 
 const trustPrompts = () =>
 	app.evaluate(
@@ -141,53 +142,12 @@ async function showCapabilities() {
 	await expect(capabilitiesDialog()).toBeVisible();
 }
 
-const minimumReasons: Record<string, string> = {
-	'session resume': 'Nanocoder did not advertise session/resume.',
-	'session close': 'Nanocoder did not advertise session/close.',
-	'session delete': 'Nanocoder did not advertise session/delete.',
-	'session list': 'Nanocoder did not advertise session/list.',
-	'session rename':
-		'Nanocoder did not confirm the renameSession extension with a safe probe.',
-	'tool timeline':
-		'Nanocoder did not confirm the timeline/list extension with a safe probe; tool locations remain available.',
-	'exact agent changes':
-		'Nanocoder did not confirm the timeline/read extension with a safe probe; the review shows every change in a file.',
-	'child run tree':
-		'Nanocoder does not yet offer a verified child-event projection; subagents remain tool cards.',
-};
-
-// The model row copy depends on session state; these are main's exact copies.
-const modelReasonBeforeReconnect =
-	'available after the first message: Nanocoder supplies model options after a session exists';
-const modelReasonAfterReconnect =
-	'model options changed; wait for a prepared session';
-
-// Every row is disabled for the minimum build; the model row copy is dynamic.
-async function expectMinimumReasons(features: Locator) {
-	const rows = features.locator('.capability-row');
-	await expect(rows).toHaveCount(9);
-	for (const row of await rows.all()) {
-		await expect(row.locator('span').first()).toHaveText('○');
-		const label =
-			(await row.locator('.capability-label').textContent())?.trim() ?? '';
-		const reason =
-			(await row.locator('.capability-reason').textContent())?.trim() ?? '';
-		expect(reason).not.toBe('available');
-		if (label === 'model + mode offers') expect(reason).not.toBe('');
-		else expect(reason).toBe(minimumReasons[label]);
-	}
-}
-
-async function reasonsByLabel(
-	features: Locator,
-): Promise<Record<string, string>> {
-	const entries = await Promise.all(
-		(await features.locator('.capability-row').all()).map(async row => [
-			(await row.locator('.capability-label').textContent())?.trim() ?? '',
-			(await row.locator('.capability-reason').textContent())?.trim() ?? '',
-		]),
-	);
-	return Object.fromEntries(entries);
+// Capabilities goes back to the runtime section it was opened from.
+async function closeCapabilities() {
+	await page.keyboard.press('Escape');
+	await expect(capabilitiesDialog()).toBeHidden();
+	await expect(setupDialog()).toBeVisible();
+	await closeSetup();
 }
 
 async function expectConnectedAgent(root: string) {
@@ -197,13 +157,6 @@ async function expectConnectedAgent(root: string) {
 	await expect(rows).toContainText('✓ ACP connected');
 	await closeSetup();
 }
-
-test('shows the Nanocoder it will launch', async () => {
-	await showSetup();
-	await expect(setupDialog().locator('.runtime-rows')).toContainText('9.9.9');
-	await expect(setupDialog().locator('.runtime-rows')).toContainText(fakeCli);
-	await closeSetup();
-});
 
 interface Bridge {
 	prompt(text: unknown): Promise<{ok: boolean; error?: {code: string}}>;
@@ -240,12 +193,6 @@ const bridge = <K extends keyof Bridge>(
 		[method, args] as const,
 	) as ReturnType<Bridge[K]>;
 
-test('refuses a prompt before any project is open', async () => {
-	const result = await bridge('prompt', 'Hello');
-	expect(result.ok).toBe(false);
-	expect(result.error?.code).toBe('NOT_FOUND');
-});
-
 test('initialises a trusted folder without eagerly creating a session or asking', async () => {
 	const root = project('trusted');
 	await openFolder(root);
@@ -263,12 +210,11 @@ test('initialises a trusted folder without eagerly creating a session or asking'
 			hasText: 'session resume',
 		}),
 	).toContainText('available');
-	await page.keyboard.press('Escape');
-	await expect(capabilitiesDialog()).toBeHidden();
+	await closeCapabilities();
 	expect(await trustPrompts()).toEqual([]);
 });
 
-test("asks with Nanocoder's reason, and shows its message when the user says no", async () => {
+test("asks with Nanocoder's reason, and shows it as not trusted when the user says no", async () => {
 	const root = project('refused', 'untrusted');
 	await openFolder(root, 1, 'refused');
 	const [prompt] = await trustPrompts();
@@ -278,11 +224,11 @@ test("asks with Nanocoder's reason, and shows its message when the user says no"
 	expect(prompt.message).toContain(
 		`${path.sep}${path.basename(root)} is not trusted.`,
 	);
-	const alert = page.getByRole('alert');
-	await expect(alert).toContainText('not opened. Directory');
-	await expect(alert).toContainText('is not trusted.');
-	await expect(alert).not.toContainText('--trust-directory');
-	await expect(alert).not.toContainText('NANOCODER_TRUST_DIRECTORY');
+	const state = notTrusted();
+	await expect(state).toContainText('Directory');
+	await expect(state).toContainText('is not trusted.');
+	await expect(state).not.toContainText('--trust-directory');
+	await expect(state).not.toContainText('NANOCODER_TRUST_DIRECTORY');
 	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
 });
 
@@ -293,14 +239,6 @@ test('trusts the folder through Nanocoder when the user agrees, then opens it', 
 	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(true);
 	await expectConnectedAgent(root);
 	await expect(page.getByRole('alert')).toHaveCount(0);
-});
-
-test('reports a second refusal without asking again', async () => {
-	await openFolder(project('stubborn', 'refuse'), 0, 'refused');
-	expect(await trustPrompts()).toHaveLength(1);
-	const alert = page.getByRole('alert');
-	await expect(alert).toContainText('is not trusted');
-	await expect(alert).not.toContainText('unrelated warning');
 });
 
 async function sendMessage(): Promise<void> {
@@ -319,38 +257,6 @@ const permissionIds = () =>
 	);
 
 const cards = () => page.getByRole('region', {name: 'Permission request'});
-
-test("shows the permission request with Nanocoder's options and waits for the user", async () => {
-	await startTurn('wait');
-	const card = page.getByRole('region', {name: 'Permission request'});
-	await expect(card).toContainText('execute_bash: echo hi');
-	await expect(card.getByRole('radio')).toHaveCount(2);
-	await expect(card.getByRole('radio').first()).toHaveAccessibleName('Allow');
-	await expect(card.getByRole('radio').last()).toHaveAccessibleName('Deny');
-	await expect(card.getByRole('button', {name: 'Confirm'})).toBeDisabled();
-	await card.getByRole('radio', {name: 'Deny'}).check();
-	await page.getByRole('button', {name: 'Show saved draft'}).click();
-	const queue = page.getByRole('button', {
-		name: 'queue follow-up',
-		exact: true,
-	});
-	await expect(queue).toBeDisabled();
-	await page
-		.getByRole('textbox', {name: 'message', exact: true})
-		.fill('Unsent follow-up');
-	await expect(queue).toBeEnabled();
-	await expect(
-		page.getByRole('button', {name: 'send', exact: true}),
-	).toHaveCount(0);
-	// Selecting an offered option leaves the turn waiting for confirmation.
-	await expect(card.getByRole('radio', {name: 'Deny'})).toBeChecked();
-	await expect(page.locator('[data-stop-reason]')).toHaveCount(0);
-	await card.getByRole('button', {name: 'Confirm'}).click();
-	await expect(turnEnded(page)).toBeVisible();
-	await expect(page.getByRole('list', {name: 'Conversation'})).toContainText(
-		'Tool denied.',
-	);
-});
 
 test('allow once: the tool runs and the turn ends', async () => {
 	await startTurn('allow-once');
@@ -383,32 +289,35 @@ test('allow once: the tool runs and the turn ends', async () => {
 
 test('reject once: the tool is marked failed and the turn goes on', async () => {
 	await startTurn('reject-once');
+	const conversation = page.getByRole('list', {name: 'Conversation'});
+	const tool = conversation.locator('.gate-message-tool');
+	const work = conversation.locator('.stream-work > details > summary');
+	await expect(tool).toBeVisible();
+	await expect(work).toHaveCount(0);
 	await page
 		.getByRole('region', {name: 'Permission request'})
 		.getByRole('radio', {name: 'Deny'})
 		.press('2');
 
-	const conversation = page.getByRole('list', {name: 'Conversation'});
-	const tool = conversation.locator('.gate-message-tool');
+	await expect(turnEnded(page)).toBeVisible();
+	await expect(
+		conversation.getByText('Tool denied.', {exact: true}),
+	).toBeVisible();
+	await expect(work).toBeVisible();
+	await expect(tool).toBeHidden();
+	await work.press('Enter');
+	await expect(tool).toBeVisible();
 	await expect(tool.locator('.stream-tool-name')).toHaveText(
 		'execute_bash: echo hi',
 	);
 	await expect(tool.getByText('failed', {exact: true})).toHaveCount(1);
-	await expect(conversation).toContainText('Tool denied.');
-	await expect(turnEnded(page)).toBeVisible();
+	await work.press('Space');
+	await expect(work).toBeFocused();
+	await expect(tool).toBeHidden();
 	// Nanocoder confirms the mode set when the session opened (nanocoder#1912); that adds no line to the stream.
 	await expect(
 		page.locator('.stream-session', {hasText: 'reported mode'}),
 	).toHaveCount(0);
-});
-
-test('a mode Nanocoder reports during a turn is shown once, as reported mode', async () => {
-	await startTurn('mode-report', 'mode-report');
-	const conversation = page.getByRole('list', {name: 'Conversation'});
-	await expect(conversation).toContainText('Mode reported.');
-	await expect(
-		page.locator('.stream-session', {hasText: 'reported mode'}),
-	).toHaveText('reported mode: plan');
 });
 
 test('only an option Nanocoder offered can answer a waiting request', async () => {
@@ -434,53 +343,6 @@ test('only an option Nanocoder offered can answer a waiting request', async () =
 	const offered = await bridge('answer', live, 'allow');
 	expect(offered.ok).toBe(true);
 	await expect(turnEnded(page)).toBeVisible();
-});
-
-test('shows every waiting request, so none is left unanswerable', async () => {
-	await startTurn('two-requests', 'two-tools');
-	// The fixture starts its reply before it asks for the two permissions.
-	await page
-		.getByRole('list', {name: 'Conversation'})
-		.getByText('Working on it.', {exact: true})
-		.waitFor();
-	await expect(page.getByText('1 more request', {exact: true})).toBeVisible();
-	await expect(cards().first()).toContainText('execute_bash: echo call_1');
-	await page.getByText('1 more request', {exact: true}).click();
-	await page.getByRole('button', {name: /call_2/}).click();
-	await expect(cards()).toContainText('execute_bash: echo call_2');
-
-	await cards().last().getByRole('radio', {name: 'Deny'}).press('2');
-	await expect(cards()).toHaveCount(1);
-	await expect(cards().first()).toContainText('echo call_1');
-	await expect(page.locator('[data-stop-reason]')).toHaveCount(0);
-
-	await cards().first().getByRole('radio', {name: 'Allow'}).press('1');
-	await expect(turnEnded(page)).toBeVisible();
-	await expect(page.getByRole('list', {name: 'Conversation'})).toContainText(
-		'Both answered.',
-	);
-	await expect(cards()).toHaveCount(0);
-});
-
-test('opening another project is not blocked by a turn left open', async () => {
-	await startTurn('left-open');
-	await expect(cards()).toBeVisible();
-
-	await openFolder(project('next-project'));
-	await expect(cards()).toHaveCount(0);
-	await sendMessage();
-
-	await expect(cards()).toBeVisible();
-	await expect(page.getByText('already working')).toHaveCount(0);
-	await cards().getByRole('radio', {name: 'Allow'}).press('1');
-	await expect(turnEnded(page)).toBeVisible();
-});
-
-test('validates a prompt', async () => {
-	const empty = await bridge('prompt', '   ');
-	const wrongType = await bridge('prompt', {text: 'x'});
-	expect(empty.error?.code).toBe('VALIDATION');
-	expect(wrongType.error?.code).toBe('VALIDATION');
 });
 
 test('conversation and tool text never enters the desktop database', async () => {
@@ -610,22 +472,6 @@ test('a version below the minimum is refused with a clear upgrade message', asyn
 	await expect(page.getByLabel('Message')).toHaveCount(0);
 });
 
-test('an older accepted version shows a reason for every disabled feature', async () => {
-	await openFolder(project('minimum-agent', 'minimum-no-gates'));
-	await showSetup();
-	await expect(
-		setupDialog()
-			.getByRole('status')
-			.filter({hasText: 'Compatibility is unverified'}),
-	).toBeVisible();
-	await showCapabilities();
-	const features = capabilitiesDialog();
-	await expectMinimumReasons(features);
-	await expect(features).toContainText('safe probe');
-	await page.keyboard.press('Escape');
-	await expect(capabilitiesDialog()).toBeHidden();
-});
-
 test('the native-picked root is used to refuse a project-local runtime override, saying why and offering no retry', async () => {
 	await openFolder(work, 1, {
 		alert: `Nanocoder Desktop will not run the Nanocoder at ${fakeCli} because it is inside this project`,
@@ -643,27 +489,17 @@ test('the native-picked root is used to refuse a project-local runtime override,
 	).toHaveCount(0);
 });
 
-test('a refusal for a known folder stays visible after connecting it again', async () => {
-	const refusal = {
-		alert: `Nanocoder Desktop will not run the Nanocoder at ${fakeCli}`,
+function subscribeToRecovery() {
+	const state = window as unknown as {
+		desktop: DesktopApi;
+		recoveryEvents: ProjectEvent[];
 	};
-	await openFolder(work, 1, refusal);
-	await openFolder(work, 1, refusal);
-	await expect(page.getByLabel('Message')).toHaveCount(0);
-	await expect(
-		page.getByRole('alert').filter({hasText: refusal.alert}).first(),
-	).toBeVisible();
-});
+	state.recoveryEvents = [];
+	state.desktop.onProjectEvent(event => state.recoveryEvents.push(event));
+}
 
 async function recordRecoveryProjects(): Promise<void> {
-	await page.evaluate(() => {
-		const state = window as unknown as {
-			desktop: DesktopApi;
-			recoveryEvents: ProjectEvent[];
-		};
-		state.recoveryEvents = [];
-		state.desktop.onProjectEvent(event => state.recoveryEvents.push(event));
-	});
+	await page.evaluate(subscribeToRecovery);
 }
 
 async function recoveryProjectId(root: string): Promise<string> {
@@ -677,51 +513,6 @@ async function recoveryProjectId(root: string): Promise<string> {
 		return event.projectId;
 	}, root);
 }
-
-test('a missing cached session stays view-only until the user explicitly starts a fresh thread', async () => {
-	await recordRecoveryProjects();
-	const root = project('resume-clean-retry');
-	await openFolder(root);
-	await sendMessage();
-	await cards().getByRole('radio', {name: 'Deny'}).press('2');
-	await expect(turnEnded(page)).toBeVisible();
-	const projectId = await recoveryProjectId(root);
-	const stopped = await page.evaluate(
-		projectId =>
-			(window as unknown as {desktop: DesktopApi}).desktop.stopProject({
-				projectId,
-			}),
-		projectId,
-	);
-	expect(stopped.ok).toBe(true);
-	writeFileSync(path.join(root, '.fake-nanocoder'), 'missing-session');
-	await openFolder(root);
-	await page.locator('.thread-open[aria-current="true"]').click();
-	await expect(
-		page.getByRole('region', {name: 'view-only thread'}),
-	).toContainText(
-		"Nanocoder no longer has this chat's history. By default it deletes chats not opened for 30 days, and the oldest once there are more than 100. You can change this in Nanocoder's session settings.",
-	);
-	await expect(page.getByLabel('Message')).toHaveCount(0);
-	const stoppedMissing = await page.evaluate(
-		projectId =>
-			(window as unknown as {desktop: DesktopApi}).desktop.stopProject({
-				projectId,
-			}),
-		projectId,
-	);
-	expect(stoppedMissing.ok).toBe(true);
-	writeFileSync(path.join(root, '.fake-nanocoder'), 'multiple-sessions');
-	await openFolder(root);
-	await createDraftThread(
-		page,
-		page.getByRole('button', {name: '＋ new thread in resume-clean-retry'}),
-	);
-	await sendMessage();
-	await expect(cards()).toBeVisible();
-	await cards().getByRole('radio', {name: 'Deny'}).press('2');
-	await expect(turnEnded(page)).toBeVisible();
-});
 
 // A reload frees the old session, then the saved project is reopened.
 async function expectRestored(
@@ -771,220 +562,6 @@ test('reloading during approval cancels hidden requests and leaves a usable sess
 	await expect(page.getByRole('alert')).toHaveCount(0);
 });
 
-test('closing and reopening the macOS window cancels hidden approval state', async () => {
-	test.skip(
-		process.platform !== 'darwin',
-		'Closing the last window quits on other platforms',
-	);
-	await recordRecoveryProjects();
-	const root = project('window-reopen-pending');
-	await openFolder(root);
-	const projectId = await recoveryProjectId(root);
-	await sendMessage();
-	await expect(cards()).toBeVisible();
-	// page.close() can resolve mid-destruction and crash Electron on activation.
-	await Promise.all([
-		page.waitForEvent('close'),
-		app.evaluate(
-			({app, BrowserWindow}) =>
-				new Promise<void>(resolve => {
-					app.once('window-all-closed', resolve);
-					BrowserWindow.getAllWindows()[0].close();
-				}),
-		),
-	]);
-	expect(page.isClosed()).toBe(true);
-	expect(
-		await app.evaluate(({app, BrowserWindow}) => ({
-			windows: BrowserWindow.getAllWindows().length,
-			ownsProfile: app.hasSingleInstanceLock(),
-			pid: process.pid,
-		})),
-	).toEqual({windows: 0, ownsProfile: true, pid: app.process().pid});
-	const opened = app.waitForEvent('window');
-	await app.evaluate(({app}) => {
-		app.emit('activate');
-	});
-	page = await opened;
-	await expectRestored(projectId);
-	await sendMessage();
-	await expect(cards()).toBeVisible();
-	await cards().getByRole('radio', {name: 'Deny'}).press('2');
-	await expect(turnEnded(page)).toBeVisible();
-});
-
-test('reload during new or resumed mode preparation frees the latch before another folder opens', async () => {
-	for (const resume of [false, true]) {
-		await recordRecoveryProjects();
-		const root = project(
-			`reload-mode-${resume}`,
-			resume ? undefined : 'slow-mode',
-		);
-		if (resume) {
-			await openFolder(root);
-			await sendMessage();
-			await cards().getByRole('radio', {name: 'Deny'}).press('2');
-			await expect(turnEnded(page)).toBeVisible();
-			const projectId = await recoveryProjectId(root);
-			expect(
-				(
-					await page.evaluate(
-						projectId =>
-							(window as unknown as {desktop: DesktopApi}).desktop.stopProject({
-								projectId,
-							}),
-						projectId,
-					)
-				).ok,
-			).toBe(true);
-			writeFileSync(path.join(root, '.fake-nanocoder'), 'slow-mode');
-		}
-		await app.evaluate(({dialog}, root) => {
-			dialog.showOpenDialog = (async () => ({
-				canceled: false,
-				filePaths: [root],
-			})) as typeof dialog.showOpenDialog;
-		}, root);
-		await openFolderFromPalette(page, root);
-		await expect(page.getByLabel('Message')).toBeEnabled();
-		const projectId = await recoveryProjectId(root);
-		await sendMessage();
-		await expect
-			.poll(async () => {
-				const diagnostics = await page.evaluate(
-					projectId =>
-						(window as unknown as {desktop: DesktopApi}).desktop.getDiagnostics(
-							{
-								projectId,
-							},
-						),
-					projectId,
-				);
-				return (
-					diagnostics.ok &&
-					diagnostics.value.lines.includes('{"method":"session/set_mode"}')
-				);
-			})
-			.toBe(true);
-		await expect(page.locator('.technical-gate')).not.toContainText(
-			'mode waiting',
-		);
-		expect((await bridge('prompt', 'not ready')).error?.code).toBe('BUSY');
-		await page.reload();
-		await expectRestored(projectId);
-		const other = project(`reload-mode-other-${resume}`);
-		await openFolder(other);
-		await expectConnectedAgent(other);
-		expect(
-			(
-				await page.evaluate(
-					projectId =>
-						(window as unknown as {desktop: DesktopApi}).desktop.stopProject({
-							projectId,
-						}),
-					projectId,
-				)
-			).ok,
-		).toBe(true);
-		writeFileSync(path.join(root, '.fake-nanocoder'), 'ok');
-		await openFolder(root);
-		await expectConnectedAgent(root);
-		await sendMessage();
-		await expect(cards()).toBeVisible();
-		await cards().getByRole('radio', {name: 'Deny'}).press('2');
-		await expect(turnEnded(page)).toBeVisible();
-		await expect(page.getByRole('alert')).toHaveCount(0);
-	}
-});
-
-test('idle reconnect replays all feature reasons and the version warning before a prompt', async () => {
-	const root = project('reload-idle-gates', 'minimum-no-gates');
-	await openFolder(root);
-	await showCapabilities();
-	const features = () => capabilitiesDialog();
-	await expectMinimumReasons(features());
-	expect(await reasonsByLabel(features())).toEqual({
-		...minimumReasons,
-		'model + mode offers': modelReasonBeforeReconnect,
-	});
-	await page.keyboard.press('Escape');
-	await expect(capabilitiesDialog()).toBeHidden();
-	await page.reload();
-	await expect(page.getByLabel('project trust feedback')).toContainText(
-		'project ready',
-	);
-	await recordRecoveryProjects();
-	await openFolder(root);
-	await showCapabilities();
-	await expect
-		.poll(async () => reasonsByLabel(features()))
-		.toEqual({
-			...minimumReasons,
-			'model + mode offers': modelReasonAfterReconnect,
-		});
-	await expectMinimumReasons(features());
-	await page.keyboard.press('Escape');
-	await expect(capabilitiesDialog()).toBeHidden();
-	await showSetup();
-	await expect(
-		setupDialog()
-			.getByRole('status')
-			.filter({hasText: 'Compatibility is unverified'}),
-	).toBeVisible();
-	await closeSetup();
-	await expect(page.getByLabel('Message')).toBeEmpty();
-	const states = await page.evaluate(() =>
-		(window as unknown as {recoveryEvents: ProjectEvent[]}).recoveryEvents
-			.filter(event => event.type === 'supervisor')
-			.map(event => event.state.status),
-	);
-	expect(states).toEqual(['ready']);
-	await expect(turnEnded(page)).toHaveCount(0);
-});
-
-test('a detached folder picker cannot hold the latch or reopen its late selection', async () => {
-	const late = project('reload-picker-late');
-	await app.evaluate(({dialog}) => {
-		const state = globalThis as {
-			pickerEntered?: boolean;
-			releasePicker?: (value: {canceled: boolean; filePaths: string[]}) => void;
-		};
-		state.pickerEntered = false;
-		dialog.showOpenDialog = (() => {
-			state.pickerEntered = true;
-			return new Promise(resolve => {
-				state.releasePicker = resolve;
-			});
-		}) as typeof dialog.showOpenDialog;
-	});
-	await startFolderFromPalette(page);
-	await expect
-		.poll(() =>
-			app.evaluate(
-				() => (globalThis as {pickerEntered?: boolean}).pickerEntered,
-			),
-		)
-		.toBe(true);
-	await page.reload();
-	const replacement = project('reload-picker-replacement');
-	await openFolder(replacement);
-	await app.evaluate((_electron, root) => {
-		(
-			globalThis as {
-				releasePicker?: (value: {
-					canceled: boolean;
-					filePaths: string[];
-				}) => void;
-			}
-		).releasePicker?.({canceled: false, filePaths: [root]});
-	}, late);
-	await expectConnectedAgent(replacement);
-	await sendMessage();
-	await expect(cards()).toBeVisible();
-	await cards().getByRole('radio', {name: 'Deny'}).press('2');
-	await expect(turnEnded(page)).toBeVisible();
-});
-
 test('a detached trust dialog cannot hold the latch or grant its late confirmation', async () => {
 	const late = project('reload-trust-late', 'untrusted');
 	await app.evaluate(({dialog}, root) => {
@@ -1032,43 +609,4 @@ test('a detached trust dialog cannot hold the latch or grant its late confirmati
 	await cards().getByRole('radio', {name: 'Deny'}).press('2');
 	await expect(turnEnded(page)).toBeVisible();
 	expect(existsSync(path.join(late, '.fake-trusted'))).toBe(false);
-});
-
-test('a second reload cancels an open still queued behind bounded process cleanup', async () => {
-	await recordRecoveryProjects();
-	const root = project('reload-queued-cleanup', 'ignore-shutdown');
-	await openFolder(root);
-	const projectId = await recoveryProjectId(root);
-	await sendMessage();
-	await expect(cards()).toBeVisible();
-	const late = project('reload-queued-late');
-	await app.evaluate(({dialog}, root) => {
-		const state = globalThis as {queuedPickerCalls?: number};
-		state.queuedPickerCalls = 0;
-		dialog.showOpenDialog = (async () => {
-			state.queuedPickerCalls = (state.queuedPickerCalls ?? 0) + 1;
-			return {canceled: false, filePaths: [root]};
-		}) as typeof dialog.showOpenDialog;
-	}, late);
-	await page.reload();
-	const state = await page.evaluate(projectId => {
-		const {desktop} = window as unknown as {desktop: DesktopApi};
-		void desktop.connectNanocoder();
-		return desktop.getSupervisorState({projectId});
-	}, projectId);
-	expect(state.ok && state.value.status).toBe('stopping');
-	await page.reload();
-	await expectRestored(projectId, 15_000);
-	expect(
-		await app.evaluate(
-			() => (globalThis as {queuedPickerCalls?: number}).queuedPickerCalls,
-		),
-	).toBe(0);
-	const replacement = project('reload-queued-replacement');
-	await openFolder(replacement);
-	await expectConnectedAgent(replacement);
-	await sendMessage();
-	await expect(cards()).toBeVisible();
-	await cards().getByRole('radio', {name: 'Deny'}).press('2');
-	await expect(turnEnded(page)).toBeVisible();
 });

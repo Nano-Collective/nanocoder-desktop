@@ -20,14 +20,15 @@ export function retentionAnnouncement(
 	announcedKey: string,
 ): {message: string | null; key: string} {
 	const ids = (warnings?.threads ?? []).map(item => item.threadId).sort();
-	const key = ids.join('\n');
+	const total = warnings?.total ?? 0;
+	const key = [total, ...ids].join('\n');
 	if (ids.length === 0) return {message: null, key: ''};
 	if (key === announcedKey) return {message: null, key};
 	return {
 		message:
-			ids.length === 1
+			total === 1
 				? '1 chat may be deleted by Nanocoder soon. open it to keep it.'
-				: `${ids.length} chats may be deleted by Nanocoder soon. open them to keep them.`,
+				: `${total} chats may be deleted by Nanocoder soon. open them to keep them.`,
 		key,
 	};
 }

@@ -1,5 +1,7 @@
 name: Desktop Checks
 
+# Keep pull request jobs under seven minutes on all three platforms (DEC-37).
+
 on:
   pull_request:
     types: [opened, synchronize, reopened]
@@ -12,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: desktop-checks-${{ github.ref }}
+  group: desktop-checks-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 env:
@@ -41,22 +43,16 @@ jobs:
             echo "packaging=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # The shared PR workflow covers Linux. Bundled ACP shares the macOS runner to avoid another queue.
   unit:
-    name: Unit Tests (${{ matrix.os }}, Node ${{ matrix.node }}, ${{ matrix.part }})
+    name: Unit Tests (${{ matrix.os }})
     if: github.event_name != 'push'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
-        node: ['22', '24']
-        part: ['1', '2']
-        # macOS runners queue for most of a run, so macOS runs in one part, and pull requests test it on Electron's Node 24 only.
-        exclude: ${{ fromJSON(github.event_name == 'pull_request' && '[{"os":"macos-latest","part":"2"},{"os":"macos-latest","node":"22"}]' || '[{"os":"macos-latest","part":"2"}]') }}
-    env:
-      # AVA splits the test files between the parts it finds in these variables.
-      CI_NODE_INDEX: ${{ matrix.os == 'windows-latest' && (matrix.part == '2' && '1' || '0') || '0' }}
-      CI_NODE_TOTAL: ${{ matrix.os == 'windows-latest' && '2' || '1' }}
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["macos-latest","windows-latest"]') }}
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
@@ -64,12 +60,31 @@ jobs:
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: ${{ matrix.node }}
+          node-version: '24'
           cache: 'pnpm'
 
-      - run: pnpm install --frozen-lockfile
+      - if: runner.os != 'Windows'
+        run: pnpm install --frozen-lockfile
+
+      # Use the Windows prebuild for tests. Package Smoke still compiles node-pty for Electron.
+      - if: runner.os == 'Windows'
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild electron esbuild node-pty
 
       - run: pnpm test:ava
+
+      - if: runner.os == 'macOS'
+        run: pnpm prepare:runtime
+
+      - if: runner.os == 'macOS'
+        name: Run the ACP tests against the bundled Nanocoder
+        env:
+          NANOCODER_CONFORMANCE_STRICT: '1'
+        run: |
+          NANOCODER_CLI="$(node scripts/print-bundled-cli.mjs)"
+          export NANOCODER_CLI
+          pnpm test:acp
 
   # Fails when the committed notices no longer match the packages the build bundles, or a package has a
   # licence outside scripts/notice-policy.json (REL-06). The script builds first, because the list comes from the bundler.
@@ -91,80 +106,12 @@ jobs:
 
       - run: pnpm notices:check
 
+  # Check pinned Nanocoder main after merge or on a manual run.
   acp:
-    name: ACP Integration (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        # Against Nanocoder main as an early warning: macOS runs it after merge, the bundled job below covers it on pull requests.
-        os: ${{ fromJSON(github.event_name == 'push' && '["macos-latest"]' || github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-
-      - id: tests
-        shell: bash
-        run: |
-          if [ -n "$(git ls-files 'source/*.acp.ts')" ]; then echo "found=true" >> "$GITHUB_OUTPUT"; else echo "found=false" >> "$GITHUB_OUTPUT"; fi
-
-      - if: steps.tests.outputs.found == 'true'
-        uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
-
-      - if: steps.tests.outputs.found == 'true'
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '22'
-          cache: 'pnpm'
-
-      - if: steps.tests.outputs.found == 'true'
-        run: pnpm install --frozen-lockfile
-
-      # Not on Windows: pnpm's node_modules links do not survive a cache restore there.
-      - if: steps.tests.outputs.found == 'true' && runner.os != 'Windows'
-        id: nanocoder-cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: .nanocoder-build
-          key: nanocoder-${{ runner.os }}-${{ env.NANOCODER_REF }}
-
-      - if: steps.tests.outputs.found == 'true' && steps.nanocoder-cache.outputs.cache-hit != 'true'
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          repository: Nano-Collective/nanocoder
-          ref: ${{ env.NANOCODER_REF }}
-          path: .nanocoder-build
-
-      - if: steps.tests.outputs.found == 'true' && steps.nanocoder-cache.outputs.cache-hit != 'true'
-        working-directory: .nanocoder-build
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-
-      - if: steps.tests.outputs.found == 'true'
-        env:
-          NANOCODER_CLI: ${{ github.workspace }}/.nanocoder-build/dist/cli.js
-        run: pnpm test:acp
-
-      # Phase G.6: advisory, so a measurement problem never blocks a pull request.
-      - if: steps.tests.outputs.found == 'true'
-        continue-on-error: true
-        env:
-          NANOCODER_CLI: ${{ github.workspace }}/.nanocoder-build/dist/cli.js
-        run: |
-          pnpm fetch:node
-          pnpm measure:runtime
-
-  # The shared ACP conformance run against the Nanocoder the installers ship, which is the lowest published
-  # version the desktop supports (ACP-21). It also fails when that version has no recorded initialize answer
-  # or the answer changed (ACP-04). The job above runs the same tests against Nanocoder main as an early warning.
-  acp-bundled:
-    name: ACP Conformance, bundled (${{ matrix.os }})
-    if: github.event_name != 'push'
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+    name: ACP Integration
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
@@ -176,6 +123,66 @@ jobs:
           cache: 'pnpm'
 
       - run: pnpm install --frozen-lockfile
+
+      - id: nanocoder-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: .nanocoder-build
+          key: nanocoder-${{ runner.os }}-${{ env.NANOCODER_REF }}
+
+      - if: steps.nanocoder-cache.outputs.cache-hit != 'true'
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: Nano-Collective/nanocoder
+          ref: ${{ env.NANOCODER_REF }}
+          path: .nanocoder-build
+
+      - if: steps.nanocoder-cache.outputs.cache-hit != 'true'
+        working-directory: .nanocoder-build
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+
+      - env:
+          NANOCODER_CLI: ${{ github.workspace }}/.nanocoder-build/dist/cli.js
+        run: pnpm test:acp
+
+      # Phase G.6: advisory, so a measurement problem never fails the run.
+      - continue-on-error: true
+        env:
+          NANOCODER_CLI: ${{ github.workspace }}/.nanocoder-build/dist/cli.js
+        run: |
+          pnpm fetch:node
+          pnpm measure:runtime
+
+  # The shared ACP conformance run against the Nanocoder the installers ship, which is the lowest published
+  # version the desktop supports (ACP-21). It also fails when that version has no recorded initialize answer
+  # or the answer changed (ACP-04). The job above runs the same tests against Nanocoder main as an early warning.
+  acp-bundled:
+    name: ACP Conformance, bundled (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || '["ubuntu-latest","windows-latest"]') }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - uses: pnpm/action-setup@f40ffcd9367d9f12939873eb1018b921a783ffaa
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - if: runner.os != 'Windows'
+        run: pnpm install --frozen-lockfile
+
+      - if: runner.os == 'Windows'
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild electron esbuild node-pty
 
       - run: pnpm prepare:runtime
 
@@ -192,12 +199,16 @@ jobs:
     name: Package Smoke (${{ matrix.name }})
     needs: changes
     if: needs.changes.outputs.packaging == 'true'
-    runs-on: ${{ fromJSON('{"Linux":"ubuntu-latest","macOS arm64":"macos-latest","macOS x64":"macos-15-intel","Windows":"windows-latest"}')[matrix.name] }}
+    runs-on: ${{ fromJSON('{"Linux":"ubuntu-latest","macOS arm64":"macos-latest","Windows":"windows-latest"}')[matrix.name] }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # The Intel build waits longest for a runner; it is checked after merge and in the release flow.
-        name: ${{ fromJSON(github.event_name == 'pull_request' && '["Linux","macOS arm64","Windows"]' || '["Linux","macOS arm64","macOS x64","Windows"]') }}
+        # No macOS x64: the hosted Intel runner lacks the macOS 26 SDK that native/Dictation.swift needs.
+        name: >-
+          ${{ fromJSON(github.event_name == 'pull_request' && '["Linux"]' ||
+          github.event_name == 'push' && '["macOS arm64","Windows"]' ||
+          '["Linux","macOS arm64","Windows"]') }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
@@ -246,7 +257,9 @@ jobs:
 
   e2e:
     name: End to End (${{ matrix.os }}, ${{ matrix.shard }})
+    if: github.event_name != 'push'
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -271,7 +284,13 @@ jobs:
           node-version: '22'
           cache: 'pnpm'
 
-      - run: pnpm install --frozen-lockfile
+      - if: runner.os != 'Windows'
+        run: pnpm install --frozen-lockfile
+
+      - if: runner.os == 'Windows'
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild electron esbuild node-pty
 
       - if: runner.os == 'Linux'
         run: |
@@ -287,7 +306,8 @@ jobs:
           NANOCODER_E2E_VISIBLE: ''
           SHARD: ${{ matrix.shard }}
         run: |
-          pnpm exec install-electron
+          # The download is over 100 MB and is sometimes cut off.
+          pnpm exec install-electron || pnpm exec install-electron
           mkdir -p .qa/e2e-ci
           cat > .qa/e2e-ci/playwright.config.ts <<'CONFIG'
           import path from 'node:path';
@@ -314,12 +334,12 @@ jobs:
           mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME" "$APPDATA" "$LOCALAPPDATA"
           if [ "$RUNNER_OS" = 'Linux' ]; then
             export XDG_CURRENT_DESKTOP=GNOME XDG_RUNTIME_DIR="$sandbox/run"
-            mkdir -m 700 -p "$XDG_RUNTIME_DIR"
+            mkdir -m 700 "$XDG_RUNTIME_DIR"
             # Use an isolated, unlocked Secret Service for Electron across app restarts.
             xvfb-run -a dbus-run-session -- bash -euo pipefail -c '
               printf %s "fixture-only-keyring" | gnome-keyring-daemon --components=secrets --unlock
               printf %s "fixture-probe" | timeout 15s secret-tool store --label="Nanocoder E2E probe" suite nanocoder-e2e
-              pnpm test:e2e --config .qa/e2e-ci/playwright.config.ts --shard "$SHARD"
+              pnpm test:e2e --config .qa/e2e-ci/playwright.config.ts
             '
           else
             pnpm test:e2e --config .qa/e2e-ci/playwright.config.ts --shard "$SHARD"

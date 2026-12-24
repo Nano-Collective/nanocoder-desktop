@@ -51,8 +51,8 @@
 	inset: auto;
 	margin: 0;
 	padding: 4px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 8px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--rounded-xl);
 	background: var(--colors-surface-elevated);
 	color: var(--colors-on-surface);
 }
@@ -118,7 +118,7 @@
 .terminal-toolbar[data-compact="true"] {
 	position: absolute;
 	top: calc((var(--workspace-header-height) - 28px) / 2);
-	right: 88px;
+	right: calc(88px + var(--panel-right, 0px));
 	min-height: 0;
 	padding: 0;
 }
@@ -195,8 +195,8 @@
 	font: inherit;
 	color: inherit;
 	background: var(--colors-surface);
-	border: 1px solid var(--colors-stroke);
-	border-radius: 6px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
 }
 .terminal-connection input:hover,
 .terminal-connection .dropdown-trigger:hover {
@@ -220,7 +220,7 @@
 }
 .terminal-connection .ui-button {
 	justify-content: center;
-	border-color: var(--colors-stroke);
+	border-color: var(--control-border);
 }
 .terminal-connection .ui-button:enabled {
 	color: var(--colors-primary);

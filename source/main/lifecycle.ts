@@ -30,6 +30,19 @@ export function createWindowRequestHandler(openOrFocus: () => void) {
 	};
 }
 
+export async function settleServices(
+	actions: (() => void | Promise<unknown>)[],
+) {
+	const results = await Promise.allSettled(
+		actions.map(async action => action()),
+	);
+	const errors = results.flatMap(result =>
+		result.status === 'rejected' ? [result.reason] : [],
+	);
+	if (errors.length)
+		throw new AggregateError(errors, 'Some services failed to close');
+}
+
 export async function disposeDesktop(options: {
 	unsubscribe?: () => void;
 	cancelPermissions: () => void;

@@ -1,6 +1,7 @@
 import {spawnSync} from 'node:child_process';
 import {
 	copyFileSync,
+	existsSync,
 	mkdirSync,
 	mkdtempSync,
 	realpathSync,
@@ -18,6 +19,7 @@ import {
 import type {DesktopApi} from '@/shared/desktop-api';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolder} from './qa/open-folder';
 
 let work: string;
 let root: string;
@@ -80,9 +82,8 @@ test.setTimeout(90_000);
 test('the app killed in the middle of a turn comes back with that thread interrupted, history intact and the next prompt accepted (ACP-17 DATA-02)', async () => {
 	mode('wait-for-cancel');
 	let page = await launch();
-	await page.getByRole('button', {name: 'open a project folder'}).click();
+	await openProjectFolder(page);
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
-	await expect(input).toBeEnabled();
 	await input.fill('a turn that never finishes');
 	await input.press('Enter');
 	await expect(page.getByRole('button', {name: 'cancel turn'})).toBeVisible();
@@ -112,6 +113,11 @@ test('the app killed in the middle of a turn comes back with that thread interru
 	// Closing a Playwright handle for a process that is already gone can wait forever on Linux and Windows.
 	app = undefined;
 
+	// Chromium on Windows deletes the single-instance lockfile when the last handle closes.
+	if (process.platform === 'win32') {
+		const lock = path.join(work, 'profile', 'lockfile');
+		await expect.poll(() => existsSync(lock)).toBe(false);
+	}
 	mode('reported-usage');
 	page = await launch();
 	const threads = await page.evaluate(async () => {

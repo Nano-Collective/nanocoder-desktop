@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
+import type {RuntimeSetup} from '@/renderer/runtime-setup';
 import {Button} from '@/renderer/ui';
 import type {ProjectInfo} from '@/shared/ipc';
 
@@ -7,6 +8,8 @@ export interface ProjectsDialogProps {
 	projects: readonly ProjectInfo[];
 	activeProjectId: string | null;
 	pending: boolean;
+	setup?: RuntimeSetup | null;
+	onSetup?(): void;
 	onAdd(): void;
 	onOpen(projectId: string): void;
 	onLocate(projectId: string): void;
@@ -16,11 +19,13 @@ export function ProjectsDialogBody({
 	projects,
 	activeProjectId,
 	pending,
+	setup,
 	onOpen,
 	onLocate,
 }: ProjectsDialogProps): React.ReactElement {
 	return (
 		<>
+			{setup?.steps && <p role="status">{setup.reason}</p>}
 			{pending && (
 				<p role="status">waiting for the project request or native dialog</p>
 			)}
@@ -108,8 +113,14 @@ export function ProjectsDialogBody({
 
 export function ProjectsDialogFooter({
 	pending,
+	setup,
+	onSetup,
 	onAdd,
-}: Pick<ProjectsDialogProps, 'pending' | 'onAdd'>): React.ReactElement {
+}: Pick<
+	ProjectsDialogProps,
+	'pending' | 'setup' | 'onSetup' | 'onAdd'
+>): React.ReactElement {
+	if (setup?.steps) return <Button onClick={onSetup}>{setup.label}</Button>;
 	return (
 		<Button onClick={onAdd} disabled={pending}>
 			＋ add project folder…

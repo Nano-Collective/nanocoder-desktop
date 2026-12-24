@@ -59,6 +59,8 @@ interface Services {
 	confirm(title: string, detail: string): Promise<boolean>;
 	chooseParent(): Promise<string | null>;
 	addWorktree(directory: string): void;
+	// Folders the app keeps for itself, such as the standalone workspace (DEC-62).
+	reserved?(directory: string): boolean;
 	copy(text: string): Promise<void>;
 	external(url: string): Promise<boolean>;
 }
@@ -186,13 +188,14 @@ export function createGitActions(deps: Services) {
 			const staged = await index();
 			if ('path' in request) {
 				const stage = action === 'stage' || action === 'stageSelection';
-				const entry = status.entries.find(e => e.path === request.path);
+				const entries = status.entries.filter(e => e.path === request.path);
 				if (
-					!entry ||
-					entry.oldPath ||
+					entries.some(entry => entry.oldPath) ||
 					(stage
-						? !entry.untracked && entry.unstaged === 'none'
-						: entry.staged === 'none' || !status.head)
+						? !entries.some(
+								entry => entry.untracked || entry.unstaged !== 'none',
+							)
+						: !entries.some(entry => entry.staged !== 'none') || !status.head)
 				)
 					throw new IpcFailure(
 						'VALIDATION',
@@ -249,6 +252,11 @@ export function createGitActions(deps: Services) {
 						target,
 						'nanocoder-' + randomUUID().slice(0, 12),
 					);
+					if (deps.reserved?.(destination))
+						throw new IpcFailure(
+							'DENIED',
+							'Choose a folder outside the standalone workspace.',
+						);
 					detail +=
 						'\n' +
 						destination +
@@ -313,7 +321,8 @@ export function createGitActions(deps: Services) {
 					if (request.action === 'worktree' && destination) {
 						if (
 							(await canonicalPath(path.dirname(destination))) !==
-							path.dirname(destination)
+								path.dirname(destination) ||
+							deps.reserved?.(destination)
 						)
 							throw new IpcFailure('DENIED', 'The destination changed.');
 						assertCurrent();

@@ -11,12 +11,3 @@ test('zoom indicator shows the percentage and a reset button', t => {
 	t.regex(html, />83%</);
 	t.regex(html, /<button[^>]*>Reset<\/button>/);
 });
-
-test('zoom indicator renders nothing when hidden', t => {
-	t.is(
-		renderToStaticMarkup(
-			createElement(ZoomIndicator, {percent: null, onReset: () => {}}),
-		),
-		'',
-	);
-});

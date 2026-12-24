@@ -4,6 +4,8 @@ Phase 1.8 checkpoint for `CHAT-08`, `ACP-06/07` and the `SUB-05` producer.
 This documents the implemented main-only live/replay boundary, not acceptance
 of the complete phase or app/child restart/subagent workflow.
 
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
+
 ## Structural proof
 
 `thread-history-mapping.ts` stages the supported transient prefix and maps
@@ -236,7 +238,7 @@ the recovery actions, draft preservation, explicit same-session opening and
 import ownership. The pinned real-ACP discovery test also checks continued
 model context after the child restarts. See
 [`supervisor-recovery.e2e.ts`](../e2e/supervisor-recovery.e2e.ts),
-[`session-import.e2e.ts`](../e2e/session-import.e2e.ts) and
+[`session-import.e2e.ts`](https://github.com/Nano-Collective/nanocoder-desktop/blob/566c6984c96b0180b85b0b391a49e3366391b37b/e2e/session-import.e2e.ts) and
 [`session-discovery.acp.ts`](../source/main/nanocoder/session-discovery.acp.ts).
 
 Complete app-and-child restart continuation with a real model session and

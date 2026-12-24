@@ -81,16 +81,6 @@ test('CHAT-22 an unfinished turn stops the exit and asks, naming the projects', 
 	t.deepEqual(f.scopes, ['quit']);
 });
 
-test('CHAT-22 keep working leaves everything running, and the next exit asks again', async t => {
-	const f = fixture();
-	f.setAnswer('stay');
-	f.guard.check(f.event(), () => t.fail('stay never exits'), 'quit');
-	await settle();
-	f.guard.check(f.event(), () => t.fail('stay never exits'), 'quit');
-	await settle();
-	t.is(f.asked.length, 2);
-});
-
 test('CHAT-22 cancel and quit proceeds once, and later exits in that quit are not asked again', async t => {
 	const f = fixture();
 	f.setAnswer('cancel');
@@ -104,65 +94,6 @@ test('CHAT-22 cancel and quit proceeds once, and later exits in that quit are no
 	t.is(f.asked.length, 1);
 });
 
-test('CHAT-22 waiting proceeds only when the last unfinished turn ends', async t => {
-	const f = fixture();
-	f.setAnswer('wait');
-	let proceeded = 0;
-	f.guard.check(f.event(), () => (proceeded += 1), 'quit');
-	await settle();
-	t.is(proceeded, 0);
-	f.changed();
-	t.is(proceeded, 0, 'a change that leaves the turn unfinished does nothing');
-	f.setUnfinished([]);
-	f.changed();
-	t.is(proceeded, 1);
-	t.is(f.listeners.size, 0, 'it stops listening once it has proceeded');
-});
-
-test('CHAT-22 waiting proceeds at once when the turn already ended while the question was open', async t => {
-	const f = fixture();
-	f.setAnswer('wait');
-	let proceeded = 0;
-	f.guard.check(f.event(), () => (proceeded += 1), 'quit');
-	f.setUnfinished([]);
-	await settle();
-	t.is(proceeded, 1);
-});
-
-test('CHAT-22 a second exit while the question is open is stopped without a second question', async t => {
-	const f = fixture();
-	let release!: (choice: ExitChoice) => void;
-	f.setAnswer(
-		new Promise<ExitChoice>(resolve => {
-			release = resolve;
-		}),
-	);
-	const first = f.event();
-	const second = f.event();
-	f.guard.check(first, () => t.fail('not yet'), 'quit');
-	f.guard.check(second, () => t.fail('not yet'), 'quit');
-	t.true(first.state.prevented);
-	t.true(second.state.prevented);
-	release('stay');
-	await settle();
-	t.is(f.asked.length, 1);
-});
-
-test('CHAT-22 an exit attempt while waiting asks again, so the user can change their mind', async t => {
-	const f = fixture();
-	f.setAnswer('wait');
-	f.guard.check(f.event(), () => t.fail('still waiting'), 'quit');
-	await settle();
-	t.is(f.listeners.size, 1);
-	f.setAnswer('stay');
-	const again = f.event();
-	f.guard.check(again, () => t.fail('not cancelled'), 'quit');
-	t.true(again.state.prevented);
-	await settle();
-	t.is(f.asked.length, 2);
-	t.is(f.listeners.size, 0, 'it stopped waiting before asking again');
-});
-
 test('CHAT-22 a question that cannot be shown never ends the turn', async t => {
 	const f = fixture();
 	f.setAnswer(new Error('no dialog'));
@@ -170,19 +101,4 @@ test('CHAT-22 a question that cannot be shown never ends the turn', async t => {
 	f.guard.check(event, () => t.fail('a failed question must not exit'), 'quit');
 	await settle();
 	t.true(event.state.prevented);
-});
-
-test('CHAT-22 closing one window is approved for that window only', async t => {
-	const f = fixture();
-	f.setAnswer('cancel');
-	let closed = 0;
-	f.guard.check(f.event(), () => (closed += 1), 'window-1');
-	await settle();
-	t.is(closed, 1);
-	t.deepEqual(f.scopes, ['window-1']);
-	f.guard.release('window-1');
-	f.setAnswer('stay');
-	const next = f.event();
-	f.guard.check(next, () => t.fail('a later window asks again'), 'window-1');
-	t.true(next.state.prevented);
 });

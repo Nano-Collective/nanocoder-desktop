@@ -28,6 +28,12 @@ export async function* readFrames(
 ): AsyncGenerator<AnyMessage> {
 	const decoder = new TextDecoder();
 	let pending = '';
+	const checkSize = (line: string) => {
+		if (line.length > maxFrameLength) {
+			onViolation(line.slice(0, 1024));
+			throw new ProtocolViolation();
+		}
+	};
 	const parse = (line: string): AnyMessage => {
 		let value: unknown;
 		try {
@@ -48,14 +54,13 @@ export async function* readFrames(
 		const lines = pending.split('\n');
 		pending = lines.pop() ?? '';
 		for (const line of lines) {
+			checkSize(line);
 			if (line.trim() !== '') yield parse(line);
 		}
-		if (pending.length > maxFrameLength) {
-			onViolation(pending.slice(0, 1024));
-			throw new ProtocolViolation();
-		}
+		checkSize(pending);
 	}
 	pending += decoder.decode();
+	checkSize(pending);
 	if (pending.trim() !== '') yield parse(pending);
 }
 

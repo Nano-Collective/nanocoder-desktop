@@ -1,6 +1,7 @@
 import {writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {expect, type Page} from '@playwright/test';
+import {openProjectFolderButton} from '../open-folder';
 import {turnEnded} from '../turn-state';
 import type {Capture, CaptureState, FixtureEdit} from './harness';
 
@@ -107,7 +108,7 @@ const DONE_TOOLS = [
 const CHECKS = String.raw`say(sessionId, '- uses the active filter and sort order\n- escapes commas, quotes and line breaks\n- keeps focus on the export button after download\n\n| check | result |\n| --- | --- |\n| pnpm test:unit -- export | passed |\n| keyboard download | passed |');`;
 
 // Gives every new session a reported model option named like the reference.
-export const MODEL_EDITS: readonly FixtureEdit[] = [
+const MODEL_EDITS: readonly FixtureEdit[] = [
 	{
 		from: "let replayModel = 'old';",
 		to: "let replayModel = 'qwen3-coder:30b';",
@@ -452,10 +453,7 @@ async function openViewOnly(capture: Capture, folder: string): Promise<void> {
 		.filter({hasText: 'earlier export research'})
 		.locator('.thread-open');
 	await expect(
-		notice
-			.or(thread)
-			.or(capture.page.getByRole('button', {name: 'open a project folder'}))
-			.first(),
+		notice.or(thread).or(openProjectFolderButton(capture.page)).first(),
 	).toBeVisible();
 	if (!(await notice.isVisible())) {
 		if (!(await thread.isVisible())) await capture.openProject(folder);

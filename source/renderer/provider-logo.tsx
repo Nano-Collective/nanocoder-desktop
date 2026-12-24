@@ -1,4 +1,5 @@
 import {Plug} from 'lucide-react';
+import * as React from 'react';
 
 const marks = new Map(
 	Object.entries({
@@ -31,7 +32,7 @@ const marks = new Map(
 	}),
 );
 
-export function ProviderLogo({id}: {id: string}) {
+export function ProviderLogo({id}: {id: string}): React.ReactElement {
 	const file = id.startsWith('chatgpt-') ? 'openai.svg' : marks.get(id);
 	if (!file) return <Plug size={17} aria-hidden />;
 	const monochrome =

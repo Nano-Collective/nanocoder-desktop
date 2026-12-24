@@ -1,6 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {
 	existsSync,
+	mkdirSync,
 	mkdtempSync,
 	readFileSync,
 	realpathSync,
@@ -70,7 +71,9 @@ function fixture(t: ExecutionContext, initial = 'original') {
 	const base = realpathSync.native(
 		mkdtempSync(path.join(tmpdir(), 'nd-git-actions-')),
 	);
-	t.teardown(() => rmSync(base, {recursive: true, force: true}));
+	t.teardown(() =>
+		rmSync(base, {recursive: true, force: true, maxRetries: 10}),
+	);
 	const root = path.join(base, 'repo');
 	const git = (...args: string[]) =>
 		execFileSync('git', ['-C', root, ...args], {encoding: 'utf8'}).trim();
@@ -88,6 +91,7 @@ function fixture(t: ExecutionContext, initial = 'original') {
 			sessionCwd: root,
 			trusted: true,
 			availability: 'available',
+			scope: 'project',
 		}) as ProjectInfo;
 	const service = new GitService({project, roots: () => [root]});
 	return {base, root, git, project, service};
@@ -140,6 +144,14 @@ function selectionFixture(t: ExecutionContext, initial = 'original\n') {
 		},
 	};
 }
+
+test('GIT-03 stage a replacement when the same path has a staged deletion', async t => {
+	const {act, file, git} = selectionFixture(t);
+	git('rm', '--cached', 'file.txt');
+	writeFileSync(file, 'replacement\n');
+	await act({projectId, action: 'stage', path: 'file.txt'});
+	t.is(git('show', ':file.txt'), 'replacement');
+});
 
 test('GIT-16 stage and unstage one adjacent addition without touching the working file', async t => {
 	const {act, file, git, select, confirmations} = selectionFixture(t);
@@ -338,4 +350,44 @@ test('GIT-15 explicit consent gates isolated worktrees and local writes without 
 	await act({projectId, action: 'copyPush'});
 	t.is(copied, 'git push origin HEAD:refs/heads/feature/test');
 	t.is(readFileSync(path.join(other.path, 'file.txt'), 'utf8'), 'edit');
+});
+
+test('DEC-62 a worktree is never created in the standalone folder', async t => {
+	const {base, git, project, service} = fixture(t);
+	const standalone = path.join(base, 'standalone');
+	let asked = 0;
+	let reserve = (directory: string) => directory.startsWith(standalone);
+	let parent = standalone;
+	const registered: string[] = [];
+	const act = createGitActions({
+		withLease: async (_id, work) => work(() => {}),
+		project: id => (id === projectId ? project() : undefined),
+		git: service,
+		files: new FileService({project}),
+		confirm: async () => {
+			asked++;
+			reserve = () => true;
+			return true;
+		},
+		addWorktree: directory => registered.push(directory),
+		reserved: directory => reserve(directory),
+		copy: async () => {},
+		chooseParent: async () => parent,
+		external: async () => true,
+	});
+	mkdirSync(standalone);
+	await t.throwsAsync(act({projectId, action: 'worktree', branch: 'one'}), {
+		code: 'DENIED',
+		message: 'Choose a folder outside the standalone workspace.',
+	});
+	t.is(asked, 0);
+	parent = base;
+	await t.throwsAsync(act({projectId, action: 'worktree', branch: 'two'}), {
+		code: 'DENIED',
+		message: 'The destination changed.',
+	});
+	t.is(asked, 1);
+	t.deepEqual(registered, []);
+	t.is(git('branch', '--list', 'one', 'two'), '');
+	t.is(git('worktree', 'list').split('\n').length, 1);
 });

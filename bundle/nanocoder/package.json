@@ -5,5 +5,16 @@
 	"description": "The pinned Nanocoder and its production dependencies, installed into the packaged app (REL-02, REL-11).",
 	"dependencies": {
 		"@nanocollective/nanocoder": "1.32.0"
+	},
+	"overrides": {
+		"cheerio": {
+			"parse5": "8.1.1"
+		},
+		"parse5-htmlparser2-tree-adapter@7": {
+			"parse5": "8.1.1"
+		},
+		"parse5-parser-stream": {
+			"parse5": "8.1.1"
+		}
 	}
 }

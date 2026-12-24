@@ -19,6 +19,7 @@ export const defaultWorkspaceSettings: DesktopSettings = {
 	terminalAutoStart: true,
 	keyboardBindings: defaultKeyboardBindings,
 	showTokenUsage: false,
+	onboardingCompleted: false,
 };
 
 export type SettingsBridge = Pick<DesktopApi, 'getSettings' | 'updateSettings'>;

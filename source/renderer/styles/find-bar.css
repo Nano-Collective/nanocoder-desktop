@@ -3,8 +3,8 @@
 	align-items: center;
 	gap: var(--spacing-sm);
 	padding: var(--spacing-xs) var(--spacing-sm);
-	border: 1px solid var(--colors-stroke);
-	border-radius: var(--rounded-md);
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-lg);
 	background: var(--colors-surface-panel);
 }
 

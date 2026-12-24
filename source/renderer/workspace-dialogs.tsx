@@ -12,6 +12,8 @@ import {
 } from '@/renderer/diagnostics-dialog';
 import {DialogShell} from '@/renderer/dialog-shell';
 import {
+	type OverlayRequest,
+	showsSettings,
 	type WorkspaceDialog,
 	workspaceDialogLabels,
 } from '@/renderer/overlay-model';
@@ -34,6 +36,8 @@ import {type TranscriptStore, useTranscriptView} from '@/renderer/use-threads';
 export interface WorkspaceDialogsProps {
 	usage: {title: string; transcripts: TranscriptStore} | null;
 	kind: WorkspaceDialog;
+	// The dialog this one goes back to when it closes.
+	returnTo?: OverlayRequest | null;
 	onClose(): void;
 	projects: ProjectsDialogProps;
 	runtime: RuntimeDialogProps;
@@ -85,16 +89,46 @@ const whole = (transcript: Transcript) => transcript;
 
 // Renders inside the shared overlay dialog, which owns focus return and Escape.
 export function WorkspaceDialogs({
+	returnTo = null,
+	...props
+}: WorkspaceDialogsProps): React.ReactElement {
+	const {kind, settings, runtime, browserController, onClose} = props;
+	// Settings stays mounted and hidden under a dialog opened over it, so going back keeps its section, drafts and focus.
+	const settingsKind = showsSettings(kind)
+		? kind
+		: showsSettings(returnTo)
+			? returnTo
+			: null;
+	return (
+		<>
+			{settingsKind !== kind && <OtherDialog {...props} />}
+			{settingsKind && (
+				<div className="settings-host" hidden={settingsKind !== kind}>
+					<BrowserSettingsDialog
+						{...settings}
+						controller={browserController}
+						runtime={runtime}
+						initialSection={
+							settingsKind === 'settings'
+								? settings.initialSection
+								: settingsKind
+						}
+						onClose={onClose}
+					/>
+				</div>
+			)}
+		</>
+	);
+}
+
+function OtherDialog({
 	kind,
 	usage,
 	onClose,
 	projects,
-	runtime,
 	capabilities,
 	diagnostics,
-	settings,
-	browserController,
-}: WorkspaceDialogsProps): React.ReactElement | null {
+}: Omit<WorkspaceDialogsProps, 'returnTo'>): React.ReactElement | null {
 	const closeLabel = 'dismiss dialog';
 	switch (kind) {
 		case 'usage':
@@ -118,6 +152,8 @@ export function WorkspaceDialogs({
 					footer={
 						<ProjectsDialogFooter
 							pending={projects.pending}
+							setup={projects.setup}
+							onSetup={projects.onSetup}
 							onAdd={projects.onAdd}
 						/>
 					}
@@ -156,19 +192,6 @@ export function WorkspaceDialogs({
 						message={diagnostics.message}
 					/>
 				</DialogShell>
-			);
-		case 'runtime':
-		case 'settings':
-			return (
-				<BrowserSettingsDialog
-					{...settings}
-					controller={browserController}
-					runtime={runtime}
-					initialSection={
-						kind === 'runtime' ? 'runtime' : settings.initialSection
-					}
-					onClose={onClose}
-				/>
 			);
 		default:
 			return null;

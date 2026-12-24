@@ -28,6 +28,7 @@ import {
 	type PaletteThread,
 	runAction,
 	shouldHandleUndoShortcut,
+	showsSettings,
 	type Toast,
 	toastQueue,
 	type UndoAction,
@@ -54,8 +55,13 @@ import {
 } from '@/shared/keyboard';
 
 export interface OverlayHandle {
-	// The opener is the element focus returns to after the last dialog closes.
-	open(request: OverlayRequest, opener?: HTMLElement | null): void;
+	// The opener gets focus back when the last dialog closes or, for a dialog opened over `over`, when it goes back there.
+	open(
+		request: OverlayRequest,
+		opener?: HTMLElement | null,
+		over?: OverlayRequest | null,
+	): boolean;
+	current(): OverlayRequest | null;
 	close(): void;
 	closeIf(request: OverlayRequest): void;
 	notify(message: string, attachmentScope?: string): void;
@@ -206,14 +212,15 @@ const notificationClock = {
 	},
 };
 
-function showsSettings(request: OverlayRequest | null) {
-	return request === 'settings' || request === 'runtime';
-}
-
 export function OverlayProvider({
 	ref,
 	actions,
 	threads = [],
+	allThreads = [],
+	threadScopeProjectName,
+	canSearchAllProjects = false,
+	loadingAllThreads = false,
+	onThreadSearchScopeChange,
 	undoProjectId = null,
 	attachmentScope = null,
 	composerVisible = false,
@@ -235,6 +242,11 @@ export function OverlayProvider({
 	ref?: Ref<OverlayHandle>;
 	actions: PaletteAction[];
 	threads?: PaletteThread[];
+	allThreads?: PaletteThread[];
+	threadScopeProjectName?: string;
+	canSearchAllProjects?: boolean;
+	loadingAllThreads?: boolean;
+	onThreadSearchScopeChange?(scope: 'project' | 'all'): void;
 	undoProjectId?: string | null;
 	attachmentScope?: string | null;
 	composerVisible?: boolean;
@@ -254,17 +266,24 @@ export function OverlayProvider({
 	// Returns true when the composer handled the stash shortcut.
 	onStashDraft?(event: KeyboardEvent, dialogOpen: boolean): boolean;
 	onRegionFocus?(event: KeyboardEvent): boolean;
-	renderDialog(request: DialogRequest, api: DialogApi): React.ReactNode;
+	renderDialog(
+		request: DialogRequest,
+		api: DialogApi,
+		returnTo: OverlayRequest | null,
+	): React.ReactNode;
 	children: React.ReactNode;
 }) {
 	const [current, setCurrent] = useState<OverlayRequest | null>(null);
+	const [returnTo, setReturnTo] = useState<OverlayRequest | null>(null);
 	const [query, setQuery] = useState('');
+	const [threadScope, setThreadScope] = useState<'project' | 'all'>('project');
 	const [selectedId, setSelectedId] = useState<string | null>(null);
 	const [toast, setToast] = useState<Toast | null>(null);
 	const [undoToasts, setUndoToasts] = useState<UndoToast[]>([]);
 	const [themeError, setThemeError] = useState('');
 	const themeAttempt = useRef(0);
 	const dialog = useRef<HTMLDialogElement>(null);
+	const paletteInput = useRef<HTMLInputElement>(null);
 	const latestHooks = useRef({
 		bindings,
 		canClose,
@@ -275,9 +294,12 @@ export function OverlayProvider({
 		onStashDraft,
 		onRegionFocus,
 		onSelectTheme,
+		onThreadSearchScopeChange,
 	});
 	const menuAnchor = useRef<HTMLElement | null>(null);
 	const returnFocus = useRef<(() => void) | null>(null);
+	const innerOpener = useRef<HTMLElement | null>(null);
+	const pendingFocus = useRef<HTMLElement | null>(null);
 	const closingFocus = useRef<Element | null>(null);
 	const notifications = useRef<ReturnType<typeof toastQueue> | null>(null);
 	const undoNotifications = useRef<ReturnType<typeof undoToastQueue> | null>(
@@ -300,7 +322,13 @@ export function OverlayProvider({
 				)
 					active.blur();
 			},
-			onClosed: request => latestHooks.current.onClosed?.(request),
+			onClosed: request => {
+				if (request === 'palette') {
+					setThreadScope('project');
+					latestHooks.current.onThreadSearchScopeChange?.('project');
+				}
+				latestHooks.current.onClosed?.(request);
+			},
 		}),
 	);
 	const mac = navigator.platform.startsWith('Mac');
@@ -368,11 +396,22 @@ export function OverlayProvider({
 
 	// Only the first opener is kept, so a dialog that replaces another still returns focus to the original.
 	const open = useCallback(
-		(request: OverlayRequest, opener?: HTMLElement | null) => {
-			if (!rules.open(request)) return;
+		(
+			request: OverlayRequest,
+			opener?: HTMLElement | null,
+			over?: OverlayRequest | null,
+		) => {
+			const previous = rules.current();
+			if (!rules.open(request, over)) return false;
 			if (showsSettings(request)) setThemeError('');
-			if (!dialog.current?.open) {
-				const target = opener === undefined ? document.activeElement : opener;
+			const target = opener === undefined ? document.activeElement : opener;
+			if (dialog.current?.open) {
+				if (previous !== request)
+					innerOpener.current =
+						rules.returnTo() !== null && target instanceof HTMLElement
+							? target
+							: null;
+			} else {
 				if (
 					typeof request === 'object' &&
 					request.kind === 'thread-menu' &&
@@ -389,21 +428,33 @@ export function OverlayProvider({
 				);
 			}
 			setQuery('');
+			setThreadScope('project');
+			latestHooks.current.onThreadSearchScopeChange?.('project');
 			setSelectedId(null);
 			setCurrent(request);
+			setReturnTo(rules.returnTo());
+			return true;
 		},
 		[rules],
 	);
 
-	const close = useCallback(() => {
-		if (rules.close()) setCurrent(null);
+	const settle = useCallback(() => {
+		const next = rules.current();
+		pendingFocus.current = next === null ? null : innerOpener.current;
+		innerOpener.current = null;
+		setCurrent(next);
+		setReturnTo(rules.returnTo());
 	}, [rules]);
+
+	const close = useCallback(() => {
+		if (rules.close()) settle();
+	}, [rules, settle]);
 
 	const closeIf = useCallback(
 		(request: OverlayRequest) => {
-			if (rules.closeIf(request)) setCurrent(null);
+			if (rules.closeIf(request)) settle();
 		},
-		[rules],
+		[rules, settle],
 	);
 
 	const api = useMemo<DialogApi>(() => ({open, close}), [open, close]);
@@ -424,8 +475,16 @@ export function OverlayProvider({
 	);
 	useImperativeHandle(
 		ref,
-		() => ({open, close, closeIf, notify, notifyUndo, selectTheme}),
-		[open, close, closeIf, notify, notifyUndo, selectTheme],
+		() => ({
+			open,
+			current: () => rules.current(),
+			close,
+			closeIf,
+			notify,
+			notifyUndo,
+			selectTheme,
+		}),
+		[rules, open, close, closeIf, notify, notifyUndo, selectTheme],
 	);
 
 	useLayoutEffect(() => {
@@ -440,6 +499,7 @@ export function OverlayProvider({
 			onStashDraft,
 			onRegionFocus,
 			onSelectTheme,
+			onThreadSearchScopeChange,
 		};
 	});
 
@@ -453,6 +513,12 @@ export function OverlayProvider({
 
 	useLayoutEffect(() => {
 		if (current === null) return;
+		const back = pendingFocus.current;
+		pendingFocus.current = null;
+		if (back?.isConnected) {
+			back.focus();
+			if (document.activeElement === back) return;
+		}
 		const target =
 			dialog.current?.querySelector<HTMLElement>('[data-autofocus]') ??
 			dialog.current?.querySelector<HTMLElement>('button');
@@ -618,9 +684,23 @@ export function OverlayProvider({
 			run: () => open('shortcuts'),
 		},
 	];
+	const searchAllProjects = canSearchAllProjects && threadScope === 'all';
+	const changeThreadScope = (next: 'project' | 'all') => {
+		setThreadScope(next);
+		setSelectedId(null);
+		latestHooks.current.onThreadSearchScopeChange?.(next);
+		paletteInput.current?.focus();
+	};
+	const searchPlaceholder = searchAllProjects
+		? 'Search threads in all projects and actions…'
+		: threadScopeProjectName
+			? `Search threads in ${threadScopeProjectName} and actions…`
+			: 'Search threads and actions…';
 	// The results are only read while the palette is open.
 	const groups =
-		current === 'palette' ? filterPalette(commands, threads, query) : [];
+		current === 'palette'
+			? filterPalette(commands, searchAllProjects ? allThreads : threads, query)
+			: [];
 	const filtered = groups.flatMap(group => group.results);
 	const resultKey = (result: (typeof filtered)[number]) =>
 		`${result.kind}-${result.id}`;
@@ -712,6 +792,7 @@ export function OverlayProvider({
 						<div className="palette-search">
 							<Icon name="search" />
 							<input
+								ref={paletteInput}
 								data-autofocus
 								role="combobox"
 								aria-label="find a thread or action"
@@ -724,7 +805,7 @@ export function OverlayProvider({
 										: undefined
 								}
 								value={query}
-								placeholder="Search threads and actions…"
+								placeholder={searchPlaceholder}
 								onChange={event => {
 									setQuery(event.target.value);
 									setSelectedId(null);
@@ -760,6 +841,41 @@ export function OverlayProvider({
 								<Icon name="close" />
 							</button>
 						</div>
+						{threadScopeProjectName && (
+							<div
+								className="palette-scope"
+								role={canSearchAllProjects ? 'group' : undefined}
+								aria-label={
+									canSearchAllProjects ? 'thread search scope' : undefined
+								}
+							>
+								<span className="palette-scope-label">
+									{canSearchAllProjects
+										? 'Threads'
+										: `Searching threads in ${threadScopeProjectName}`}
+								</span>
+								{canSearchAllProjects && (
+									<div className="palette-scope-options">
+										<button
+											type="button"
+											className="palette-scope-button"
+											aria-pressed={!searchAllProjects}
+											onClick={() => changeThreadScope('project')}
+										>
+											{threadScopeProjectName}
+										</button>
+										<button
+											type="button"
+											className="palette-scope-button"
+											aria-pressed={searchAllProjects}
+											onClick={() => changeThreadScope('all')}
+										>
+											All projects
+										</button>
+									</div>
+								)}
+							</div>
+						)}
 						{filtered.length ? (
 							<div
 								id="palette-results"
@@ -823,12 +939,34 @@ export function OverlayProvider({
 															</span>
 														)}
 													</span>
+													{result.kind === 'thread' && result.projectName && (
+														<span className="palette-project">
+															{result.projectName}
+														</span>
+													)}
 													{result.shortcut && <kbd>{result.shortcut}</kbd>}
 												</div>
 											);
 										})}
 									</div>
 								))}
+							</div>
+						) : searchAllProjects ? (
+							<div className="palette-empty">
+								<p role="status">
+									{loadingAllThreads
+										? 'Searching all projects…'
+										: 'No matches in all projects'}
+								</p>
+							</div>
+						) : threadScopeProjectName ? (
+							<div className="palette-empty">
+								<p role="status">No matches in {threadScopeProjectName}</p>
+								{canSearchAllProjects && (
+									<Button onClick={() => changeThreadScope('all')}>
+										Search all projects
+									</Button>
+								)}
 							</div>
 						) : (
 							<p className="palette-empty" role="status">
@@ -855,7 +993,7 @@ export function OverlayProvider({
 				{current !== null &&
 					current !== 'palette' &&
 					current !== 'shortcuts' &&
-					renderDialog(current, api)}
+					renderDialog(current, api, returnTo)}
 				<div data-stream-announcement-host="modal" />
 				<Notifications
 					active={opened}

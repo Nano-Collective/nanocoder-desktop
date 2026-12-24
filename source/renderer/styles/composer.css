@@ -3,17 +3,10 @@
 	padding: 0 14px;
 }
 
-.composer-control-group > .ui-button,
-.composer-turn-actions > .composer-cancel {
-	min-height: 34px;
-	padding: 0 10px;
+.composer-control-group > .ui-button {
 	border-color: transparent;
 	border-radius: 6px;
 	background: transparent;
-	font-size: 13px;
-}
-
-.composer-control-group > .ui-button {
 	min-height: 28px;
 	padding: 0 8px;
 	font-size: 12px;
@@ -30,16 +23,27 @@
 	line-height: 20px;
 }
 
-.composer-turn-actions > .composer-cancel:not(:disabled) {
-	color: var(--colors-error);
+.composer .composer-cancel {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 34px;
+	height: 34px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: var(--colors-on-surface);
+	color: var(--colors-surface);
 }
 
-.composer-turn-actions > .composer-cancel:hover:not(:disabled) {
-	background: var(--colors-surface-panel);
+.composer .composer-cancel:hover:not(:disabled) {
+	background: var(--colors-error);
+	color: var(--colors-surface);
 }
 
-.composer-cancel {
-	white-space: nowrap;
+.composer-control-rail:has(.composer-cancel) .dropdown-trigger:disabled::after {
+	display: none;
 }
 
 .composer-followup {
@@ -161,6 +165,10 @@
 .composer textarea::placeholder {
 	color: var(--colors-on-surface-muted);
 	opacity: 1;
+}
+
+.gate-composer:has(.composer-cancel) textarea {
+	min-height: 32px;
 }
 
 @media (forced-colors: none) {
@@ -329,12 +337,8 @@
 	color: var(--colors-on-surface-muted);
 }
 
-.composer .composer-send[data-state="queue"] {
-	width: auto;
-	padding: 0 10px;
-	border-radius: var(--components-button-rounded);
-	font-size: 13px;
-	white-space: nowrap;
+.composer .composer-send[data-state="queue"]:disabled {
+	background: transparent;
 }
 
 .composer .composer-send[data-state="ready"]:not(:disabled),
@@ -438,9 +442,102 @@
 	}
 }
 
-.shell-stream[data-composer-placement="centred"] .composer {
+.shell-stream[data-composer-placement="centred"] .composer,
+.composer-scope-row {
 	max-width: 672px;
 	margin-inline: auto;
+}
+
+.composer-scope-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px 16px;
+	margin-top: 10px;
+	padding: 0 2px;
+}
+
+.composer-scope-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 14px;
+	min-width: 0;
+}
+
+.composer-scope-select .dropdown-trigger {
+	gap: 6px;
+	min-height: 28px;
+	padding: 0 6px;
+	border-color: transparent;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+	line-height: 18px;
+}
+
+.composer-scope-select .dropdown-trigger:hover:not(:disabled),
+.composer-scope-select[data-open] .dropdown-trigger {
+	border-color: transparent;
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+}
+
+.composer-scope-select .dropdown-list {
+	width: max-content;
+	max-width: min(320px, calc(100vw - 16px));
+	font-size: 13px;
+}
+
+.composer-scope-select .dropdown-option:has(.dropdown-option-description) {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: 1px;
+}
+
+.composer-scope-select .dropdown-option-label,
+.composer-scope-select .dropdown-option-description {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.composer-scope-select .dropdown-option-description {
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+}
+
+.composer-scope-folder {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 28px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	font: inherit;
+	font-size: 12px;
+	line-height: 18px;
+	cursor: pointer;
+}
+
+.composer-scope-folder:hover:not(:disabled) {
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+}
+
+.composer-scope-folder:disabled {
+	cursor: default;
+}
+
+.composer-scope-hint {
+	margin: 0;
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+	line-height: 18px;
 }
 
 .composer-options .sr-only {
@@ -512,7 +609,7 @@
 .composer .composer-pill[data-open] .dropdown-trigger,
 .composer .composer-pill .dropdown-trigger:hover:enabled,
 .side-chat button.composer-pill:hover:enabled {
-	background: var(--colors-stroke);
+	background: var(--colors-primary-soft);
 }
 
 .composer-input-actions {
@@ -551,8 +648,8 @@
 .provider-dialog {
 	width: min(360px, 90vw);
 	padding: 18px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 12px;
+	border: 1px solid var(--panel-border);
+	border-radius: var(--dialog-radius);
 	background: var(--colors-surface);
 	color: var(--colors-on-surface);
 	font-size: 13px;
@@ -574,8 +671,8 @@
 .provider-dialog input,
 .provider-dialog button[type="submit"] {
 	padding: 8px 10px;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 7px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
 	background: var(--colors-surface-elevated);
 	color: inherit;
 	font: inherit;
@@ -613,7 +710,7 @@
 	bottom: anchor(bottom);
 }
 .composer .composer-pill .effort-row,
-.composer .composer-pill .dropdown-option[data-action] {
+.composer .composer-provider .dropdown-option[data-action] {
 	margin-top: 5px;
 	border-top: 1px solid var(--colors-stroke);
 	padding-top: 9px;
@@ -631,10 +728,69 @@
 	margin-left: auto;
 	color: var(--colors-on-surface-muted);
 }
-.composer .composer-pill .dropdown-option[data-action],
+.composer .composer-provider .dropdown-option[data-action],
 .composer .composer-pill .dropdown-option[aria-selected="true"]::after {
 	color: var(--colors-primary);
 }
 .composer .composer-pill .dropdown-option[data-active] {
 	background: var(--colors-primary-soft);
+}
+
+:is(.shell-composer, .side-chat) form.composer[data-decision-draft] {
+	display: flex;
+	flex-flow: row wrap;
+	align-items: center;
+	padding: 6px 9px;
+	gap: 4px;
+	border-radius: 14px;
+}
+
+.composer[data-decision-draft] .composer-message {
+	flex: 1 1 150px;
+	min-width: 0;
+}
+
+.composer[data-decision-draft] textarea {
+	field-sizing: content;
+	min-height: 24px;
+	max-height: min(96px, 16dvh);
+}
+
+.composer[data-decision-draft] .composer-control-rail {
+	margin-left: auto;
+	max-width: 100%;
+}
+
+.composer[data-decision-draft]
+	:is(.composer-attachments, .composer-followup, .stream-commands) {
+	flex-basis: 100%;
+}
+
+.composer[data-decision-draft]
+	.composer-control-group
+	> :is(.dropdown:has(.dropdown-trigger:disabled), .ui-button:disabled) {
+	display: none;
+}
+
+.composer-send-actions {
+	anchor-scope: --request-model;
+}
+.composer-model-request {
+	anchor-name: --request-model;
+}
+.dropdown-list.composer-model-help {
+	position-anchor: --request-model;
+	inset: auto;
+	bottom: calc(anchor(top) + 6px);
+	right: anchor(right);
+	position-try-fallbacks: flip-inline, flip-block;
+	width: min(288px, calc(100vw - 16px));
+	padding: 14px;
+	color: var(--colors-on-surface);
+	font-size: 13px;
+	line-height: 1.5;
+}
+.composer-model-help p {
+	margin: 6px 0 0;
+	color: var(--colors-on-surface-muted);
 }

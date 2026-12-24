@@ -1,9 +1,11 @@
 # Workspace overlays
 
 - Status: implemented for U.12 in issue #17
-- Last updated: 2026-12-04
+- Last updated: 2026-12-22
 
 Visual design: see [`DESIGN.md`](../DESIGN.md).
+
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
 
 ## Behaviour
 
@@ -32,15 +34,21 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
   unavailable rows so their reasons can be read. Enter runs the selected
   available action.
 - With a non-empty query, the renderer also searches the current project's
-  thread titles by case-insensitive substring. Results are grouped as active
-  threads, archived threads and matching actions, in that order. The selected
-  thread is marked as current; opening it changes selection only and does not
-  rename, archive or create anything. A single flattened result order drives
-  arrow-key movement, pointer highlighting and Enter, including across group
-  boundaries. Archived results appear only for a non-empty matching query.
-  The highlighted result follows its identity through live title, order and
-  archive changes; if it disappears, selection returns to the first result.
-  Greek final and medial sigma are equivalent when matching titles.
+  thread titles by case-insensitive words in any order. When a project is open,
+  the search input and empty state name that project, and when more than one
+  project is saved the scope control and empty state offer an **All projects**
+  search. **All projects** searches local thread metadata (titles only, never
+  conversation bodies) across saved projects and labels each matching thread
+  with its project; opening a thread in another project switches to that
+  project and opens the thread. Results are grouped as active threads, archived
+  threads and matching actions, in that order. The selected thread is marked as
+  current; opening it changes selection only and does not rename, archive or
+  create anything. A single flattened result order drives arrow-key movement,
+  pointer highlighting and Enter, including across group boundaries. Archived
+  results appear only for a non-empty matching query. The highlighted result
+  follows its identity through live title, order and archive changes; if it
+  disappears, selection returns to the first result. Greek final and medial
+  sigma are equivalent when matching titles.
 - Opening an active thread closes the palette and focuses the editable composer
   after selection settles. Opening an archived thread keeps it archived and
   focuses the conversation region instead. Escape still closes the palette and
@@ -71,12 +79,21 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
 - The workspace settings dialog opens from the sidebar footer beside
   keyboard shortcuts, and from the command palette, inside the
   same native modal shell with Escape dismissal and focus return. It exposes
-  six sections (appearance, browser, sessions, terminal, runtime and shortcuts),
+  seven sections (profile, appearance, browser, sessions, terminal, runtime and shortcuts),
   reuses the existing settings store, browser service, terminal lifecycle and
   shared shortcuts list without adding a second source of authority, and
   states beside the browser controls that public browsing applies only to the
   desktop's in-app browser while Nanocoder's own browser follows Nanocoder's
   approval policy (`RISK-12`).
+  Capabilities and diagnostics opened from its runtime section open over
+  Settings in the same modal. Closing them goes back to Settings with its
+  section, unsaved edits and focus on the control that opened them; Escape
+  then closes Settings and returns focus to its original opener. A replacement
+  such as the palette drops that return, and a diagnostics capture that
+  finishes after the user has moved on is dropped rather than opened over what
+  they did next. An unsaved default browser address
+  stays while the user switches sections, is marked `unsaved changes` beside
+  the field and on the browser tab, and is saved only with save.
 - Workspace notifications sit below the conversation header. Visible notices reserve space above the canvas and the native browser. An empty region uses zero layout height.
   A persistent polite, atomic live region
   announces one queued notification at a time. Each has 2400ms to read before
@@ -117,7 +134,11 @@ Issue [#74](https://github.com/Nano-Collective/nanocoder-desktop/issues/74) (`DE
 
 Settings' Shortcuts section captures a chord by keyboard for each of these six
 commands, names the owner when a chord is already assigned or reserved, and
-offers a reset to the defaults. `Mod` is Command on macOS and Control elsewhere.
+offers a reset to the defaults. The reset is unavailable, with a note saying
+why, while every binding already matches the defaults. A reset that changes
+bindings offers Undo for five seconds, the same window as thread Undo, even if
+the user visits another section meanwhile. Changing a binding withdraws it.
+`Mod` is Command on macOS and Control elsewhere.
 
 | Command | Default |
 |---|---|
@@ -139,6 +160,12 @@ Reserved keys retain their owners: `Enter` and `Shift+Enter` in the composer,
 Find (`Mod+F`), Go to file (`Mod+P`), Undo (`Mod+Z`), draft stash/restore
 (`Mod+S`) and the shortcut sheet (`?`) keep their current scopes. Capture and
 routing respect IME composition.
+
+One button cycles the workspace sidebar from full to compact to hidden, then through compact back to full. Control+Command+B on macOS and Ctrl+B on Windows and Linux follow the same cycle. A saved binding for the same chord takes priority. The shortcut leaves editor and terminal input alone.
+
+In Appearance, turning off Use compact sidebar switches directly between full and hidden at desktop widths. With it on, Appearance offers Automatic, Full and Compact layouts. Automatic switches to icons below 1024 CSS pixels. Below 768 CSS pixels, the button opens a temporary modal drawer. Escape dismisses the drawer and returns focus to the button. The drawer does not change the saved desktop preference.
+
+The Appearance transparency slider adjusts the sidebar background from opaque to the full glass effect and defaults to 12%. macOS uses the native sidebar material. Windows and Linux blend the tint over a local backdrop. Reduced transparency, forced colours and the narrow drawer keep the sidebar opaque.
 
 ### Region focus
 
@@ -162,7 +189,8 @@ disabled refusal, focus return and notification timing.
 `e2e/overlays.e2e.ts` covers built-app keyboard actions, settings persistence,
 native picker cancellation, unavailable-runtime refusal, all three widths in
 both themes, reduced motion and notification focus/live-region behaviour.
-`e2e/palette-threads.e2e.ts` covers current-project title search, active and
+`e2e/palette-threads.e2e.ts` covers current-project and all-projects title
+search, any-order word matching, scoped empty states, active and
 archived groups, pointer/arrow selection, Enter, Escape, composer or
 conversation focus, empty-query action behaviour and command keywords.
 The same suite covers the modal running-turn notice, approval shortcut ownership,
@@ -175,3 +203,5 @@ screen-reader acceptance or completion of whole-app accessibility requirements.
 ## Approved overlay presentation (DEC-40)
 
 The 520px elevated shell is vertically centred within 40px viewport margins, with 15px corners and an 80% surface scrim. Palette rows keep one active pointer/keyboard selection. Empty results collapse the combobox popup semantics and expose the no-results status. The shortcut sheet names implemented bindings only, including multiline input and request-scoped offered approval options. Quiet notifications sit near the lower centre of the conversation and retain the persistent non-focusing polite regions and clock-driven timing. Renderer rename uses the same shell; all destructive/trust/history/diagnostics confirmations remain native and main-owned.
+
+A dialog on this shell that is taller than the window keeps its title and footer in view and scrolls its body between them, so **add project folder** stays reachable with a long recent projects list ([#213](https://github.com/Nano-Collective/nanocoder-desktop/issues/213)). The running thread notice, whose title can wrap onto many lines, scrolls as a whole instead.

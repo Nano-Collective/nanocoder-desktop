@@ -19,7 +19,7 @@
 
 [data-theme="light"]
 	.overlay-dialog:not(
-		:has(.dialog-shell--settings, .dialog-shell--thread-menu)
+		:has(.dialog-shell--settings:not([hidden] *), .dialog-shell--thread-menu)
 	)::backdrop {
 	background: color-mix(in srgb, var(--colors-on-surface) 29%, transparent);
 }
@@ -29,8 +29,9 @@
 	flex-direction: column;
 	box-sizing: border-box;
 	width: 100%;
-	border: 1px solid var(--colors-stroke);
-	border-radius: 15px;
+	max-height: calc(100dvh - 48px);
+	border: 1px solid var(--panel-border);
+	border-radius: var(--dialog-radius);
 	background: var(--components-command-palette-background-color);
 	color: var(--components-command-palette-text-color);
 }
@@ -59,7 +60,7 @@
 	flex: none;
 	place-items: center;
 	box-sizing: border-box;
-	width: 31.2px;
+	width: 32px;
 	height: 32px;
 	padding: 0;
 	border: 1px solid transparent;
@@ -77,9 +78,14 @@
 }
 
 .dialog-body {
-	flex: 1 0 auto;
+	flex: 1 1 auto;
 	min-width: 0;
-	padding: 0 24px 20px;
+	min-height: 0;
+	/* Room for a focus ring at either scroll edge, without moving the content. */
+	margin-top: -3px;
+	padding: 3px 24px 20px;
+	overflow-y: auto;
+	scroll-padding-block: 3px;
 }
 
 .dialog-body > * + * {
@@ -118,7 +124,7 @@
 	min-width: 0;
 	margin: 0;
 	padding: 8px 14px;
-	border: 1px solid var(--colors-stroke);
+	border: 1px solid var(--control-border);
 	border-radius: var(--rounded-md);
 	background: var(--colors-surface);
 	color: var(--colors-on-surface);
@@ -166,9 +172,18 @@
 	padding-bottom: 4px;
 }
 
+/* A long thread title scrolls with the notice instead of squeezing its text. */
+.dialog-shell--other-thread {
+	overflow-y: auto;
+}
+
 .dialog-shell--other-thread .dialog-head {
 	height: auto;
 	min-height: 60px;
+}
+
+.dialog-shell--other-thread .dialog-body {
+	flex-shrink: 0;
 }
 
 .dialog-shell--other-thread h2 {
@@ -207,7 +222,7 @@ body:has(.thread-open[data-menu-anchor])
 	max-height: calc(100dvh - 64px);
 	padding: 4px;
 	overflow-y: auto;
-	border-radius: var(--rounded-md);
+	border-radius: var(--rounded-xl);
 	background: var(--colors-surface-elevated);
 }
 
@@ -217,7 +232,7 @@ body:has(.thread-open[data-menu-anchor])
 	min-height: 32px;
 	padding: 6px 8px;
 	border: 1px solid transparent;
-	border-radius: 4px;
+	border-radius: var(--rounded-md);
 	background: transparent;
 	color: var(--colors-on-surface);
 	font-size: var(--typography-body-sm-font-size);
@@ -271,7 +286,7 @@ body:has(.thread-open[data-menu-anchor])
 	min-width: 0;
 	margin: 0;
 	padding: 8px 14px;
-	border: 1px solid transparent;
+	border: 1px solid var(--control-border);
 	border-radius: var(--rounded-md);
 	background: var(--colors-surface-panel);
 	color: var(--colors-on-surface);
@@ -297,7 +312,6 @@ body:has(.thread-open[data-menu-anchor])
 
 .dialog-shell--palette {
 	padding: 10px 12px 12px;
-	border-radius: 12px;
 	max-height: min(517px, calc(100dvh - clamp(12px, 9.76vh, 80px) - 16px));
 }
 
@@ -333,8 +347,62 @@ body:has(.thread-open[data-menu-anchor])
 }
 
 .dialog-shell--palette .palette-search,
+.dialog-shell--palette .palette-scope,
 .dialog-shell--palette .overlay-hint {
 	flex: none;
+}
+
+.palette-scope {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-sm);
+	margin-top: 6px;
+	padding: 0 2px;
+}
+
+.palette-scope-label {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-meta-font-size);
+	line-height: 1.5;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.palette-scope-options {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.palette-scope-button {
+	max-width: 190px;
+	overflow: hidden;
+	padding: 3px 9px;
+	border: 1px solid var(--colors-stroke-soft);
+	border-radius: var(--rounded-sm);
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	font: inherit;
+	font-size: var(--typography-meta-font-size);
+	line-height: 1.4;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.palette-scope-button:hover {
+	color: var(--colors-on-surface);
+	border-color: var(--colors-stroke);
+}
+
+.palette-scope-button[aria-pressed="true"] {
+	border-color: var(--colors-stroke);
+	background: var(--components-palette-row-selected-background-color);
+	color: var(--components-palette-row-selected-text-color);
 }
 
 .palette-results {
@@ -432,12 +500,25 @@ body:has(.thread-open[data-menu-anchor])
 }
 
 .palette-current,
-.palette-reason {
+.palette-reason,
+.palette-project {
 	color: var(--colors-on-surface-muted);
 	font-size: 13px;
 }
 
+.palette-project {
+	max-width: 140px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .palette-empty {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--spacing-sm);
 	margin: 10px 0 0;
 	padding: 12px 14px;
 	border-radius: var(--rounded-md);
@@ -445,6 +526,10 @@ body:has(.thread-open[data-menu-anchor])
 	color: var(--colors-on-surface-muted);
 	font-size: 13px;
 	line-height: 1.6;
+}
+
+.palette-empty p {
+	margin: 0;
 }
 
 .overlay-hint {
@@ -605,16 +690,6 @@ body:has(.thread-open[data-menu-anchor])
 	color: var(--colors-on-surface);
 	font-size: 13px;
 	line-height: 1.8;
-}
-
-.dialog-shell--usage {
-	max-height: calc(100dvh - 48px);
-}
-
-.dialog-shell--usage .dialog-body {
-	flex-shrink: 1;
-	min-height: 0;
-	overflow-y: auto;
 }
 
 .usage-metrics {

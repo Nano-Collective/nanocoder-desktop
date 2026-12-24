@@ -1,7 +1,9 @@
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App} from '@/renderer/app';
+import {FirstRun} from '@/renderer/onboarding';
 import {PanelSizesProvider} from '@/renderer/resize-handle';
+import {SidebarProvider} from '@/renderer/sidebar-preferences';
 import '@/renderer/styles/recovery-tools.css';
 import '@xterm/xterm/css/xterm.css';
 import '@/renderer/styles/foundations.css';
@@ -14,6 +16,7 @@ import '@/renderer/styles/conversation-stream.css';
 import '@/renderer/styles/find-bar.css';
 import '@/renderer/styles/overlays.css';
 import '@/renderer/styles/settings.css';
+import '@/renderer/styles/profile.css';
 import '@/renderer/styles/projects.css';
 import '@/renderer/styles/threads.css';
 import '@/renderer/styles/tasks.css';
@@ -26,6 +29,10 @@ import '@/renderer/styles/runtime-dialogs.css';
 import '@/renderer/styles/terminal.css';
 import '@/renderer/styles/browser.css';
 import '@/renderer/styles/zoom-indicator.css';
+import '@/renderer/styles/halftone.css';
+import '@/renderer/styles/arrival.css';
+import '@/renderer/styles/onboarding.css';
+import '@/renderer/styles/workspace.css';
 import {ZoomWatcher} from '@/renderer/zoom-indicator';
 
 const root = document.getElementById('root');
@@ -64,9 +71,13 @@ document.addEventListener(
 
 createRoot(root).render(
 	<StrictMode>
-		<PanelSizesProvider>
-			<App />
-		</PanelSizesProvider>
+		<FirstRun>
+			<PanelSizesProvider>
+				<SidebarProvider>
+					<App />
+				</SidebarProvider>
+			</PanelSizesProvider>
+		</FirstRun>
 		<ZoomWatcher />
 	</StrictMode>,
 );

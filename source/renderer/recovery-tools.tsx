@@ -1,19 +1,75 @@
 import * as React from 'react';
+import type {RuntimeSetup} from '@/renderer/runtime-setup';
 import {Button, Card, Loading, LoadingMark} from '@/renderer/ui';
 import type {IpcResult, SupervisorState} from '@/shared/ipc';
 
 interface RecoveryProps {
 	state: SupervisorState | null;
 	turnFailure?: string | null;
+	standalone?: boolean;
+	standaloneRoot?: string | null;
 	onRetry(projectId: string): Promise<IpcResult<SupervisorState>>;
 	onDiagnostics(): void;
 	diagnosticsBusy: boolean;
 	diagnosticsMessage: string;
 	onNew?(): void;
 	newPending?: boolean;
+	// While the runtime is missing, its setup step replaces retrying.
+	setup?: RuntimeSetup | null;
+	onSetup?(): void;
+	onChooseFolder?(): void;
+	folderPending?: boolean;
 }
 
-export const FAILED_STATUSES = ['failed', 'untrusted', 'unsupported'];
+const FAILED_STATUSES = ['failed', 'untrusted', 'unsupported'];
+const SETTLED_STATUSES = ['ready', 'starting', 'stopping', 'untrusted'];
+
+const TRUST_REFUSAL_DIRECTORY =
+	/\bDirectory\s+.+?\s+(is not trusted|changed since you trusted it|needs re-approval after the upgrade)\b/g;
+
+// Keep the app-owned standalone folder path out of visible notices (DEC-62).
+export function sanitiseStandaloneReason(
+	message: string,
+	standalone: boolean,
+	hiddenRoot?: string | null,
+): string {
+	if (!standalone) return message;
+	let next = message.replace(
+		TRUST_REFUSAL_DIRECTORY,
+		'The standalone workspace $1',
+	);
+	if (hiddenRoot)
+		next = next.replaceAll(hiddenRoot, 'the standalone workspace');
+	return next;
+}
+
+// Only a project that never resolved a runtime is blocked on installing one.
+function needsRuntimeSetup(
+	state: SupervisorState,
+	setup: RuntimeSetup | null,
+): setup is RuntimeSetup & {steps: 'source' | 'packaged'} {
+	return (
+		setup?.steps != null &&
+		state.runtime === null &&
+		!SETTLED_STATUSES.includes(state.status)
+	);
+}
+
+export function blockedSendReason(
+	state: SupervisorState | null,
+	setup: RuntimeSetup | null,
+	canReconnect: boolean,
+): string {
+	if (state?.status === 'untrusted')
+		return 'review folder trust before sending';
+	if (state && FAILED_STATUSES.includes(state.status))
+		return needsRuntimeSetup(state, setup)
+			? `${setup.label} before sending`
+			: 'retry this thread before sending';
+	return canReconnect
+		? 'Nanocoder is disconnected.'
+		: 'Connecting to Nanocoder…';
+}
 
 function TurnStopped({reason}: {reason: string}) {
 	return (
@@ -35,27 +91,142 @@ export function TurnFailureNotice({reason}: {reason: string}) {
 	);
 }
 
+function SetupNeeded({
+	setup,
+	failed,
+	turnFailure,
+	onSetup,
+}: {
+	setup: RuntimeSetup;
+	failed: boolean;
+	turnFailure: string | null;
+	onSetup?(): void;
+}) {
+	return (
+		<Card className="nc-recovery" aria-label="Nanocoder setup">
+			{failed && turnFailure ? (
+				<div role="alert" className="nc-turn-stopped">
+					<TurnStopped reason={turnFailure} />
+				</div>
+			) : (
+				<p role="status">
+					<span aria-hidden="true">○</span> Nanocoder is not set up
+				</p>
+			)}
+			<p>{setup.reason}</p>
+			<div className="nc-recovery-actions">
+				<Button onClick={onSetup}>{setup.label}</Button>
+			</div>
+		</Card>
+	);
+}
+
+// Declining Nanocoder's trust prompt is the user's choice, not a failure.
+function NotTrusted({
+	state,
+	standalone,
+	reason,
+	busy,
+	folderPending,
+	turnFailure,
+	onRetry,
+	onChooseFolder,
+}: {
+	state: SupervisorState;
+	standalone: boolean;
+	reason: string | null;
+	busy: boolean;
+	folderPending: boolean;
+	turnFailure: string | null;
+	onRetry(): void;
+	onChooseFolder?(): void;
+}) {
+	return (
+		<Card className="nc-recovery" aria-label="project trust">
+			{turnFailure ? (
+				<div role="alert" className="nc-turn-stopped">
+					<TurnStopped reason={turnFailure} />
+				</div>
+			) : (
+				<p role="status">
+					<span aria-hidden="true">○</span>{' '}
+					{standalone
+						? 'standalone workspace not trusted'
+						: 'folder not trusted'}
+				</p>
+			)}
+			{reason && reason !== turnFailure && <p role="status">{reason}</p>}
+			<div className="nc-recovery-actions">
+				{state.retry !== false && (
+					<Button onClick={onRetry} disabled={busy}>
+						review trust again
+					</Button>
+				)}
+				{onChooseFolder && (
+					<Button onClick={onChooseFolder} disabled={busy || folderPending}>
+						{standalone ? 'open a project folder' : 'choose another folder'}
+					</Button>
+				)}
+			</div>
+		</Card>
+	);
+}
+
 function ProcessRecovery({
 	state,
+	standalone,
+	reason,
 	busy,
 	newPending,
+	folderPending,
 	turnFailure,
+	setup,
 	onRetry,
 	onDiagnostics,
 	onNew,
+	onSetup,
+	onChooseFolder,
 }: {
 	state: SupervisorState;
+	standalone: boolean;
+	reason: string | null;
 	busy: boolean;
 	newPending: boolean;
+	folderPending: boolean;
 	turnFailure: string | null;
+	setup: RuntimeSetup | null;
 	onRetry(): void;
 	onDiagnostics(): void;
 	onNew?(): void;
+	onSetup?(): void;
+	onChooseFolder?(): void;
 }) {
 	const failed = FAILED_STATUSES.includes(state.status);
 	if (state.status === 'starting')
 		return <Loading className="nc-starting">Starting Nanocoder…</Loading>;
 	const preparing = state.status === 'stopping';
+	if (state.status === 'untrusted')
+		return (
+			<NotTrusted
+				state={state}
+				standalone={standalone}
+				reason={reason}
+				busy={busy}
+				folderPending={folderPending}
+				turnFailure={turnFailure}
+				onRetry={onRetry}
+				onChooseFolder={onChooseFolder}
+			/>
+		);
+	if (needsRuntimeSetup(state, setup))
+		return (
+			<SetupNeeded
+				setup={setup}
+				failed={failed}
+				turnFailure={turnFailure}
+				onSetup={onSetup}
+			/>
+		);
 	return (
 		<Card
 			className={`nc-recovery${state.status === 'ready' ? ' nc-recovery--ready' : ''}${failed ? ' nc-failure-notice' : ''}`}
@@ -81,9 +252,7 @@ function ProcessRecovery({
 								: 'Nanocoder is not ready'}
 				</p>
 			)}
-			{state.reason && state.reason !== turnFailure && (
-				<p role="status">{state.reason}</p>
-			)}
+			{reason && reason !== turnFailure && <p role="status">{reason}</p>}
 			{state.exit && (
 				<p>
 					{state.exit.signal
@@ -128,12 +297,18 @@ function ProcessRecovery({
 export function RecoveryTools({
 	state,
 	turnFailure = null,
+	standalone = false,
+	standaloneRoot = null,
 	onRetry,
 	onDiagnostics,
 	diagnosticsBusy,
 	diagnosticsMessage,
 	onNew,
 	newPending = false,
+	setup = null,
+	onSetup,
+	onChooseFolder,
+	folderPending = false,
 }: RecoveryProps) {
 	const [busy, setBusy] = React.useState(false);
 	const [message, setMessage] = React.useState('');
@@ -147,11 +322,19 @@ export function RecoveryTools({
 		setMessage('');
 		setBusy(false);
 	}, [projectId]);
+	const safeTurnFailure =
+		turnFailure === null
+			? null
+			: sanitiseStandaloneReason(turnFailure, standalone, standaloneRoot);
+	const safeReason =
+		state?.reason == null
+			? null
+			: sanitiseStandaloneReason(state.reason, standalone, standaloneRoot);
 	const processFailed =
 		state !== null && FAILED_STATUSES.includes(state.status);
 	const notice =
-		turnFailure && !processFailed ? (
-			<TurnFailureNotice reason={turnFailure} />
+		safeTurnFailure && !processFailed ? (
+			<TurnFailureNotice reason={safeTurnFailure} />
 		) : null;
 	if (!state) return notice;
 
@@ -163,7 +346,13 @@ export function RecoveryTools({
 		try {
 			const result = await onRetry(state.projectId);
 			if (selected === generation.current && !result.ok)
-				setMessage(result.error.message);
+				setMessage(
+					sanitiseStandaloneReason(
+						result.error.message,
+						standalone,
+						standaloneRoot,
+					),
+				);
 		} catch {
 			if (selected === generation.current)
 				setMessage('the request could not finish');
@@ -177,14 +366,20 @@ export function RecoveryTools({
 			{notice}
 			<ProcessRecovery
 				state={state}
+				standalone={standalone}
+				reason={safeReason}
 				busy={busy || diagnosticsBusy}
 				newPending={newPending}
-				turnFailure={turnFailure}
+				folderPending={folderPending}
+				turnFailure={safeTurnFailure}
+				setup={setup}
 				onRetry={() => {
 					void retry();
 				}}
 				onDiagnostics={onDiagnostics}
 				onNew={onNew}
+				onSetup={onSetup}
+				onChooseFolder={onChooseFolder}
 			/>
 			{shown && <p role="status">{shown}</p>}
 		</>

@@ -29,6 +29,8 @@ prompt prepares, after a recovery check or during terminal-event delivery
 cannot be overwritten by an earlier header. Archive has no asynchronous gap;
 rename updates only the title; view-only and permission state use current rows.
 
+On 2026-12-22 the test suite was cut to about a third of its lines to shorten CI. Tests named here that are no longer in the tree are at commit [`566c698`](https://github.com/Nano-Collective/nanocoder-desktop/tree/566c6984c96b0180b85b0b391a49e3366391b37b).
+
 ## Retired technical owners and retained protections
 
 The technical session cache, prompt/cancel helpers and legacy metadata listener

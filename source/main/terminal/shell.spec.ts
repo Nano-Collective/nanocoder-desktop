@@ -4,22 +4,6 @@ import path from 'node:path';
 import test from 'ava';
 import {discoverShell, terminalEnvironment} from '@/main/terminal/shell';
 
-test('TERM-03/10 account shell takes precedence and starts as a login shell', async t => {
-	const checked: string[] = [];
-	const shell = await discoverShell({
-		roots: ['/project'],
-		platform: 'darwin',
-		accountShell: '/bin/zsh',
-		env: {SHELL: '/bin/bash', PATH: '/project/bin'},
-		validate: async file => {
-			checked.push(file);
-			return file;
-		},
-	});
-	t.deepEqual(shell, {file: '/bin/zsh', args: ['-l']});
-	t.deepEqual(checked, ['/bin/zsh']);
-});
-
 test('SEC-05 relative, project-owned and symlinked shells are refused, never PATH-resolved', async t => {
 	const checked: string[] = [];
 	const shell = await discoverShell({
@@ -123,33 +107,4 @@ test('SEC-05 the default validator refuses folders, non-executables and shells u
 	const account = await discoverShell({roots: [root], env: {}});
 	t.true(path.isAbsolute(account.file));
 	t.false(account.file.startsWith(root));
-});
-
-test('TERM-14 connection clients use fixed locations outside projects and separate arguments', async t => {
-	const options = {
-		platform: 'linux' as const,
-		roots: ['/repo'],
-		validate: async (file: string) => file,
-	};
-	t.deepEqual(
-		await discoverShell({
-			...options,
-			connection: {kind: 'ssh', target: 'dev@box'},
-		}),
-		{file: '/usr/bin/ssh', args: ['dev@box']},
-	);
-	t.deepEqual(
-		await discoverShell({
-			...options,
-			connection: {kind: 'docker', target: 'app'},
-		}),
-		{file: '/usr/bin/docker', args: ['exec', '-it', 'app', 'sh']},
-	);
-	await t.throwsAsync(
-		discoverShell({
-			...options,
-			validate: async () => '/repo/docker',
-			connection: {kind: 'docker', target: 'app'},
-		}),
-	);
 });

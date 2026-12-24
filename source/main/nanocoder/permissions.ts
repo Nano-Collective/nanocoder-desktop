@@ -5,8 +5,10 @@ import type {
 import {permissionSource} from '@/main/nanocoder/subagent-display';
 import type {PermissionRequestInfo, TurnEvent} from '@/shared/ipc';
 
+export const MAX_PERMISSION_OPTION_ID = 200;
+
 interface Pending {
-	optionIds: ReadonlySet<string>;
+	optionIds: ReadonlyMap<string, string>;
 	resolve(response: RequestPermissionResponse): void;
 	release(): void;
 }
@@ -31,14 +33,22 @@ export class PermissionBroker {
 		if (signal?.aborted) return Promise.resolve(CANCELLED);
 		const id = this.nextId();
 		const source = permissionSource(params.toolCall);
+		const offered = new Set(params.options.map(option => option.optionId));
+		const optionIds = new Map<string, string>();
+		let nextAlias = 0;
 		const info: PermissionRequestInfo = {
 			id,
 			title: params.toolCall.title ?? params.toolCall.toolCallId,
-			options: params.options.map(option => ({
-				id: option.optionId,
-				name: option.name,
-				kind: option.kind,
-			})),
+			options: params.options.map(({optionId, name, kind}) => {
+				let choice = optionId;
+				if (!choice || choice.length > MAX_PERMISSION_OPTION_ID) {
+					do {
+						choice = `option-${nextAlias++}`;
+					} while (offered.has(choice));
+				}
+				optionIds.set(choice, optionId);
+				return {id: choice, name, kind};
+			}),
 			...(source ? {source} : {}),
 			...(question ? {question: true} : {}),
 		};
@@ -50,7 +60,7 @@ export class PermissionBroker {
 				this.emit({type: 'permission-closed', id});
 			};
 			this.pending.set(id, {
-				optionIds: new Set(info.options.map(option => option.id)),
+				optionIds,
 				resolve,
 				release: () => signal?.removeEventListener('abort', withdraw),
 			});
@@ -62,10 +72,11 @@ export class PermissionBroker {
 	// Only an option Nanocoder offered for a request that is still waiting counts.
 	answer(id: string, optionId: string): boolean {
 		const entry = this.pending.get(id);
-		if (!entry?.optionIds.has(optionId)) return false;
+		const offered = entry?.optionIds.get(optionId);
+		if (!entry || offered === undefined) return false;
 		this.pending.delete(id);
 		entry.release();
-		entry.resolve({outcome: {outcome: 'selected', optionId}});
+		entry.resolve({outcome: {outcome: 'selected', optionId: offered}});
 		this.emit({type: 'permission-closed', id});
 		return true;
 	}

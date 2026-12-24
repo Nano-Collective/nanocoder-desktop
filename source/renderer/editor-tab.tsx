@@ -1,6 +1,15 @@
 import * as React from 'react';
-import {FilePreview, FilePreviewHeader} from '@/renderer/file-preview';
+import {
+	FilePreview,
+	FilePreviewHeader,
+	useFileWrap,
+} from '@/renderer/file-preview';
 import {useFiles, useFilesView} from '@/renderer/use-files';
+
+export interface EditorGuard {
+	close(): boolean;
+	confirm(): boolean;
+}
 
 export function EditorTab({
 	projectId,
@@ -19,31 +28,32 @@ export function EditorTab({
 	onOpenEditor(path: string, line?: number): void;
 	onReveal(path: string): void;
 	onClose(): void;
-	guards: Map<string, () => boolean>;
+	guards: Map<string, EditorGuard>;
 }) {
-	const {controller, open, save, edit, closePreview} = useFiles(
+	const {controller, open, save, edit, closePreview, confirmDiscard} = useFiles(
 		projectId,
 		true,
 	);
 	const {state} = useFilesView(controller);
 	const editor = React.useRef<{save(): void}>(null);
-	const [wrap, setWrap] = React.useState(false);
+	const {wrap, onWrap} = useFileWrap(path);
 	React.useEffect(() => {
 		open(path);
 	}, [path, open]);
 	React.useEffect(() => {
-		guards.set(path, closePreview);
+		const key = `file:${path}`;
+		guards.set(key, {close: closePreview, confirm: confirmDiscard});
 		return () => {
-			guards.delete(path);
+			guards.delete(key);
 		};
-	}, [path, guards, closePreview]);
+	}, [path, guards, closePreview, confirmDiscard]);
 	if (!state.preview) return null;
 	return (
 		<>
 			<FilePreviewHeader
 				preview={state.preview}
 				wrap={wrap}
-				onWrap={() => setWrap(value => !value)}
+				onWrap={onWrap}
 				onSave={() => editor.current?.save()}
 				attachReason={attachReason}
 				onAttach={onAttach}

@@ -9,6 +9,11 @@ import type {
 	ProjectSupervisor,
 } from '@/main/nanocoder/supervisor';
 import {canonicalPath} from '@/main/paths';
+import {
+	insideStandalone,
+	reservedFolder,
+	type StandaloneWorkspace,
+} from '@/main/projects/standalone';
 import type {DesktopStore} from '@/main/store/contracts';
 import type {
 	ProjectChoiceResult,
@@ -26,6 +31,7 @@ interface ProjectOptions {
 	readyActiveProject?(projectId: string): SupervisorState | undefined;
 	beforeOpenProject?(project: ProjectInfo, signal: AbortSignal): Promise<void>;
 	projectsChanged?(projectId: string): void;
+	standalone?: StandaloneWorkspace;
 }
 
 type AsyncProjectService = {
@@ -104,12 +110,22 @@ export function createProjectService(
 						options.store,
 						root,
 						options.projectsChanged,
+						options.standalone?.reserves,
 					),
 				};
 			}),
+		getStandaloneProject: async () => {
+			if (!options.standalone) return unavailable();
+			return options.standalone.project();
+		},
 		openProject: ({projectId}) =>
 			run<ProjectOpenResult>(async signal => {
 				const project = get(projectId);
+				if (project.scope === 'standalone') {
+					if (!options.standalone) return unavailable();
+					await untilAborted(options.standalone.verify(project), signal);
+					signal.throwIfAborted();
+				}
 				if (project.trusted && options.readyActiveProject?.(projectId)) {
 					await untilAborted(validateRoot(project), signal);
 					signal.throwIfAborted();
@@ -201,10 +217,20 @@ export function createProjectService(
 		locateProject: ({projectId}) =>
 			run<ProjectChoiceResult>(async signal => {
 				const project = get(projectId);
+				if (project.scope !== 'project')
+					throw new IpcFailure(
+						'DENIED',
+						'The standalone workspace cannot be moved',
+					);
 				const chosen = await untilAborted(options.chooseRoot(), signal);
 				if (!chosen) return {status: 'cancelled'};
 				const root = await untilAborted(directory(chosen), signal);
 				signal.throwIfAborted();
+				if (
+					options.standalone?.reserves(root) ??
+					insideStandalone(root, options.store.projects.list())
+				)
+					throw reservedFolder();
 				if (root === project.canonicalRoot)
 					return {status: 'selected', project};
 				if (
@@ -242,10 +268,12 @@ export function registerProject(
 	store: DesktopStore,
 	root: string,
 	changed?: (id: string) => void,
+	reserved?: (root: string) => boolean,
 ): ProjectInfo {
-	const existing = store.projects
-		.list()
-		.find(project => project.canonicalRoot === root);
+	const projects = store.projects.list();
+	if (reserved?.(root) ?? insideStandalone(root, projects))
+		throw reservedFolder();
+	const existing = projects.find(project => project.canonicalRoot === root);
 	if (existing) return existing;
 	const now = new Date().toISOString();
 	const project: ProjectInfo = {
@@ -254,10 +282,11 @@ export function registerProject(
 		sessionCwd: root,
 		displayName: path.basename(root) || root,
 		trusted: false,
-		defaultMode: 'normal',
+		defaultMode: store.getSettings().defaultMode,
 		lastOpenedAt: now,
 		createdAt: now,
 		availability: 'available',
+		scope: 'project',
 	};
 	store.projects.save(project);
 	changed?.(project.id);

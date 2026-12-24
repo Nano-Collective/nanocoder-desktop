@@ -1,4 +1,5 @@
 import {
+	Bot,
 	FileDiff,
 	FileText,
 	Folder,
@@ -10,16 +11,23 @@ import {
 	X,
 } from 'lucide-react';
 import * as React from 'react';
+import {labelFor} from '@/renderer/attachments';
 import type {BrowserController} from '@/renderer/browser-controller';
-import {EditorTab} from '@/renderer/editor-tab';
+import type {CopyText} from '@/renderer/copy-button';
+import {Dropdown} from '@/renderer/dropdown';
+import {type EditorGuard, EditorTab} from '@/renderer/editor-tab';
 import {useFileMenu} from '@/renderer/file-menu';
-import {FilePreview, FilePreviewHeader} from '@/renderer/file-preview';
+import {
+	FilePreview,
+	FilePreviewHeader,
+	useFileWrap,
+} from '@/renderer/file-preview';
 import {FileSearch} from '@/renderer/file-search';
 import {FileTree} from '@/renderer/file-tree';
 import {Icon} from '@/renderer/icons';
 import {ReviewPanel, type ReviewPanelHandle} from '@/renderer/review-panel';
 import {type ChatSettings, SideChat} from '@/renderer/side-chat';
-import {TabLauncher} from '@/renderer/tab-launcher';
+import {type StandaloneLauncher, TabLauncher} from '@/renderer/tab-launcher';
 import {Button, Loading} from '@/renderer/ui';
 import {useBrowserView} from '@/renderer/use-browser';
 import {type useFiles, useFilesView} from '@/renderer/use-files';
@@ -31,6 +39,8 @@ import {
 	tabLimit,
 	type WorkbenchTab,
 } from '@/renderer/workbench-tabs';
+import type {BrowserSnapshot} from '@/shared/browser';
+import {displayName} from '@/shared/files';
 import type {PromptAttachment} from '@/shared/ipc';
 import {
 	ariaKeyboardChord,
@@ -38,6 +48,15 @@ import {
 	type KeyboardBindings,
 } from '@/shared/keyboard';
 import {reviewedPageTitle} from '@/shared/page-title';
+
+function browserLabel(current: BrowserSnapshot | null) {
+	const host = URL.parse(current?.url ?? '')?.hostname;
+	const title = reviewedPageTitle(current?.title ?? '').replace(
+		/[\u202a-\u202e\u2066-\u2069]/g,
+		'',
+	);
+	return (title === current?.url ? '' : title) || host || 'browser';
+}
 
 function BrowserTab({
 	id,
@@ -54,12 +73,7 @@ function BrowserTab({
 		snapshot?.projectId === projectId && snapshot.status !== 'failed'
 			? snapshot
 			: null;
-	const host = URL.parse(current?.url ?? '')?.hostname;
-	const title = reviewedPageTitle(current?.title ?? '').replace(
-		/[\u202a-\u202e\u2066-\u2069]/g,
-		'',
-	);
-	const label = (title === current?.url ? '' : title) || host || 'browser';
+	const label = browserLabel(current);
 	return (
 		<>
 			{current?.favicon ? (
@@ -91,14 +105,56 @@ function describeTab(id: WorkbenchTab) {
 	};
 }
 
+function TabOverflow({
+	controller,
+	projectId,
+	openTabs,
+	tab,
+	onTab,
+}: Pick<WorkbenchProps, 'openTabs' | 'tab' | 'onTab'> & {
+	controller: BrowserController | null;
+	projectId: string | null;
+}) {
+	const {pages} = useBrowserView(controller, projectId);
+	return (
+		<Dropdown
+			className="tab-overflow"
+			aria-label="All open tabs"
+			heading="Open tabs"
+			valueTitle="All open tabs"
+			align="end"
+			value={tab}
+			valueLabel={String(openTabs.length)}
+			options={openTabs.map(id => {
+				const page = pages?.get(id);
+				const label = id.startsWith('file:')
+					? displayName(id.slice(5))
+					: isBrowserTab(id)
+						? browserLabel(page && page.status !== 'failed' ? page : null)
+						: describeTab(id).label;
+				return {value: id, label};
+			})}
+			onChange={value => {
+				const next = openTabs.find(id => id === value);
+				if (next) onTab(next);
+			}}
+		/>
+	);
+}
+
 const TABS: Array<{id: WorkbenchTab; label: string; icon: LucideIcon}> = [
+	{id: 'subagents', label: 'Subagents', icon: Bot},
 	{id: 'files', label: 'files', icon: Folder},
 	{id: 'review', label: 'review', icon: FileDiff},
 	{id: 'browser', label: 'browser', icon: Globe},
 	{id: 'terminal', label: 'terminal', icon: SquareTerminal},
 ];
 
+type ReviewComment = Extract<PromptAttachment, {kind: 'review-comment'}>;
+
 export interface WorkbenchProps {
+	standalone?: StandaloneLauncher;
+	subagents: React.ReactNode;
 	chatSettings: ChatSettings;
 	openTabs: WorkbenchTab[];
 	parentId: string | null;
@@ -106,7 +162,7 @@ export interface WorkbenchProps {
 	onCloseTab(id: WorkbenchTab): void;
 	onOpenUrl(url: string): void;
 	projectRoot?: string;
-	onCopy(text: string): void;
+	onCopy: CopyText;
 	tab: WorkbenchTab;
 	bindings: KeyboardBindings;
 	mac: boolean;
@@ -122,18 +178,23 @@ export interface WorkbenchProps {
 	// Why attaching to the chat is unavailable right now, or null.
 	attachReason: string | null;
 	onAttachFile(path: string): void;
-	onComment(comment: Extract<PromptAttachment, {kind: 'review-comment'}>): void;
+	onComment(comment: ReviewComment): void;
+	reviewComment?: ReviewComment;
+	onGoToDraft(): void;
 	// Resolve to a plain message when the editor or file manager could not be used.
 	onOpenEditor(path: string, line?: number): Promise<string | null>;
 	onReveal(path: string): Promise<string | null>;
 	// Lets the host search the open diff.
 	reviewRef?: React.Ref<ReviewPanelHandle>;
+	editorGuards?: Map<string, EditorGuard>;
 	browserController: BrowserController | null;
 	browser: React.ReactNode;
 	terminal: React.ReactNode;
 }
 
 export function Workbench({
+	standalone,
+	subagents,
 	chatSettings,
 	parentId,
 	onBranch,
@@ -157,21 +218,29 @@ export function Workbench({
 	attachReason,
 	onAttachFile,
 	onComment,
+	reviewComment,
+	onGoToDraft,
 	onOpenEditor,
 	onReveal,
 	reviewRef,
+	editorGuards,
 	terminal,
 	browserController,
 	browser,
 }: WorkbenchProps): React.ReactElement {
+	const chatProjectId = standalone ? standalone.chatProjectId : searchProjectId;
 	const {state: filesState, rows} = useFilesView(files.controller);
 	const reviewState = useReviewView(review.controller);
 	const [message, setMessage] = React.useState<string | null>(null);
+	const draftButton = React.useRef<HTMLButtonElement>(null);
+	React.useLayoutEffect(() => {
+		if (reviewComment) draftButton.current?.focus();
+	}, [reviewComment]);
 	const fileMenu = useFileMenu(projectRoot, onCopy, path =>
 		onTab(`file:${path}`),
 	);
 	const editorRef = React.useRef<{save(): void}>(null);
-	const [wrap, setWrap] = React.useState(false);
+	const {wrap, onWrap} = useFileWrap(filesState.preview?.path ?? '');
 	const filesLayout = React.useRef<HTMLDivElement>(null);
 	const previewOpen = Boolean(filesState.preview);
 	React.useLayoutEffect(() => {
@@ -183,10 +252,10 @@ export function Workbench({
 	}, [previewOpen]);
 	const tabs = React.useRef(new Map<WorkbenchTab, HTMLElement>());
 	const availableTabs = openTabs.map(describeTab);
-	const guards = React.useRef(new Map<string, () => boolean>());
+	const localGuards = React.useRef(new Map<string, EditorGuard>());
+	const guards = editorGuards ?? localGuards.current;
 	const close = (id: WorkbenchTab) => {
-		if (id.startsWith('file:') && guards.current.get(id.slice(5))?.() === false)
-			return;
+		if (guards.get(id)?.close() === false) return;
 		const restoreFocus =
 			id === tab &&
 			tabs.current.get(id)?.parentElement?.contains(document.activeElement);
@@ -199,18 +268,26 @@ export function Workbench({
 			);
 	};
 	const tabList = React.useRef<HTMLDivElement>(null);
+	const [overflow, setOverflow] = React.useState(false);
 	React.useLayoutEffect(() => {
 		const strip = tabList.current;
 		const selected = tabs.current.get(tab)?.parentElement;
-		if (!strip || !selected) return;
-		const revealTab = () =>
+		const lane = strip?.parentElement;
+		if (!strip || !selected || !lane) return;
+		const revealTab = () => {
+			setOverflow(strip.scrollWidth > lane.clientWidth);
 			selected.scrollIntoView({inline: 'nearest', block: 'nearest'});
+		};
 		revealTab();
 		const observer = new ResizeObserver(revealTab);
 		observer.observe(strip);
-		observer.observe(selected);
+		observer.observe(lane);
+		for (const id of openTabs) {
+			const child = tabs.current.get(id)?.parentElement;
+			if (child) observer.observe(child);
+		}
 		return () => observer.disconnect();
-	}, [tab]);
+	}, [tab, openTabs]);
 	React.useEffect(() => {
 		const strip = tabList.current;
 		if (!strip) return;
@@ -296,78 +373,89 @@ export function Workbench({
 			onKeyDown={fileMenu.onKeyDown}
 		>
 			<div className="workbench-bar">
-				<div
-					ref={tabList}
-					className="workbench-tabs"
-					role="tablist"
-					aria-label="project panels"
-				>
-					{availableTabs.map(item => (
-						<div
-							className="workbench-tab-wrap"
-							key={item.id}
-							data-active={tab === item.id}
-							role="presentation"
-						>
-							<button
-								ref={node => {
-									if (node) tabs.current.set(item.id, node);
-									else tabs.current.delete(item.id);
-								}}
-								type="button"
-								role="tab"
-								id={`workbench-tab-${encodeURIComponent(item.id)}`}
-								aria-selected={tab === item.id}
-								aria-controls={`workbench-panel-${isBrowserTab(item.id) ? 'browser' : encodeURIComponent(item.id)}`}
-								tabIndex={tab === item.id ? 0 : -1}
-								data-region-focus-target={tab === item.id ? '' : undefined}
-								className="workbench-tab"
-								aria-label={isBrowserTab(item.id) ? undefined : item.label}
-								data-file-path={
-									item.id.startsWith('file:') ? item.id.slice(5) : undefined
-								}
-								title={
-									isTool(item.id)
-										? `Toggle ${item.label} (${formatKeyboardChord(bindings[item.id], mac)})`
-										: item.id.startsWith('file:')
-											? item.id.slice(5)
-											: item.label
-								}
-								aria-keyshortcuts={
-									tab === item.id || !isTool(item.id)
-										? undefined
-										: ariaKeyboardChord(bindings[item.id], mac)
-								}
-								onAuxClick={event => {
-									if (event.button === 1) close(item.id);
-								}}
-								onClick={() => onTab(item.id)}
-								onKeyDown={event => moveTab(event, item.id)}
+				<div className="workbench-tab-lane">
+					<div
+						ref={tabList}
+						className="workbench-tabs"
+						role="tablist"
+						aria-label="project panels"
+					>
+						{availableTabs.map(item => (
+							<div
+								className="workbench-tab-wrap"
+								key={item.id}
+								data-active={tab === item.id}
+								role="presentation"
 							>
-								{isBrowserTab(item.id) ? (
-									<BrowserTab
-										id={item.id}
-										controller={browserController}
-										projectId={searchProjectId}
-									/>
-								) : (
-									<>
-										<item.icon size={15} aria-hidden="true" />
-										<span>{item.label}</span>
-									</>
-								)}
-							</button>
-							<button
-								type="button"
-								className="tab-close"
-								tabIndex={-1}
-								aria-label={`Close ${item.label} tab`}
-								onClick={() => close(item.id)}
-							>
-								<X size={13} />
-							</button>
-						</div>
-					))}
+								<button
+									ref={node => {
+										if (node) tabs.current.set(item.id, node);
+										else tabs.current.delete(item.id);
+									}}
+									type="button"
+									role="tab"
+									id={`workbench-tab-${encodeURIComponent(item.id)}`}
+									aria-selected={tab === item.id}
+									aria-controls={`workbench-panel-${isBrowserTab(item.id) ? 'browser' : encodeURIComponent(item.id)}`}
+									tabIndex={tab === item.id ? 0 : -1}
+									data-region-focus-target={tab === item.id ? '' : undefined}
+									className="workbench-tab"
+									aria-label={isBrowserTab(item.id) ? undefined : item.label}
+									data-file-path={
+										item.id.startsWith('file:') ? item.id.slice(5) : undefined
+									}
+									title={
+										isTool(item.id)
+											? `Toggle ${item.label} (${formatKeyboardChord(bindings[item.id], mac)})`
+											: item.id.startsWith('file:')
+												? item.id.slice(5)
+												: item.label
+									}
+									aria-keyshortcuts={
+										tab === item.id || !isTool(item.id)
+											? undefined
+											: ariaKeyboardChord(bindings[item.id], mac)
+									}
+									onAuxClick={event => {
+										if (event.button === 1) close(item.id);
+									}}
+									onClick={() => onTab(item.id)}
+									onKeyDown={event => moveTab(event, item.id)}
+								>
+									{isBrowserTab(item.id) ? (
+										<BrowserTab
+											id={item.id}
+											controller={browserController}
+											projectId={searchProjectId}
+										/>
+									) : (
+										<>
+											<item.icon size={15} aria-hidden="true" />
+											<span>{item.label}</span>
+										</>
+									)}
+								</button>
+								<button
+									type="button"
+									className="tab-close"
+									tabIndex={-1}
+									aria-label={`Close ${item.label} tab`}
+									onClick={() => close(item.id)}
+								>
+									<X size={13} />
+								</button>
+							</div>
+						))}
+					</div>
+					{overflow && (
+						<TabOverflow
+							controller={browserController}
+							projectId={searchProjectId}
+							openTabs={openTabs}
+							tab={tab}
+							onTab={onTab}
+						/>
+					)}
 				</div>
 				{tab !== 'new' && (
 					<button
@@ -392,6 +480,9 @@ export function Workbench({
 					aria-labelledby="workbench-tab-new"
 				>
 					<TabLauncher
+						standalone={standalone}
+						bindings={bindings}
+						mac={mac}
 						projectId={searchProjectId}
 						onTab={id =>
 							onTab(id === 'browser' ? nextBrowserTab(openTabs) : id)
@@ -409,9 +500,23 @@ export function Workbench({
 					/>
 				</div>
 			)}
-			{searchProjectId &&
+			{tab === 'subagents' && (
+				<div
+					className="workbench-panel subagents-panel"
+					id="workbench-panel-subagents"
+					role="tabpanel"
+					aria-labelledby="workbench-tab-subagents"
+				>
+					{subagents}
+				</div>
+			)}
+			{chatProjectId &&
 				openTabs
-					.filter(id => id.startsWith('file:') || id.startsWith('chat:'))
+					.filter(
+						id =>
+							(searchProjectId && id.startsWith('file:')) ||
+							id.startsWith('chat:'),
+					)
 					.map(id => (
 						<div
 							key={id}
@@ -426,21 +531,27 @@ export function Workbench({
 									settings={chatSettings}
 									parentId={parentId}
 									onBranch={onBranch}
-									projectId={searchProjectId}
+									standalone={!!standalone}
+									projectId={chatProjectId}
+									tabId={id}
+									label={describeTab(id).label}
+									guards={guards}
 									active={tab === id}
 									onCopy={onCopy}
 								/>
 							) : (
-								<EditorTab
-									projectId={searchProjectId}
-									path={id.slice(5)}
-									guards={guards.current}
-									attachReason={attachReason}
-									onAttach={onAttachFile}
-									onOpenEditor={editor}
-									onReveal={reveal}
-									onClose={() => close(id)}
-								/>
+								searchProjectId && (
+									<EditorTab
+										projectId={searchProjectId}
+										path={id.slice(5)}
+										guards={guards}
+										attachReason={attachReason}
+										onAttach={onAttachFile}
+										onOpenEditor={editor}
+										onReveal={reveal}
+										onClose={() => close(id)}
+									/>
+								)
 							)}
 						</div>
 					))}
@@ -450,6 +561,20 @@ export function Workbench({
 						Automatic updates paused. The system file watch limit was reached.
 					</p>
 					{refresh}
+				</div>
+			)}
+			{reviewComment && (
+				<div className="review-confirmation">
+					<p className="files-hint" id="review-confirmation" role="status">
+						attached {labelFor(reviewComment)} to your next message
+					</p>
+					<Button
+						ref={draftButton}
+						aria-describedby="review-confirmation"
+						onClick={onGoToDraft}
+					>
+						Go to draft
+					</Button>
 				</div>
 			)}
 			{message && (
@@ -481,7 +606,7 @@ export function Workbench({
 						{filesState.preview && (
 							<FilePreviewHeader
 								wrap={wrap}
-								onWrap={() => setWrap(value => !value)}
+								onWrap={onWrap}
 								onSave={() => editorRef.current?.save()}
 								preview={filesState.preview}
 								attachReason={attachReason}

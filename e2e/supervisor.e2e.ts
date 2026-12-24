@@ -11,6 +11,7 @@ import path from 'node:path';
 import {expect, test} from '@playwright/test';
 import {electron} from './qa/electron';
 import {qaEnvironment} from './qa/environment';
+import {openProjectFolderButton} from './qa/open-folder';
 
 test('quit during initialize waits for the starting child to exit', async () => {
 	const work = realpathSync.native(
@@ -43,24 +44,45 @@ test('quit during initialize waits for the starting child to exit', async () => 
 			})) as typeof dialog.showOpenDialog;
 		}, root);
 		const page = await app.firstWindow();
-		await page.getByRole('button', {name: 'Open a project folder'}).click();
+		const open = openProjectFolderButton(page);
+		await expect(open).toBeEnabled();
+		const existing = await app.evaluate((_electron, cli) => {
+			const handles = (
+				process as unknown as {
+					_getActiveHandles(): Array<{pid?: number; spawnargs?: string[]}>;
+				}
+			)._getActiveHandles();
+			return handles
+				.filter(handle => handle.spawnargs?.includes(cli) && handle.pid)
+				.map(handle => handle.pid as number);
+		}, cli);
+		await open.click();
 		let pid: number | undefined;
 		await expect
 			.poll(async () => {
-				pid = await app.evaluate((_electron, cli) => {
-					const handles = (
-						process as unknown as {
-							_getActiveHandles(): Array<{pid?: number; spawnargs?: string[]}>;
-						}
-					)._getActiveHandles();
-					return handles.find(handle => handle.spawnargs?.includes(cli))?.pid;
-				}, cli);
+				pid = await app.evaluate(
+					(_electron, {cli, existing}) => {
+						const handles = (
+							process as unknown as {
+								_getActiveHandles(): Array<{
+									pid?: number;
+									spawnargs?: string[];
+								}>;
+							}
+						)._getActiveHandles();
+						return handles.find(
+							handle =>
+								handle.spawnargs?.includes(cli) &&
+								handle.pid &&
+								!existing.includes(handle.pid),
+						)?.pid;
+					},
+					{cli, existing},
+				);
 				return pid;
 			})
 			.toBeTruthy();
-		await expect(
-			page.getByRole('button', {name: 'Starting Nanocoder'}),
-		).toBeDisabled();
+		await expect(open).toBeDisabled();
 		await app.close();
 		expect(() => process.kill(pid ?? 0, 0)).toThrow();
 	} finally {

@@ -63,9 +63,31 @@ function toControls(
 	};
 }
 
+type PeerListener = (projectId: string) => Promise<unknown>;
+
+/** Lets the drafts in one window hear that a project gained a provider, since they all list the same ones. */
+export function createProviderPeers() {
+	const listeners = new Set<PeerListener>();
+	return {
+		join(listener: PeerListener) {
+			listeners.add(listener);
+			return () => {
+				listeners.delete(listener);
+			};
+		},
+		announce: (projectId: string, from?: PeerListener) =>
+			Promise.all(
+				[...listeners]
+					.filter(listener => listener !== from)
+					.map(listener => listener(projectId)),
+			),
+	};
+}
+
 export function createStartModelsController(options: {
 	bridge: Bridge;
 	onChange(state: StartModelsState): void;
+	peers?: ReturnType<typeof createProviderPeers>;
 }) {
 	let state: StartModelsState = {
 		projectId: null,
@@ -133,6 +155,16 @@ export function createStartModelsController(options: {
 			if (!disposed && scope === generation) update({loading: false});
 		}
 	};
+	const hear: PeerListener = async projectId => {
+		const {threadId} = state;
+		if (disposed || state.projectId !== projectId || !threadId) return;
+		await load(
+			projectId,
+			threadId,
+			held.get(key(projectId, threadId))?.provider,
+		);
+	};
+	const leave = options.peers?.join(hear);
 	return {
 		getState: () => structuredClone(state),
 		select: async (projectId: string | null, threadId: string | null) => {
@@ -149,24 +181,52 @@ export function createStartModelsController(options: {
 				return;
 			}
 			if (projectId === state.projectId && threadId === state.threadId) return;
-			update({projectId, threadId, controls: null});
-			await load(
-				projectId,
-				threadId,
-				held.get(key(projectId, threadId))?.provider,
-			);
+			const choice = held.get(key(projectId, threadId));
+			const controls =
+				choice?.provider && choice.model
+					? toControls(
+							projectId,
+							threadId,
+							{
+								projectId,
+								provider: choice.provider,
+								providers: [choice.provider],
+								model: choice.model,
+								models: [choice.model],
+							},
+							choice,
+						)
+					: null;
+			update({projectId, threadId, controls});
+			await load(projectId, threadId, choice?.provider);
 		},
-		reload: async (added?: string, model?: string) => {
+		reload: async (
+			added?: string,
+			model?: string,
+			target?: {projectId?: string; adopt?: boolean},
+		) => {
 			const {projectId, threadId} = state;
-			if (!projectId || !threadId) return null;
-			const at = key(projectId, threadId);
-			const result = await load(
-				projectId,
-				threadId,
-				added ?? held.get(at)?.provider,
-				model,
-			);
-			return result ? (held.get(at)?.model ?? result.model) : null;
+			const announceProjectId = target?.projectId ?? projectId;
+			const adopt = target?.adopt !== false;
+			let result: StartModels | null = null;
+			const at = projectId && threadId ? key(projectId, threadId) : null;
+			if (
+				adopt &&
+				projectId &&
+				threadId &&
+				at &&
+				(!target?.projectId || target.projectId === projectId)
+			) {
+				result = await load(
+					projectId,
+					threadId,
+					added ?? held.get(at)?.provider,
+					model,
+				);
+			}
+			if (added !== undefined && announceProjectId)
+				await options.peers?.announce(announceProjectId, hear);
+			return result && at ? (held.get(at)?.model ?? result.model) : null;
 		},
 		setConfig: async (
 			id: ProjectConfigSelect['id'],
@@ -208,6 +268,7 @@ export function createStartModelsController(options: {
 			disposed = true;
 			generation++;
 			held.clear();
+			leave?.();
 		},
 	};
 }

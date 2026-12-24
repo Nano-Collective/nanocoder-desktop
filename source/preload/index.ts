@@ -5,10 +5,11 @@ import {
 	type BrowserRegionFocus,
 } from '@/shared/browser';
 import {COMPOSER_CHANNELS} from '@/shared/composer';
-import type {DesktopApi} from '@/shared/desktop-api';
+import type {DesktopApi, DictationUpdate} from '@/shared/desktop-api';
 import {FILES_CHANNELS, type FilesEvent} from '@/shared/files';
 import {GIT_ACTION_CHANNEL} from '@/shared/git-actions';
 import {CHANNELS} from '@/shared/ipc';
+import {PROFILE_CHANNELS} from '@/shared/profile';
 import {projectEventForListener} from '@/shared/project-events';
 import {REVIEW_CHANNELS} from '@/shared/review';
 import {TERMINAL_CHANNELS, type TerminalEvent} from '@/shared/terminal';
@@ -47,6 +48,18 @@ const api: DesktopApi = {
 			ipcRenderer.on(FILES_CHANNELS.event, handler);
 			return () => ipcRenderer.removeListener(FILES_CHANNELS.event, handler);
 		},
+	},
+	profile: {
+		get: () => ipcRenderer.invoke(PROFILE_CHANNELS.get, {}),
+		previewAvatar: kind =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.previewAvatar, {kind}),
+		discardAvatarPreview: id =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.discardAvatarPreview, {id}),
+		update: patch => ipcRenderer.invoke(PROFILE_CHANNELS.update, patch),
+		randomiseAvatar: () =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.randomiseAvatar, {}),
+		chooseAvatarImage: () =>
+			ipcRenderer.invoke(PROFILE_CHANNELS.chooseAvatarImage, {}),
 	},
 	review: {
 		status: request => ipcRenderer.invoke(REVIEW_CHANNELS.status, request),
@@ -115,6 +128,8 @@ const api: DesktopApi = {
 	getUiState: request => ipcRenderer.invoke(CHANNELS.getUiState, request),
 	updateUiState: request => ipcRenderer.invoke(CHANNELS.updateUiState, request),
 	listProjects: request => ipcRenderer.invoke(CHANNELS.listProjects, request),
+	getStandaloneProject: request =>
+		ipcRenderer.invoke(CHANNELS.getStandaloneProject, request),
 	addProject: request => ipcRenderer.invoke(CHANNELS.addProject, request),
 	openProject: request => ipcRenderer.invoke(CHANNELS.openProject, request),
 	locateProject: request => ipcRenderer.invoke(CHANNELS.locateProject, request),
@@ -165,13 +180,9 @@ const api: DesktopApi = {
 	importSession: request => ipcRenderer.invoke(CHANNELS.importSession, request),
 	...(process.platform === 'darwin'
 		? {
-				onDictationPartial: (
-					listener: (value: {id: string; text: string}) => void,
-				) => {
-					const handler = (
-						_event: unknown,
-						value: {id: string; text: string},
-					) => listener(value);
+				onDictationPartial: (listener: (value: DictationUpdate) => void) => {
+					const handler = (_event: unknown, value: DictationUpdate) =>
+						listener(value);
 					ipcRenderer.on(CHANNELS.dictationPartial, handler);
 					return () =>
 						ipcRenderer.removeListener(CHANNELS.dictationPartial, handler);

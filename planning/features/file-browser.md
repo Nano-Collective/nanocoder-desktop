@@ -78,7 +78,7 @@ Up and down move between visible entries, right expands or moves to the first ch
 
 ### Data flow
 
-The renderer asks for `files.list(projectId, relativePath)`, `files.preview(projectId, relativePath)` and `files.save(projectId, relativePath, text, expected)`. The main process canonicalises (`SEC-03`), applies limits (`SEC-04`) and returns rows, text or image bytes; a save is checked like a preview and refused unless the file still has the size and modified time it was read with. The same canonicalisation answers ACP reads (`SEC-20`).
+The renderer asks for `files.list(projectId, relativePath)`, `files.preview(projectId, relativePath)` and `files.save(projectId, relativePath, text, expected)`. The main process canonicalises (`SEC-03`), applies limits (`SEC-04`) and returns rows, text or image bytes. Text previews include a version derived from the file identity, change time and contents. A save checks the size, modified time and version before staging the new contents and again before replacing the original. The editor uses the first line ending in the file for all edited text. The same canonicalisation answers ACP reads (`SEC-20`).
 
 ## Explicit deferrals
 

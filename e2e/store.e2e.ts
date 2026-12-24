@@ -25,10 +25,13 @@ test.beforeEach(() => {
 });
 test.afterEach(() => rmSync(profile, {recursive: true, force: true}));
 
-const launch = () =>
-	electron.launch({
-		args: ['.', `--user-data-dir=${profile}`],
-	});
+const launch = (firstRun = false) =>
+	electron.launch(
+		{
+			args: ['.', `--user-data-dir=${profile}`],
+		},
+		{firstRun},
+	);
 
 test('a second instance exits and respects the profile owner window presentation policy', async () => {
 	const app = await launch();
@@ -80,133 +83,6 @@ test('a second instance exits and respects the profile owner window presentation
 	} finally {
 		if (second?.exitCode === null && second.signalCode === null) second.kill();
 		await app.close();
-	}
-});
-
-test('a second instance reopens a windowless macOS owner with working storage IPC', async () => {
-	test.skip(
-		process.platform !== 'darwin',
-		'Closing the last window quits the owner on non-macOS platforms',
-	);
-	const app = await launch();
-	let second: ChildProcess | undefined;
-	try {
-		const first = await app.firstWindow();
-		expect(
-			await first.evaluate(() =>
-				(window as unknown as {desktop: DesktopApi}).desktop.updateSettings({
-					patch: {theme: 'light'},
-				}),
-			),
-		).toMatchObject({ok: true, value: {theme: 'light'}});
-		await app.evaluate(
-			({app: main, BrowserWindow}) =>
-				new Promise<void>(resolve => {
-					main.once('window-all-closed', resolve);
-					BrowserWindow.getAllWindows()[0].close();
-				}),
-		);
-		expect(
-			await app.evaluate(({app: main, BrowserWindow}) => ({
-				windows: BrowserWindow.getAllWindows().length,
-				ownsProfile: main.hasSingleInstanceLock(),
-			})),
-		).toEqual({windows: 0, ownsProfile: true});
-		const reopened = app.waitForEvent('window');
-		const executable = await app.evaluate(() => process.execPath);
-		const child = spawn(
-			executable,
-			[
-				path.resolve(import.meta.dirname, '..'),
-				`--user-data-dir=${profile}`,
-				...e2eArguments([]),
-			],
-			{env: childEnv(process.env), shell: false, stdio: 'ignore'},
-		);
-		second = child;
-		const exit = await waitForExit(child);
-		expect(exit).toEqual({code: 0, signal: null});
-		const page = await reopened;
-		await expect(page.getByRole('heading', {level: 1})).toHaveText(
-			'Nanocoder Desktop',
-		);
-		expect(
-			await page.evaluate(() =>
-				(window as unknown as {desktop: DesktopApi}).desktop.getSettings({}),
-			),
-		).toMatchObject({ok: true, value: {theme: 'light'}});
-		if (process.env.NANOCODER_E2E_VISIBLE === '1') {
-			await app.evaluate(({BrowserWindow}) => {
-				const window = BrowserWindow.getAllWindows()[0];
-				if (window.isVisible()) return;
-				return new Promise<void>(resolve => window.once('show', resolve));
-			});
-		}
-		expect(
-			await app.evaluate(({BrowserWindow}) =>
-				BrowserWindow.getAllWindows().map(window => window.isVisible()),
-			),
-		).toEqual([process.env.NANOCODER_E2E_VISIBLE === '1']);
-		expect(app.windows()).toHaveLength(1);
-	} finally {
-		if (second?.exitCode === null && second.signalCode === null) second.kill();
-		await app.close();
-	}
-});
-
-test('native quit ignores activation and second-instance requests during disposal', async () => {
-	const app = await launch();
-	try {
-		await app.firstWindow();
-		const result = await app.evaluate(
-			({app: main, BrowserWindow}) =>
-				new Promise(resolve => {
-					const scope = globalThis as {
-						quitProbe?: {remove(): void};
-					};
-					const probe = {
-						inspecting: false,
-						hold(event: {preventDefault(): void}) {
-							if (probe.inspecting) event.preventDefault();
-						},
-						remove() {
-							main.removeListener('before-quit', probe.hold);
-						},
-					};
-					scope.quitProbe = probe;
-					main.on('before-quit', probe.hold);
-					main.once('will-quit', () => {
-						probe.inspecting = true;
-						const before = BrowserWindow.getAllWindows().length;
-						main.emit('activate');
-						const afterActivate = BrowserWindow.getAllWindows().length;
-						main.emit('second-instance');
-						resolve({
-							before,
-							afterActivate,
-							afterSecondInstance: BrowserWindow.getAllWindows().length,
-						});
-					});
-					main.quit();
-				}),
-		);
-		expect(result).toEqual({
-			before: 0,
-			afterActivate: 0,
-			afterSecondInstance: 0,
-		});
-	} finally {
-		try {
-			await app.evaluate(() =>
-				(
-					globalThis as {
-						quitProbe?: {remove(): void};
-					}
-				).quitProbe?.remove(),
-			);
-		} finally {
-			await app.close();
-		}
 	}
 });
 
@@ -287,7 +163,8 @@ test('the built main process persists settings and UI state under userData', asy
 test('the built app quarantines a corrupt store and keeps starting (DATA-08)', async () => {
 	const corrupt = Buffer.from('fixture corrupt SQLite database');
 	writeFileSync(path.join(profile, 'desktop.sqlite'), corrupt);
-	const app = await launch();
+	// A first run, so the recovered store is not marked as onboarded before the renderer looks.
+	const app = await launch(true);
 	try {
 		const page = await app.firstWindow();
 		await expect(page.getByRole('heading', {level: 1})).toHaveText(
@@ -315,33 +192,6 @@ test('the built app quarantines a corrupt store and keeps starting (DATA-08)', a
 		await expect(
 			page.getByRole('status').filter({hasText: 'could not be read'}),
 		).toContainText(quarantine[0]);
-	} finally {
-		await app.close();
-	}
-});
-
-test('a healthy store gives no notice that saved data was set aside (DATA-08)', async () => {
-	const app = await launch();
-	try {
-		const page = await app.firstWindow();
-		await expect(page.getByRole('heading', {level: 1})).toHaveText(
-			'Nanocoder Desktop',
-		);
-		await expect(
-			page.getByRole('status').filter({hasText: 'could not be read'}),
-		).toHaveCount(0);
-		expect(
-			await page.evaluate(() =>
-				(window as unknown as {desktop: DesktopApi}).desktop.getAppInfo(),
-			),
-		).toEqual({
-			ok: true,
-			value: {
-				name: 'Nanocoder Desktop',
-				version: expect.any(String),
-				isPackaged: false,
-			},
-		});
 	} finally {
 		await app.close();
 	}

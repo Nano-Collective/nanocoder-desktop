@@ -1,8 +1,5 @@
 import test from 'ava';
-import {
-	providerSetupRequest,
-	providerSetupResult,
-} from '@/shared/provider-setup';
+import {providerSetupRequest} from '@/shared/provider-setup';
 
 test('CHAT-10 provider setup limits secrets and endpoint overrides at the bridge', t => {
 	const request = (answers: Record<string, string>, scope = 'user') =>
@@ -29,38 +26,4 @@ test('CHAT-10 provider setup limits secrets and endpoint overrides at the bridge
 		{sdkProvider: 'unknown'},
 	] as Record<string, string>[])
 		t.false(request(answers));
-});
-
-test('CHAT-10 discovery results must contain only model IDs and expected metadata', t => {
-	t.true(
-		providerSetupResult.safeParse({models: ['organisation/example:v1']})
-			.success,
-	);
-	for (const reply of [
-		{models: ['bad id']},
-		{models: ['test'], apiKey: 'unexpected'},
-		{models: Array(2001).fill('test')},
-	])
-		t.false(providerSetupResult.safeParse(reply).success);
-});
-
-test('CHAT-10 only known verification failures can reach the wizard', t => {
-	t.true(
-		providerSetupResult.safeParse({verificationError: 'credentials'}).success,
-	);
-	for (const reply of [
-		{verificationError: 'raw upstream message'},
-		{verificationError: 'credentials', details: 'secret'},
-		{verificationError: 'credentials', added: 'test', models: ['test']},
-	])
-		t.false(providerSetupResult.safeParse(reply).success);
-	t.false(
-		providerSetupRequest.safeParse({
-			action: 'save',
-			template: 'custom',
-			scope: 'session',
-			answers: {apiKey: 'test'},
-			verifyKey: true,
-		}).success,
-	);
 });

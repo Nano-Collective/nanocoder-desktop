@@ -3,7 +3,7 @@
 What the desktop stores in SQLite, how it migrates, and what it never stores.
 
 - Status: Draft
-- Last updated: 2026-12-04
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 ## Principle
@@ -38,9 +38,10 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | | `session_cwd` | text | Directory passed to ACP. Equal to the root in v1 (`DEC-30`). |
 | | `display_name` | text | |
 | | `trusted` | integer (boolean) | Desktop trust flag. Gates Git and watchers; Nanocoder's own store gates Nanocoder, and one prompt sets both (`CHAT-02`, `DEC-30`). |
-| | `default_mode` | text: `normal`, `auto-accept`, `plan`, `architect` | Added: the mode new threads start in, changed only on purpose. Never `yolo` (`DEC-31`). |
+| | `default_mode` | text: `normal`, `auto-accept`, `plan`, `architect` | Added: the mode new threads start in, taken from the app's default mode when the project is added and changed only on purpose. Never `yolo` (`DEC-31`). |
 | | `last_opened_at` | text (ISO 8601) | Indexed for the recent list. |
 | | `created_at` | text | Added. |
+| | `scope` | text: `project`, `standalone` | Added: `standalone` marks the one hidden project behind standalone threads (`DEC-62`). A partial unique index allows one. Set when the row is created and never changed. |
 | `thread` | `id` | text, primary key | |
 | | `project_id` | text, foreign key to `project.id`, `ON DELETE CASCADE` | Indexed. |
 | | `nanocoder_session_id` | text, unique | Durable join key (`DEC-34`). |
@@ -73,6 +74,7 @@ Columns in the whitepaper's diagram are Decided. Columns marked "added" are Sugg
 | `setting` | `key` text primary key, `value` JSON | | Added (`DATA-09`). |
 | `schema_migration` | `version` integer primary key, `applied_at` | | Added (`DATA-03`). |
 | `ui_state` | `id` integer primary key (always 1), `value` JSON | | Added: one bounded, allowlisted UI-state object (`DATA-10`), not drafts or conversation data. |
+| `local_profile` | `id` integer primary key (always 1), `name`, `role`, `avatar_seed`, `avatar_image` | text / integer | Added (`DEC-59`): the one local profile. `avatar_image` only says whether the user's own image is in use; the table holds no path or image. |
 
 ## Indexes
 
@@ -103,6 +105,8 @@ Suggestion (not discussed):
 | `browser_tab.url` | Yes: query strings can hold tokens | Cleared with browser data; Suggestion: strip query strings before storing. |
 | `project.canonical_root` | Reveals local folder names | Local only; never sent anywhere. |
 | `setting` | Must never hold secrets | Schema check refuses keys that look like credentials. |
+| `local_profile.name` | Yes: the name the user chose | Local only, never logged or sent anywhere. No accounts or sync (`DEC-59`). |
+| `local_profile.avatar_image` | Says the user's own image is in use | The image is one 256 pixel PNG copy, `profile-avatar.png` in the app's data folder, never in SQLite. A new image replaces it and randomise deletes it. |
 
 ## What is never stored
 
@@ -124,12 +128,14 @@ Phase 1.1 implements this in [`source/main/store/`](../source/main/store/), behi
 - `009-thread-removal.ts` adds the desktop removal deadline and an index over pending removals. Expiry deletes the existing row and cascades its structural metadata. Startup purges deadlines that have passed and the thread service schedules any remaining deadlines. Undo preserves the original row and its associations.
 - `015-show-token-usage.ts` rebuilds the `setting` table to allow `showTokenUsage` (boolean, defaults to `false`), which shows Nanocoder's reported tokens, cost, duration and outcome below responses. Existing rows are preserved.
 - `016-replay-interruption.ts` keeps one flag when an interrupted thread reopens, until another turn ends. It belongs to the saved session, not to a guessed message or tool in a partial replay. Existing rows default to false.
+- `017-local-profile.ts` adds the one-row `local_profile` table and creates its row with a random avatar seed and no name or role (`DEC-59`).
+- `019-project-scope.ts` adds `project.scope`. Existing rows become `project`; a check allows only `project` and `standalone`, and a partial unique index allows one `standalone` row (`DEC-62`). Repositories refuse to change a saved scope, and the project list leaves the standalone project out.
 - `011-turn-prompt-provenance.ts` adds a nullable `prompt_tag` to each turn identity. Main uses a random profile key and one full HMAC-SHA-256 over the exact typed text, project, thread, session and turn ID. The turn ID makes repeated text produce distinct tags. Turns with attachments have no tag.
 - Replay verifies each user row against the tag for its matched turn. An unchanged layout gives the original turn order. In a shortened replay, each recallable row needs its own exact, non-empty sequence of tool call IDs. Those IDs must be unique in both replay and the desktop ledger, and the matches must preserve turn order. Rows without that evidence stay readable and are excluded from recall.
 - Migration `012` clears older tags that exposed whether two turns used identical text. Migration `013` temporarily leaves WAL mode and rebuilds the database once for profiles upgrading from `011` or `012`. This removes old tag bytes from the active SQLite database and its sidecars, including remnants of previously deleted rows. Existing turn identities, outcomes and turn-scoped tags from `012` are preserved. Pre-upgrade backups can still contain the older tags.
 - Electron `safeStorage` encrypts the profile key in `prompt-recall.key` using the operating system credential store. Linux requires an available keyring and rejects `basic_text`. Startup discards any legacy plaintext key, so tags made with that key expire. A missing or inaccessible key leaves replay readable and limits recall to live prompts.
-- An existing database gets an online SQLite backup before the first pending migration, including committed WAL changes. Backups are named `desktop.sqlite.backup-<uuid>`. A backup failure stops the upgrade. `STORE_TOO_NEW` refuses a newer version without replacing or upgrading it.
-- Startup checks schema compatibility before `PRAGMA integrity_check`, in one read transaction. An identifiable newer marker or ledger is always refused, even when integrity fails. Recoverable corruption or an invalid supported migration record closes the connection, then moves the database into `desktop.sqlite.corrupt-<uuid>/` and starts fresh. Closing SQLite can checkpoint committed WAL data into the database and remove WAL/SHM files; quarantine preserves committed data, not a byte-for-byte forensic snapshot. Files still present after close are moved too. Quarantines and backups are not automatically deleted. After a quarantine the store reports the folder, `getAppInfo` carries it as `recoveredDatabase`, and the welcome page tells the user that the saved data was set aside and where, and that the threads can be imported again from the project's saved sessions (`ACP-18`). A later start with a healthy database shows no notice.
+- An existing database gets an online SQLite backup before the first pending migration, including committed WAL changes. A backup only takes its final name, `desktop.sqlite.backup-<uuid>`, after the driver finishes writing its `.partial` file. On failure the store attempts to remove the partial file and stops the upgrade. `STORE_TOO_NEW` refuses a newer version without replacing or upgrading it.
+- Startup checks schema compatibility before `PRAGMA integrity_check`, in one read transaction. An identifiable newer marker or ledger is always refused, even when integrity fails. Recoverable corruption or an invalid supported migration record closes the connection, then moves the database into `desktop.sqlite.corrupt-<uuid>/` and starts fresh. Closing SQLite can checkpoint committed WAL data into the database and remove WAL/SHM files; quarantine preserves committed data, not a byte-for-byte forensic snapshot. The quarantine also keeps any remaining sidecars, the local profile photo and staged avatar files. Quarantines and backups are not automatically deleted. After a quarantine the store reports the folder, `getAppInfo` carries it as `recoveredDatabase`, and the welcome page tells the user that the saved data was set aside and where, and that the threads can be imported again from the project's saved sessions (`ACP-18`). A later start with a healthy database shows no notice.
 - The database directory is canonicalised. Existing database and sidecar symlinks, hard links and non-files are refused. New database and backup files are created with owner-only permissions where the platform supports them.
 - Settings and UI patches read, merge and write under `BEGIN IMMEDIATE`, using strict allowlists at IPC and store boundaries. Main alone may set a canonical existing runtime override file; the renderer cannot supply it. An unchanged stale override does not block other preferences and main can clear it. Persistence does not yet apply settings to the technical-gate UI or restore window geometry.
 - Project availability is derived on read, not persisted. Repositories check new or changed session paths, and refuse cross-project thread moves. Metadata-only updates to unchanged saved paths still work when a folder is missing. Granting trust rechecks the project root; execution services must always re-check roots before use. Saved timestamps use fixed millisecond precision; list ordering also handles older rows with mixed ISO precision. Repositories remove desktop rows only.
@@ -142,7 +148,8 @@ Evidence: [`store.spec.ts`](../source/main/store/store.spec.ts) introspects ever
 [rebindable commands](ui-overlays.md#settings). IPC and the store validate the
 whole map against the command allowlist, chord syntax, duplicates and reserved
 keys. Profiles without the setting use the defaults. A successful reset saves
-those same defaults. The setting stores chords only. Chord capture and the last
+those same defaults, and its Undo saves the previous map through the same path.
+The setting stores chords only. Chord capture and the last
 focused control in each region stay in memory.
 
 `014-keyboard-bindings.ts` widens the `setting` table's key `CHECK` and copies
@@ -157,6 +164,14 @@ One main-owned session-ID schema protects thread metadata, structural scopes, ne
 Replay retains previously justified outcomes; a synthetic completed tool is otherwise `unknown`, never evidence of success. The identity repository commits structural IDs and safe `agent_run` metadata in one data-only transaction. The disposable replay observer stages through a bounded, scoped repository, validates every observation against its execution, generation and replay epoch, and activates only after SQL commits. A failed commit leaves both SQL and the previous observer's sequence/generation memory unchanged.
 
 Tests cover real commit failure, malformed staged prefixes, stale callbacks, removal/disposal, ordinary non-delegation tools and a successful commit followed by an actual `SIGKILL` and reopen. This is a storage/staging foundation only. ThreadService mapping and replay publication, renderer replay gates and `SUB-05` application acceptance remain pending.
+
+### Local profile (`DEC-59`)
+
+`DesktopStore.profile` holds one row. `CHECK` constraints limit the name to 1 to 64 characters, the role to the four allowed values, the seed to 32 hexadecimal characters and the image flag to 0 or 1, and the repository checks the same values with `zod` before writing. A deleted row is recreated empty instead of failing.
+
+Settings keeps name and role edits in the open profile form. `window.desktop.profile.previewAvatar` returns a display URL and an opaque ID for one generated or uploaded preview held in main memory. Save changes sends only the edited name, role and optional preview ID through `update`. A replaced, saved or discarded preview ID cannot be reused. Discard and leaving the form release the preview through `discardAvatarPreview`. First-run setup continues to use `randomiseAvatar` and `chooseAvatarImage` directly.
+
+The renderer never sends a path or image bytes. Main opens its own native picker, reads at most 5 MB from a regular file (the file it checked, opened without blocking or following links), checks the PNG or JPEG header for 32 to 4,096 pixels a side, decodes it with Electron, and writes the centre square as a 256 pixel PNG with owner-only permissions to `userData/profile-avatar.png`, through a new file renamed into place. The stored file is read only when it is a private regular file with one link and a complete, valid 256 pixel PNG; anything else falls back to the generated avatar. An upload is dropped only when a randomise asked for after it has already finished. Randomise stores a new seed whose artwork differs from the current one, then deletes the uploaded image by its name; when the image cannot be deleted it puts the old seed and image back and stops with an error. When replacing an uploaded image and editing profile fields together, the service commits a new avatar seed with the fields. On startup it finishes replacing the image if the private, valid staged PNG named by that seed is still present. It removes unused images and abandoned partial files on startup and clears partial files after uploads and randomisation. Profile values and image paths are never logged.
 
 ## Browser partition
 

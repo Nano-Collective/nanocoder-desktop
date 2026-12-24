@@ -3,7 +3,7 @@
 How the desktop drives `nanocoder --acp`: methods, capability negotiation, supported versions, known Nanocoder quirks, and the Nanocoder changes the plan depends on.
 
 - Status: Draft
-- Last updated: 2026-11-11
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 ## Baseline
@@ -129,7 +129,7 @@ The supported versions are the bundled release and any other release the policy 
 
 Three checks make up the run (`ACP-21`):
 
-- **The shared tests against the bundled build.** The `ACP Conformance, bundled` job stages the runtime the installers ship with `pnpm prepare:runtime` and runs every `*.acp.ts` test against it on Linux, macOS and Windows. The `ACP Integration` job keeps running the same tests against a pinned Nanocoder `main` build, as an early warning for the next release.
+- **The shared tests against the bundled build.** The `ACP Conformance, bundled` job stages the runtime the installers ship with `pnpm prepare:runtime` and runs every `*.acp.ts` test against it, on all three platforms in a pull request (on macOS inside the unit test job) and on Linux after the merge. The `ACP Integration` job runs the same tests on Linux after the merge against a pinned Nanocoder `main` build, as an early warning for the next release.
 - **A recorded answer per version** (`ACP-04`). [`conformance/nanocoder-<version>.json`](../source/main/nanocoder/conformance/nanocoder-1.32.0.json) holds the real `initialize` answer of that version and the gate results it produces, with the extension probes and the browser server taken as healthy. `conformance.acp.ts` reads the answer off the wire and, with `NANOCODER_CONFORMANCE_STRICT=1` (the bundled job sets it), fails when the version has no record or answers differently. `records.spec.ts` fails when the bundled or last tested version has no record, when a record's gates no longer match its answer, or when a recorded version is not one the policy accepts.
 - **Behaviour the answer cannot show.** `controls.acp.ts` proves per-session model state by what the provider is asked for: after one session changes provider, another session in the same process is still asked for its own model.
 
@@ -212,6 +212,7 @@ Since [nanocoder#1847][nc1847], `nanocoder --acp` exits when its working directo
 | Paths | Launch at the canonical project root (`SEC-03`). | Nanocoder matches the exact resolved path ([source][nc-trust-match]), and on Windows compares it case-sensitively ([nanocoder#1689][nc1689]). A trust the CLI saved under another spelling of the path costs one extra prompt. |
 | Sessions | In v1, every session's working directory is the project root. | Nanocoder checks plugin trust against the session's own working directory ([source][nc-plugin-trust]), so a session in a subfolder would run without plugins. |
 | Scope | Nanocoder's store is shared with the Nanocoder CLI on this machine. The desktop's own `trusted` flag (`DATA-02`) gates Git and watchers. One prompt sets both. | One trust store for Nanocoder, owned by Nanocoder. |
+| Standalone folder | The desktop's own empty `standalone` folder skips the prompt when Nanocoder 1.32.0 or later reports it as never trusted, and is checked again, the same folder and still empty, just before it is saved with the same `trust --grant` (`DEC-62`). A non-empty or changed folder, a re-approval, an unreadable report or an older build gets the prompt as above. | The folder is created by the desktop and holds nothing that could run. |
 
 Known gaps. The first four apply only to builds before 1.32.0, or when its trust report cannot be read; the trust commands in [nanocoder#1908](https://github.com/Nano-Collective/nanocoder/pull/1908) close them:
 
@@ -231,8 +232,8 @@ Nanocoder registers every new, loaded and resumed ACP session in `auto-accept` a
 
 | Rule | Behaviour | Why |
 |---|---|---|
-| Starting mode | `normal`. | `SP-04` needs approvals, the browser boundary allows public-site control only in `normal` (`BRW-16`), and `normal` is Nanocoder's own interactive default. |
-| Project default | Each project has a default mode: `normal`, until the user picks "Use as this project's default" for another mode. `yolo` is never a default. | A one-off switch, for example to `auto-accept` for a quick task, does not carry over to the next thread unnoticed. |
+| Starting mode | `normal`, unless the user chose another default mode in the first-run preferences (see Project default). | `SP-04` needs approvals, the browser boundary allows public-site control only in `normal` (`BRW-16`), and `normal` is Nanocoder's own interactive default. |
+| Project default | Each project has a default mode. A project starts in the default mode chosen in the first-run preferences, `normal` unless the user chose another there, and changes only when the user picks "Use as this project's default" for another mode. `yolo` is never a default. | A one-off switch, for example to `auto-accept` for a quick task, does not carry over to the next thread unnoticed. A default chosen in the preferences is a deliberate choice. |
 | Thread mode | A new thread takes the project default. A resumed thread keeps its own mode, except `yolo`, which falls back to the project default. | Nanocoder keeps the mode per session, unlike the model, which is process-wide (`ACP-14`). |
 | Sending it | After every `session/new` and `session/resume`, including after an idle or crash restart, check the mode against the session's `availableModes`, then send `session/set_mode`. The thread takes no prompt until it succeeds. | An unknown mode ID falls back to `auto-accept` ([source][nc-mode-map]), and nothing reports the applied mode ([source][nc-set-mode]). |
 | `yolo` | Needs a confirmation each time, lasts for that thread only, and is never restored on resume. | It skips every approval. |

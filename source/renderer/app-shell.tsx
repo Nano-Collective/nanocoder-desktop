@@ -2,9 +2,18 @@ import {Maximize2, Minimize2} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {WorkspaceNotifications} from '@/renderer/overlays';
-import {clampSize, ResizeHandle} from '@/renderer/resize-handle';
-import {ShellFrame, useShellLayout} from '@/renderer/shell-frame';
-import {initialFollowState, reduceFollow} from '@/renderer/transcript-follow';
+import {ResizeHandle} from '@/renderer/resize-handle';
+import {
+	ShellFrame,
+	useShellLayout,
+	workbenchSplitLayout,
+} from '@/renderer/shell-frame';
+import {
+	followWorkDisclosure,
+	initialFollowState,
+	reduceFollow,
+} from '@/renderer/transcript-follow';
+import {ActivityTarget} from '@/renderer/turn-activity';
 import {Button, Loading} from '@/renderer/ui';
 
 const ignoreUpdates = () => () => {};
@@ -14,6 +23,10 @@ export function AppShell({
 	title,
 	logoSrc,
 	threadTitle,
+	threadScope,
+	sidebarShortcut,
+	conversationMode,
+	changes,
 	statusBadges,
 	projectRail,
 	threadRail,
@@ -25,6 +38,7 @@ export function AppShell({
 	findBar,
 	composer,
 	composerPlacement = 'bottom',
+	stage,
 	approvalShelf,
 	palette,
 	workbench,
@@ -37,6 +51,11 @@ export function AppShell({
 	logoSrc?: string;
 	// Undefined on the welcome page, which shows the local workspace eyebrow.
 	threadTitle?: string;
+	// Subtle scope suffix shown beside the thread title when set (e.g. standalone).
+	threadScope?: string;
+	sidebarShortcut?: boolean;
+	conversationMode?: string;
+	changes?: {active: boolean; open(): void; close(): void};
 	// Header turn status slot.
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
@@ -51,6 +70,8 @@ export function AppShell({
 	findBar?: React.ReactNode;
 	composer?: React.ReactNode;
 	composerPlacement?: 'centred' | 'bottom';
+	// Fills the space below the composer; the footer it gets holds the composer.
+	stage?(footer: React.RefObject<HTMLDivElement | null>): React.ReactNode;
 	approvalShelf?: React.ReactNode;
 	palette?: React.ReactNode;
 	workbench?: {
@@ -59,6 +80,7 @@ export function AppShell({
 		onClose(): void;
 		// Covers the chat at any width, with a way back that ends the expansion.
 		expanded?: boolean;
+		inert?: boolean;
 
 		terminal?: boolean;
 		hidden?: boolean;
@@ -83,6 +105,8 @@ export function AppShell({
 	);
 	const scroller = React.useRef<HTMLDivElement>(null);
 	const content = React.useRef<HTMLDivElement>(null);
+	const [activity, setActivity] = React.useState<HTMLDivElement | null>(null);
+	const footer = React.useRef<HTMLDivElement>(null);
 	const metrics = React.useRef({height: 0, width: 0, content: 0});
 	const lastFollowedTop = React.useRef(0);
 	const [latestFocused, setLatestFocused] = React.useState(false);
@@ -166,24 +190,22 @@ export function AppShell({
 		followKey !== undefined &&
 		follow.key === followKey &&
 		(!follow.following || latestFocused);
-	const layout = useShellLayout();
-	const {sizes, setSize, viewport, canvasWidth, rail} = layout;
-	const splitWidth = canvasWidth - rail;
-	const workbenchDefault = Math.min(720, Math.round(splitWidth * 0.45));
-	const workbenchMax = splitWidth - 420;
-	const workbenchMin = 440;
-	const narrow = viewport.width <= 840 || workbenchMax < workbenchMin;
+	const layout = useShellLayout(false, sidebarShortcut);
+	const {sizes, setSize, viewport, rail, railHidden, paneGutter} = layout;
+	const {workbenchMin, workbenchMax, workbenchSize, narrow} =
+		workbenchSplitLayout({
+			viewportWidth: viewport.width,
+			railWidth: rail,
+			railHidden,
+			paneGutter,
+			savedWorkbench: sizes.workbench,
+		});
 	const workbenchVisible = Boolean(workbench && !workbench.hidden);
 	const expanded = Boolean(workbench?.expanded);
 	const takeover = narrow || expanded;
 	React.useLayoutEffect(() => {
 		onTakeoverChange?.(narrow);
 	}, [onTakeoverChange, narrow]);
-	const workbenchSize = clampSize(
-		sizes.workbench ?? workbenchDefault,
-		workbenchMin,
-		workbenchMax,
-	);
 	const lastFocus = React.useRef<HTMLElement | null>(null);
 	const previousNarrow = React.useRef(narrow);
 	React.useLayoutEffect(() => {
@@ -234,6 +256,18 @@ export function AppShell({
 							<h2 title={inThread ? threadTitle : undefined}>
 								{inThread ? threadTitle : 'your projects'}
 							</h2>
+							{inThread && threadScope && (
+								<span className="shell-breadcrumb">
+									<Icon name="thread" size={14} />
+									{threadScope}
+								</span>
+							)}
+							{conversationMode && (
+								<span className="shell-mode">
+									<Icon name="mode" size={15} />
+									<span>{conversationMode} mode</span>
+								</span>
+							)}
 							{inThread && onOpenThreadMenu && (
 								<button
 									type="button"
@@ -254,6 +288,25 @@ export function AppShell({
 						</div>
 					</header>
 				)}
+
+				{changes && !(workbenchVisible && expanded) && (
+					<nav aria-label="Conversation views" className="conversation-views">
+						<button
+							type="button"
+							aria-pressed={!changes.active}
+							onClick={changes.close}
+						>
+							Chat
+						</button>
+						<button
+							type="button"
+							aria-pressed={changes.active}
+							onClick={changes.open}
+						>
+							Changes
+						</button>
+					</nav>
+				)}
 				<WorkspaceNotifications />
 				<div
 					className="shell-canvas"
@@ -266,6 +319,7 @@ export function AppShell({
 							aria-label="conversation workspace"
 							data-focus-region="transcript"
 							data-composer-placement={composerPlacement}
+							data-stage={stage ? '' : undefined}
 						>
 							{findBar && <div className="shell-find-bar">{findBar}</div>}
 							<div
@@ -276,6 +330,16 @@ export function AppShell({
 								role="region"
 								aria-label="conversation"
 								tabIndex={0}
+								onClickCapture={event => {
+									followWorkDisclosure(
+										event.target,
+										event.currentTarget,
+										atBottom => {
+											if (atBottom) dispatchFollow({type: 'scroll', atBottom});
+											else pauseFollow();
+										},
+									);
+								}}
 								onWheel={event => {
 									const region = event.currentTarget;
 									if (
@@ -347,7 +411,9 @@ export function AppShell({
 											<span className="sr-only">Loading conversation…</span>
 										</Loading>
 									) : (
-										children
+										<ActivityTarget.Provider value={activity}>
+											{children}
+										</ActivityTarget.Provider>
 									)}
 								</div>
 							</div>
@@ -378,7 +444,8 @@ export function AppShell({
 									latest
 								</Button>
 							)}
-							<div className="shell-conversation-footer">
+							<div ref={footer} className="shell-conversation-footer">
+								<div className="workspace-activity" ref={setActivity} />
 								{approvalShelf && (
 									<div
 										className="shell-approval-shelf"
@@ -393,12 +460,15 @@ export function AppShell({
 									</div>
 								)}
 							</div>
+							{stage && <div className="shell-stage">{stage(footer)}</div>}
 						</main>
 					</div>
 					{workbench && (
 						<aside
 							id="workspace-workbench"
 							hidden={workbench.hidden}
+							inert={workbench.inert || undefined}
+							aria-busy={workbench.inert || undefined}
 							className="shell-workbench"
 							aria-label={workbench.title}
 							data-shell-slot="workbench"

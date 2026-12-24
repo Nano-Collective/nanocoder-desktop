@@ -90,6 +90,8 @@ export type ReviewDiff =
 			reason: string;
 	  };
 
+export type AgentDiffMode = 'agent' | 'live';
+
 // The agent's own lines in one file touched by the last turn, or the reason they cannot be told apart (GIT-10).
 export type AgentDiff =
 	| {
@@ -98,13 +100,20 @@ export type AgentDiff =
 			diff: string;
 			added: number;
 			removed: number;
+			changedSinceTurn: boolean;
 	  }
-	| {path: string; kind: 'none' | 'fallback'; reason: string};
+	| {
+			path: string;
+			kind: 'none';
+			reason: string;
+			changedSinceTurn: boolean;
+	  }
+	| {path: string; kind: 'fallback'; reason: string};
 
 export interface ReviewRequests {
 	status: {projectId: string; includeLineCounts?: boolean; refresh?: boolean};
 	diff: {projectId: string; path: string; staged: boolean};
-	agentDiff: {projectId: string; path: string};
+	agentDiff: {projectId: string; path: string; mode?: AgentDiffMode};
 }
 
 export interface ReviewValues {

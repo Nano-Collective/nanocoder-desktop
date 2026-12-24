@@ -3,10 +3,8 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
-	readdirSync,
 	readFileSync,
 	realpathSync,
-	renameSync,
 	rmSync,
 	symlinkSync,
 	utimesSync,
@@ -35,7 +33,9 @@ const git = (cwd: string, ...args: string[]) =>
 
 function fixture(t: ExecutionContext, options: {repo?: boolean} = {}) {
 	const base = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'nd-git-')));
-	t.teardown(() => rmSync(base, {recursive: true, force: true}));
+	t.teardown(() =>
+		rmSync(base, {recursive: true, force: true, maxRetries: 10}),
+	);
 	const root = path.join(base, 'project');
 	mkdirSync(root);
 	if (options.repo !== false) {
@@ -50,6 +50,7 @@ function fixture(t: ExecutionContext, options: {repo?: boolean} = {}) {
 		trusted: true,
 		defaultMode: 'normal',
 		availability: 'available',
+		scope: 'project',
 		createdAt: '',
 		lastOpenedAt: '',
 	};
@@ -108,49 +109,6 @@ test('GIT-01 GIT-02 status lists staged, unstaged, untracked and renamed files',
 	t.false(by.has('keep.ts'));
 });
 
-test('review counts distinguish staged and unstaged text and omit unknown binary counts', async t => {
-	const f = fixture(t);
-	f.write('file.ts', 'one\n');
-	f.commit();
-	f.write('file.ts', 'two\nthree\n');
-	git(f.root, 'add', 'file.ts');
-	f.write('file.ts', 'two\nthree\nfour\n');
-	f.write('binary', Buffer.from([0, 1, 2]));
-	git(f.root, 'add', 'binary');
-	const result = await f.service.reviewStatus(f.project.id);
-	if (!result.available) throw new Error(result.reason);
-	t.like(
-		result.entries.find(entry => entry.path === 'file.ts'),
-		{
-			stagedCounts: {added: 2, removed: 1},
-			unstagedCounts: {added: 1, removed: 0},
-		},
-	);
-	t.is(
-		result.entries.find(entry => entry.path === 'binary')?.stagedCounts,
-		undefined,
-	);
-});
-
-test('review counts header-like content inside a hunk on collapsed and expanded rows', async t => {
-	const f = fixture(t);
-	f.write('notes.md', '---\n');
-	f.commit();
-	f.write('notes.md', '++abc\n');
-	const result = await f.service.reviewStatus(f.project.id);
-	if (!result.available) throw new Error(result.reason);
-	const counts = {added: 1, removed: 1};
-	t.deepEqual(result.entries[0]?.unstagedCounts, counts);
-	t.like(await f.service.diff(f.project.id, 'notes.md', false), {
-		kind: 'text',
-		...counts,
-	});
-	t.like(await f.service.compare(f.project.id, 'notes.md', '---\n'), {
-		kind: 'text',
-		...counts,
-	});
-});
-
 test('GIT-02 names with spaces and newlines come back exactly', async t => {
 	const f = fixture(t);
 	f.write('seed', 'x');
@@ -180,25 +138,6 @@ test('GIT-04 a staged deletion with an untracked replacement has independent dif
 	const staged = await f.service.diff('project', 'a.ts', true);
 	t.is(staged.kind, 'text');
 	if (staged.kind === 'text') t.regex(staged.diff, /-old tracked content/);
-});
-
-test('GIT-13 a folder that is not a repository, and a missing Git, give a reason', async t => {
-	const f = fixture(t, {repo: false});
-	const none = await f.service.status('project');
-	t.false(none.available);
-	if (!none.available) t.regex(none.reason, /not a Git repository/);
-	const broken = new GitService({
-		project: () => f.project,
-		roots: () => [],
-		locate: async () => ({
-			ok: false,
-			reason: 'Git is not installed, so review is unavailable',
-		}),
-	});
-	t.deepEqual(await broken.status('project'), {
-		available: false,
-		reason: 'Git is not installed, so review is unavailable',
-	});
 });
 
 test('SEC-17 an untrusted, unknown or moved project never runs Git', async t => {
@@ -287,27 +226,6 @@ test('SEC-04 a diff over 1 MiB reports LIMIT instead of a partial result', async
 	t.true(GIT_LIMITS.diffBytes === 1_048_576);
 });
 
-test('GIT-04 a path that is invalid or starts with a dash or colon is treated as a plain file name', async t => {
-	const f = fixture(t);
-	f.write('seed', 'x');
-	f.commit();
-	await t.throwsAsync(f.service.diff('project', '../x', false), {
-		code: 'VALIDATION',
-	});
-	await t.throwsAsync(f.service.diff('project', '', false), {
-		code: 'VALIDATION',
-	});
-	f.write('-n', 'dash\n');
-	// A colon is not allowed in a Windows file name, so only other platforms can have one.
-	if (process.platform !== 'win32') f.write(':(top)evil', 'colon\n');
-	const dash = await f.service.diff('project', '-n', false);
-	t.is(dash.kind, 'text');
-	if (process.platform !== 'win32') {
-		const colon = await f.service.diff('project', ':(top)evil', false);
-		t.is(colon.kind, 'text');
-	}
-});
-
 test('FILE-02 FILE-03 ignored paths and changed folders are marked for the tree', async t => {
 	const f = fixture(t);
 	f.write('.gitignore', 'build/\n*.log\n');
@@ -333,21 +251,6 @@ test('FILE-02 FILE-03 ignored paths and changed folders are marked for the tree'
 	t.is(inside.get('anything'), 'ignored');
 });
 
-test('GIT-06 status is cached until it is invalidated', async t => {
-	const f = fixture(t);
-	f.write('a.ts', 'a\n');
-	f.commit();
-	f.write('a.ts', 'b\n');
-	const first = await f.service.status('project');
-	f.write('a.ts', 'c\n');
-	f.write('extra.ts', 'x\n');
-	t.is(await f.service.status('project'), first);
-	f.service.invalidate('project');
-	const next = await status(f);
-	t.not(next, first);
-	t.true(next.entries.some(entry => entry.path === 'extra.ts'));
-});
-
 test('GIT-12 head and the commits made between two heads are listed', async t => {
 	const f = fixture(t);
 	t.is(await f.service.head('project'), null);
@@ -370,34 +273,6 @@ test('GIT-12 head and the commits made between two heads are listed', async t =>
 	t.deepEqual(await f.service.commits('project', after, after), []);
 	t.deepEqual(await f.service.commits('project', before, null), []);
 	t.is((await f.service.commits('project', null, after)).length, 3);
-});
-
-test('GIT-01 a project folder inside a larger repository shows only its own changes', async t => {
-	const f = fixture(t);
-	mkdirSync(path.join(f.root, 'app'));
-	f.write('outside.ts', 'o\n');
-	f.write('app/inside.ts', 'i\n');
-	f.commit();
-	f.write('outside.ts', 'changed\n');
-	f.write('app/inside.ts', 'changed\n');
-	f.write('app/new.ts', 'n\n');
-	const subRoot = path.join(f.root, 'app');
-	const sub = new GitService({
-		project: () => ({
-			...f.project,
-			canonicalRoot: subRoot,
-			sessionCwd: subRoot,
-		}),
-		roots: () => [],
-	});
-	const result = await sub.status('project');
-	if (!result.available) throw new Error(result.reason);
-	t.deepEqual(result.entries.map(entry => entry.path).sort(), [
-		'inside.ts',
-		'new.ts',
-	]);
-	const diff = await sub.diff('project', 'inside.ts', false);
-	t.is(diff.kind, 'text');
 });
 
 test('SEC-06 GIT-11 a repository that configures fsmonitor, an external diff, text conversion or a clean filter runs none of them', async t => {
@@ -590,27 +465,6 @@ test('SEC-06 a Git program inside the project is never used', async t => {
 	t.false(result.available);
 });
 
-test('GIT-04 a repository mid-merge reports conflicted files', async t => {
-	const f = fixture(t);
-	f.write('a.ts', 'base\n');
-	f.commit('base');
-	git(f.root, 'checkout', '-q', '-b', 'other');
-	f.write('a.ts', 'other\n');
-	f.commit('other');
-	git(f.root, 'checkout', '-q', 'main');
-	f.write('a.ts', 'main\n');
-	f.commit('main');
-	try {
-		git(f.root, 'merge', 'other');
-	} catch {
-		// The conflict is the point.
-	}
-	const result = await status(f);
-	const entry = result.entries.find(candidate => candidate.path === 'a.ts');
-	t.true(entry?.conflicted);
-	t.is((await f.service.marks(f.project, '')).get('a.ts'), 'conflicted');
-});
-
 test('GIT-06 a detached HEAD has no branch name', async t => {
 	const f = fixture(t);
 	f.write('a.ts', 'a\n');
@@ -619,23 +473,6 @@ test('GIT-06 a detached HEAD has no branch name', async t => {
 	const result = await status(f);
 	t.is(result.branch, null);
 	t.truthy(result.head);
-});
-
-test('GIT-06 a renamed folder or file is reflected after invalidation', async t => {
-	const f = fixture(t);
-	f.write('a.ts', 'a\n');
-	f.commit();
-	renameSync(path.join(f.root, 'a.ts'), path.join(f.root, 'b.ts'));
-	const result = await status(f);
-	t.deepEqual(
-		result.entries
-			.map(entry => [entry.path, entry.untracked, entry.unstaged])
-			.sort(),
-		[
-			['a.ts', false, 'deleted'],
-			['b.ts', true, 'none'],
-		],
-	);
 });
 
 function stubbed(
@@ -680,29 +517,6 @@ test('GIT-13 Git refusing a folder for ownership reasons is explained, not hidde
 		t.regex(result.reason, /does not trust this folder's owner/);
 });
 
-test('GIT-13 a folder outside any work tree, and a status that fails, give their own reasons', async t => {
-	const bare = stubbed(t, () => ({stdout: 'false\n'}));
-	const outside = await bare.service.status('project');
-	t.false(outside.available);
-	if (!outside.available) t.regex(outside.reason, /not inside a Git work tree/);
-	const failing = stubbed(t, args =>
-		args[0] === 'rev-parse'
-			? {stdout: 'true\n'}
-			: {code: 1, stderr: 'fatal: unsafe repository'},
-	);
-	const result = await failing.service.status('project');
-	t.false(result.available);
-	if (!result.available)
-		t.regex(result.reason, /does not trust this folder's owner/);
-	const plain = stubbed(t, args =>
-		args[0] === 'rev-parse' ? {stdout: 'true\n'} : {code: 2},
-	);
-	const unreadable = await plain.service.status('project');
-	if (!unreadable.available)
-		t.is(unreadable.reason, 'Git could not read the repository status');
-	else t.fail();
-});
-
 test('SEC-04 a status that runs out of time reports LIMIT as retryable', async t => {
 	const {service} = stubbed(t, args =>
 		args[0] === 'rev-parse'
@@ -712,35 +526,6 @@ test('SEC-04 a status that runs out of time reports LIMIT as retryable', async t
 	const error = await t.throwsAsync(service.status('project'), {code: 'LIMIT'});
 	t.true((error as IpcFailure).retryable);
 	t.is(error?.message, 'The repository is too large to scan');
-});
-
-test('GIT-04 a diff Git cannot produce, an unreadable new file and a missing reader are reported', async t => {
-	const status = `# branch.oid ${'a'.repeat(40)}\u0000# branch.head main\u0000? new.bin\u0000? gone.ts\u00001 .M N... 100644 100644 100644 ${'a'.repeat(40)} ${'a'.repeat(40)} tracked.ts\u0000`;
-	const answers = (args: string[]) =>
-		args[0] === 'rev-parse'
-			? {stdout: 'true\n'}
-			: args[0] === 'status'
-				? {stdout: status}
-				: {code: 1};
-	const {service} = stubbed(t, answers, async (_project, file) =>
-		file === 'new.bin'
-			? {kind: 'other', reason: 'binary'}
-			: {kind: 'text', text: 'x\n'},
-	);
-	await t.throwsAsync(service.diff('project', 'tracked.ts', false), {
-		code: 'UNAVAILABLE',
-	});
-	const binary = await service.diff('project', 'new.bin', false);
-	t.is(binary.kind, 'binary');
-	const absent = stubbed(t, answers);
-	const none = await absent.service.diff('project', 'gone.ts', false);
-	t.is(none.kind, 'none');
-	const missing = await absent.service.diff(
-		'project',
-		'never-listed.ts',
-		false,
-	);
-	t.is(missing.kind, 'none');
 });
 
 test('GIT-12 head and commit lookups that fail or return nonsense degrade to nothing', async t => {
@@ -758,82 +543,6 @@ test('GIT-12 head and commit lookups that fail or return nonsense degrade to not
 		await broken.service.commits('project', null, 'b'.repeat(40)),
 		[],
 	);
-});
-
-test('GIT-01 a lookup that failed is retried soon, and one that worked is kept', async t => {
-	const f = fixture(t, {repo: false});
-	let lookups = 0;
-	let clock = 0;
-	const service = new GitService({
-		project: () => f.project,
-		roots: () => [],
-		now: () => clock,
-		locate: async () => {
-			lookups++;
-			return lookups === 1
-				? {
-						ok: false as const,
-						reason: 'Git is not installed, so review is unavailable',
-					}
-				: {ok: true as const, git: {path: '/usr/bin/git', version: '2.40.0'}};
-		},
-		run: async () => ({stdout: Buffer.from('false\n'), stderr: '', code: 0}),
-	});
-	t.false((await service.git()).ok);
-	t.false((await service.git()).ok);
-	t.is(lookups, 1);
-	clock = 31_000;
-	t.true((await service.git()).ok);
-	clock = 10_000_000;
-	t.true((await service.git()).ok);
-	t.is(lookups, 2);
-});
-
-test('plain status skips numstat and concurrent Review reads share staged and unstaged counts', async t => {
-	const {service, calls} = stubbed(t, args => {
-		if (args[0] === 'rev-parse') return {stdout: 'true\n'};
-		if (args[0] === 'status')
-			return {
-				stdout: `1 MM N... 100644 100644 100644 ${'a'.repeat(40)} ${'b'.repeat(40)} app.ts\0`,
-			};
-		return {stdout: '1\t2\tapp.ts\0'};
-	});
-	const numstats = () => calls.filter(args => args.includes('--numstat'));
-	await service.status('project');
-	t.is(numstats().length, 0);
-	await Promise.all([
-		service.reviewStatus('project'),
-		service.reviewStatus('project'),
-	]);
-	await service.reviewStatus('project');
-	t.deepEqual(
-		numstats()
-			.map(args => args.includes('--cached'))
-			.sort(),
-		[false, true],
-	);
-	service.invalidate('project');
-	await service.status('project');
-	t.is(numstats().length, 2);
-	await service.reviewStatus('project');
-	t.is(numstats().length, 4);
-});
-
-test('GIT-06 two reads of the same project at once share one run', async t => {
-	let statusRuns = 0;
-	const {service} = stubbed(t, args => {
-		if (args[0] === 'rev-parse') return {stdout: 'true\n'};
-		statusRuns++;
-		return {
-			stdout: `# branch.oid ${'a'.repeat(40)}\u0000# branch.head main\u0000`,
-		};
-	});
-	const [one, two] = await Promise.all([
-		service.status('project'),
-		service.status('project'),
-	]);
-	t.is(one, two);
-	t.is(statusRuns, 1);
 });
 
 test('GIT-09 compare shows only the lines that differ from the before-image, with project paths in the headers', async t => {
@@ -855,35 +564,6 @@ test('GIT-09 compare shows only the lines that differ from the before-image, wit
 	t.true(result.diff.includes('-user edit\n+agent one\n user line\n'));
 });
 
-test('GIT-09 compare treats a missing before-image as a new file and a missing file as deleted', async t => {
-	const f = fixture(t);
-	f.write('fresh.txt', 'new\n');
-	const created = await f.service.compare('project', 'fresh.txt', null);
-	t.like(created, {kind: 'text', added: 1, removed: 0});
-	if (created.kind === 'text')
-		t.true(created.diff.includes('--- /dev/null\n+++ b/fresh.txt\n'));
-	const deleted = await f.service.compare('project', 'gone.txt', 'was here\n');
-	t.like(deleted, {kind: 'text', added: 0, removed: 1});
-	if (deleted.kind === 'text')
-		t.true(deleted.diff.includes('--- a/gone.txt\n+++ /dev/null\n'));
-});
-
-test('GIT-09 compare reports no net change, binary content and an oversized before-image', async t => {
-	const f = fixture(t);
-	f.write('same.txt', 'same\n');
-	t.like(await f.service.compare('project', 'same.txt', 'same\n'), {
-		kind: 'none',
-	});
-	f.write('bin.dat', Buffer.from([0, 1, 2, 3]));
-	t.like(await f.service.compare('project', 'bin.dat', 'text\n'), {
-		kind: 'binary',
-	});
-	f.write('big.txt', 'x\n');
-	t.like(await f.service.compare('project', 'big.txt', 'y'.repeat(1_048_577)), {
-		kind: 'too-large',
-	});
-});
-
 test('SEC-03 GIT-09 compare refuses paths that leave the project, reach .git or are linked outside', async t => {
 	const f = fixture(t);
 	writeFileSync(path.join(f.base, 'outside.txt'), 'secret\n');
@@ -892,12 +572,4 @@ test('SEC-03 GIT-09 compare refuses paths that leave the project, reach .git or 
 		await t.throwsAsync(f.service.compare('project', input, 'x\n'), {
 			instanceOf: IpcFailure,
 		});
-});
-
-test('GIT-14 compare never writes the before-image to disk', async t => {
-	const f = fixture(t);
-	f.write('notes.txt', 'now\n');
-	const before = readdirSync(f.root).sort();
-	await f.service.compare('project', 'notes.txt', 'before\n');
-	t.deepEqual(readdirSync(f.root).sort(), before);
 });

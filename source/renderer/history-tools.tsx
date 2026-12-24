@@ -123,9 +123,11 @@ function Checkpoints({thread}: {thread: ThreadInfo}) {
 
 function HistorySearch({
 	projectId,
+	standalone,
 	onOpen,
 }: {
 	projectId: string;
+	standalone?: boolean;
 	onOpen: (id: string) => void;
 }) {
 	const [hits, setHits] = React.useState<
@@ -191,7 +193,8 @@ function HistorySearch({
 				<Icon name="expand" size={14} />
 			</summary>
 			<p className="thread-details-muted">
-				Messages in the latest 100 active project threads opened this session.
+				Messages in the latest 100 active{' '}
+				{standalone ? 'standalone' : 'project'} threads opened this session.
 			</p>
 			<form
 				onSubmit={e => {
@@ -236,11 +239,13 @@ function HistorySearch({
 export function HistoryTools({
 	thread,
 	transcripts,
+	standalone,
 	onBranch,
 	onOpen,
 }: {
 	thread: ThreadInfo;
 	transcripts: TranscriptStore;
+	standalone?: boolean;
 	onBranch: (text: string) => void;
 	onOpen: (id: string) => void;
 }) {
@@ -273,8 +278,14 @@ export function HistoryTools({
 					))}
 				</details>
 			)}
-			{thread.nanocoderSessionId && <Checkpoints thread={thread} />}
-			<HistorySearch projectId={thread.projectId} onOpen={onOpen} />
+			{!standalone && thread.nanocoderSessionId && (
+				<Checkpoints thread={thread} />
+			)}
+			<HistorySearch
+				projectId={thread.projectId}
+				standalone={standalone}
+				onOpen={onOpen}
+			/>
 		</div>
 	);
 }

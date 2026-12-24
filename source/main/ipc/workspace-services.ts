@@ -14,6 +14,7 @@ type ServiceMethods<K extends keyof WorkspaceRequests> = {
 
 // Picker, trust and deletion confirmations stay in main, never in request payloads.
 export type ProjectService = ServiceMethods<
+	| 'getStandaloneProject'
 	| 'addProject'
 	| 'openProject'
 	| 'locateProject'
@@ -53,6 +54,7 @@ export type ProjectControlService = ServiceMethods<
 
 export interface WorkspaceServices {
 	store?: DesktopStore;
+	onThemeChanged?: (theme: WorkspaceValues['getSettings']['theme']) => void;
 	projects?: ProjectService;
 	supervisor?: NanocoderSupervisor;
 	threads?: ThreadService;
@@ -62,4 +64,5 @@ export interface WorkspaceServices {
 	restartProject?: (projectId: string) => Promise<SupervisorState>;
 	// Hidden test runs: no operating system notifications.
 	quiet?: boolean;
+	requestWindow?(): void;
 }

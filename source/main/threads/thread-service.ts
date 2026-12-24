@@ -226,6 +226,7 @@ export function createThreadService(
 		getConnection: connectionBinding,
 	});
 	const recorder = createTurnRecorder({
+		now: () => options.now?.().getTime() ?? Date.now(),
 		store: options.store,
 		operations: projectOperations,
 		promptRecallKey: options.promptRecallKey,
@@ -549,7 +550,9 @@ export function createThreadService(
 		} catch {
 			throw new IpcFailure(
 				'DENIED',
-				'The project root changed; locate and trust the folder again',
+				project.scope === 'standalone'
+					? 'This thread ran in an earlier standalone folder; start a new standalone thread'
+					: 'The project root changed; locate and trust the folder again',
 			);
 		}
 		return project;
@@ -616,6 +619,7 @@ export function createThreadService(
 		thread: ThreadInfo,
 		connection: () => NanocoderConnection,
 		sessionId: string,
+		source: 'resume' | 'prompt',
 	): Promise<void> => {
 		const attempt = async () => {
 			if (
@@ -627,16 +631,17 @@ export function createThreadService(
 			)
 				return;
 			await connection().pinSession(sessionId, true);
-			if (
-				!disposed &&
-				options.store.threads.get(thread.projectId, thread.id)
-					?.nanocoderSessionId === sessionId
-			)
+			if (disposed) return;
+			const current = options.store.threads.get(thread.projectId, thread.id);
+			if (current?.nanocoderSessionId === sessionId) {
 				options.store.threads.setSessionPinned(
 					thread.projectId,
 					thread.id,
 					true,
 				);
+				// Sending already refreshed lastActivityAt. A resume can still have an idle warning.
+				if (source === 'resume') publishThread(current);
+			}
 		};
 		const done = attempt().catch(() => {});
 		pinning.add(done);
@@ -684,7 +689,7 @@ export function createThreadService(
 			});
 		resume.prepare(thread.id, session, source);
 		if (source === 'resume')
-			void keepSession(thread, () => connection, session.id);
+			void keepSession(thread, () => connection, session.id, 'resume');
 	};
 	const startSession = async (
 		lease: ProjectOperationLease,
@@ -895,9 +900,15 @@ export function createThreadService(
 		},
 		createThread: async ({projectId, reuseDraftId, backgroundRoot}) => {
 			const project = getProject(projectId);
+			// Standalone threads follow the default mode chosen in settings (DEC-62).
+			const startMode =
+				project.scope === 'standalone'
+					? options.store.getSettings().defaultMode
+					: project.defaultMode;
 			if (
 				backgroundRoot !== undefined &&
-				(reuseDraftId ||
+				(project.scope !== 'project' ||
+					reuseDraftId ||
 					!project.trusted ||
 					project.canonicalRoot !== backgroundRoot ||
 					project.sessionCwd !== backgroundRoot)
@@ -911,7 +922,8 @@ export function createThreadService(
 				row?.runState === 'new' &&
 				row.archiveState === 'active' &&
 				row.nanocoderSessionId === null &&
-				row.mode === project.defaultMode &&
+				row.sessionCwd === project.sessionCwd &&
+				row.mode === startMode &&
 				row.title === 'new thread' &&
 				pending.get(projectId) !== row.id &&
 				!composerTurns.has(row.id) &&
@@ -926,7 +938,12 @@ export function createThreadService(
 			const reusable = reuseDraftId
 				? options.store.threads.get(projectId, reuseDraftId)
 				: undefined;
-			if (reusable && untouched(reusable)) {
+			if (
+				reusable &&
+				untouched(reusable) &&
+				!options.composer?.get({projectId, threadId: reusable.id}).stashes
+					.length
+			) {
 				if (options.store.getUiState().activeThreadId !== reusable.id)
 					metadata.select({projectId, threadId: reusable.id});
 				return presentThread(saveThread({...reusable, lastActivityAt: now()}));
@@ -940,7 +957,7 @@ export function createThreadService(
 				runState: 'new',
 				lastActivityAt: now(),
 				sessionCwd: project.sessionCwd,
-				mode: backgroundRoot === undefined ? project.defaultMode : 'normal',
+				mode: backgroundRoot === undefined ? startMode : 'normal',
 				viewOnlyReason: null,
 			};
 			saveThread(thread);
@@ -1196,7 +1213,7 @@ export function createThreadService(
 				{threadId: request.threadId},
 			),
 		promptThread: async request => {
-			modelDrafts.delete(request.threadId);
+			let dispatched = false;
 			const scope = attachment.signal;
 			const requestedMode = getThread(request).mode;
 			let completed: TurnResult | undefined;
@@ -1291,7 +1308,6 @@ export function createThreadService(
 					};
 					let userAppended = false;
 					let wasPrompted = false;
-					let dispatched = false;
 					const owns = (
 						current: ThreadInfo | undefined,
 					): current is ThreadInfo => {
@@ -1455,6 +1471,7 @@ export function createThreadService(
 								recorder.log(thread.id)?.sequence !== sequenceBeforeUser;
 						}
 						resume.markPrompted(thread.id, connection);
+						modelDrafts.delete(request.threadId);
 						dispatched = true;
 						const result = await options.supervisor.prompt(
 							project.id,
@@ -1527,6 +1544,7 @@ export function createThreadService(
 								current,
 								() => options.supervisor.getConnection(project.id),
 								sessionId,
+								'prompt',
 							);
 						completed = {stopReason: result.stopReason};
 						return {stopReason: result.stopReason};
@@ -1657,6 +1675,10 @@ export function createThreadService(
 					(completed.stopReason === 'cancelled' || scope.aborted)
 				)
 					return completed;
+				if (!dispatched) {
+					const safe = requestFailure(error);
+					throw new IpcFailure(safe.code, safe.message, safe.retryable, true);
+				}
 				return failure(error);
 			});
 		},
@@ -1747,6 +1769,7 @@ export function createThreadService(
 		},
 		discoverSessions: async ({projectId}) => {
 			const project = getProject(projectId);
+			if (project.scope !== 'project') return [];
 			return operation(projectId, async signal => {
 				discoveries.delete(projectId);
 				let discovery: DiscoverySnapshot | undefined;
@@ -1800,7 +1823,11 @@ export function createThreadService(
 		},
 		importSession: async ({projectId, sessionId: input}) => {
 			const sessionId = validate(nanocoderSessionIdSchema, input);
-			getProject(projectId);
+			if (getProject(projectId).scope !== 'project')
+				throw new IpcFailure(
+					'DENIED',
+					'Standalone threads cannot import saved sessions',
+				);
 			return runMetadataOperation(projectId, 'import-session', async lease => {
 				const existingOwner = () => {
 					const existing = options.store.threads.getBySessionId(sessionId);

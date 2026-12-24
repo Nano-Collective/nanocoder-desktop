@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {Icon} from '@/renderer/icons';
 import {Button, Card} from '@/renderer/ui';
 import type {
 	IpcResult,
@@ -8,13 +9,12 @@ import type {
 } from '@/shared/ipc';
 
 const QUESTION_TITLE = 'Nanocoder needs a choice';
-const QUESTION_META =
-	'ask_user · ACP supports selectable options only. no free-text answer is invented.';
+const QUESTION_META = 'Choose an option or press its number.';
 const APPROVAL_EFFECT =
-	'your choice is sent to Nanocoder; nothing is selected by default. approval does not guarantee success.';
+	'Approval lets Nanocoder try this action. It may still fail.';
 const POLICY_NOTE =
-	'"allow always" changes Nanocoder\'s policy, not desktop trust.';
-const NO_OPTIONS = 'Nanocoder offered no options; cancel the turn to continue.';
+	'“Allow always” changes Nanocoder’s policy. Desktop trust stays the same.';
+const NO_OPTIONS = 'No options available. Cancel the turn to continue.';
 
 type ShortcutKey = Pick<
 	KeyboardEvent,
@@ -164,6 +164,7 @@ function SourceLine({
 }
 
 function PermissionCard({
+	children,
 	request,
 	position,
 	total,
@@ -173,6 +174,7 @@ function PermissionCard({
 	error,
 	choose,
 }: {
+	children: React.ReactNode;
 	request: PermissionRequestInfo;
 	position: number;
 	total: number;
@@ -213,6 +215,8 @@ function PermissionCard({
 					if (
 						answering ||
 						event.nativeEvent.isComposing ||
+						(event.target !== event.currentTarget &&
+							!(event.target instanceof HTMLInputElement)) ||
 						event.altKey ||
 						event.ctrlKey ||
 						event.metaKey ||
@@ -234,13 +238,7 @@ function PermissionCard({
 						row?.click();
 						return;
 					}
-					if (
-						event.key === 'Enter' &&
-						!event.repeat &&
-						choice &&
-						(event.target === event.currentTarget ||
-							event.target instanceof HTMLInputElement)
-					) {
+					if (event.key === 'Enter' && !event.repeat && choice) {
 						event.preventDefault();
 						choose(request, choice.id);
 						return;
@@ -251,65 +249,76 @@ function PermissionCard({
 					choose(request, option.id);
 				}}
 			>
-				<h2 id={`${id}-title`}>
-					<span aria-hidden="true">▲ </span>
-					{question ? QUESTION_TITLE : 'approval required'}
-				</h2>
-				<p id={`${id}-meta`} className="approval-meta">
-					{[question ? 'ask_user' : 'Nanocoder', tool, `${mode} mode`]
-						.filter(Boolean)
-						.join(' · ')}
-				</p>
-				{question ? (
-					<p id={`${id}-command`} className="approval-question">
-						{request.title}
+				<div className="approval-body">
+					<div className="approval-head">
+						<h2 id={`${id}-title`}>
+							{question ? QUESTION_TITLE : 'approval required'}
+						</h2>
+						<p id={`${id}-meta`} className="approval-meta">
+							{[question ? 'ask_user' : 'Nanocoder', tool, `${mode} mode`]
+								.filter(Boolean)
+								.join(' · ')}
+						</p>
+					</div>
+					{question ? (
+						<p id={`${id}-command`} className="approval-question">
+							{request.title}
+						</p>
+					) : (
+						<p id={`${id}-command`} className="approval-command">
+							<code>{request.title}</code>
+						</p>
+					)}
+					<p id={`${id}-effect`} className="approval-effect">
+						{question
+							? 'Select an option to confirm, or press its number to answer.'
+							: APPROVAL_EFFECT}
 					</p>
-				) : (
-					<p id={`${id}-command`} className="approval-command">
-						<code>{request.title}</code>
-					</p>
-				)}
-				<p id={`${id}-effect`} className="approval-effect">
-					{question
-						? 'ACP supports selectable options only. no free-text answer is invented.'
-						: APPROVAL_EFFECT}
-				</p>
-				<SourceLine request={request} id={id} className="approval-effect" />
-				<div
-					className="approval-options"
-					role="radiogroup"
-					aria-labelledby={`${id}-title`}
-				>
-					{request.options.map((option, index) => (
-						<label key={option.id} className="approval-option">
-							<input
-								type="radio"
-								name={id}
-								value={option.id}
-								checked={choice?.id === option.id}
-								aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
-								disabled={answering}
-								onChange={() => setSelected(option.id)}
-							/>
-							<span aria-hidden="true">{index + 1}</span>
-							{option.name}
-						</label>
-					))}
+					<SourceLine request={request} id={id} className="approval-effect" />
+					<div
+						className="approval-options"
+						data-stacked={
+							question ||
+							request.options.some(option => option.name.length > 26) ||
+							undefined
+						}
+						role="radiogroup"
+						aria-labelledby={`${id}-title`}
+					>
+						{request.options.map((option, index) => (
+							<label key={option.id} className="approval-option">
+								<input
+									type="radio"
+									name={id}
+									value={option.id}
+									checked={choice?.id === option.id}
+									aria-keyshortcuts={index < 9 ? String(index + 1) : undefined}
+									disabled={answering}
+									onChange={() => setSelected(option.id)}
+								/>
+								{option.name}
+								{index < 9 && <span aria-hidden="true">{index + 1}</span>}
+							</label>
+						))}
+					</div>
+					{!request.options.length && <p>{NO_OPTIONS}</p>}
+					{policy && (
+						<p id={`${id}-policy`} className="approval-policy">
+							{POLICY_NOTE}
+						</p>
+					)}
 				</div>
-				{!request.options.length && <p>{NO_OPTIONS}</p>}
-				{policy && (
-					<p id={`${id}-policy`} className="approval-policy">
-						{POLICY_NOTE}
-					</p>
-				)}
-				<Button
-					className="approval-confirm"
-					disabled={!choice || answering}
-					onClick={() => choice && choose(request, choice.id)}
-				>
-					Confirm
-				</Button>
 				{error && <p role="alert">{error}</p>}
+				<div className="approval-toolbar">
+					{children}
+					<Button
+						className="approval-confirm"
+						disabled={!choice || answering}
+						onClick={() => choice && choose(request, choice.id)}
+					>
+						Confirm
+					</Button>
+				</div>
 			</div>
 		</Card>
 	);
@@ -402,13 +411,10 @@ function QuestionDialog({
 					aria-label="close choice"
 					onClick={dismiss}
 				>
-					×
+					<Icon name="close" size={16} />
 				</Button>
 			</div>
 			<div className="question-dialog-body">
-				<p id={`${id}-meta`} className="question-dialog-meta">
-					{QUESTION_META}
-				</p>
 				<p id={`${id}-question`} className="question-dialog-prompt">
 					{request.title}
 				</p>
@@ -425,13 +431,16 @@ function QuestionDialog({
 								disabled={answering}
 								onClick={() => choose(request, option.id)}
 							>
-								<span aria-hidden="true">{index + 1} · </span>
 								{option.name}
+								<span aria-hidden="true">{index + 1}</span>
 							</button>
 						);
 					})}
 				</div>
-				{!request.options.length && <p>{NO_OPTIONS}</p>}
+				<p id={`${id}-meta`} className="question-dialog-meta">
+					<span>ask_user</span>
+					{request.options.length ? QUESTION_META : NO_OPTIONS}
+				</p>
 				{error && <p role="alert">{error}</p>}
 			</div>
 		</dialog>
@@ -483,6 +492,9 @@ export function ApprovalRequests({
 		questionId,
 		fallbackFocus,
 	);
+	React.useLayoutEffect(() => {
+		if (showDraft) fallbackFocus?.current?.focus();
+	}, [showDraft, fallbackFocus]);
 	const [error, setError] = React.useState<{
 		id: string;
 		message: string;
@@ -542,10 +554,7 @@ export function ApprovalRequests({
 					answering={answering}
 					error={error?.id === active.id ? error.message : undefined}
 					choose={choose}
-				/>
-			)}
-			{!questionId && (
-				<div className="approval-toolbar">
+				>
 					{ordered.length > 1 && (
 						<details key={active.id}>
 							<summary>
@@ -564,16 +573,24 @@ export function ApprovalRequests({
 						</details>
 					)}
 					{onToggleDraft && (
-						<Button aria-expanded={showDraft} onClick={onToggleDraft}>
-							{showDraft ? 'Hide saved draft' : 'Show saved draft'}
+						<Button
+							aria-expanded={showDraft}
+							aria-label={showDraft ? 'Hide saved draft' : 'Show saved draft'}
+							onClick={onToggleDraft}
+						>
+							{showDraft ? 'Hide draft' : 'Show draft'}
 						</Button>
 					)}
 					{onCancel && (
-						<Button disabled={stopping || answering} onClick={onCancel}>
-							cancel turn
+						<Button
+							aria-label="cancel turn"
+							disabled={stopping || answering}
+							onClick={onCancel}
+						>
+							{stopping ? 'Cancelling…' : 'Cancel turn'}
 						</Button>
 					)}
-				</div>
+				</PermissionCard>
 			)}
 		</div>
 	) : null;

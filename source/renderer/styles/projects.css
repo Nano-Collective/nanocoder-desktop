@@ -27,6 +27,21 @@
 	font-size: 14px;
 	line-height: 1.9;
 }
+.welcome-setup-reason {
+	overflow-wrap: anywhere;
+}
+.welcome-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 10px;
+}
+.welcome-standalone {
+	min-height: 38px;
+	gap: 8px;
+	padding: 5px 11px;
+	font-size: 14px;
+}
 .welcome-open {
 	min-height: 38px;
 	gap: 8px;
@@ -160,11 +175,26 @@
 	justify-content: space-between;
 	gap: 8px;
 }
-.shell-stream[data-composer-placement="centred"] .project-trust-feedback {
+.arrival-heading:has(+ .project-trust-feedback) {
+	margin-bottom: 0;
+}
+.arrival-heading + .project-trust-feedback {
 	width: 100%;
-	max-width: none;
-	margin-bottom: 10px;
-	box-shadow: none;
+	max-width: 672px;
+	min-height: var(--notice-height);
+	margin: var(--notice-gap) auto;
+	padding: var(--spacing-xxs) var(--spacing-sm) var(--spacing-xxs) 16px;
+	font-size: var(--typography-body-md-font-size);
+	line-height: 1.4;
+}
+.arrival-heading + .project-trust-feedback > button {
+	width: 30px;
+	min-height: 30px;
+	color: var(--colors-on-surface-muted);
+}
+.arrival-heading + .project-trust-feedback > button:hover:not(:disabled) {
+	color: var(--colors-on-surface);
+	background: var(--colors-stroke-soft);
 }
 .project-trust-feedback > p {
 	margin: 0;

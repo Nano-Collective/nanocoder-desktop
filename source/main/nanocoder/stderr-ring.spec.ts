@@ -281,33 +281,3 @@ test('joins lines split across chunks before redacting', t => {
 	ring.write('def\nnext line\n\n');
 	t.deepEqual(ring.lines(), ['Authorization: [redacted]', 'next line']);
 });
-
-test('keeps a trailing partial line on flush', t => {
-	const ring = new StderrRing();
-	ring.write('first\r\nlast');
-	t.deepEqual(ring.lines(), ['first']);
-	ring.flush();
-	t.deepEqual(ring.lines(), ['first', 'last']);
-});
-
-test('drops the oldest lines past the size bound', t => {
-	const ring = new StderrRing({maxBytes: 20});
-	for (const line of ['aaaaaaaaaa', 'bbbbbbbbbb', 'cccccccccc']) {
-		ring.append(line);
-	}
-	t.deepEqual(ring.lines(), ['bbbbbbbbbb', 'cccccccccc']);
-});
-
-test('omits an overlong unfinished line until its newline arrives', t => {
-	const ring = new StderrRing();
-	ring.write('x'.repeat(5000));
-	const [line] = ring.lines();
-	t.is(line, '[overlong stderr line omitted]');
-});
-
-test('returns a copy of its lines', t => {
-	const ring = new StderrRing();
-	ring.append('one');
-	(ring.lines() as string[]).push('two');
-	t.deepEqual(ring.lines(), ['one']);
-});

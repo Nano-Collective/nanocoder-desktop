@@ -3,7 +3,7 @@
 The decided stack, the NC toolchain defaults as they exist in Nanocoder, prompt-scrub and Nanotune, and the Electron-specific choices still open.
 
 - Status: Draft
-- Last updated: 2026-12-04
+- Last updated: 2026-12-22
 - Drafted by: @akramcodez
 
 ## Decided stack
@@ -45,7 +45,7 @@ What the three reference repositories actually do (read on 2026-10-23), against 
 | Spec files in Biome scope | excluded | included | excluded | not stated | Included ([#3](https://github.com/Nano-Collective/nanocoder-desktop/issues/3)) |
 | Husky and lint-staged | yes (`biome check --write` on staged files) | no | no | yes | Yes (docs and Nanocoder) |
 | AVA through `tsx` | yes | yes | yes | yes | yes |
-| AVA `serial: true` | yes | no | no | yes | yes |
+| AVA `serial: true` | yes | no | no | yes | Unit tests no, to keep them near 30 seconds; ACP tests yes |
 | AVA `workerThreads: false` | yes | yes | yes | yes | yes |
 | Spec location | `.spec.ts` beside source | `tests/**/*.test.ts` | `.spec.ts` beside source | beside source | beside source |
 | c8 line threshold | 80 | via shared workflow | 80 | 80, fail on drop | 80, fail on drop |

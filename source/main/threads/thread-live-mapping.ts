@@ -11,7 +11,7 @@ import {
 } from '@/main/store/thread-execution-identities';
 import {validate} from '@/main/store/validation';
 import type {ReplayObservation} from '@/main/threads/thread-history-observer';
-import type {TurnEvent} from '@/shared/ipc';
+import type {TurnEvent, TurnTiming} from '@/shared/ipc';
 
 const retainOutcome = (
 	previous: IdentityOutcome,
@@ -31,6 +31,7 @@ export function mapThreadLive(options: {
 	events: TurnEvent[];
 	outcome?: 'completed' | 'failed' | 'cancelled';
 	promptTag?: string;
+	timing?: TurnTiming;
 }) {
 	const scope = validate(threadHistoryScopeSchema, options.scope);
 	if (options.events.length > 10000)
@@ -105,6 +106,7 @@ export function mapThreadLive(options: {
 		});
 	}
 	if (options.outcome) {
+		if (options.timing) turn.timing = options.timing;
 		const outcome =
 			options.outcome === 'cancelled' ? 'interrupted' : options.outcome;
 		turn.outcome = retainOutcome(turn.outcome, outcome);

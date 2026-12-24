@@ -3,12 +3,18 @@ import {IpcFailure} from '@/main/ipc/handle-request';
 import {canonicalPath} from '@/main/paths';
 import type {ProjectInfo} from '@/shared/ipc';
 
-// Files and Git run only for a stored, trusted, available project whose folder
-// is still the one that was trusted (SEC-03, SEC-17). Returns the canonical root.
+export function refuseStandalone(project: ProjectInfo | undefined): void {
+	if (project && project.scope !== 'project')
+		throw new IpcFailure('DENIED', 'Standalone threads have no project files');
+}
+
+// Files and Git run only for a stored, trusted, available folder project whose
+// folder is still the one that was trusted (SEC-03, SEC-17, DEC-62). Returns the canonical root.
 export async function authorisedRoot(
 	project: ProjectInfo | undefined,
 ): Promise<string> {
 	if (!project) throw new IpcFailure('NOT_FOUND', 'Project not found');
+	refuseStandalone(project);
 	if (!project.trusted || project.availability !== 'available')
 		throw new IpcFailure(
 			'DENIED',

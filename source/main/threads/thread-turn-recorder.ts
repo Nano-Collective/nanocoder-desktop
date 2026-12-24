@@ -14,7 +14,10 @@ import {mapThreadReplay} from '@/main/threads/thread-history-mapping';
 import {createThreadHistoryObserver} from '@/main/threads/thread-history-observer';
 import {mapThreadLive} from '@/main/threads/thread-live-mapping';
 import {createThreadSequence} from '@/main/threads/thread-sequence';
-import {appendToSnapshot} from '@/main/threads/thread-snapshot-log';
+import {
+	appendToSnapshot,
+	retainTurnTimes,
+} from '@/main/threads/thread-snapshot-log';
 import type {
 	IpcResult,
 	ProjectEvent,
@@ -30,6 +33,7 @@ type Observer = ReturnType<typeof createThreadHistoryObserver>;
 export type TurnLog = Pick<ThreadSnapshot, 'sequence' | 'events' | 'result'>;
 
 export interface LiveTurn {
+	startedAt: number;
 	lease: ProjectOperationLease;
 	scope: ThreadHistoryScope;
 	turnId: string;
@@ -43,6 +47,7 @@ export interface LiveTurn {
 }
 
 interface RecorderOptions {
+	now?: () => number;
 	store: Pick<DesktopStore, 'threadHistory' | 'agentRuns'>;
 	operations: Pick<ReturnType<typeof createProjectOperations>, 'assertCurrent'>;
 	promptRecallKey?: Uint8Array;
@@ -53,6 +58,7 @@ interface RecorderOptions {
 // observer and open permission requests that belong to that turn. Everything a
 // thread leaves behind here is dropped by `forget`, `detached` or `dispose`.
 export function createTurnRecorder({
+	now = Date.now,
 	store,
 	operations,
 	promptRecallKey,
@@ -108,7 +114,15 @@ export function createTurnRecorder({
 		for (const [index, batch] of batches.entries()) {
 			const chunk = events.slice(offset, offset + batch.count);
 			offset += batch.count;
-			const terminal = index === batches.length - 1 ? result : undefined;
+			const last = index === batches.length - 1 ? result : undefined;
+			const timing =
+				last && live && persist
+					? {startedAt: live.startedAt, endedAt: now()}
+					: undefined;
+			const terminal =
+				last?.ok && timing
+					? {ok: true as const, value: {...last.value, timing}}
+					: last;
 			if (live && !live.outcome)
 				for (const event of chunk)
 					if (
@@ -134,6 +148,7 @@ export function createTurnRecorder({
 					highWaterMark: batch.highWaterMark,
 					events: chunk,
 					promptTag: live.promptTag,
+					timing,
 					outcome: terminal
 						? terminal.ok
 							? (live.outcome ??
@@ -158,7 +173,11 @@ export function createTurnRecorder({
 					observer: live.observer,
 				});
 			}
-			if (chunk.some(event => event.type === 'user')) delete state.result;
+			if (chunk.some(event => event.type === 'user')) {
+				if (state.result?.ok && state.result.value.timing)
+					retainTurnTimes(state.events, state.result.value.timing);
+				delete state.result;
+			}
 			if (terminal) state.result = structuredClone(terminal);
 			appendToSnapshot(state.events, structuredClone(chunk));
 			state.sequence = batch.sequence;
@@ -212,6 +231,7 @@ export function createTurnRecorder({
 			const previous = store.threadHistory.read(scope);
 			const turnId = randomUUID();
 			liveTurns.set(thread.id, {
+				startedAt: now(),
 				lease,
 				scope,
 				turnId,
@@ -318,6 +338,10 @@ export function createTurnRecorder({
 					epoch,
 					events,
 					promptKey: promptRecallKey,
+					lastActivityAt:
+						thread.runState === 'ready'
+							? Date.parse(thread.lastActivityAt)
+							: undefined,
 				});
 				const interrupted =
 					thread.runState === 'interrupted' ||

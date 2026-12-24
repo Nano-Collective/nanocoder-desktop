@@ -2,6 +2,26 @@ const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?$/;
 const SHA256 = /^[0-9a-f]{64}$/;
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
+export function installerName(names, version, platform, arch, extension) {
+	const os = {darwin: 'mac', win32: 'win', linux: 'linux'}[platform];
+	const cpu = extension === 'deb' && arch === 'x64' ? 'amd64' : arch;
+	const name = `nanocoder-desktop-${version}-${os}-${cpu}.${extension}`;
+	if (!os || !VERSION.test(version) || !names.includes(name))
+		throw new Error(`Expected installer ${name} in release`);
+	return name;
+}
+
+export function verifyDesktopBuild(check, version) {
+	if (
+		check.desktopVersion !== version ||
+		check.arch !== process.arch ||
+		check.platform !== process.platform
+	)
+		throw new Error(
+			`Expected Desktop build ${version} for ${process.platform}/${process.arch}, received ${check.desktopVersion} for ${check.platform}/${check.arch}`,
+		);
+}
+
 export function releaseDecision({version, exists}) {
 	if (!VERSION.test(version))
 		throw new Error(`"${version}" is not a valid version`);

@@ -71,6 +71,7 @@ export const settingsPatch = z.strictObject({
 	terminalAutoStart: z.boolean().optional(),
 	showTokenUsage: z.boolean().optional(),
 	keyboardBindings: keyboardBindingsSchema.optional(),
+	onboardingCompleted: z.boolean().optional(),
 });
 
 const profileName = z
@@ -167,6 +168,7 @@ export const projectSchema = z.strictObject({
 	lastOpenedAt: timestamp,
 	createdAt: timestamp,
 	availability: z.enum(['available', 'missing', 'changed']),
+	scope: z.enum(['project', 'standalone']),
 });
 
 export const threadSchema = z.strictObject({

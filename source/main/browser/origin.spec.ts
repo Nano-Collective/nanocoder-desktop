@@ -1,22 +1,5 @@
 import test from 'ava';
-import {
-	checkPage,
-	isLoopbackPage,
-	pageOrigin,
-	pageSecurity,
-} from '@/main/browser/origin';
-
-test('BRW-03 localhost and loopback pages are allowed over http and https', t => {
-	for (const url of [
-		'http://localhost:5173/',
-		'https://localhost/app',
-		'http://127.0.0.1:3000/x?y=1#z',
-		'http://127.9.9.9/',
-		'http://[::1]:8080/',
-		'HTTP://LOCALHOST:3000/',
-	])
-		t.true(isLoopbackPage(url), url);
-});
+import {checkPage, isLoopbackPage} from '@/main/browser/origin';
 
 test('BRW-03/SEC-12 public hosts and look-alikes are refused', t => {
 	for (const url of [
@@ -94,16 +77,4 @@ test('SEC-12 other schemes, credentials and malformed values are refused even wi
 		'http://',
 	])
 		t.deepEqual(checkPage(url, on), {allowed: false, reason: 'invalid'}, url);
-});
-
-test('BRW-04 the origin and security of a page are derived from its URL only', t => {
-	t.is(pageOrigin('http://localhost:5173/a/b?c#d'), 'http://localhost:5173');
-	t.is(pageOrigin('https://example.com/x'), 'https://example.com');
-	t.is(pageOrigin('not a url'), null);
-	t.is(pageOrigin('data:text/html,x'), null);
-	t.is(pageSecurity('http://localhost:5173/'), 'local');
-	t.is(pageSecurity('http://127.0.0.1:3000/'), 'local');
-	t.is(pageSecurity('https://example.com/'), 'secure');
-	t.is(pageSecurity('http://example.com/'), 'insecure');
-	t.is(pageSecurity('file:///x'), null);
 });

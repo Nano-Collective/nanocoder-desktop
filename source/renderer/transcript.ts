@@ -1,5 +1,6 @@
 import type {
 	PermissionRequestInfo,
+	StopReason,
 	StreamCommand,
 	StreamConfigOption,
 	StreamMetadata,
@@ -7,6 +8,7 @@ import type {
 	StreamToolDetails,
 	TurnEvent,
 } from '@/shared/ipc';
+import {mergeDelegation} from '@/shared/subagents';
 import {
 	joinUserMessagePresentation,
 	type UserMessagePresentation,
@@ -18,6 +20,13 @@ export interface FailureAnchor {
 	textDigest?: string;
 }
 
+interface MessageTiming {
+	at?: number;
+	lastActivityAt?: number;
+	elapsedMs?: number;
+	turnStopReason?: StopReason;
+}
+
 export type TranscriptItem = (
 	| ({
 			kind: 'user' | 'agent';
@@ -26,9 +35,8 @@ export type TranscriptItem = (
 			rowId?: string;
 			composerTurnToken?: string;
 			excludeFromHistory?: true;
-			// Epoch ms seen live by this renderer; never persisted or estimated.
-			at?: number;
-	  } & UserMessagePresentation)
+	  } & UserMessagePresentation &
+			MessageTiming)
 	| {kind: 'thought'; text: string; messageId?: string; rowId?: string}
 	| {kind: 'turn-metadata'}
 	| {
@@ -249,7 +257,33 @@ function collectAnchoredFailures(
 
 export interface EvictedThreadMemory {
 	failures: readonly FailureItem[];
-	times: ReadonlyMap<string, number>;
+	times: ReadonlyMap<string, MessageTiming>;
+}
+
+function messageTimes(
+	transcript: Transcript,
+	keyOf: (item: Message) => string | undefined,
+): Map<string, MessageTiming> {
+	const seen = new Set<string>();
+	const times = new Map<string, MessageTiming>();
+	for (const item of transcript.items) {
+		if (!isMessage(item)) continue;
+		const key = keyOf(item);
+		if (key === undefined) continue;
+		if (seen.has(key)) {
+			times.delete(key);
+			continue;
+		}
+		seen.add(key);
+		const {at, elapsedMs, turnStopReason} = item;
+		if (at !== undefined || turnStopReason !== undefined)
+			times.set(key, {
+				...(at !== undefined && {at}),
+				...(elapsedMs !== undefined && {elapsedMs}),
+				...(turnStopReason !== undefined && {turnStopReason}),
+			});
+	}
+	return times;
 }
 
 // Keeps compact failure anchors and live session timestamps when an idle view
@@ -260,19 +294,9 @@ export function extractEvictedThread(
 	const failures = collectAnchoredFailures(transcript.items).map(
 		({item, anchor}) => (item.anchor === undefined ? {...item, anchor} : item),
 	);
-	const counts = new Map<string, number>();
-	const singleTimes = new Map<string, number>();
-	for (const item of transcript.items) {
-		if (!isMessage(item)) continue;
-		const key = compactMessageKey(item);
-		if (key === undefined) continue;
-		const nextCount = (counts.get(key) ?? 0) + 1;
-		counts.set(key, nextCount);
-		if (nextCount === 1 && item.at !== undefined) singleTimes.set(key, item.at);
-		else singleTimes.delete(key);
-	}
-	if (failures.length === 0 && singleTimes.size === 0) return null;
-	return {failures, times: singleTimes};
+	const times = messageTimes(transcript, compactMessageKey);
+	if (failures.length === 0 && times.size === 0) return null;
+	return {failures, times};
 }
 
 // Re-inserts each failure after the turn that failed (before the next user
@@ -396,6 +420,12 @@ function applyContent(
 		case 'thought': {
 			const items = mutableItems();
 			const kind = event.type === 'text' ? 'agent' : event.type;
+			const observedAt =
+				event.type === 'thought' ? undefined : (event.at ?? at);
+			const activity =
+				event.type === 'text' && event.lastActivityAt !== undefined
+					? {lastActivityAt: event.lastActivityAt}
+					: undefined;
 			const last = items.at(-1);
 			const join =
 				last?.kind === kind &&
@@ -405,6 +435,9 @@ function applyContent(
 				? {
 						...last,
 						text: last.text + event.text,
+						...activity,
+						...(event.type === 'text' &&
+							event.at !== undefined && {at: event.at}),
 						...(last.kind === 'user' && event.type === 'user'
 							? joinUserMessagePresentation(last, event)
 							: {}),
@@ -430,7 +463,8 @@ function applyContent(
 						...(event.messageId
 							? {messageId: event.messageId}
 							: {rowId: fallbackRowId('live', items.length, event.text)}),
-						...(at !== undefined && kind !== 'thought' ? {at} : {}),
+						...activity,
+						...(observedAt !== undefined && {at: observedAt}),
 					};
 			if (join) items[items.length - 1] = item;
 			else items.push(item);
@@ -467,6 +501,10 @@ function applyContent(
 				(event.status === 'pending' || event.status === 'in_progress')
 					? known
 					: (() => {
+							const delegation = mergeDelegation(
+								known?.delegation,
+								event.delegation,
+							);
 							const reported = event.history?.outcome;
 							const historyOutcome =
 								reported === 'unknown' ||
@@ -490,9 +528,7 @@ function applyContent(
 								...(event.details || known?.details
 									? {details: {...known?.details, ...event.details}}
 									: {}),
-								...(known?.delegation || event.delegation
-									? {delegation: known?.delegation ?? event.delegation}
-									: {}),
+								...(delegation && {delegation}),
 								...(known?.approvalOnly || event.approvalOnly
 									? {approvalOnly: true}
 									: {}),
@@ -506,10 +542,15 @@ function applyContent(
 			}
 			return;
 		}
-		case 'plan':
+		case 'plan': {
+			const floor =
+				event.id === null
+					? (cursor.turnStart ??= currentTurnStart(draft.items))
+					: -1;
 			if (event.content === null) {
 				const filtered = draft.items.filter(
-					item => item.kind !== 'plan' || item.id !== event.id,
+					(item, index) =>
+						index <= floor || item.kind !== 'plan' || item.id !== event.id,
 				);
 				if (filtered.length !== draft.items.length) {
 					draft.items = filtered;
@@ -527,8 +568,10 @@ function applyContent(
 					id: event.id,
 					content: event.content as StreamPlan,
 				}),
+				floor,
 			);
 			return;
+		}
 		case 'notice':
 			mutableItems().push({
 				kind: 'notice',
@@ -740,38 +783,25 @@ export function carryMessageRows(
 export function carryMessageTimes(
 	previous: Transcript,
 	next: Transcript,
-	remembered?: ReadonlyMap<string, number>,
+	remembered?: EvictedThreadMemory['times'],
 ): Transcript {
-	const singleTimes = new Map<string, number>();
 	const useCompact = previous.items.length === 0 && remembered !== undefined;
 	const keyOf = useCompact ? compactMessageKey : messageKey;
-	if (!useCompact) {
-		const counts = new Map<string, number>();
-		for (const item of previous.items) {
-			if (!isMessage(item)) continue;
-			const key = messageKey(item);
-			if (key === undefined) continue;
-			const nextCount = (counts.get(key) ?? 0) + 1;
-			counts.set(key, nextCount);
-			if (nextCount === 1 && item.at !== undefined)
-				singleTimes.set(key, item.at);
-			else singleTimes.delete(key);
-		}
-	} else {
-		for (const [key, at] of remembered) singleTimes.set(key, at);
-	}
+	const singleTimes = useCompact
+		? new Map(remembered)
+		: messageTimes(previous, keyOf);
 	if (singleTimes.size === 0) return next;
 	let changed = false;
 	const items = next.items.map(item => {
 		if (!isMessage(item) || item.at !== undefined) return item;
 		const key = keyOf(item);
 		if (key === undefined) return item;
-		const at = singleTimes.get(key);
-		if (at === undefined) return item;
+		const timing = singleTimes.get(key);
+		if (!timing) return item;
 		// Only a single unused match carries a time, and then it is used up.
 		singleTimes.delete(key);
 		changed = true;
-		return {...item, at};
+		return {...item, ...timing};
 	});
 	return changed ? {...next, items} : next;
 }

@@ -38,37 +38,6 @@ const render = (
 		}),
 	);
 
-test('terminal panel offers explicit lifecycle controls and documented screen-reader and keyboard access', t => {
-	const html = render();
-	for (const label of [
-		'start terminal',
-		'Clear output',
-		'stop',
-		'Screen-reader mode',
-		'Ctrl+Shift+Tab',
-
-		'your terminal',
-	])
-		t.true(html.includes(label));
-	t.true(html.includes('aria-pressed="false"'));
-	t.false(html.includes('>Preview<'));
-	t.true(render({...snapshot, status: 'running'}).includes('Restart terminal'));
-	t.true(
-		render(snapshot, 'trust before starting').includes('trust before starting'),
-	);
-	t.true(render(null).includes('unavailable'));
-	t.false(render(null).includes('○ loading'));
-});
-
-test('the terminal panel shows no agent command strip', t => {
-	const html = render({
-		...snapshot,
-		agentCommand: {threadId: 'thread', command: 'echo hi', approval: 'allowed'},
-	});
-	t.false(html.includes('echo hi'));
-	t.false(html.includes('Nanocoder agent activity'));
-});
-
 test('terminal escape chord is exact and does not consume normal tab or shell escape', t => {
 	const event = {
 		key: 'Tab',

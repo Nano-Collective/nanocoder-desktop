@@ -43,25 +43,7 @@ const replayConfig = () => [
 	},
 ];
 
-const log = event => {
-	const line = `${JSON.stringify(event)}\n`;
-	if (
-		event.method !== 'session/list' ||
-		!existsSync('.fake-hold-list-stderr')
-	) {
-		return process.stderr.write(line);
-	}
-	let flushed = false;
-	let watcher;
-	const flush = () => {
-		if (flushed || !existsSync('.fake-release-list-stderr')) return;
-		flushed = true;
-		watcher?.close();
-		process.stderr.write(line);
-	};
-	watcher = watch('.', {persistent: false}, flush);
-	flush();
-};
+const log = event => process.stderr.write(`${JSON.stringify(event)}\n`);
 const send = message =>
 	process.stdout.write(`${JSON.stringify({jsonrpc: '2.0', ...message})}\n`);
 
@@ -757,6 +739,148 @@ async function runTurn(id, params) {
 	}
 	if (mode === 'files' || mode === 'files-timeline')
 		return filesFixture(id, params);
+	if (mode === 'echo-text') {
+		say(sessionId, params.prompt[0].text);
+		send({id, result: {stopReason: 'end_turn'}});
+		return;
+	}
+	if (mode === 'flow-steps') {
+		const proceed = step =>
+			new Promise(resolve => {
+				const ready = () => {
+					if (!existsSync('.fake-flow-' + step)) return;
+					watcher.close();
+					resolve();
+				};
+				const watcher = watch('.', {persistent: false}, ready);
+				ready();
+			});
+		const plan = complete =>
+			notify('session/update', {
+				sessionId,
+				update: {
+					sessionUpdate: 'plan',
+					entries: [
+						'Read the test report',
+						'Check the file preview at narrow widths',
+						'Verify the changes',
+					].map((content, index) => ({
+						content,
+						priority: 'medium',
+						status:
+							complete || index === 0
+								? 'completed'
+								: index === 1
+									? 'in_progress'
+									: 'pending',
+					})),
+				},
+			});
+		plan(false);
+		notify('session/update', {
+			sessionId,
+			update: {
+				sessionUpdate: 'agent_thought_chunk',
+				content: {
+					type: 'text',
+					text: 'Checking how the project runs its tests.',
+				},
+			},
+		});
+		await proceed('read');
+		notify('session/update', {
+			sessionId,
+			update: {
+				sessionUpdate: 'tool_call',
+				toolCallId: 'search',
+				kind: 'search',
+				status: 'completed',
+				title: 'find_files: preview',
+				rawOutput: 'src/index.ts',
+			},
+		});
+		for (const path of ['README.md', 'package.json', 'src/index.ts']) {
+			notify('session/update', {
+				sessionId,
+				update: {
+					sessionUpdate: 'tool_call',
+					toolCallId: path,
+					kind: 'read',
+					title: 'read_file: ' + path,
+					status: 'completed',
+					locations: [{path}],
+					rawOutput: 'Contents of ' + path,
+				},
+			});
+		}
+		say(
+			sessionId,
+			'The project uses a local test runner. I’ll check the file preview tests.',
+		);
+		await proceed('command');
+		notify('session/update', {
+			sessionId,
+			update: {
+				sessionUpdate: 'tool_call',
+				toolCallId: 'command',
+				kind: 'execute',
+				title: 'execute_bash: pnpm test preview',
+				status: 'in_progress',
+				rawInput: {command: 'pnpm test preview'},
+			},
+		});
+		await proceed('compact');
+		tool(sessionId, 'command', {
+			status: 'completed',
+			rawOutput: '12 tests passed',
+		});
+		const compact = status =>
+			notify('session/update', {
+				sessionId,
+				update: {
+					sessionUpdate: 'compaction_update',
+					compactionId: 'history',
+					status,
+				},
+			});
+		compact('in_progress');
+		await proceed('write');
+		compact('completed');
+		say(sessionId, 'All 12 preview tests passed.');
+		await proceed('more');
+		say(sessionId, ' The file stays open when you return to chat.');
+		await proceed('finish');
+		plan(true);
+		send({id, result: {stopReason: 'end_turn'}});
+		return;
+	}
+	if (mode === 'read-error') {
+		const path = 'README.md';
+		notify('session/update', {
+			sessionId,
+			update: {
+				sessionUpdate: 'tool_call',
+				toolCallId: 'read-error',
+				kind: 'read',
+				title: 'read_file: README.md',
+				status: 'failed',
+				locations: [{path}],
+				rawInput: {
+					path,
+					start_line: 1,
+					end_line: 250,
+					start_cell: 0,
+					end_cell: 0,
+					source_offset: 0,
+					metadata_only: false,
+				},
+				rawOutput:
+					'Validation failed: Cannot access file "README.md". Cell range arguments are only supported for .ipynb notebooks.',
+			},
+		});
+		send({id, result: {stopReason: 'max_turn_requests'}});
+		return;
+	}
 	if (mode === 'streaming') return streamFixture(id, sessionId);
 	if (mode === 'find-transcript') return findFixture(id, sessionId);
 	if (mode === 'subagents') return subagentFixture(id, params);

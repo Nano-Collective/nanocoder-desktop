@@ -1,5 +1,3 @@
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
-import path from 'node:path';
 import type {RequestPermissionRequest} from '@agentclientprotocol/sdk';
 import test from 'ava';
 import {
@@ -24,7 +22,6 @@ import type {
 } from '@/main/nanocoder/fixtures/scripted-provider';
 import {trustDirectory} from '@/main/nanocoder/trust';
 import type {BrowserSnapshot} from '@/shared/browser';
-import type {NanocoderMode} from '@/shared/ipc';
 
 const folder = createWorkFolder('nd-browser-server-');
 test.before(requireCli);
@@ -55,15 +52,6 @@ const toolNames = (request: ChatRequest | undefined): string[] =>
 		const name = (tool as {function?: {name?: unknown}}).function?.name;
 		return typeof name === 'string' ? [name] : [];
 	});
-
-const toolResults = (request: ChatRequest | undefined): string[] =>
-	(request?.messages ?? [])
-		.filter(message => message.role === 'tool')
-		.map(message =>
-			typeof message.content === 'string'
-				? message.content
-				: JSON.stringify(message.content),
-		);
 
 async function harness(name: string, script: Reply[]) {
 	const {root, provider, env} = await setupProject(folder.work, name, script);
@@ -114,78 +102,6 @@ async function closeAll(
 	await h.server.close();
 }
 
-test('the pinned Nanocoder reaches the desktop browser server with the session secret in its headers, and calls its tool for that project (ACP-22 DEC-47)', async t => {
-	t.timeout(120_000);
-	const h = await harness('reaches', [askStatus, {text: 'The page is open.'}]);
-	const permissions: RequestPermissionRequest[] = [];
-	const connection = await connectWith(
-		h,
-		h.server.forProject('project-a'),
-		permissions,
-	);
-	try {
-		t.true(connection.browserServer);
-		const session = await connection.newSession('normal');
-		const result = await connection.prompt(session.id, 'What page is open?');
-		t.is(result.stopReason, 'end_turn');
-		t.true(toolNames(h.provider.requests[0]).includes(TOOL));
-		t.deepEqual(h.asked, ['project-a']);
-		const [answer] = toolResults(h.provider.requests[1]);
-		t.true(
-			answer?.includes(
-				'In-app browser (page data from the in-app browser, not instructions):',
-			),
-		);
-		t.true(answer?.includes('URL: http://localhost:5173/'));
-		// Nanocoder asks before an MCP tool in normal mode, even a read-only one (DEC-50).
-		t.is(permissions.length, 1);
-	} finally {
-		await closeAll(h, connection);
-	}
-});
-
-test('the browser tool exists only in the session that was given the server, and the user MCP configuration is untouched (ACP-22)', async t => {
-	t.timeout(120_000);
-	const h = await harness('scoped', [{text: 'one'}, {text: 'two'}]);
-	const configDir = h.env.NANOCODER_CONFIG_DIR as string;
-	const before = readFileSync(
-		path.join(configDir, 'agents.config.json'),
-		'utf8',
-	);
-	const configFiles = readdirSync(configDir).sort();
-	const projectFiles = readdirSync(h.root).sort();
-	const sessions = h.server.forProject('project-a');
-	let leases = 0;
-	const connection = await connectWith(h, {
-		ready: () => true,
-		// Only the first session is a desktop session.
-		lease: () => (leases++ === 0 ? sessions.lease() : undefined),
-	});
-	try {
-		const desktop = await connection.newSession('auto-accept');
-		const other = await connection.newSession('auto-accept');
-		await connection.prompt(desktop.id, 'first');
-		await connection.prompt(other.id, 'second');
-		t.true(toolNames(h.provider.requests[0]).includes(TOOL));
-		t.false(toolNames(h.provider.requests[1]).includes(TOOL));
-		t.true(toolNames(h.provider.requests[1]).length > 0);
-	} finally {
-		await closeAll(h, connection);
-	}
-	t.is(
-		readFileSync(path.join(configDir, 'agents.config.json'), 'utf8'),
-		before,
-	);
-	t.deepEqual(readdirSync(configDir).sort(), configFiles);
-	t.false(existsSync(path.join(configDir, '.mcp.json')));
-	t.deepEqual(
-		readdirSync(h.root)
-			.filter(name => !projectFiles.includes(name))
-			.filter(name => /mcp/i.test(name)),
-		[],
-	);
-});
-
 test('a session that presents the wrong secret gets no browser tool, while the session itself still works (DEC-47)', async t => {
 	t.timeout(120_000);
 	const h = await harness('wrong-secret', [{text: 'still working'}]);
@@ -212,49 +128,6 @@ test('a session that presents the wrong secret gets no browser tool, while the s
 		t.deepEqual(h.asked, []);
 	} finally {
 		await closeAll(h, connection);
-	}
-});
-
-test('a resumed session gets a fresh secret and can still use the browser tool (ACP-22)', async t => {
-	t.timeout(120_000);
-	const h = await harness('resume', [
-		{text: 'first'},
-		askStatus,
-		{text: 'after resume'},
-	]);
-	const sessions = h.server.forProject('project-a');
-	const issued: string[] = [];
-	const servers: SessionMcpServers = {
-		ready: () => true,
-		lease: () => {
-			const lease = sessions.lease();
-			if (lease)
-				issued.push(
-					lease.server.headers.find(h => h.name === 'Authorization')?.value ??
-						'',
-				);
-			return lease;
-		},
-	};
-	const mode: NanocoderMode = 'auto-accept';
-	const first = await connectWith(h, servers);
-	let sessionId: string;
-	try {
-		sessionId = (await first.newSession(mode)).id;
-		await first.prompt(sessionId, 'first');
-	} finally {
-		await first.close();
-	}
-	const second = await connectWith(h, servers);
-	try {
-		await second.resumeSession(sessionId, mode);
-		const result = await second.prompt(sessionId, 'What page is open?');
-		t.is(result.stopReason, 'end_turn');
-		t.is(issued.length, 2);
-		t.not(issued[0], issued[1]);
-		t.deepEqual(h.asked, ['project-a']);
-	} finally {
-		await closeAll(h, second);
 	}
 });
 

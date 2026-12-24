@@ -13,6 +13,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {resourcesOf} from './lib/bundle.mjs';
 import {verifyShippedNotices} from './lib/notices.mjs';
+import {installerName, verifyDesktopBuild} from './lib/release.mjs';
 
 // Installs the installer this platform's build made, launches the installed app, uninstalls it, and checks
 // nothing is left behind (REL-05, phase 4.2). It changes the machine it runs on, so it is meant for CI.
@@ -21,9 +22,17 @@ const work = mkdtempSync(path.join(tmpdir(), 'nd-installer-'));
 const log = message => console.log(`[installer] ${message}`);
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-function artefact(pattern) {
-	const found = readdirSync(release).find(name => pattern.test(name));
-	if (!found) throw new Error(`No installer matching ${pattern} in ${release}`);
+const {version} = JSON.parse(
+	readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+);
+function artefact(extension) {
+	const found = installerName(
+		readdirSync(release),
+		version,
+		process.platform,
+		process.arch,
+		extension,
+	);
 	return path.join(release, found);
 }
 
@@ -40,6 +49,7 @@ function launch(executable) {
 			`The installed app failed to start: ${run.error?.message ?? `exit code ${run.status}`}`,
 		);
 	const check = JSON.parse(readFileSync(result, 'utf8'));
+	verifyDesktopBuild(check, version);
 	if (!check.ok || check.source !== 'bundled')
 		throw new Error(
 			`The installed app did not use its bundle: ${JSON.stringify(check)}`,
@@ -63,7 +73,7 @@ async function gone(target, what) {
 }
 
 async function linux() {
-	const deb = artefact(/\.deb$/);
+	const deb = artefact('deb');
 	const sudo = (...args) => execFileSync('sudo', args, {stdio: 'inherit'});
 	// apt installs the package's dependencies, as it does for a user; dpkg -i alone would not.
 	sudo('apt-get', 'install', '-y', deb);
@@ -101,7 +111,7 @@ function detach(mount, attempts = 10) {
 }
 
 async function darwin() {
-	const dmg = artefact(/\.dmg$/);
+	const dmg = artefact('dmg');
 	const mount = path.join(work, 'mount');
 	const installTo = path.join(work, 'Applications');
 	mkdirSync(mount);
@@ -133,7 +143,7 @@ async function darwin() {
 }
 
 async function windows() {
-	const setup = artefact(/\.exe$/);
+	const setup = artefact('exe');
 	const programs = path.join(process.env.LOCALAPPDATA ?? '', 'Programs');
 	const before = new Set(existsSync(programs) ? readdirSync(programs) : []);
 	const install = spawnSync(setup, ['/S'], {

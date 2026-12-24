@@ -43,6 +43,7 @@ function projectFrom(row: Record<string, SqlValue>): ProjectInfo {
 		lastOpenedAt: row.last_opened_at,
 		createdAt: row.created_at,
 		availability: availability(String(row.canonical_root), true),
+		scope: row.scope ?? 'project',
 	});
 }
 
@@ -77,6 +78,10 @@ export function repositories(database: SqlDatabase): {
 		.prepare('PRAGMA table_info(thread)')
 		.all()
 		.some(column => column.name === 'removal_expires_at');
+	const projectHasScope = database
+		.prepare('PRAGMA table_info(project)')
+		.all()
+		.some(column => column.name === 'scope');
 	const projects: ProjectRepository = {
 		list: () =>
 			database
@@ -94,6 +99,8 @@ export function repositories(database: SqlDatabase): {
 		save: input => {
 			const project = validate(projectSchema, input);
 			const existing = projects.get(project.id);
+			if (existing && existing.scope !== project.scope)
+				throw new IpcFailure('DENIED', 'A project cannot change its scope');
 			if (
 				!existing ||
 				existing.canonicalRoot !== project.canonicalRoot ||
@@ -112,8 +119,8 @@ export function repositories(database: SqlDatabase): {
 				.prepare(`
 				INSERT INTO project (
 					id, canonical_root, session_cwd, display_name, trusted, default_mode,
-					last_opened_at, created_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+					last_opened_at, created_at${projectHasScope ? ', scope' : ''}
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?${projectHasScope ? ', ?' : ''})
 				ON CONFLICT(id) DO UPDATE SET
 					canonical_root = excluded.canonical_root, session_cwd = excluded.session_cwd,
 					display_name = excluded.display_name, trusted = excluded.trusted,
@@ -128,6 +135,7 @@ export function repositories(database: SqlDatabase): {
 					project.defaultMode,
 					project.lastOpenedAt,
 					project.createdAt,
+					...(projectHasScope ? [project.scope] : []),
 				);
 		},
 		remove: id => {

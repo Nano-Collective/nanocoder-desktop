@@ -53,16 +53,17 @@ export async function copyContent(
 	text: string,
 	write: (text: string) => Promise<void>,
 	notify: (message: string) => void,
-): Promise<void> {
-	if (text.length === 0) return;
+): Promise<boolean> {
+	if (text.length === 0) return false;
 	if (text.length > MAX_CLIPBOARD_LENGTH) {
 		notify('copy failed. text exceeds the 1,000,000-character limit.');
-		return;
+		return false;
 	}
 	try {
 		await write(text);
-		notify('copied');
+		return true;
 	} catch {
 		notify('copy failed. clipboard access was refused.');
+		return false;
 	}
 }

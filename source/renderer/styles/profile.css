@@ -1,0 +1,196 @@
+.profile-editor {
+	--profile-width: 308px;
+	display: grid;
+	max-width: 640px;
+	container-type: inline-size;
+}
+
+.profile-editor > .settings-alert {
+	margin: var(--spacing-lg) 0 0;
+}
+
+.profile-row {
+	display: grid;
+	grid-template-columns: 140px minmax(0, 1fr);
+	align-items: center;
+	gap: var(--spacing-md);
+	min-height: 72px;
+	padding: var(--spacing-lg) 0;
+	border-top: 1px solid var(--row-divider);
+}
+
+.profile-row:last-of-type {
+	border-bottom: 1px solid var(--row-divider);
+}
+
+.profile-label {
+	color: var(--colors-on-surface-muted);
+	font-size: var(--typography-body-md-font-size);
+}
+
+.profile-field {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--spacing-md);
+	min-width: 0;
+	margin: 0;
+}
+
+/* The feedback line under the name is always there, so it never moves the rows below. */
+.profile-row--name {
+	align-items: start;
+	padding-bottom: var(--spacing-xs);
+}
+
+.profile-row--name > .profile-label {
+	line-height: 34px;
+}
+
+.profile-name-form {
+	row-gap: var(--spacing-xs);
+}
+
+.profile-name-feedback {
+	display: grid;
+	flex-basis: 100%;
+}
+
+.profile-name-feedback > p {
+	grid-area: 1 / 1;
+	margin: 0;
+}
+
+.profile-name-sizer {
+	visibility: hidden;
+}
+
+.profile-name-problem {
+	color: var(--colors-on-surface);
+	font-size: var(--typography-body-sm-font-size);
+	line-height: var(--typography-body-sm-line-height);
+}
+
+.profile-avatar {
+	box-sizing: border-box;
+	flex: none;
+	width: 42px;
+	height: 42px;
+	border: 1px solid var(--control-border);
+	border-radius: var(--rounded-md);
+	background: var(--colors-surface-panel);
+	object-fit: cover;
+	image-rendering: pixelated;
+}
+
+.profile-field[role="group"] {
+	width: min(var(--profile-width), 100%);
+}
+
+.profile-field .ui-button {
+	flex: 1 0 auto;
+	min-height: 34px;
+	gap: var(--spacing-sm);
+}
+
+.profile-field .ui-button[aria-disabled="true"] {
+	color: var(--colors-on-surface-muted);
+	cursor: not-allowed;
+}
+
+.profile-field .ui-button[aria-disabled="true"]:hover {
+	background: var(--components-button-background-color);
+}
+
+.profile-name {
+	flex: 0 1 var(--profile-width);
+}
+
+.profile-role-field {
+	display: flex;
+	align-items: center;
+	gap: var(--spacing-sm);
+	width: min(var(--profile-width, 100%), 100%);
+	min-width: 0;
+	container-type: inline-size;
+}
+
+/* Reserve the clear action so the options stay put on selection. */
+.profile-role-field .ui-segments {
+	width: calc(100% - 34px - var(--spacing-sm));
+}
+
+.ui-button.profile-clear-role {
+	flex: none;
+	width: 34px;
+	min-height: 34px;
+	padding: 0;
+	border-color: transparent;
+	background: transparent;
+	color: var(--colors-error);
+}
+
+.ui-button.profile-clear-role .ui-icon {
+	opacity: 1;
+}
+
+.profile-clear-role:hover:not(:disabled) {
+	background: color-mix(
+		in srgb,
+		var(--colors-error) 12%,
+		var(--colors-surface)
+	);
+}
+
+@container (max-width: 295px) {
+	.profile-role-field .ui-segments {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--spacing-xs);
+	}
+
+	.profile-role-field .ui-segment {
+		margin: 0;
+		border-radius: var(--rounded-md);
+	}
+}
+
+/* Too narrow for a label column, so each label sits above its field. */
+@container (max-width: 520px) {
+	.profile-row {
+		grid-template-columns: minmax(0, 1fr);
+		gap: var(--spacing-sm);
+	}
+
+	.profile-row--name > .profile-label {
+		line-height: inherit;
+	}
+}
+
+.profile-actions,
+.profile-buttons {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--spacing-md);
+}
+.profile-actions {
+	margin-top: var(--spacing-lg);
+	justify-content: space-between;
+}
+.profile-actions .settings-note {
+	margin: 0;
+}
+.profile-actions > p {
+	flex: 1 1 280px;
+}
+.profile-buttons {
+	margin-inline-start: auto;
+}
+.profile-buttons .profile-save:not(:disabled) {
+	background: var(--colors-on-surface);
+	color: var(--colors-surface);
+}
+.profile-buttons .profile-save:hover:not(:disabled) {
+	background: var(--colors-on-surface-muted);
+}

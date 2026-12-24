@@ -23,6 +23,30 @@ async function findFolderCommand(page: Page) {
 	return {palette, search};
 }
 
+// The sidebar entry for picking a project folder once the workspace is shown.
+export function openProjectFolderButton(page: Page) {
+	return page
+		.getByRole('region', {name: 'projects'})
+		.getByRole('button', {name: 'Open a project folder', exact: true});
+}
+
+// Opens a stubbed project folder from the sidebar and waits for it to become active and ready.
+export async function openProjectFolder(
+	page: Page,
+	folder?: string,
+): Promise<void> {
+	await openProjectFolderButton(page).click();
+	const switcher = page.locator('button.project-switch');
+	if (folder)
+		await expect(switcher).toHaveAccessibleDescription(
+			realpathSync.native(folder),
+		);
+	else await expect(switcher).toBeVisible();
+	await expect(
+		page.getByRole('textbox', {name: 'message', exact: true}),
+	).toBeEnabled();
+}
+
 // Starts the open-folder command from the header palette and waits for the palette to close.
 // The welcome button exists only before a thread is open, so the palette is the entry in a thread.
 export async function startFolderFromPalette(page: Page): Promise<void> {
@@ -36,7 +60,7 @@ export async function startFolderFromPalette(page: Page): Promise<void> {
 }
 
 // Wait for the selected folder's ready process or a visible retry for that folder.
-// A refused folder shows the refusal that names it. A policy refusal passes the alert text it must show.
+// A refused folder shows the not trusted state that names it. A policy refusal passes the alert text it must show.
 // Other alerts and badges on the page never count.
 export async function openFolderFromPalette(
 	page: Page,
@@ -51,10 +75,8 @@ export async function openFolderFromPalette(
 	} else if (result === 'refused') {
 		await expect(
 			page
-				.getByRole('alert')
-				.filter({hasText: 'not opened'})
-				.filter({hasText: path.basename(folder)})
-				.first(),
+				.getByRole('region', {name: 'project trust', exact: true})
+				.filter({hasText: path.basename(folder)}),
 		).toBeVisible();
 	} else {
 		await expect(

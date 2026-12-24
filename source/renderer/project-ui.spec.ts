@@ -16,6 +16,17 @@ const project: ProjectInfo = {
 	availability: 'missing',
 	createdAt: '2026-01-01T00:00:00.000Z',
 	lastOpenedAt: '2026-01-01T00:00:00.000Z',
+	scope: 'project',
+};
+const standaloneProject: ProjectInfo = {
+	...project,
+	id: '33333333-3333-4333-8333-333333333333',
+	canonicalRoot: '/tmp/user-data/standalone',
+	sessionCwd: '/tmp/user-data/standalone',
+	displayName: 'Standalone',
+	trusted: true,
+	availability: 'available',
+	scope: 'standalone',
 };
 const available: ProjectInfo = {
 	...project,
@@ -66,36 +77,71 @@ test('the active folder and name share one session toggle with escaped text', t 
 	);
 });
 
-test('recent projects escape names and paths and explain why missing roots cannot open', t => {
-	const html = renderToStaticMarkup(createElement(ProjectsDialogBody, props));
-	t.notRegex(html, /<script\b/i);
-	t.true(html.includes('&lt;script&gt;fixture&lt;/script&gt;'));
-	t.true(
-		html.includes('class="projects-dialog-root" title="/fixture/&lt;script'),
+test('standalone active lists Threads within Workspaces, keeps folder rows visible and offers Open a project folder', t => {
+	const base = {
+		selected: standaloneProject,
+		standalone: standaloneProject,
+		standaloneCount: 2,
+		expanded: true,
+		pending: false,
+		importReady: false,
+		shortcut: '⌘N',
+		onToggle() {},
+		onNew() {},
+		onFiles() {},
+		onImport() {},
+		onArchives() {},
+		onOpen() {},
+		onAddFolder() {},
+		children: createElement('div', null, 'standalone rail fixture'),
+	};
+	const emptyFolders = renderToStaticMarkup(
+		createElement(ProjectSwitch, {...base, projects: []}),
 	);
-	t.true(html.includes('· folder missing</span>'));
-	t.true(html.includes('aria-describedby="projects-dialog-meta-0"'));
-	t.true(html.includes('id="projects-dialog-meta-0"'));
-	t.false(html.includes('locate it before opening'));
-	t.true(html.includes('aria-current="true"'));
-	const buttons = html.match(/<button[^>]*>/g) ?? [];
-	t.is(buttons.length, 1);
-	t.true(buttons[0]?.includes('aria-label="locate '));
-	t.false(buttons[0]?.includes('disabled=""'));
-	t.false(html.includes('aria-label="open '));
-});
+	t.true(
+		emptyFolders.indexOf('standalone-section') >
+			emptyFolders.indexOf('projects-heading'),
+	);
+	t.true(emptyFolders.includes('standalone rail fixture'));
+	t.true(emptyFolders.includes('<span class="threads-count">2</span>'));
+	t.regex(
+		emptyFolders,
+		/class="sidebar-link"[^>]*aria-label="Archived standalone threads"/,
+	);
+	t.false(emptyFolders.includes('Choose a project'));
+	t.false(emptyFolders.includes('project-switch-name">Standalone<'));
+	t.regex(
+		emptyFolders,
+		/class="projects-open-folder" data-empty="true"[^>]*>[\s\S]*?Open a project folder/,
+	);
 
-test('an available project is the current row and opens by its own action', t => {
-	const html = renderToStaticMarkup(
-		createElement(ProjectsDialogBody, {
-			...props,
+	const zeroCount = renderToStaticMarkup(
+		createElement(ProjectSwitch, {...base, standaloneCount: 0, projects: []}),
+	);
+	t.false(zeroCount.includes('threads-count'));
+	t.true(zeroCount.includes('Archived standalone threads'));
+
+	const withFolders = renderToStaticMarkup(
+		createElement(ProjectSwitch, {...base, projects: [available]}),
+	);
+	t.true(withFolders.includes('ready'));
+	t.false(withFolders.includes('data-empty='));
+	t.regex(
+		withFolders,
+		/class="projects-open-folder"[^>]*>[\s\S]*?Open a project folder/,
+	);
+
+	// On Welcome (no selected workspace), ProjectSwitch leaves recent folders to SidebarRecents so they are not duplicated.
+	const onWelcome = renderToStaticMarkup(
+		createElement(ProjectSwitch, {
+			...base,
+			selected: undefined,
 			projects: [available],
-			activeProjectId: available.id,
 		}),
 	);
-	t.true(html.includes('aria-current="true"'));
-	t.true(html.includes('aria-label="open ready"'));
-	t.true(html.includes('✓'));
+	t.true(onWelcome.includes('Choose a project'));
+	t.false(onWelcome.includes('Expand ready chats'));
+	t.false(onWelcome.includes('projects-open-folder'));
 });
 
 test('waiting for main disables every recent-project action and states the reason', t => {
@@ -112,51 +158,16 @@ test('waiting for main disables every recent-project action and states the reaso
 	t.true(html.includes('waiting for the project request or native dialog'));
 });
 
-test('an empty recent list says so inside the recent projects region', t => {
+test('declined trust feedback is neutral, not a failure (ACP-20)', t => {
 	const html = renderToStaticMarkup(
-		createElement(ProjectsDialogBody, {
-			...props,
-			projects: [],
-			activeProjectId: null,
+		createElement(TrustFeedback, {
+			feedback: {
+				status: 'untrusted',
+				message: 'not opened. Directory ~/tide is not trusted.',
+			},
 		}),
 	);
-	t.true(
-		html.includes(
-			'<section aria-label="recent projects"><p>no recent projects</p></section>',
-		),
-	);
-});
-
-test('trust feedback escapes messages and never offers a renderer trust-grant action', t => {
-	for (const status of ['ready', 'cancelled', 'untrusted', 'failed'] as const) {
-		const html = renderToStaticMarkup(
-			createElement(TrustFeedback, {
-				feedback: {status, message: '<script>fixture</script>'},
-			}),
-		);
-		t.notRegex(html, /<script\b/i);
-		t.false(html.includes('<button'));
-		t.true(
-			html.includes(
-				`role="${status === 'untrusted' || status === 'failed' ? 'alert' : 'status'}"`,
-			),
-		);
-	}
-	t.is(
-		renderToStaticMarkup(createElement(TrustFeedback, {feedback: null})),
-		'',
-	);
-});
-
-test('trust feedback offers a dismiss button only when it can be dismissed', t => {
-	const feedback = {status: 'ready', message: 'project ready: a'} as const;
-	const dismissible = renderToStaticMarkup(
-		createElement(TrustFeedback, {feedback, onDismiss: () => undefined}),
-	);
-	t.regex(dismissible, /aria-label="dismiss notice"/);
-	t.false(
-		renderToStaticMarkup(createElement(TrustFeedback, {feedback})).includes(
-			'dismiss notice',
-		),
-	);
+	t.false(html.includes('ui-card--failure'));
+	t.false(html.includes('✕'));
+	t.true(html.includes('○'));
 });

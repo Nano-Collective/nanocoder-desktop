@@ -32,21 +32,17 @@ export function reduceActivity(
 
 type Attention = Exclude<ProjectActivityStatus, 'idle'>;
 
-const presentation: Record<
-	Attention,
-	{glyph: string; label: string; rank: number}
-> = {
-	'needs-approval': {glyph: '▲', label: 'needs approval', rank: 0},
-	running: {glyph: '●', label: 'running', rank: 1},
-	failed: {glyph: '✕', label: 'failed', rank: 2},
-	finished: {glyph: '✓', label: 'finished', rank: 3},
+const presentation: Record<Attention, {label: string; rank: number}> = {
+	'needs-approval': {label: 'needs approval', rank: 0},
+	running: {label: 'running', rank: 1},
+	failed: {label: 'failed', rank: 2},
+	finished: {label: 'finished', rank: 3},
 };
 
 export interface BackgroundItem {
 	projectId: string;
 	name: string;
 	status: Attention;
-	glyph: string;
 	label: string;
 }
 
@@ -65,7 +61,6 @@ export function backgroundItems(
 			projectId: project.id,
 			name: project.displayName,
 			status,
-			glyph: presentation[status].glyph,
 			label: presentation[status].label,
 		});
 	}

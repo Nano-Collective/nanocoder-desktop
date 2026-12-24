@@ -27,3 +27,21 @@ export function reduceFollow(
 			return state.following ? state : {...state, following: true};
 	}
 }
+
+export function followWorkDisclosure(
+	target: EventTarget,
+	scroller: HTMLElement,
+	follow: (atBottom: boolean) => void,
+) {
+	if (!(target instanceof Element)) return;
+	const summary = target.closest('.stream-work summary');
+	if (!summary) return;
+	// Native disclosure changes the content height before the next resize callback.
+	follow(false);
+	requestAnimationFrame(() => {
+		if (scroller.contains(summary))
+			follow(
+				scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop <= 2,
+			);
+	});
+}

@@ -2,6 +2,8 @@ import {z} from 'zod';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import type {registerHandler as registerIpcHandler} from '@/main/ipc/register';
 import type {WorkspaceServices} from '@/main/ipc/workspace-services';
+import {MAX_PERMISSION_OPTION_ID} from '@/main/nanocoder/permissions';
+import {workspaceProjects} from '@/main/projects/standalone';
 import {
 	defaultMode,
 	mode,
@@ -73,6 +75,7 @@ const workspaceSchemas: {
 	getUiState: empty,
 	updateUiState: z.strictObject({patch: uiPatch}),
 	listProjects: empty,
+	getStandaloneProject: empty,
 	addProject: empty,
 	openProject: projectRequest,
 	locateProject: projectRequest,
@@ -153,7 +156,7 @@ const workspaceSchemas: {
 	answerThreadPermission: z.strictObject({
 		...thread,
 		requestId: z.string().min(1).max(200),
-		optionId: z.string().min(1).max(200),
+		optionId: z.string().min(1).max(MAX_PERMISSION_OPTION_ID),
 	}),
 	discoverSessions: projectRequest,
 	importSession: z.strictObject({
@@ -188,11 +191,17 @@ export function registerWorkspaceHandlers(
 		) => WorkspaceValues[K] | Promise<WorkspaceValues[K]>;
 	} = {
 		getSettings: () => available(services.store).getSettings(),
-		updateSettings: ({patch}) =>
-			available(services.store).updateSettings(patch),
+		updateSettings: ({patch}) => {
+			const saved = available(services.store).updateSettings(patch);
+			if (patch.theme) services.onThemeChanged?.(saved.theme);
+			return saved;
+		},
 		getUiState: () => available(services.store).getUiState(),
 		updateUiState: ({patch}) => available(services.store).updateUiState(patch),
-		listProjects: () => available(services.store).projects.list(),
+		listProjects: () =>
+			workspaceProjects(available(services.store).projects.list()),
+		getStandaloneProject: request =>
+			available(services.projects).getStandaloneProject(request),
 		addProject: request => available(services.projects).addProject(request),
 		openProject: request => available(services.projects).openProject(request),
 		locateProject: request =>

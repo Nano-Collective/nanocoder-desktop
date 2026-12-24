@@ -9,8 +9,16 @@ import type {
 
 export type ReviewFilter = 'all' | 'staged' | 'unstaged' | 'touched';
 
-// Whether a touched file opens as only the agent's lines or as everything Git sees (GIT-09).
-export type ReviewView = 'agent' | 'all';
+// Whether a touched file opens as the turn's own edits, live changes since the pre-turn snapshot, or everything Git sees (GIT-09).
+export type ReviewView = 'agent' | 'since-snapshot' | 'all';
+
+export type ReviewDiffSource = 'agent' | 'since-snapshot' | 'git';
+
+const CHANGED_SINCE_TURN_NOTE =
+	"This file changed on disk after the last turn ended. Agent changes shows only the turn's edits.";
+
+const SINCE_SNAPSHOT_NOTE =
+	'Comparing the pre-turn snapshot with the file on disk, including edits made after the turn ended.';
 
 export interface ReviewState {
 	projectId: string | null;
@@ -25,9 +33,9 @@ export interface ReviewState {
 		status: 'loading' | 'ready' | 'error';
 		value: ReviewDiff | null;
 		error: string | null;
-		// Only the agent's lines, as Nanocoder's snapshot shows them.
-		source: 'agent' | 'git';
-		// Why the agent's lines are not shown for a file the last turn touched (GIT-10).
+		source: ReviewDiffSource;
+		changedSinceTurn: boolean;
+		// Plain note explaining fallback reasons or post-turn edits on disk (GIT-09, GIT-10).
 		note: string | null;
 	} | null;
 }
@@ -123,7 +131,14 @@ function selectionIsVisible(
 
 function fromAgent(diff: AgentDiff): ReviewDiff {
 	return diff.kind === 'text'
-		? {...diff, staged: false}
+		? {
+				path: diff.path,
+				staged: false,
+				kind: 'text',
+				diff: diff.diff,
+				added: diff.added,
+				removed: diff.removed,
+			}
 		: {path: diff.path, staged: false, kind: 'none', reason: diff.reason};
 }
 
@@ -309,6 +324,7 @@ export class ReviewController {
 				value: previous?.value ?? null,
 				error: null,
 				source: previous?.source ?? 'git',
+				changedSinceTurn: previous?.changedSinceTurn ?? false,
 				note: previous?.note ?? null,
 			},
 		});
@@ -317,22 +333,34 @@ export class ReviewController {
 			current?.entries.some(entry => entry.path === path && entry.touched) ??
 			false;
 		let note: string | null = null;
-		if (!staged && this.state.view === 'agent' && touched && current) {
+		if (!staged && this.state.view !== 'all' && touched && current) {
 			if (current.agentChanges.enabled) {
+				const live = this.state.view === 'since-snapshot';
 				const agent = await this.bridge
-					.agentDiff({projectId, path})
+					.agentDiff(live ? {projectId, path, mode: 'live'} : {projectId, path})
 					.catch(() => null);
 				if (this.disposed || epoch !== this.epoch || token !== this.diffToken)
 					return;
 				if (agent?.ok && agent.value.kind !== 'fallback') {
+					const changedSinceTurn = agent.value.changedSinceTurn;
+					const promoteToAgent = live && !changedSinceTurn;
+					const source: ReviewDiffSource =
+						live && !promoteToAgent ? 'since-snapshot' : 'agent';
 					this.update({
 						...this.state,
+						view: promoteToAgent ? 'agent' : this.state.view,
 						diff: {
 							status: 'ready',
 							value: fromAgent(agent.value),
 							error: null,
-							source: 'agent',
-							note: null,
+							source,
+							changedSinceTurn,
+							note:
+								source === 'since-snapshot'
+									? SINCE_SNAPSHOT_NOTE
+									: changedSinceTurn
+										? CHANGED_SINCE_TURN_NOTE
+										: null,
 						},
 					});
 					return;
@@ -357,6 +385,7 @@ export class ReviewController {
 						value: result.value,
 						error: null,
 						source: 'git',
+						changedSinceTurn: false,
 						note,
 					}
 				: {
@@ -364,6 +393,7 @@ export class ReviewController {
 						value: null,
 						error: result ? result.error.message : 'The diff could not be read',
 						source: 'git',
+						changedSinceTurn: false,
 						note,
 					},
 		});

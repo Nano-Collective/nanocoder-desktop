@@ -11,11 +11,20 @@ const rawLaunch = _electron.launch.bind(_electron);
 export const electron = {
 	async launch(
 		options: Parameters<typeof rawLaunch>[0] = {},
+		{firstRun = false}: {firstRun?: boolean} = {},
 	): Promise<ElectronApplication> {
-		const args = e2eArguments(options.args ?? []);
+		const args = e2eArguments(options.args ?? [], undefined, firstRun);
 		const app = await rawLaunch({...options, args});
 		const isPackaged = await app.evaluate(({app}) => app.isPackaged);
 		if (!hiddenTestWindows(isPackaged, args)) return app;
+		// The first window fits the screen, and a small CI screen would open the app with its sidebar collapsed.
+		await app.evaluate(({app, BrowserWindow}) => {
+			const widen = (window: Electron.BrowserWindow) => {
+				if (window.getSize()[0] < 1248) window.setSize(1248, 916);
+			};
+			app.on('browser-window-created', (_event, window) => widen(window));
+			for (const window of BrowserWindow.getAllWindows()) widen(window);
+		});
 
 		const prepared = new WeakMap<Page, Promise<void>>();
 		const preparing = new Set<Promise<void>>();

@@ -1,5 +1,10 @@
 import * as React from 'react';
+import {createPortal} from 'react-dom';
+import {Icon} from '@/renderer/icons';
 import type {Transcript, TranscriptItem} from '@/renderer/transcript';
+
+export const ActivityTarget = React.createContext<HTMLDivElement | null>(null);
+type Progress = {done: number; total: number; title: string};
 
 type Tool = Extract<TranscriptItem, {kind: 'tool'}>;
 
@@ -21,9 +26,16 @@ function toolActivity(tool: Tool) {
 			detail: title.replace(/^execute_bash:\s*/u, ''),
 		};
 	const label = toolLabels.get(tool.toolKind ?? '');
-	return {label: label ?? 'running tool', detail: title};
+	return {
+		label: label ?? 'running tool',
+		detail:
+			tool.toolKind === 'read' ? title.replace(/^read_file:\s*/u, '') : title,
+	};
 }
 
+export function compactingContext(status: string) {
+	return status === 'in_progress' || status === 'started';
+}
 function summarise(
 	{items, permissions}: Transcript,
 	start: number,
@@ -33,15 +45,17 @@ function summarise(
 	detail?: string;
 	paused?: boolean;
 	tools?: number;
-	plan?: string;
+	plan?: Progress;
 } {
 	let tool: Tool | undefined;
 	let tools = 0;
-	let plan: string | undefined;
+	let delegated = false;
+	let plan: Progress | undefined;
 	let step: string | undefined;
 	let compacting = false;
 	for (let i = start + 1; i < items.length; i++) {
 		const item = items[i];
+		if (item.kind === 'tool' && item.delegation) delegated = true;
 		if (item.kind === 'tool' && !item.approvalOnly) {
 			tools++;
 			if (
@@ -50,15 +64,22 @@ function summarise(
 			)
 				tool = item;
 		}
-		if (item.kind === 'compaction' && item.status === 'in_progress')
+		if (item.kind === 'compaction' && compactingContext(item.status))
 			compacting = true;
 		if (item.kind === 'plan') {
 			const entries = item.content.kind === 'items' ? item.content.entries : [];
 			const done = entries.filter(entry => entry.status === 'completed').length;
-			plan = entries.length ? `${done}/${entries.length} steps` : undefined;
+
 			step = entries
 				.find(entry => entry.status === 'in_progress')
 				?.content.slice(0, 200);
+			plan = entries.length
+				? {
+						done,
+						total: entries.length,
+						title: step ?? (done === entries.length ? 'Plan complete' : 'Plan'),
+					}
+				: undefined;
 		}
 	}
 	const last = items.at(-1);
@@ -85,7 +106,7 @@ function summarise(
 									: 'working',
 					detail: step,
 				};
-	return {...state, tools, plan};
+	return {...state, tools: delegated ? undefined : tools, plan};
 }
 
 function Elapsed({start, now}: {start: number; now: () => number}) {
@@ -105,16 +126,19 @@ function Elapsed({start, now}: {start: number; now: () => number}) {
 }
 
 export function TurnActivity({
+	inline,
 	transcript,
 	start,
 	stopping,
 	now,
 }: {
+	inline: boolean;
 	transcript: Transcript;
 	start: number;
 	stopping: boolean;
 	now: () => number;
 }) {
+	const target = React.useContext(ActivityTarget);
 	const {label, detail, paused, tools, plan} = summarise(
 		transcript,
 		start,
@@ -126,7 +150,7 @@ export function TurnActivity({
 		context && context.size > 0
 			? Math.round((context.used / context.size) * 100)
 			: undefined;
-	return (
+	const activity = (
 		<section
 			className="turn-activity"
 			aria-label="current turn"
@@ -137,10 +161,13 @@ export function TurnActivity({
 					<i />
 					<i />
 					<i />
-					<i />
-					<i />
 				</span>
-				<strong>{label}</strong>
+				<strong
+					key={label}
+					className={inline && !target ? 'sr-only' : undefined}
+				>
+					<span className="stream-action-text">{label}</span>
+				</strong>
 				{prompt?.kind === 'user' && prompt.at !== undefined && (
 					<Elapsed key={prompt.at} start={prompt.at} now={now} />
 				)}
@@ -149,7 +176,7 @@ export function TurnActivity({
 						{tools} {tools === 1 ? 'tool' : 'tools'}
 					</span>
 				) : null}
-				{plan && <span>{plan}</span>}
+
 				{percent !== undefined && (
 					<span className="turn-context">
 						<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
@@ -166,7 +193,26 @@ export function TurnActivity({
 					</span>
 				)}
 			</div>
-			{detail && <bdi dir="auto">{detail}</bdi>}
+			{detail && detail !== plan?.title && (
+				<bdi dir="auto" className={inline && !target ? 'sr-only' : undefined}>
+					{detail}
+				</bdi>
+			)}
+			{plan && (
+				<div className="turn-plan">
+					<Icon name="plan" size={15} />
+					<span title={plan.title}>{plan.title}</span>
+					<progress
+						aria-label="Plan progress"
+						value={plan.done}
+						max={plan.total}
+					/>
+					<span>
+						{plan.done}/{plan.total} steps
+					</span>
+				</div>
+			)}
 		</section>
 	);
+	return target ? createPortal(activity, target) : activity;
 }

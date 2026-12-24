@@ -191,9 +191,13 @@ export class FilesController {
 		});
 	}
 
-	closePreview(): boolean {
+	confirmDiscardPreview(): boolean {
 		const current = this.state.preview;
-		if (current?.dirty && !this.confirmDiscard(current.path)) return false;
+		return !current?.dirty || this.confirmDiscard(current.path);
+	}
+
+	closePreview(): boolean {
+		if (!this.confirmDiscardPreview()) return false;
 		++this.previews;
 		this.update({...this.state, preview: null});
 		return true;
@@ -228,7 +232,11 @@ export class FilesController {
 				projectId,
 				path: preview.path,
 				text,
-				expected: {size: value.size, modified: value.modified},
+				expected: {
+					size: value.size,
+					modified: value.modified,
+					version: value.version,
+				},
 			})
 			.catch(() => null);
 		const latest = this.state.preview;

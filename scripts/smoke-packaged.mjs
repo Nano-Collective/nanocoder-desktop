@@ -18,6 +18,8 @@ import {bundledLayout, resourcesOf} from './lib/bundle.mjs';
 import {fuseViolations} from './lib/fuses.mjs';
 import {verifyShippedNotices} from './lib/notices.mjs';
 
+import {verifyDesktopBuild} from './lib/release.mjs';
+
 const release = path.resolve('release');
 const root = path.resolve(import.meta.dirname, '..');
 const pin = JSON.parse(
@@ -333,6 +335,10 @@ try {
 	// PERF-09: recorded every release, with no project open.
 	console.log(
 		`Idle memory: ${check.idleMemoryMb} MB across the app's processes`,
+	);
+	verifyDesktopBuild(
+		check,
+		JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).version,
 	);
 	if (!check.ok || check.source !== 'bundled')
 		throw new Error('The packaged app did not use its bundled runtime');

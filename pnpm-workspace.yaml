@@ -26,6 +26,7 @@ allowBuilds:
   node-pty: true
 
 overrides:
+  "plist@^3": "5.2.1"
   # Dev-only (electron-builder -> ajv). Remove once ajv requires a patched fast-uri.
   fast-uri: ^3.1.9
   # Dev-only (electron-builder and AVA). Remove once both resolve patched tar.

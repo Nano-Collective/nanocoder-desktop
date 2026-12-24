@@ -1,4 +1,5 @@
-import type {TurnEvent} from '@/shared/ipc';
+import type {TurnEvent, TurnTiming} from '@/shared/ipc';
+import {mergeDelegation} from '@/shared/subagents';
 import {joinUserMessagePresentation} from '@/shared/user-message-presentation';
 
 const SNAPSHOT_LIMIT = 16 * 1024 * 1024;
@@ -45,7 +46,9 @@ function join(previous: TurnEvent, next: TurnEvent): TurnEvent | undefined {
 				(next.type !== 'user' || next.messageId !== undefined) &&
 				previous.text.length < CHUNK_LIMIT
 				? {
-						...(next.type === 'user' ? {...next, ...previous} : next),
+						...(next.type === 'user'
+							? {...next, ...previous}
+							: {...previous, ...next}),
 						...(previous.type === 'user' && next.type === 'user'
 							? joinUserMessagePresentation(previous, next)
 							: {}),
@@ -88,7 +91,7 @@ function join(previous: TurnEvent, next: TurnEvent): TurnEvent | undefined {
 				...previous.details,
 				...next.details,
 			};
-			const delegation = previous.delegation ?? next.delegation;
+			const delegation = mergeDelegation(previous.delegation, next.delegation);
 			return {
 				...previous,
 				...next,
@@ -132,6 +135,10 @@ function add(log: TurnEvent[], event: TurnEvent): number {
 				event.type !== 'tool' &&
 				'text' in event &&
 				!event.metadata &&
+				!(
+					event.type === 'text' &&
+					(event.at !== undefined || event.lastActivityAt !== undefined)
+				) &&
 				!(
 					event.type === 'user' &&
 					(event.attachmentSummary ||
@@ -190,6 +197,27 @@ function withoutOldest(log: TurnEvent[], target: number): TurnEvent[] {
 		...dropped.filter(event => event.type === 'permission'),
 	];
 	return [...turns.slice(0, prompt), notice, ...carried, ...rest];
+}
+
+// The next prompt replaces the terminal result. Keep its clocks on the
+// corresponding rows for renderers that reload without a session replay.
+export function retainTurnTimes(log: TurnEvent[], timing: TurnTiming) {
+	let total = totals.get(log) ?? sum(log);
+	let answered = false;
+	for (let index = log.length - 1; index >= 0; index--) {
+		const event = log[index];
+		if (event.type === 'user') {
+			log[index] = {...event, at: timing.startedAt};
+			total += sizeOf(log[index]) - sizeOf(event);
+			break;
+		}
+		if (!answered && event.type === 'text' && /\S/.test(event.text)) {
+			log[index] = {...event, at: timing.endedAt};
+			total += sizeOf(log[index]) - sizeOf(event);
+			answered = true;
+		}
+	}
+	totals.set(log, total);
 }
 
 export function appendToSnapshot(

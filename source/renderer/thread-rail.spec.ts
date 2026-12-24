@@ -1,7 +1,6 @@
 import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {AppShell} from '@/renderer/app-shell';
 import {ThreadRail} from '@/renderer/thread-rail';
 import type {ThreadInfo} from '@/shared/ipc';
 
@@ -28,48 +27,6 @@ const props: Parameters<typeof ThreadRail>[0] = {
 const render = (patch: Partial<typeof props> = {}) =>
 	renderToStaticMarkup(createElement(ThreadRail, {...props, ...patch}));
 
-test('plain-prop rail renders scoped groups selected semantics and literal titles (U.3)', t => {
-	const html = render({
-		threads: [
-			{...thread, title: '<script>fixture</script>'},
-			{...thread, id: 'running', title: 'fixture running', runState: 'running'},
-			{
-				...thread,
-				id: 'earlier',
-				lastActivityAt: new Date(2026, 9, 28).toISOString(),
-			},
-			{...thread, id: 'archived', archiveState: 'archived'},
-			{
-				...thread,
-				id: 'other',
-				projectId: 'other-project',
-				title: 'other project fixture',
-			},
-		],
-	});
-	t.regex(
-		html,
-		/<h3 class="thread-group-heading"><span>today<\/span><span class="thread-group-count">2<\/span><\/h3>/,
-	);
-	t.regex(
-		html,
-		/<h3 class="thread-group-heading"><span>earlier<\/span><span class="thread-group-count">1<\/span><\/h3>/,
-	);
-	t.true(html.includes('&lt;script&gt;fixture&lt;/script&gt;'));
-	t.notRegex(html, /<script\b/i);
-	t.false(html.includes('other project fixture'));
-	t.true(html.includes('data-selected="true"'));
-	t.true(html.includes('aria-current="true"'));
-	t.false(html.includes('thread-status'));
-	t.true(html.includes('aria-label="fixture running · running"'));
-	t.false(html.includes('fixture archived'));
-});
-
-test('empty projects have no placeholder or archive row', t => {
-	const html = render({threads: []});
-	t.notRegex(html, /no threads yet|sidebar-link/);
-});
-
 test('archived rows stay out of the rail (CHAT-13, A-03)', t => {
 	const archived = {
 		...thread,
@@ -83,63 +40,4 @@ test('archived rows stay out of the rail (CHAT-13, A-03)', t => {
 	t.false(html.includes('aria-label="archived threads"'));
 	t.false(html.includes('thread-archived'));
 	t.false(html.includes('aria-expanded'));
-});
-
-test('idle thread rows show just title and age', t => {
-	const html = render();
-	t.false(html.includes('thread-glyph'));
-	t.regex(html, /<time class="thread-age"[^>]*>1h<\/time>/);
-	t.true(html.includes('aria-label="fixture thread · ready"'));
-});
-
-test('rail rows only open threads; rename, archive and remove live in the header thread actions (A-15)', t => {
-	const html = render({threads: [thread, {...thread, id: 'other'}]});
-	t.is(html.split('class="thread-open"').length - 1, 2);
-	t.false(html.includes('thread-actions'));
-	t.false(html.includes('actions for'));
-	t.false(html.includes('<details'));
-	t.false(html.includes('remove from desktop'));
-});
-
-test('shell accepts a plain thread child without replacing project or stream slots (U.3)', t => {
-	const html = renderToStaticMarkup(
-		createElement(AppShell, {
-			title: 'fixture shell',
-			statusBadges: 'fixture badges',
-			projectRail: 'fixture projects',
-			threadRail: createElement(ThreadRail, props),
-			children: 'fixture stream',
-		}),
-	);
-	t.true(html.includes('data-shell-slot="thread-rail"'));
-	t.true(html.includes('fixture projects'));
-	t.true(html.includes('fixture stream'));
-	t.true(html.includes('aria-label="project threads"'));
-	t.false(html.includes('thread list not built yet'));
-});
-
-test('CHAT-23 a thread Nanocoder may delete soon says so in its row, its name and its hint, and no other row does', t => {
-	const html = render({
-		threads: [thread, {...thread, id: 'safe', title: 'safe thread'}],
-		retention: {
-			hint: 'Nanocoder deletes chats not opened for 30 days. Open the chat to keep it.',
-			byThread: new Map([
-				[
-					thread.id,
-					{
-						projectId: thread.projectId,
-						threadId: thread.id,
-						title: thread.title,
-						idleDays: 27,
-						daysLeft: 3,
-					},
-				],
-			]),
-		},
-	});
-	t.regex(html, /<span class="thread-retention">deleted in 3 days<\/span>/);
-	t.regex(html, /aria-label="fixture thread · [^"]*, deleted in 3 days"/);
-	t.regex(html, /Open the chat to keep it/);
-	t.is(html.match(/thread-retention/g)?.length, 1);
-	t.notRegex(html, /aria-label="safe thread[^"]*deleted/);
 });

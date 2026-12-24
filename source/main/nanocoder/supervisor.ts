@@ -83,10 +83,19 @@ export interface ProjectActivity {
 	lastActivityAt: number;
 }
 
+export interface ProjectLaunchPolicy {
+	verifyLaunch(): Promise<void>;
+	confirmTrust(
+		ask: (refusal: TrustRefusal, canonicalRoot: string) => Promise<boolean>,
+	): (refusal: TrustRefusal, canonicalRoot: string) => Promise<boolean>;
+}
+
 interface SupervisorOptions {
 	resolveRuntime(root: string, signal: AbortSignal): Promise<Resolution>;
 	clientInfo: ConnectOptions['clientInfo'];
 	confirmTrust(refusal: TrustRefusal, canonicalRoot: string): Promise<boolean>;
+	// Per-launch check and trust wrapper, created fresh for each launch attempt.
+	prepareLaunch?(project: ProjectInfo): ProjectLaunchPolicy;
 	env?: NodeJS.ProcessEnv;
 	homeDir?: string;
 	connect?: typeof connectProject;
@@ -573,6 +582,10 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			project,
 			abort: {signal},
 		} = entry;
+		const launchPolicy = this.options.prepareLaunch?.(project);
+		const confirmTrust = launchPolicy
+			? launchPolicy.confirmTrust(this.options.confirmTrust)
+			: this.options.confirmTrust;
 		const validateRoot = async () => {
 			const root = await untilAborted(
 				canonicalPath(project.canonicalRoot),
@@ -589,6 +602,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					'The canonical project root changed; locate and trust the folder again',
 				);
 			}
+			if (launchPolicy) await untilAborted(launchPolicy.verifyLaunch(), signal);
 			return root;
 		};
 		try {
@@ -624,7 +638,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				stderr: entry.stderr,
 				mcpServers: this.options.mcpServers?.(project.id),
 				disabledTools: this.options.disabledTools,
-				confirmTrust: refusal => this.options.confirmTrust(refusal, root),
+				confirmTrust: refusal => confirmTrust(refusal, root),
 				beforeLaunch: async () => {
 					await validateRoot();
 					const paths = await untilAborted(
@@ -913,19 +927,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		if (!entry || !turn || turn.sessionId !== sessionId) return;
 		turn.cancelled = true;
 		entry.permissions.get(sessionId)?.cancelAll();
-		let overdue = false;
 		const grace = this.cancelGraceMs;
-		const stopTimer = this.clock.setTimeout(() => {
-			overdue = true;
-			turn.abandon();
-		}, grace);
-		try {
-			await connection.cancel(sessionId);
-		} finally {
-			await turn.settled;
-			stopTimer();
-		}
-		if (!overdue || this.entries.get(projectId) !== entry) return;
+		const delivery = (async () => connection.cancel(sessionId))();
+		const overdue = await this.pastCancelGrace(
+			Promise.allSettled([delivery, turn.settled]),
+		);
+		if (!overdue) return;
+		turn.abandon();
+		await turn.settled;
+		if (
+			this.entries.get(projectId) !== entry ||
+			entry.connection !== connection
+		)
+			return;
 		// Nanocoder ignored the cancel, so its process may still be acting on the turn (CHAT-07, ACP-09).
 		await this.stop(projectId).catch(() => {});
 		if (entry.state.status !== 'stopped') return;
@@ -936,11 +950,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		this.publish(entry);
 	}
 
-	async cancelPreparation(
-		projectId: string,
-		settled: Promise<void>,
-		abandon: () => void,
-	): Promise<void> {
+	private async pastCancelGrace(settled: Promise<unknown>): Promise<boolean> {
 		let stopTimer = () => {};
 		const overdue = new Promise<true>(resolve => {
 			stopTimer = this.clock.setTimeout(
@@ -948,9 +958,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				this.cancelGraceMs,
 			);
 		});
-		const expired = await Promise.race([settled, overdue]);
-		stopTimer();
-		if (!expired) return;
+		try {
+			return await Promise.race([settled.then(() => false), overdue]);
+		} finally {
+			stopTimer();
+		}
+	}
+
+	async cancelPreparation(
+		projectId: string,
+		settled: Promise<void>,
+		abandon: () => void,
+	): Promise<void> {
+		if (!(await this.pastCancelGrace(settled))) return;
 		abandon();
 		await this.stop(projectId);
 	}

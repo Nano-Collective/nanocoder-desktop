@@ -30,6 +30,7 @@ const filesSchemas: {[K in keyof FilesRequests]: z.ZodType<FilesRequests[K]>} =
 			expected: z.strictObject({
 				size: z.number().int().min(0),
 				modified: z.number().min(0),
+				version: z.string().regex(/^[a-f0-9]{64}$/u),
 			}),
 		}),
 		openInEditor: z.strictObject({
@@ -49,7 +50,11 @@ const reviewSchemas: {
 		refresh: z.boolean().optional(),
 	}),
 	diff: z.strictObject({...project, path: path.min(1), staged: z.boolean()}),
-	agentDiff: z.strictObject({...project, path: path.min(1)}),
+	agentDiff: z.strictObject({
+		...project,
+		path: path.min(1),
+		mode: z.enum(['agent', 'live']).optional(),
+	}),
 };
 
 export function registerFilesHandlers(
