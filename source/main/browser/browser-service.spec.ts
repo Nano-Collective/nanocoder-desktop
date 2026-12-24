@@ -292,6 +292,10 @@ test('BRW-03/SEC-12 a file, script or malformed address never creates a view', a
 		f.service.open({projectId: first, url: 'not a url'}),
 	);
 	t.is(code(invalid), 'VALIDATION');
+	t.is(
+		(invalid as Error).message,
+		'That is not a web address, and searching is not supported. Enter an address such as localhost:3000 or example.com',
+	);
 	t.is(f.views.length, 0);
 });
 

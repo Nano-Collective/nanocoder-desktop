@@ -502,7 +502,10 @@ export class BrowserService {
 					this.state = {...this.state, blocked: null};
 					this.publish();
 				}
-				throw new IpcFailure('VALIDATION', 'That address is not valid');
+				throw new IpcFailure(
+					'VALIDATION',
+					'That is not a web address, and searching is not supported. Enter an address such as localhost:3000 or example.com',
+				);
 			}
 			this.block(request.url, verdict.reason);
 			throw new IpcFailure(
