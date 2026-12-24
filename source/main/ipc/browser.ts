@@ -6,6 +6,7 @@ import {
 	BROWSER_BOUNDS_LIMIT,
 	BROWSER_CHANNELS,
 	BROWSER_FIND_QUERY_LIMIT,
+	BROWSER_URL_LIMIT,
 	type BrowserRequests,
 	type BrowserResults,
 } from '@/shared/browser';
@@ -42,7 +43,10 @@ export function registerBrowserHandlers(
 		[K in keyof BrowserRequests]: z.ZodType<BrowserRequests[K]>;
 	} = {
 		get: z.strictObject(project),
-		open: z.strictObject({...project, url: z.string().min(1).max(2_048)}),
+		open: z.strictObject({
+			...project,
+			url: z.string().min(1).max(BROWSER_URL_LIMIT),
+		}),
 		navigate: z.strictObject({
 			...project,
 			action: z.enum(['back', 'forward', 'reload', 'stop']),

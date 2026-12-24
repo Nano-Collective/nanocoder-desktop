@@ -1,5 +1,6 @@
 import {
 	BROWSER_FIND_QUERY_LIMIT,
+	BROWSER_URL_LIMIT,
 	type BrowserApi,
 	type BrowserBounds,
 	type BrowserEvent,
@@ -271,6 +272,10 @@ export class BrowserController {
 	async open(input: string): Promise<boolean> {
 		const url = addressToUrl(input);
 		if (url === '') return false;
+		if (url.length > BROWSER_URL_LIMIT) {
+			this.update({error: 'Addresses can be up to 2,048 characters'});
+			return false;
+		}
 		return this.request(projectId =>
 			this.bridge.browser.open({projectId, url}),
 		);

@@ -22,6 +22,7 @@ export const BROWSER_CHANNELS = {
 } as const;
 
 export const BROWSER_BOUNDS_LIMIT = 16_384;
+export const BROWSER_URL_LIMIT = 2_048;
 export const BROWSER_FIND_QUERY_LIMIT = 256;
 export const BROWSER_FIND_MATCH_LIMIT = 100_000;
 

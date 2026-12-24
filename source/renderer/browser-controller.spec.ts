@@ -281,6 +281,20 @@ test('BRW-02 an address is normalised, an empty one is ignored and a refusal is 
 	);
 });
 
+test('BRW-02 an address over the limit is explained instead of being sent', async t => {
+	const f = fixture();
+	await f.controller.select('one');
+	const prefix = 'localhost:3000/?q=';
+	const atLimit = prefix + 'a'.repeat(2_048 - 'http://'.length - prefix.length);
+	t.true(await f.controller.open(atLimit));
+	t.false(await f.controller.open(`${atLimit}a`));
+	t.deepEqual(f.calls, [`open http://${atLimit}`]);
+	t.is(
+		f.controller.getState().error,
+		'Addresses can be up to 2,048 characters',
+	);
+});
+
 test('BRW-02 back, forward, reload and stop go to the bridge for the project', async t => {
 	const f = fixture();
 	await f.controller.select('one');

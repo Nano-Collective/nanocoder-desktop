@@ -597,6 +597,28 @@ test('BRW-03 staying on localhost dismisses the question and keeps the setting o
 	).not.toBeChecked();
 });
 
+test('an address over 2,048 characters says so and one at the limit loads', async () => {
+	await openBrowserTab();
+	const address = page.getByRole('textbox', {name: 'address'});
+	const go = page.getByRole('button', {name: 'go', exact: true});
+	const prefix = `${origin}/long?q=`;
+	const atLimit = prefix + 'a'.repeat(2_048 - prefix.length);
+	await address.fill(`${atLimit}a`);
+	await go.click();
+	await expect(page.getByRole('alert')).toHaveText(
+		'Addresses can be up to 2,048 characters',
+	);
+	await address.fill(atLimit);
+	await go.click();
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect
+		.poll(async () => {
+			const result = await call('get', {projectId});
+			return result.ok ? result.value?.status : null;
+		})
+		.toBe('ready');
+});
+
 async function expectPagePlaced(url: string) {
 	await expect(async () => {
 		const box = await page
