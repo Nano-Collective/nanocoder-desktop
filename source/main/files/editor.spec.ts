@@ -111,6 +111,25 @@ test('SEC-05 candidate lists are absolute on every platform and never a bare nam
 			'Code.exe',
 		),
 	);
+	const nixCode = editorCandidates(
+		'code',
+		'linux',
+		{USER: 'alice'},
+		'/home/alice',
+	);
+	t.true(nixCode.includes('/run/current-system/sw/bin/code'));
+	t.true(nixCode.includes('/etc/profiles/per-user/alice/bin/code'));
+	t.true(nixCode.includes('/home/alice/.nix-profile/bin/code'));
+	const nixZed = editorCandidates('zed', 'linux', {USER: '../bad'}, '');
+	t.true(nixZed.includes('/run/current-system/sw/bin/zeditor'));
+	t.true(nixZed.every(candidate => path.posix.isAbsolute(candidate)));
+	for (const badUser of ['.', '..', '../bad']) {
+		const list = editorCandidates('code', 'linux', {USER: badUser}, '');
+		t.false(
+			list.some(candidate => candidate.startsWith('/etc/profiles/per-user/')),
+			badUser,
+		);
+	}
 });
 
 test('FILE-06 SEC-05 the system editor never opens a file that would run as a program', async t => {
