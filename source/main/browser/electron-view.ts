@@ -64,9 +64,24 @@ export function isBrowserSession(candidate: Session): boolean {
 	return browserSessions.has(candidate);
 }
 
+// Electron warns about every failed load with the full address, which can carry a token. The panel already reports the failure.
+function silenceFailedLoadWarning(): void {
+	const emitWarning = process.emitWarning;
+	process.emitWarning = ((warning: string | Error, ...rest: unknown[]) => {
+		const message = typeof warning === 'string' ? warning : warning.message;
+		if (message.startsWith('Failed to load URL: ')) return;
+		return (emitWarning as (...args: unknown[]) => void).call(
+			process,
+			warning,
+			...rest,
+		);
+	}) as typeof process.emitWarning;
+}
+
 export function createElectronViewFactory(
 	host: () => BrowserWindow | undefined,
 ): (launch: BrowserViewLaunch, hooks: BrowserViewHooks) => BrowserViewHandle {
+	silenceFailedLoadWarning();
 	return (launch, hooks) => {
 		const window = host();
 		if (!window) throw new Error('No window');
