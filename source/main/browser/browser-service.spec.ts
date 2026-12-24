@@ -270,6 +270,41 @@ test('BRW-03 a public URL is refused until public browsing is on, and the refusa
 	t.is(opened.blocked, null);
 });
 
+test('BRW-03 a private address is refused with public browsing on and says so', async t => {
+	const f = fixture(t, {publicSites: true});
+	f.service.activate(first);
+	const error = await t.throwsAsync(
+		f.service.open({projectId: first, url: 'http://192.168.1.1/admin'}),
+	);
+	t.is(code(error), 'DENIED');
+	t.regex((error as Error).message, /private network/);
+	t.is(f.views.length, 0);
+	t.like(f.service.get({projectId: first}).blocked, {
+		url: 'http://192.168.1.1/admin',
+		reason: 'private',
+	});
+});
+
+test('BRW-03 a redirect or link to a private address stops even with public browsing on', async t => {
+	const f = fixture(t, {publicSites: true});
+	f.hold();
+	f.service.activate(first);
+	const pending = f.service.open({
+		projectId: first,
+		url: 'http://localhost:3000/go',
+	});
+	await Promise.resolve();
+	t.true(f.views[0].hooks.allow('https://example.com/next'));
+	t.false(f.views[0].hooks.allow('http://169.254.169.254/latest/meta-data/'));
+	t.false(f.views[0].hooks.frame('http://10.0.0.5/'));
+	f.views[0].fail();
+	await t.throwsAsync(pending);
+	t.like(f.service.get({projectId: first}).blocked, {
+		url: 'http://169.254.169.254/latest/meta-data/',
+		reason: 'private',
+	});
+});
+
 test('BRW-03/SEC-12 a file, script or malformed address never creates a view', async t => {
 	const f = fixture(t, {publicSites: true});
 	f.service.activate(first);

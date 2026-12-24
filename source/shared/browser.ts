@@ -33,7 +33,7 @@ export interface BrowserBounds {
 	height: number;
 }
 
-export type BrowserBlockReason = 'public-off' | 'scheme' | 'popup';
+export type BrowserBlockReason = 'public-off' | 'private' | 'scheme' | 'popup';
 
 export interface BrowserSnapshot {
 	tabId?: string;

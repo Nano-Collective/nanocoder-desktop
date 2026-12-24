@@ -32,6 +32,14 @@ import {
 
 const TITLE_LIMIT = 200;
 const URL_LIMIT = 2_048;
+
+function refusal(reason: 'public-off' | 'private' | 'scheme'): string {
+	if (reason === 'public-off')
+		return 'Public sites are off. Turn them on to open this page.';
+	return reason === 'private'
+		? 'Addresses on a private network never open here'
+		: 'Only http and https pages open here';
+}
 const DOWNLOAD_LIMIT = 5;
 const FILE_NAME_LIMIT = 120;
 
@@ -505,12 +513,7 @@ export class BrowserService {
 				throw new IpcFailure('VALIDATION', 'That address is not valid');
 			}
 			this.block(request.url, verdict.reason);
-			throw new IpcFailure(
-				'DENIED',
-				verdict.reason === 'public-off'
-					? 'Public sites are off. Turn them on to open this page.'
-					: 'Only http and https pages open here',
-			);
+			throw new IpcFailure('DENIED', refusal(verdict.reason));
 		}
 		const generation = this.generation;
 		const openId = ++this.openSeq;
@@ -631,12 +634,7 @@ export class BrowserService {
 			});
 			if (!verdict.allowed && verdict.reason !== 'invalid') {
 				this.block(target, verdict.reason);
-				throw new IpcFailure(
-					'DENIED',
-					verdict.reason === 'public-off'
-						? 'Public sites are off. Turn them on to open this page.'
-						: 'Only http and https pages open here',
-				);
+				throw new IpcFailure('DENIED', refusal(verdict.reason));
 			}
 			if (action === 'reload') {
 				this.beginNavigation();
@@ -892,7 +890,10 @@ export class BrowserService {
 				} else if (kind === 'in-page' && this.findDocument !== null)
 					this.findDocument = verdict.allowed ? url : null;
 				if (!verdict.allowed) {
-					if (!outgoing && verdict.reason === 'public-off') {
+					if (
+						!outgoing &&
+						(verdict.reason === 'public-off' || verdict.reason === 'private')
+					) {
 						this.block(page.url, verdict.reason);
 						this.view?.stop();
 					}

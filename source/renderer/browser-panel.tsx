@@ -588,7 +588,9 @@ function BrowserPanel({
 							? `${hostOf(blocked.url)} is a public site, and public sites are off. only localhost pages open.`
 							: blocked.reason === 'popup'
 								? 'a page tried to open a new window. it was blocked, so nothing else opened.'
-								: 'only http and https pages open here.'}
+								: blocked.reason === 'private'
+									? `${hostOf(blocked.url)} is on a private network, and those addresses never open here.`
+									: 'only http and https pages open here.'}
 					</p>
 					<div className="browser-notice-actions">
 						{blocked.reason === 'public-off' && (

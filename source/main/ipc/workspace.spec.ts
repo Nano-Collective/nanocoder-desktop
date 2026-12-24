@@ -261,6 +261,16 @@ test('only a saved theme change updates the native controls', async t => {
 	t.deepEqual(themes, ['light']);
 });
 
+test('BRW-03 a saved private default address still validates, since opening it is refused by the origin policy', async t => {
+	const request = registered({
+		store: {updateSettings: (patch: unknown) => patch},
+	} as unknown as WorkspaceServices);
+	const result = await request('updateSettings', {
+		patch: {browserDefaultUrl: 'http://192.168.1.5:3000/'},
+	});
+	t.true(result.ok);
+});
+
 test('issue 71 settings:update refuses other schemes, credentials, bad types and main-only keys before reaching the store (SEC-10)', async t => {
 	let calls = 0;
 	const request = registered({
