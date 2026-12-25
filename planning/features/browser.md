@@ -187,6 +187,10 @@ Element selectors for annotations (`BRW-19`), multiple tabs, browser extensions,
 
 - A page that redirects from localhost to a public origin while public browsing is off: stop and ask.
 - A page that opens popups or `window.open`: denied, shown in the activity list.
+- Plain words in the address bar (`hello world`): an error, not a search, so nothing is sent to a search provider. The message says to enter an address.
+- A restart: the Browser tab comes back empty and the last page is not restored, because a restored page could repeat a request with side effects. Settings such as public sites persist.
+- Closing a browser tab destroys its page, so its timers and network traffic stop.
+- An HTTP error page (404, 500): shown as the server sent it, with no extra notice, as in a normal browser.
 - The dev server stops while the agent waits: the wait times out with an error result.
 - The agent targets an element that is gone: error result, no retry loop in the broker.
 - Download started by the agent: approval plus destination confirmation.
