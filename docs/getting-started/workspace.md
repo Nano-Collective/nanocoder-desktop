@@ -40,7 +40,9 @@ Use **Thread details** to search loaded messages or branch from an earlier promp
 
 ## Run a plan or compare two approaches
 
-Open a trusted project folder, then **Settings > Scheduled tasks**. Write a plan, choose a start time and review it before approving. Each run starts a new chat in normal mode. It can use provider credits and change files. You still answer tool requests.
+In a trusted project folder, select **Schedule** beside the message box or **Thread details > Schedule task**, even during a turn. The editor copies unsent text without sending or changing your draft. Attachments and chat history stay in the original chat. An unfinished plan for the folder opens instead of being overwritten. **Settings > Scheduled tasks** shows the same plans.
+
+Write instructions or start with an editable example. Give the plan an optional name, choose when to start and how often to repeat, then review the folder, instructions and timing before approving. A busy project waits. Each run starts a new chat in normal mode. It can use provider credits and change files. You still answer tool requests. Repeat intervals start when a run finishes and stop on failure.
 
 In the latest run's chat, **Thread details > Automations** shows the plan. **Manage** opens its settings. **Run now** brings the next run forward after you approve it. Pausing or editing stops future runs until you approve the plan again.
 

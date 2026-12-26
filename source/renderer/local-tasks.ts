@@ -5,6 +5,7 @@ export interface LocalTask {
 	id: string;
 	projectId: string;
 	root: string;
+	name?: string;
 	text: string;
 	due: number;
 	interval: number;
@@ -17,6 +18,7 @@ export interface LocalTask {
 export interface PlanDraft {
 	root: string;
 	editing?: LocalTask;
+	name: string;
 	text: string;
 	scheduled: boolean;
 	start: string;

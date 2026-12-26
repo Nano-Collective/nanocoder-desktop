@@ -23,6 +23,7 @@ import {
 	type ProjectsDialogProps,
 } from '@/renderer/projects-dialog';
 import type {RuntimeDialogProps} from '@/renderer/runtime-dialog';
+import {ScheduledTasks} from '@/renderer/scheduled-tasks';
 import {
 	type SettingsBrowserProps,
 	SettingsDialog,
@@ -36,6 +37,7 @@ import {type TranscriptStore, useTranscriptView} from '@/renderer/use-threads';
 export interface WorkspaceDialogsProps {
 	usage: {title: string; transcripts: TranscriptStore} | null;
 	kind: WorkspaceDialog;
+	chatDraft?: string;
 	// The dialog this one goes back to when it closes.
 	returnTo?: OverlayRequest | null;
 	onClose(): void;
@@ -124,6 +126,8 @@ export function WorkspaceDialogs({
 function OtherDialog({
 	kind,
 	usage,
+	chatDraft,
+	settings: {scheduledTasks},
 	onClose,
 	projects,
 	capabilities,
@@ -131,6 +135,30 @@ function OtherDialog({
 }: Omit<WorkspaceDialogsProps, 'returnTo'>): React.ReactElement | null {
 	const closeLabel = 'dismiss dialog';
 	switch (kind) {
+		case 'schedule task':
+			return (
+				<DialogShell
+					title={workspaceDialogLabels[kind]}
+					closeLabel="Close scheduler"
+					onClose={onClose}
+				>
+					{scheduledTasks && chatDraft !== undefined ? (
+						<ScheduledTasks
+							key={
+								scheduledTasks.project.id + scheduledTasks.project.canonicalRoot
+							}
+							{...scheduledTasks}
+							fromChat={{text: chatDraft, onCancel: onClose}}
+							onThread={id => {
+								onClose();
+								scheduledTasks.onThread(id);
+							}}
+						/>
+					) : (
+						<p className="dialog-note">Open a trusted folder to run tasks.</p>
+					)}
+				</DialogShell>
+			);
 		case 'usage':
 			return (
 				<DialogShell

@@ -812,6 +812,12 @@ export function App() {
 		opener = focusedElement(),
 		over?: OverlayRequest | null,
 	) => overlays.current?.open(kind, opener, over);
+	const scheduleTask =
+		folderProject?.trusted &&
+		folderProject.availability === 'available' &&
+		thread?.projectId === folderProject.id
+			? () => openDialog('schedule task')
+			: undefined;
 	// Opened from Settings, an inspection goes back to Settings when it closes.
 	const captureDiagnostics = () => {
 		const opener = focusedElement();
@@ -2112,6 +2118,11 @@ export function App() {
 						kind={request}
 						returnTo={returnTo}
 						onClose={api.close}
+						chatDraft={
+							request === 'schedule task' && scheduleTask && thread
+								? controls.readDraft(thread.projectId, thread.id).text
+								: undefined
+						}
 						{...workspaceDialogData()}
 					/>
 				) : (
@@ -2408,6 +2419,7 @@ export function App() {
 									project={currentProject}
 									thread={thread}
 									tasks={localTasks}
+									onSchedule={scheduleTask}
 									onManageTasks={() => openDialog('scheduled tasks')}
 									onHistoryOpen={openPaletteThread}
 									onBranch={
@@ -2874,6 +2886,7 @@ export function App() {
 								)}
 							<ConnectedComposer
 								standalone={isStandalone}
+								onSchedule={scheduleTask}
 								startupStatus={startingAtInput ? recoveryTools : undefined}
 								loadingConversation={loadingConversation}
 								onEditImage={

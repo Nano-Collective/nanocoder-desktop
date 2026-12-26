@@ -33,7 +33,11 @@
 .task-project,
 .task-actions,
 .task-schedule,
-.task-choice,
+.plan-path,
+.plan-timing,
+.plan-timing span,
+.plan-summary,
+.plan-destination,
 .task-date,
 .plan-heading {
 	display: flex;
@@ -131,26 +135,72 @@
 }
 .task-schedule,
 .task-actions,
+.plan-timing,
+.plan-summary,
 .task-date {
 	flex-wrap: wrap;
 }
-.task-choice {
-	position: relative;
-	max-width: 100%;
+.plan-field {
+	display: grid;
+	gap: 5px;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
 }
-.task-choice > svg {
-	position: absolute;
-	left: 10px;
-	z-index: 1;
+.plan-field input,
+.task-date input {
+	padding-block: 7px;
+}
+.plan-field .dropdown-trigger {
+	border-color: var(--control-border);
+	background: var(--colors-surface-panel);
+}
+.plan-field .dropdown-value {
+	margin-inline-end: auto;
+}
+.plan-field svg,
+.plan-timing svg,
+.plan-path svg,
+.plan-destination svg {
+	flex: none;
 	color: var(--colors-on-surface-muted);
-	pointer-events: none;
 }
-.task-choice .dropdown-trigger {
-	padding-left: 32px;
+.task-schedule {
 	gap: 12px;
 }
+.task-schedule > .plan-field {
+	flex: 1 1 165px;
+}
+.plan-timing {
+	gap: 5px 16px;
+	color: var(--colors-on-surface-muted);
+}
+.plan-timing span {
+	gap: 6px;
+}
+.task-date {
+	justify-content: space-between;
+}
 .task-date input {
-	padding-block: 6px;
+	max-width: 100%;
+}
+.plan-editor {
+	gap: 14px;
+}
+.plan-editor [role="alert"] {
+	color: var(--colors-error);
+}
+.plan-editor .plan-examples {
+	justify-content: flex-start;
+	gap: 6px;
+	margin-top: -5px;
+}
+.plan-editor .plan-examples .ui-button {
+	font-size: 12px;
+	padding: 4px 8px;
+	min-height: 28px;
+}
+.plan-examples svg {
+	color: var(--colors-primary);
 }
 .scheduled-tasks,
 .thread-automations {
@@ -160,9 +210,15 @@
 }
 .plan-heading {
 	margin-bottom: 8px;
+	flex-wrap: wrap;
 }
 .plan-heading strong {
 	margin-inline-end: auto;
+	min-width: 0;
+	flex: 1 1 90px;
+}
+.plan-heading .ui-button + p {
+	width: 100%;
 }
 .plan-heading > svg {
 	flex-shrink: 0;
@@ -171,7 +227,7 @@
 .plan-heading .ui-button {
 	flex-shrink: 0;
 }
-.scheduled-tasks > :is(.plan-row, .plan-editor, .plan-review),
+.scheduled-tasks > :is(.plan-editor, .plan-review),
 .thread-automations {
 	margin-top: 16px;
 	padding-top: 16px;
@@ -185,14 +241,31 @@
 	justify-self: start;
 }
 .plan-row {
-	gap: 4px;
-}
-.plan-row > p:first-of-type {
-	display: flex;
-	align-items: center;
 	gap: 7px;
 }
-.plan-row > p:first-of-type::before {
+.scheduled-tasks > .plan-row {
+	margin-top: 14px;
+	padding: 15px;
+	border: 1px solid var(--row-divider);
+	border-radius: var(--rounded-lg);
+	background: var(--colors-surface-panel);
+}
+.plan-summary {
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 12px;
+}
+.plan-summary strong {
+	flex: 1 1 160px;
+}
+.plan-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+}
+.plan-status::before {
 	content: "";
 	width: 6px;
 	height: 6px;
@@ -201,13 +274,16 @@
 	background: var(--colors-on-surface-muted);
 }
 .plan-row:is([data-status="approved"], [data-status="completed"])
-	> p:first-of-type::before {
+	.plan-status::before {
 	background: var(--colors-success);
 }
-.plan-row[data-status="running"] > p:first-of-type::before {
+.plan-row[data-status="running"] .plan-status::before {
 	background: var(--colors-primary);
 }
-.plan-row[data-status="failed"] > p:first-of-type::before {
+.plan-row[data-status="waiting"] .plan-status::before {
+	background: var(--colors-warning);
+}
+.plan-row[data-status="failed"] .plan-status::before {
 	background: var(--colors-error);
 }
 .plan-row > .task-actions {
@@ -231,9 +307,11 @@
 	color: var(--colors-on-surface);
 	background: var(--colors-stroke-soft);
 }
-.plan-editor .task-actions,
+.plan-editor > .task-actions:last-child,
 .plan-review .task-actions {
 	justify-content: flex-end;
+	border-top: 1px solid var(--row-divider);
+	padding-top: 14px;
 }
 .thread-automations {
 	margin-top: 10px;

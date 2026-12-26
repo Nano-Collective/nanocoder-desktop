@@ -52,7 +52,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/shared/` | IPC channels, error codes, result and data types, and the few strict schemas both sides share |
 | `source/renderer/` | The React UI: `app.tsx` and `app-shell.tsx` compose it; `*-controller.ts` and `use-*.ts` hold scoped state with stale-result guards; components take plain props |
 | `source/renderer/workbench.tsx`, `workbench-tabs.ts` | Project tools, editor and side chat tabs, with a shared new tab launcher and a bounded tab list |
-| `source/renderer/use-local-tasks.ts`, `scheduled-tasks.tsx`, `activity-inbox.tsx` | Session-only plans in Settings and Thread details, project notes and the activity inbox (`DEC-58`) |
+| `source/renderer/use-local-tasks.ts`, `scheduled-tasks.tsx`, `activity-inbox.tsx` | Session-only plans in the main composer, Settings and Thread details, project notes and the activity inbox (`DEC-58`) |
 | `source/renderer/turn-rail.tsx`, `turn-activity.tsx`, `tool-activity.tsx`, `turn-work.ts` | Prompt navigation, session bookmarks, live progress, grouped tool calls and completed work summaries |
 | `source/renderer/onboarding.tsx`, `halftone.ts` | First-run steps shown in place of the workspace until finished or skipped (`onboardingCompleted`), over a dithered canvas of the NC mark |
 | `source/renderer/compare-runs.tsx` | Explicit normal-mode runs across two trusted worktrees |

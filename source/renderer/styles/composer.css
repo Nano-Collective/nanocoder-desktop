@@ -17,6 +17,18 @@
 	background: var(--colors-stroke);
 }
 
+.composer-control-group > .composer-schedule {
+	flex: none;
+	padding-inline: 5px;
+	color: var(--colors-on-surface-muted);
+}
+
+@container (max-width: 640px) {
+	.composer-schedule span {
+		display: none;
+	}
+}
+
 .composer-hint-row .gate-hint {
 	margin: 0;
 	font-size: 13px;

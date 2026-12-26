@@ -209,6 +209,7 @@ export function ThreadDetails({
 	project,
 	thread,
 	tasks,
+	onSchedule,
 	onManageTasks,
 	transcripts,
 	onBranch,
@@ -218,6 +219,7 @@ export function ThreadDetails({
 	project: ProjectInfo;
 	thread: ThreadInfo;
 	tasks: ReturnType<typeof useLocalTasks>;
+	onSchedule?(): void;
 	onManageTasks(): void;
 	transcripts: TranscriptStore;
 	onBranch?: (text: string) => void;
@@ -280,15 +282,31 @@ export function ThreadDetails({
 						project={project}
 						thread={thread}
 						automations={
-							<ThreadAutomations
-								project={project}
-								threadId={thread.id}
-								state={tasks}
-								onManage={() => {
-									dialog.current?.close();
-									onManageTasks();
-								}}
-							/>
+							<>
+								{onSchedule && (
+									<button
+										className="thread-details-changes"
+										type="button"
+										aria-haspopup="dialog"
+										onClick={() => {
+											dialog.current?.close();
+											onSchedule();
+										}}
+									>
+										<Icon name="schedule" />
+										Schedule task
+									</button>
+								)}
+								<ThreadAutomations
+									project={project}
+									threadId={thread.id}
+									state={tasks}
+									onManage={() => {
+										dialog.current?.close();
+										onManageTasks();
+									}}
+								/>
+							</>
 						}
 						transcripts={transcripts}
 						agents={agents}

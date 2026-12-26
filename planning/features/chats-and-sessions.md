@@ -48,7 +48,9 @@ Local activity is off by default. With consent, it groups new Desktop turns from
 
 ### Local plans and activity (DEC-58)
 
-Settings > Scheduled tasks shows plans for the current project folder. A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Thread details > Automations shows the plan linked to its latest run, not every plan in the project. Run now brings the next run forward, not into the current chat. Run now and Resume both require review and approval.
+The main composer and Thread details can start a plan in a trusted project, even during a turn. The editor copies unsent text, not attachments or conversation history, and restores an unfinished plan for the same folder first. It never submits, queues or clears the original draft. Settings > Scheduled tasks shows plans for the current project folder.
+
+A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Thread details > Automations shows the plan linked to its latest run, not every plan in the project. Run now brings the next run forward, not into the current chat. Run now and Resume both require review and approval.
 
 The workspace header opens the activity inbox, project notes, chat context and worktree comparison. Notes are only added to a plan on request. Reloading or quitting discards schedules, notes and inbox entries, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
 

@@ -1,13 +1,16 @@
 import {
 	CalendarClock,
+	FileText,
 	Folder,
+	GitCommitHorizontal,
 	NotebookPen,
 	Pause,
 	Play,
 	Plus,
 	Repeat2,
+	ShieldCheck,
 } from 'lucide-react';
-import {useLayoutEffect, useRef, useState} from 'react';
+import {useEffect, useLayoutEffect, useReducer, useRef, useState} from 'react';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
 import {
@@ -32,14 +35,58 @@ export interface ScheduledTasksProps extends Scope {
 	onThread(id: string): void;
 }
 
+const planLimit = 8000;
+const examples = [
+	{
+		name: 'Change summary',
+		icon: GitCommitHorizontal,
+		text: 'Summarise the last 24 hours of commits. Group related changes and flag anything that needs follow-up. Do not modify files.',
+	},
+	{
+		name: 'Risk review',
+		icon: ShieldCheck,
+		text: 'Review recent changes for possible regressions and missing tests. Cite files and lines. Do not modify files.',
+	},
+	{
+		name: 'Release notes',
+		icon: FileText,
+		text: 'Draft release notes from the commits since the latest tag. Focus on user-visible changes. Do not modify files.',
+	},
+];
+
 const repeats = [
 	{value: '0', label: 'Once'},
 	{value: '3600000', label: 'Hourly'},
 	{value: '86400000', label: 'Every 24 hours'},
+	{value: '604800000', label: 'Every 7 days'},
 ];
 
-function frequency(interval: number) {
-	return repeats.find(option => Number(option.value) === interval)?.label;
+function PlanTiming({interval, time}: {interval: number; time?: string}) {
+	return (
+		<div className="plan-timing">
+			<span>
+				<Repeat2 size={14} aria-hidden="true" />
+				{repeats.find(option => Number(option.value) === interval)?.label}
+			</span>
+			{time && (
+				<span>
+					<CalendarClock size={14} aria-hidden="true" />
+					{time}
+				</span>
+			)}
+		</div>
+	);
+}
+
+function useFutureTime(due: number) {
+	const [, refresh] = useReducer(n => n + 1, 0);
+	const delay = due - Date.now();
+	useEffect(() => {
+		if (delay <= 0) return;
+		const timer = window.setTimeout(refresh, Math.min(delay, 86_400_000));
+		return () => window.clearTimeout(timer);
+	}, [delay]);
+	return delay > 0;
 }
 
 function localTime(value: number) {
@@ -47,6 +94,13 @@ function localTime(value: number) {
 	return new Date(value - date.getTimezoneOffset() * 60000)
 		.toISOString()
 		.slice(0, 16);
+}
+
+function displayTime(value: number) {
+	return new Date(value).toLocaleString(undefined, {
+		dateStyle: 'medium',
+		timeStyle: 'short',
+	});
 }
 
 function available(project: ProjectInfo) {
@@ -61,7 +115,7 @@ function ReviewPlan({
 	onBack,
 	onApprove,
 }: {
-	task: Pick<LocalTask, 'root' | 'text' | 'interval' | 'due'>;
+	task: Pick<LocalTask, 'root' | 'name' | 'text' | 'interval' | 'due'>;
 	disabled: boolean;
 	bringForward?: boolean;
 	back: string;
@@ -70,19 +124,22 @@ function ReviewPlan({
 }) {
 	const heading = useRef<HTMLHeadingElement>(null);
 	useLayoutEffect(() => heading.current?.focus(), []);
-	const later = task.due > Date.now();
+	const later = useFutureTime(task.due);
 	return (
 		<div className="plan-review">
 			<h4 ref={heading} tabIndex={-1}>
 				Approve this plan?
 			</h4>
-			<p>{task.root}</p>
+			<p className="plan-path">
+				<Folder size={15} aria-hidden="true" />
+				<bdi>{task.root}</bdi>
+			</p>
+			{task.name && <strong>{task.name}</strong>}
 			<pre>{task.text}</pre>
-			<strong>
-				{later ? new Date(task.due).toLocaleString() : 'As soon as available'}
-				{' · '}
-				{frequency(task.interval)}
-			</strong>
+			<PlanTiming
+				interval={task.interval}
+				time={later ? displayTime(task.due) : 'As soon as available'}
+			/>
 			{bringForward && (
 				<p>
 					Approval brings the next run forward. Until then, the existing
@@ -92,13 +149,13 @@ function ReviewPlan({
 			<p>
 				Each run starts a new chat in normal mode using the current project
 				model. Runs may cost money and modify this folder. Existing tool
-				permissions apply. Missed runs execute once when available.
+				permissions apply.
+			</p>
+			<p>
+				If this project is busy, missed runs wait and run once when it is free.
 			</p>
 			{task.interval > 0 && (
-				<p>
-					Repeats count from the end of each run and stop on failure. Reloading
-					or quitting clears the schedule.
-				</p>
+				<p>Repeats count from the end of each run and stop on failure.</p>
 			)}
 			<div className="task-actions">
 				<Button onClick={onBack}>{back}</Button>
@@ -120,6 +177,7 @@ function planDraft(root: string, editing?: LocalTask): PlanDraft {
 	return {
 		root,
 		editing,
+		name: editing?.name ?? '',
 		text: editing?.text ?? '',
 		scheduled: Boolean(start),
 		start,
@@ -131,22 +189,43 @@ function PlanEditor({
 	state,
 	project,
 	draft,
+	chat,
 }: Scope & {
 	draft: PlanDraft;
+	chat?: {restored: boolean; onFinish(approved: boolean): void};
 }) {
-	const {editing, text, start, scheduled, interval} = draft;
+	const {editing, name, text, start, scheduled, interval} = draft;
 	const update = (fields: Partial<PlanDraft>) =>
 		state.setDraft(project.id, {...draft, ...fields});
-	const discard = () => state.setDraft(project.id);
+	const finish = (approved: boolean) => {
+		state.setDraft(project.id);
+		chat?.onFinish(approved);
+	};
+	const input = useRef<HTMLTextAreaElement>(null);
 	const [review, setReview] = useState(false);
+	const wasReviewing = useRef(false);
+	useLayoutEffect(() => {
+		if (wasReviewing.current) input.current?.focus();
+		wasReviewing.current = review;
+	}, [review]);
 	const {tasks, setTasks, notes} = state;
 	const note = notes[project.id];
 	const memory = note?.root === project.canonicalRoot ? note.text : '';
 	const due = scheduled ? new Date(start).getTime() : Date.now();
 	const full = !editing && tasks.length >= 30;
 	const valid =
-		available(project) && !full && text.trim() && Number.isFinite(due);
-	const plan = {root: project.canonicalRoot, text: text.trim(), due, interval};
+		available(project) &&
+		!full &&
+		text.trim() &&
+		text.length <= planLimit &&
+		Number.isFinite(due);
+	const plan = {
+		root: project.canonicalRoot,
+		name: name.trim(),
+		text: text.trim(),
+		due,
+		interval,
+	};
 	const approve = () => {
 		if (!valid) return;
 		const task: LocalTask = {
@@ -159,7 +238,7 @@ function PlanEditor({
 		setTasks(list =>
 			editing ? reviseTask(list, editing, task) : [task, ...list],
 		);
-		discard();
+		finish(true);
 	};
 	if (review) {
 		return (
@@ -174,18 +253,62 @@ function PlanEditor({
 	}
 	return (
 		<section className="plan-editor">
-			<h4>{editing ? 'Edit plan' : 'New plan'}</h4>
-			<textarea
-				aria-label="Task plan"
-				placeholder="Describe the steps for Nanocoder…"
-				rows={4}
-				maxLength={8000}
-				value={text}
-				onChange={e => update({text: e.target.value})}
-			/>
+			{chat ? (
+				<p>
+					{chat.restored
+						? 'Saved plan draft restored. Your chat draft is unchanged.'
+						: 'Only instructions are sent. Attachments and history stay in this chat.'}
+				</p>
+			) : (
+				<h4>{editing ? 'Edit plan' : 'New plan'}</h4>
+			)}
+			<label className="plan-field">
+				Plan name
+				<input
+					placeholder="Optional"
+					maxLength={80}
+					value={name}
+					onChange={e => update({name: e.target.value})}
+				/>
+			</label>
+			<label className="plan-field">
+				Instructions
+				<textarea
+					ref={input}
+					data-autofocus
+					aria-label="Task plan"
+					placeholder="What should Nanocoder do in this folder?"
+					rows={4}
+					maxLength={planLimit}
+					value={text}
+					onChange={e => update({text: e.target.value})}
+				/>
+			</label>
+			{text.length > planLimit && (
+				<p role="alert">
+					Shorten this plan to 8,000 characters. Your original chat draft is
+					unchanged.
+				</p>
+			)}
+			{!editing && !text && (
+				<div className="task-actions plan-examples">
+					{examples.map(({name: title, icon: ExampleIcon, text: prompt}) => (
+						<Button
+							key={title}
+							onClick={() => {
+								update({name: name || title, text: prompt});
+								input.current?.focus();
+							}}
+						>
+							<ExampleIcon size={14} aria-hidden="true" />
+							{title}
+						</Button>
+					))}
+				</div>
+			)}
 			{memory.trim() && (
 				<Button
-					disabled={text.length + memory.length + (text ? 2 : 0) > 8000}
+					disabled={text.length + memory.length + (text ? 2 : 0) > planLimit}
 					onClick={() =>
 						update({text: [text, memory].filter(Boolean).join('\n\n')})
 					}
@@ -194,21 +317,23 @@ function PlanEditor({
 				</Button>
 			)}
 			<div className="task-schedule">
-				<div className="task-choice">
-					<CalendarClock size={15} aria-hidden="true" />
+				<div className="plan-field">
+					First run
 					<Dropdown
+						prefix={<CalendarClock size={15} aria-hidden="true" />}
 						aria-label="Start plan"
 						value={scheduled ? 'scheduled' : 'now'}
 						options={[
 							{value: 'now', label: 'After approval'},
-							{value: 'scheduled', label: 'Schedule…'},
+							{value: 'scheduled', label: 'Pick a time'},
 						]}
 						onChange={value => update({scheduled: value === 'scheduled'})}
 					/>
 				</div>
-				<div className="task-choice">
-					<Repeat2 size={15} aria-hidden="true" />
+				<div className="plan-field">
+					Repeat
 					<Dropdown
+						prefix={<Repeat2 size={15} aria-hidden="true" />}
 						aria-label="Repeat task"
 						value={String(interval)}
 						options={repeats}
@@ -218,7 +343,7 @@ function PlanEditor({
 			</div>
 			{scheduled && (
 				<label className="task-date">
-					Start time
+					Start time ({Intl.DateTimeFormat().resolvedOptions().timeZone})
 					<input
 						type="datetime-local"
 						value={start}
@@ -226,16 +351,20 @@ function PlanEditor({
 					/>
 				</label>
 			)}
+			<p className="plan-destination">
+				<Icon name="thread" size={15} />
+				New chat in normal mode · Waits until the project is free
+			</p>
 			{full ? (
 				<p>Remove a plan to schedule another.</p>
 			) : editing ? (
 				<p>The original plan stays paused until you approve it again.</p>
 			) : interval ? (
-				<p>Recurring plans stop if a run fails.</p>
+				<p>Repeats start after each run finishes and stop on failure.</p>
 			) : null}
 			<div className="task-actions">
-				{state.drafts[project.id] === draft && (
-					<Button onClick={discard}>
+				{(chat || state.drafts[project.id] === draft) && (
+					<Button onClick={() => finish(false)}>
 						{editing ? 'Cancel edit' : 'Cancel'}
 					</Button>
 				)}
@@ -273,6 +402,10 @@ function PlanRow({
 	const {threadId, status} = task;
 	const linked = linkedThreadId(task);
 	const resume = status === 'paused';
+	const later = useFutureTime(status === 'approved' ? task.due : 0);
+	const waiting = status === 'approved' && !later;
+	const summary =
+		task.text.length > 140 ? `${task.text.slice(0, 140)}…` : task.text;
 	if (review === task) {
 		const due = resume ? task.due : Date.now();
 		return (
@@ -291,28 +424,29 @@ function PlanRow({
 		);
 	}
 	return (
-		<section className="plan-row" data-status={status}>
-			<strong>
-				{task.text.length > 140 ? `${task.text.slice(0, 140)}…` : task.text}
-			</strong>
-			<p>
-				{frequency(task.interval)} ·{' '}
-				{status === 'approved'
-					? 'Next run ' +
-						new Date(task.due).toLocaleString(undefined, {
-							dateStyle: 'medium',
-							timeStyle: 'short',
-						})
-					: {
-							running: 'Running',
-							completed: 'Completed',
-							paused: 'Paused',
-							failed: 'Failed',
-						}[status]}
-			</p>
+		<section className="plan-row" data-status={waiting ? 'waiting' : status}>
+			<div className="plan-summary">
+				<strong>{task.name || summary}</strong>
+				<span className="plan-status">
+					{waiting
+						? 'Waiting for project'
+						: {
+								approved: 'Scheduled',
+								running: 'Running',
+								completed: 'Completed',
+								paused: 'Paused',
+								failed: 'Failed',
+							}[status]}
+				</span>
+			</div>
+			{task.name && <p>{summary}</p>}
+			<PlanTiming
+				interval={task.interval}
+				time={later ? `Next run ${displayTime(task.due)}` : undefined}
+			/>
 			{task.detail && status !== 'completed' && <p>{task.detail}</p>}
 			<div className="task-actions">
-				{(status === 'approved' || status === 'completed') && (
+				{(later || status === 'completed') && (
 					<Button
 						disabled={!available(project)}
 						onClick={() => setReview(task)}
@@ -380,7 +514,8 @@ export function ScheduledTasks({
 	state,
 	threadId,
 	onThread,
-}: ScheduledTasksProps) {
+	fromChat,
+}: ScheduledTasksProps & {fromChat?: {text: string; onCancel(): void}}) {
 	const plans = projectTasks(state.tasks, project);
 	const saved = state.drafts[project.id];
 	const draft =
@@ -390,7 +525,13 @@ export function ScheduledTasks({
 			: undefined;
 	const edit = (task?: LocalTask) =>
 		state.setDraft(project.id, planDraft(project.canonicalRoot, task));
-	const showEditor = draft !== undefined || !plans.length;
+	const [opening, setOpening] = useState(() =>
+		fromChat
+			? {restored: !!draft, text: draft ? '' : fromChat.text}
+			: undefined,
+	);
+	const showEditor = Boolean(opening || draft || !plans.length);
+	const priorityThread = fromChat ? undefined : threadId;
 	return (
 		<div className="scheduled-tasks">
 			<div className="plan-heading">
@@ -401,11 +542,8 @@ export function ScheduledTasks({
 						<Plus size={14} aria-hidden="true" /> New plan
 					</Button>
 				)}
+				<p>Reloading or quitting clears these local plans.</p>
 			</div>
-			<p>
-				Plans run only while this window stays open. Reloading or quitting
-				clears them.
-			</p>
 			{!available(project) && (
 				<p role="alert">Open a trusted folder to run tasks.</p>
 			)}
@@ -413,14 +551,28 @@ export function ScheduledTasks({
 				<PlanEditor
 					state={state}
 					project={project}
-					draft={draft ?? planDraft(project.canonicalRoot)}
+					draft={
+						draft ?? {
+							...planDraft(project.canonicalRoot),
+							text: opening?.text ?? '',
+						}
+					}
+					chat={
+						opening && {
+							restored: opening.restored,
+							onFinish: approved => {
+								setOpening(undefined);
+								if (!approved) fromChat?.onCancel();
+							},
+						}
+					}
 				/>
 			) : (
 				plans
 					.sort((a, b) =>
-						threadId
-							? Number(linkedThreadId(b) === threadId) -
-								Number(linkedThreadId(a) === threadId)
+						priorityThread
+							? Number(linkedThreadId(b) === priorityThread) -
+								Number(linkedThreadId(a) === priorityThread)
 							: 0,
 					)
 					.map(task => (

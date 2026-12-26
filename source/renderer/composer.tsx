@@ -54,6 +54,7 @@ export interface ComposerProps {
 	active?: boolean;
 	emptyThread?: boolean;
 	scope?: ComposerScope;
+	onSchedule?(): void;
 	onOpenFiles?(): void;
 	onOpenFolderForFiles?(): void;
 	openFolderReason?: string;
@@ -734,6 +735,18 @@ export function Composer(props: ComposerProps) {
 									}}
 								/>
 							</>
+						)}
+						{props.onSchedule && (
+							<Button
+								className="composer-schedule"
+								aria-label="Schedule task"
+								aria-haspopup="dialog"
+								title="Schedule task"
+								onClick={props.onSchedule}
+							>
+								<Icon name="schedule" size={17} />
+								<span>Schedule</span>
+							</Button>
 						)}
 						<Dropdown
 							prefix={<Icon name="mode" size={17} />}
