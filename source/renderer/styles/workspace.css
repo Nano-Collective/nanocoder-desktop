@@ -6,6 +6,8 @@
 	--toggle-left: max(14px, var(--window-left) + 6px);
 	--toggle-width: 36px;
 	--toggle-end: calc(var(--toggle-left) + var(--toggle-width));
+	--rail-logo-size: 31px;
+	--rail-brand-gap: 8px;
 }
 .app-shell {
 	--menu-depth: 0 10px 30px #00000059, 0 2px 6px #00000038;
@@ -81,7 +83,8 @@
 }
 [data-sidebar]:is([data-sidebar="hidden"], [data-sidebar="drawer"])
 	.workspace-window-controls {
-	width: var(--toggle-end);
+	width: var(--header-offset);
+	gap: var(--rail-brand-gap);
 	padding-left: var(--toggle-left);
 }
 .workspace-window-controls .shell-rail-toggle {
@@ -158,14 +161,14 @@
 	position: static;
 	background: none;
 	min-height: 40px;
-	gap: 8px;
+	gap: var(--rail-brand-gap);
 	padding: 0 2px 0 6px;
 	font-weight: 500;
 	font-size: 14px;
 }
-[data-sidebar] .shell-brand .official-logo {
-	width: 31px;
-	height: 31px;
+[data-sidebar] :is(.shell-brand, .workspace-window-controls) .official-logo {
+	width: var(--rail-logo-size);
+	height: var(--rail-logo-size);
 	border-radius: 8px;
 	background: var(--colors-logo-tile);
 }
@@ -594,7 +597,6 @@
 }
 [data-sidebar="compact"]
 	:is(
-		.shell-brand .official-logo,
 		.shell-brand-title,
 		.sidebar-view,
 		.tasks-trigger,
@@ -610,6 +612,7 @@
 	display: none;
 }
 [data-sidebar="compact"] .shell-brand {
+	flex-direction: column;
 	padding: 0;
 	min-height: 38px;
 }
@@ -702,6 +705,15 @@
 }
 .app-shell:is([data-sidebar="hidden"], [data-sidebar="drawer"]) {
 	--header-offset: var(--toggle-end);
+}
+.app-shell[data-sidebar="hidden"]:has(
+	> .workspace-window-controls .official-logo
+) {
+	--header-offset: calc(
+		var(--toggle-end) +
+		var(--rail-logo-size) +
+		var(--rail-brand-gap)
+	);
 }
 .app-shell[data-sidebar="compact"] {
 	--header-offset: max(

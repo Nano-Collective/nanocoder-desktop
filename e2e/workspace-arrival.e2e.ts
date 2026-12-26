@@ -283,6 +283,49 @@ test('switching between standalone and a folder preserves unsent drafts in each 
 	await expect(message()).toHaveValue('draft kept in folder');
 });
 
+test('the Nano Collective mark stays visible once across the sidebar cycle and narrow drawer', async () => {
+	const shell = page.locator('.app-shell[data-sidebar]');
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const logo = shell.locator('.official-logo:visible');
+	const src = await logo.getAttribute('src');
+	if (!src) throw new Error('Missing workspace logo');
+	const checkLogo = async (state: string) => {
+		await expect(shell).toHaveAttribute('data-sidebar', state);
+		await expect(logo).toHaveCount(1);
+		await expect(logo).toHaveAttribute('src', src);
+		const mark = await logo.boundingBox();
+		const toggle = await shell
+			.locator('.shell-rail-toggle:visible')
+			.boundingBox();
+		if (!mark || !toggle) throw new Error('Expected visible header controls');
+		if (state === 'compact') {
+			expect(mark.y + mark.height).toBeLessThanOrEqual(toggle.y);
+		} else {
+			expect(mark.x + mark.width).toBeLessThanOrEqual(toggle.x);
+		}
+		if (state === 'hidden') {
+			const title = await shell.locator('.shell-title-bar').boundingBox();
+			if (!title) throw new Error('Expected workspace title');
+			expect(toggle.x + toggle.width).toBeLessThanOrEqual(title.x);
+		}
+	};
+	await button('collapse sidebar').click();
+	await checkLogo('compact');
+	await button('hide sidebar').click();
+	await checkLogo('hidden');
+	await button('show sidebar').click();
+	await checkLogo('compact');
+	await button('expand sidebar').click();
+	await checkLogo('expanded');
+	await resize(680, 600);
+	await checkLogo('hidden');
+	await button('show sidebar').click();
+	await checkLogo('drawer');
+	await page.keyboard.press('Escape');
+	await checkLogo('hidden');
+});
+
 test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss the narrow drawer', async () => {
 	const button = (name: string) =>
 		page.getByRole('button', {name, exact: true});

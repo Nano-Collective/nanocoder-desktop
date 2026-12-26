@@ -166,6 +166,8 @@ routing respect IME composition.
 
 One button cycles the workspace sidebar from full to compact to hidden, then through compact back to full. Control+Command+B on macOS and Ctrl+B on Windows and Linux follow the same cycle. A saved binding for the same chord takes priority. The shortcut leaves editor and terminal input alone.
 
+The Nano Collective logo stays above the controls in compact mode. When the sidebar is hidden, the logo moves into the title bar beside **Show sidebar**.
+
 In Appearance, turning off Use compact sidebar switches directly between full and hidden at desktop widths. With it on, Appearance offers Automatic, Full and Compact layouts. Automatic switches to icons below 1024 CSS pixels. Below 768 CSS pixels, the button opens a temporary modal drawer. Escape dismisses the drawer and returns focus to the button. The drawer does not change the saved desktop preference.
 
 The Appearance transparency slider adjusts the sidebar background from opaque to the full glass effect and defaults to 12%. macOS uses the native sidebar material. Windows and Linux blend the tint over a local backdrop. Reduced transparency, forced colours and the narrow drawer keep the sidebar opaque.

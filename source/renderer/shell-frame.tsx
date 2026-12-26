@@ -286,6 +286,9 @@ export function ShellFrame({
 	onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
 	const {rail, railMax, railHidden, setSize} = layout;
+	const logo = logoSrc && (
+		<img className="official-logo" src={logoSrc} alt="" />
+	);
 	const railPanel = (
 		<aside
 			className="shell-project-rail"
@@ -306,7 +309,7 @@ export function ShellFrame({
 				/>
 			)}
 			<div className="shell-brand">
-				{logoSrc && <img className="official-logo" src={logoSrc} alt="" />}
+				{!railHidden && logo}
 				<h1
 					className={
 						settings || !logoSrc ? 'shell-brand-title' : 'overlay-sr-only'
@@ -343,7 +346,12 @@ export function ShellFrame({
 		>
 			{!settings && (
 				<div className="workspace-window-controls">
-					{railHidden && <SidebarToggle layout={layout} />}
+					{railHidden && (
+						<>
+							{logo}
+							<SidebarToggle layout={layout} />
+						</>
+					)}
 				</div>
 			)}
 			{layout.mode === 'drawer' ? (
