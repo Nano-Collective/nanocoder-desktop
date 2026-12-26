@@ -8,7 +8,13 @@ import {
 	dimensions,
 	type RangeDays,
 } from '@/renderer/usage';
-import {amount, count, DailyChart, Segments} from '@/renderer/usage-chart';
+import {
+	amount,
+	count,
+	DailyChart,
+	Segments,
+	Tokens,
+} from '@/renderer/usage-chart';
 import type {UsageRow} from '@/shared/usage';
 
 export function Provider({name}: {name: string | null}) {
@@ -28,7 +34,9 @@ function Summary({view}: {view: Activity}) {
 		<dl className="usage-summary">
 			<div>
 				<dt>Reported tokens</dt>
-				<dd>{count(view.tokens)}</dd>
+				<dd>
+					<Tokens value={view.tokens} />
+				</dd>
 				<dd>
 					{count(view.reports)} of {count(view.turns)} turns reported
 				</dd>
@@ -47,7 +55,13 @@ function Summary({view}: {view: Activity}) {
 					{view.active} <small>/ {view.days.length}</small>
 				</dd>
 				<dd>
-					{view.peak ? `Peak: ${count(view.peak)} tokens` : 'No token reports'}
+					{view.peak ? (
+						<>
+							Peak: <Tokens value={view.peak} /> tokens
+						</>
+					) : (
+						'No token reports'
+					)}
 				</dd>
 			</div>
 			<div>
@@ -156,7 +170,9 @@ function Breakdown({
 							<td>
 								{count(group.reports)} / {count(group.turns)}
 							</td>
-							<td>{count(group.tokens)}</td>
+							<td>
+								<Tokens value={group.tokens} />
+							</td>
 							<td>
 								{view.tokens && group.tokens !== null
 									? `${((group.tokens / view.tokens) * 100).toFixed(1)}%`

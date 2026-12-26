@@ -1,13 +1,9 @@
 import * as React from 'react';
-import type {activity} from '@/renderer/usage';
+import {type activity, tokenCount} from '@/renderer/usage';
 
 type Day = ReturnType<typeof activity>['days'][number];
 const metrics = ['Tokens', 'Turns', 'Estimate'] as const;
 type Metric = (typeof metrics)[number];
-const compact = new Intl.NumberFormat(undefined, {
-	notation: 'compact',
-	maximumFractionDigits: 1,
-});
 const date = new Intl.DateTimeFormat(undefined, {
 	day: 'numeric',
 	month: 'short',
@@ -23,6 +19,15 @@ export function amount(value: number | null) {
 
 export function count(value: number | null) {
 	return value === null ? '—' : value.toLocaleString();
+}
+
+export function Tokens({value}: {value: number | null}) {
+	if (value === null) return '—';
+	return (
+		<data value={value} title={count(value)}>
+			{tokenCount(value)}
+		</data>
+	);
 }
 
 export function Segments<T extends string>({
@@ -53,7 +58,7 @@ export function Segments<T extends string>({
 }
 
 function describe(day: Day) {
-	return `${date.format(day.at)} · ${!day.turns ? 'No turns recorded' : `${count(day.turns)} turns · ${day.tokens === null ? 'No report' : `${count(day.tokens)} tokens`} · ${day.reports}/${day.turns} reported · ${day.estimate === null ? 'No estimate' : `${amount(day.estimate)} estimated (${day.priced}/${day.turns})`}`}`;
+	return `${date.format(day.at)} · ${!day.turns ? 'No turns recorded' : `${count(day.turns)} turns · ${day.tokens === null ? 'No report' : `${tokenCount(day.tokens)} tokens`} · ${day.reports}/${day.turns} reported · ${day.estimate === null ? 'No estimate' : `${amount(day.estimate)} estimated (${day.priced}/${day.turns})`}`}`;
 }
 
 export function DailyChart({days}: {days: Day[]}) {
@@ -79,7 +84,9 @@ export function DailyChart({days}: {days: Day[]}) {
 	const tick = (value: number) =>
 		metric === 'Estimate'
 			? `$${value.toFixed(unit < 0.01 ? 3 : 2)}`
-			: compact.format(value);
+			: metric === 'Tokens'
+				? tokenCount(value)
+				: count(value);
 	const segments: {start: number; end: number; path: string}[] = [];
 	const points = values.map((value, i) => {
 		const x = i + 0.5;

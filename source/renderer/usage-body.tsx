@@ -3,7 +3,7 @@ import * as React from 'react';
 import type {Transcript} from '@/renderer/transcript';
 import {threadReports} from '@/renderer/usage';
 import {LocalActivity, Provider} from '@/renderer/usage-activity';
-import {amount, count} from '@/renderer/usage-chart';
+import {amount, count, Tokens} from '@/renderer/usage-chart';
 import {localDay, type UsageAction, type UsageHistory} from '@/shared/usage';
 
 export interface ThreadUsage {
@@ -44,7 +44,7 @@ function ThreadActivity({thread}: {thread: ThreadUsage | null}) {
 									'Partial report'
 								) : (
 									<>
-										{count(latest.tokens)} <small>tokens</small>
+										<Tokens value={latest.tokens} /> <small>tokens</small>
 									</>
 								)}
 							</p>
@@ -56,26 +56,32 @@ function ThreadActivity({thread}: {thread: ThreadUsage | null}) {
 								<div>
 									<dt>Input / output</dt>
 									<dd>
-										{count(usage?.inputTokens || null)} /{' '}
-										{count(usage?.outputTokens || null)}
+										<Tokens value={usage?.inputTokens || null} /> /{' '}
+										<Tokens value={usage?.outputTokens || null} />
 									</dd>
 								</div>
 								{usage?.thoughtTokens !== undefined && (
 									<div>
 										<dt>Reasoning tokens</dt>
-										<dd>{count(usage.thoughtTokens)}</dd>
+										<dd>
+											<Tokens value={usage.thoughtTokens} />
+										</dd>
 									</div>
 								)}
 								{usage?.cachedReadTokens !== undefined && (
 									<div>
 										<dt>Cache read tokens</dt>
-										<dd>{count(usage.cachedReadTokens)}</dd>
+										<dd>
+											<Tokens value={usage.cachedReadTokens} />
+										</dd>
 									</div>
 								)}
 								{usage?.cachedWriteTokens !== undefined && (
 									<div>
 										<dt>Cache write tokens</dt>
-										<dd>{count(usage.cachedWriteTokens)}</dd>
+										<dd>
+											<Tokens value={usage.cachedWriteTokens} />
+										</dd>
 									</div>
 								)}
 								<div>
@@ -101,9 +107,14 @@ function ThreadActivity({thread}: {thread: ThreadUsage | null}) {
 						<div>
 							<dt>Context window</dt>
 							<dd>
-								{context
-									? `${count(context.used)} / ${count(context.size)} tokens`
-									: 'Not reported'}
+								{context ? (
+									<>
+										<Tokens value={context.used} /> /{' '}
+										<Tokens value={context.size} /> tokens
+									</>
+								) : (
+									'Not reported'
+								)}
 								{context &&
 									context.size > 0 &&
 									context.used <= context.size && (
@@ -159,7 +170,7 @@ function ThreadActivity({thread}: {thread: ThreadUsage | null}) {
 										{turn.hasReport ? 'No total' : 'No report'}
 									</span>
 								) : (
-									count(turn.tokens)
+									<Tokens value={turn.tokens} />
 								)}
 							</td>
 							<td>{amount(turn.estimate)}</td>

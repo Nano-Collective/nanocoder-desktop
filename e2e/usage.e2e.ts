@@ -58,6 +58,8 @@ test('CHAT-19 local activity keeps send-time selections separate from the loaded
 		await expect(page.locator('.usage-breakdown tbody tr')).toHaveCount(3);
 		await button('Thread usage').click();
 		await expect(page.getByText('Turn 5 of 6', {exact: true})).toBeVisible();
+		await expect(page.locator('.usage-figure')).toContainText('10.8K tokens');
+		await expect(page.locator('.usage-cards')).toContainText('9.42K / 1.38K');
 		await expect(page.locator('.usage-turns tbody tr').first()).toContainText(
 			'OpenRouter',
 		);
@@ -75,7 +77,15 @@ test('CHAT-19 local activity keeps send-time selections separate from the loaded
 		await button('usage and stats').click();
 		await expect(summary).toContainText('179 of 199 turns reported');
 		await expect(summary).toContainText('116 priced turns');
-		await expect(summary).toContainText((1154355).toLocaleString());
+		await expect(summary).toContainText('1.15M');
+		await expect(summary.locator('data[value="1154355"]')).toHaveAttribute(
+			'title',
+			(1154355).toLocaleString(),
+		);
+		await expect(summary).toContainText('Peak: 101.15K tokens');
+		await expect(
+			page.locator('.usage-breakdown tbody tr').first(),
+		).toContainText('549.87K');
 		await expect(summary).toContainText('$2.78');
 		await expect(page.locator('.usage-breakdown tbody tr')).toHaveCount(5);
 		await snapshot('activity');

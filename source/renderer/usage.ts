@@ -11,6 +11,18 @@ export const dimensions = ['Provider', 'Model', 'Thread'] as const;
 export type Dimension = (typeof dimensions)[number];
 export type RangeDays = 7 | 30;
 
+export function tokenCount(value: number | null) {
+	if (value === null) return '—';
+	if (value < 1_000) return String(value);
+	const [unit, suffix] =
+		value >= 1_000_000_000
+			? [1_000_000_000, 'B']
+			: value >= 1_000_000
+				? [1_000_000, 'M']
+				: [1_000, 'K'];
+	return `${Math.floor(value / (unit / 100)) / 100}${suffix}`;
+}
+
 function totals(rows: UsageRow[]) {
 	let reports = 0,
 		priced = 0,

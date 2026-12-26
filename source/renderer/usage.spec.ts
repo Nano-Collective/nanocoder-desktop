@@ -1,7 +1,25 @@
 import test from 'ava';
 import {applyEvent, emptyTranscript} from '@/renderer/transcript';
-import {activity, breakdown, threadReports} from '@/renderer/usage';
+import {activity, breakdown, threadReports, tokenCount} from '@/renderer/usage';
 import {localDay, type UsageRow} from '@/shared/usage';
+
+test('CHAT-19 token counts switch units only at thousands, millions and billions', t => {
+	for (const [tokens, expected] of [
+		[null, '—'],
+		[0, '0'],
+		[999, '999'],
+		[1_000, '1K'],
+		[10_800, '10.8K'],
+		[549_874, '549.87K'],
+		[999_999, '999.99K'],
+		[1_000_000, '1M'],
+		[1_154_355, '1.15M'],
+		[999_999_999, '999.99M'],
+		[1_000_000_000, '1B'],
+		[2_500_000_000, '2.5B'],
+	] as const)
+		t.is(tokenCount(tokens), expected);
+});
 
 test('CHAT-19 a split-only report remains readable without inventing a total', t => {
 	const transcript = applyEvent(

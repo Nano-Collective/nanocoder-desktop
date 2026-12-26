@@ -28,6 +28,7 @@ import {
 } from '@/renderer/transcript-highlights';
 import {compactingContext, TurnActivity} from '@/renderer/turn-activity';
 import {type ActivityRow, groupTurnWork} from '@/renderer/turn-work';
+import {tokenCount} from '@/renderer/usage';
 
 import {displayName} from '@/shared/files';
 import type {
@@ -48,10 +49,10 @@ function ReportedMetadata({metadata}: {metadata?: StreamMetadata}) {
 	const usage = metadata.usage;
 	const tokens = usage?.totalTokens;
 	const tokenLabel = tokens
-		? `+${tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : tokens} tok`
+		? `+${tokenCount(tokens)} tok`
 		: [
-				usage?.inputTokens ? `${usage.inputTokens} in` : '',
-				usage?.outputTokens ? `${usage.outputTokens} out` : '',
+				usage?.inputTokens ? `${tokenCount(usage.inputTokens)} in` : '',
+				usage?.outputTokens ? `${tokenCount(usage.outputTokens)} out` : '',
 			]
 				.filter(Boolean)
 				.join(' · ');
@@ -1021,7 +1022,8 @@ export function ConversationStream({
 							)}
 							{context && (
 								<p className="stream-context">
-									reported context: {context.used} / {context.size} tokens
+									reported context: {tokenCount(context.used)} /{' '}
+									{tokenCount(context.size)} tokens
 									{context.cost && (
 										<>
 											{' '}
