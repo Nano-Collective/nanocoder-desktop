@@ -3,7 +3,7 @@ import path from 'node:path';
 import {expect, type Page, test} from '@playwright/test';
 import type {DesktopApi} from '@/shared/desktop-api';
 import {choose, expectValue} from './qa/dropdown';
-import {launchCapture} from './qa/ui-capture/harness';
+import {type Capture, launchCapture} from './qa/ui-capture/harness';
 import {openWorkbenchTab} from './qa/workbench';
 
 async function onlyPrompt(page: Page, text: string) {
@@ -45,6 +45,15 @@ function chat(page: Page) {
 	};
 }
 
+async function openProject(capture: Capture, folder: string) {
+	writeFileSync(path.join(folder, '.fake-mcp-http'), '');
+	await capture.openProject(folder);
+	await expect(
+		capture.page.locator('button.project-switch'),
+	).toHaveAccessibleDescription(folder);
+	await expect(chat(capture.page).message).toBeEnabled();
+}
+
 test('DEC-58: the tool opens an editable proposal, separate from unsent text, attachments and Settings drafts', async () => {
 	const capture = await launchCapture();
 	const {page} = capture;
@@ -62,10 +71,8 @@ test('DEC-58: the tool opens an editable proposal, separate from unsent text, at
 		await expect(message).toBeEnabled();
 		await expect(schedule).toHaveCount(0);
 		const folder = capture.project('lighthouse', 'propose-schedule');
-		writeFileSync(path.join(folder, '.fake-mcp-http'), '');
 		writeFileSync(path.join(folder, 'notes.txt'), 'Attachment contents');
-		await capture.openProject(folder);
-		await expect(message).toBeEnabled();
+		await openProject(capture, folder);
 		await expect(schedule).toHaveCount(0);
 		await manage();
 		await button('Release notes').click();
@@ -145,9 +152,7 @@ test('DEC-58: an approved plan waits for the running chat without queuing its dr
 	const {button, message, plan, dialog, sessions, permission, manage} =
 		chat(page);
 	try {
-		const folder = capture.project('harbour', 'propose-schedule');
-		writeFileSync(path.join(folder, '.fake-mcp-http'), '');
-		await capture.openProject(folder);
+		await openProject(capture, capture.project('harbour', 'propose-schedule'));
 		await message.fill('Work on the current change.');
 		await message.press('Enter');
 		await button('Show saved draft').click();
@@ -194,9 +199,7 @@ test('DEC-58: a conversational request, permission title or Thread details canno
 		chat(page);
 	const card = page.getByRole('region', {name: 'permission request'});
 	try {
-		const folder = capture.project('port', 'propose-schedule');
-		writeFileSync(path.join(folder, '.fake-mcp-http'), '');
-		await capture.openProject(folder);
+		await openProject(capture, capture.project('port', 'propose-schedule'));
 		await expect(schedule).toHaveCount(0);
 		await message.fill('Can you schedule this?');
 		await message.press('Enter');
