@@ -48,7 +48,7 @@ Local activity is off by default. With consent, it groups new Desktop turns from
 
 ### Local plans and activity (DEC-58)
 
-The main composer and Thread details can start a plan in a trusted project, even during a turn. The editor copies unsent text, not attachments or conversation history, and restores an unfinished plan for the same folder first. It never submits, queues or clears the original draft. Settings > Scheduled tasks shows plans for the current project folder.
+In a trusted project chat, Nanocoder can call `desktop_propose_schedule` on the session's HTTP MCP server (DEC-47). The tool proposes instructions and optional timing, not a project or approval. Main binds it to the active turn and folder. The editable question is separate from the chat draft, attachments and any unfinished plan in Settings > Scheduled tasks. An ordinary tool permission cannot approve a plan. A declined or withdrawn request leaves no task.
 
 A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Thread details > Automations shows the plan linked to its latest run, not every plan in the project. Run now brings the next run forward, not into the current chat. Run now and Resume both require review and approval.
 

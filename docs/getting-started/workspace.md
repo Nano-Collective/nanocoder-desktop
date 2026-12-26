@@ -40,9 +40,9 @@ Use **Thread details** to search loaded messages or branch from an earlier promp
 
 ## Run a plan or compare two approaches
 
-In a trusted project folder, select **Schedule** beside the message box or **Thread details > Schedule task**, even during a turn. The editor copies unsent text without sending or changing your draft. Attachments and chat history stay in the original chat. An unfinished plan for the folder opens instead of being overwritten. **Settings > Scheduled tasks** shows the same plans.
+In a trusted project chat, try asking “Can you schedule this review every week?” If Nanocoder calls `desktop_propose_schedule`, you can edit its suggestion. In normal mode, allowing the tool only opens the proposal. Choose **Review plan** and approve the final details to save it, or decline to leave nothing scheduled. The bundled Nanocoder waits about one minute for a decision. If you need longer, you can create a plan in **Settings > Scheduled tasks** instead.
 
-Write instructions or start with an editable example. Give the plan an optional name, choose when to start and how often to repeat, then review the folder, instructions and timing before approving. A busy project waits. Each run starts a new chat in normal mode. It can use provider credits and change files. You still answer tool requests. Repeat intervals start when a run finishes and stop on failure.
+Give the plan an optional name, edit the instructions and choose when to start and how often to repeat. Each run waits for the project to be free and starts a new chat in normal mode with just the approved instructions. It can use provider credits and change files. You still answer tool requests. Repeat intervals start when a run finishes and stop on failure.
 
 In the latest run's chat, **Thread details > Automations** shows the plan. **Manage** opens its settings. **Run now** brings the next run forward after you approve it. Pausing or editing stops future runs until you approve the plan again.
 

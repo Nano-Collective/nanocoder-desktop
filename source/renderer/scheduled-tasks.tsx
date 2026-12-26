@@ -10,7 +10,7 @@ import {
 	Repeat2,
 	ShieldCheck,
 } from 'lucide-react';
-import {useEffect, useLayoutEffect, useReducer, useRef, useState} from 'react';
+import * as React from 'react';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
 import {
@@ -22,15 +22,16 @@ import {
 } from '@/renderer/local-tasks';
 import {Button} from '@/renderer/ui';
 import type {useLocalTasks} from '@/renderer/use-local-tasks';
-import type {ProjectInfo} from '@/shared/ipc';
+import type {PermissionRequestInfo, ProjectInfo} from '@/shared/ipc';
 
+const {useEffect, useLayoutEffect, useReducer, useRef, useState} = React;
 type TaskState = ReturnType<typeof useLocalTasks>;
-interface Scope {
+export interface ScheduleScope {
 	project: ProjectInfo;
 	state: TaskState;
 }
 
-export interface ScheduledTasksProps extends Scope {
+export interface ScheduledTasksProps extends ScheduleScope {
 	threadId?: string;
 	onThread(id: string): void;
 }
@@ -189,17 +190,19 @@ function PlanEditor({
 	state,
 	project,
 	draft,
-	chat,
-}: Scope & {
+	proposal,
+}: ScheduleScope & {
 	draft: PlanDraft;
-	chat?: {restored: boolean; onFinish(approved: boolean): void};
+	proposal?: {
+		setDraft(draft: PlanDraft): void;
+		decide(task?: LocalTask): void;
+	};
 }) {
 	const {editing, name, text, start, scheduled, interval} = draft;
-	const update = (fields: Partial<PlanDraft>) =>
-		state.setDraft(project.id, {...draft, ...fields});
-	const finish = (approved: boolean) => {
-		state.setDraft(project.id);
-		chat?.onFinish(approved);
+	const update = (fields: Partial<PlanDraft>) => {
+		const next = {...draft, ...fields};
+		if (proposal) proposal.setDraft(next);
+		else state.setDraft(project.id, next);
 	};
 	const input = useRef<HTMLTextAreaElement>(null);
 	const [review, setReview] = useState(false);
@@ -212,10 +215,14 @@ function PlanEditor({
 	const note = notes[project.id];
 	const memory = note?.root === project.canonicalRoot ? note.text : '';
 	const due = scheduled ? new Date(start).getTime() : Date.now();
+	const later = useFutureTime(scheduled && proposal ? due || 0 : 0);
+	const invalidTime =
+		scheduled && proposal && (!later || localTime(due) !== start);
 	const full = !editing && tasks.length >= 30;
 	const valid =
 		available(project) &&
 		!full &&
+		!invalidTime &&
 		text.trim() &&
 		text.length <= planLimit &&
 		Number.isFinite(due);
@@ -227,7 +234,7 @@ function PlanEditor({
 		interval,
 	};
 	const approve = () => {
-		if (!valid) return;
+		if (!valid || (proposal && scheduled && due <= Date.now())) return;
 		const task: LocalTask = {
 			...plan,
 			id: editing?.id ?? crypto.randomUUID(),
@@ -235,10 +242,11 @@ function PlanEditor({
 			projectId: project.id,
 			status: 'approved',
 		};
+		if (proposal) return proposal.decide(task);
 		setTasks(list =>
 			editing ? reviseTask(list, editing, task) : [task, ...list],
 		);
-		finish(true);
+		state.setDraft(project.id);
 	};
 	if (review) {
 		return (
@@ -253,15 +261,7 @@ function PlanEditor({
 	}
 	return (
 		<section className="plan-editor">
-			{chat ? (
-				<p>
-					{chat.restored
-						? 'Saved plan draft restored. Your chat draft is unchanged.'
-						: 'Only instructions are sent. Attachments and history stay in this chat.'}
-				</p>
-			) : (
-				<h4>{editing ? 'Edit plan' : 'New plan'}</h4>
-			)}
+			{!proposal && <h4>{editing ? 'Edit plan' : 'New plan'}</h4>}
 			<label className="plan-field">
 				Plan name
 				<input
@@ -284,12 +284,6 @@ function PlanEditor({
 					onChange={e => update({text: e.target.value})}
 				/>
 			</label>
-			{text.length > planLimit && (
-				<p role="alert">
-					Shorten this plan to 8,000 characters. Your original chat draft is
-					unchanged.
-				</p>
-			)}
 			{!editing && !text && (
 				<div className="task-actions plan-examples">
 					{examples.map(({name: title, icon: ExampleIcon, text: prompt}) => (
@@ -351,6 +345,9 @@ function PlanEditor({
 					/>
 				</label>
 			)}
+			{invalidTime && start && (
+				<p role="alert">Choose a valid future time or start after approval.</p>
+			)}
 			<p className="plan-destination">
 				<Icon name="thread" size={15} />
 				New chat in normal mode · Waits until the project is free
@@ -363,9 +360,13 @@ function PlanEditor({
 				<p>Repeats start after each run finishes and stop on failure.</p>
 			) : null}
 			<div className="task-actions">
-				{(chat || state.drafts[project.id] === draft) && (
-					<Button onClick={() => finish(false)}>
-						{editing ? 'Cancel edit' : 'Cancel'}
+				{(proposal || state.drafts[project.id] === draft) && (
+					<Button
+						onClick={() =>
+							proposal ? proposal.decide() : state.setDraft(project.id)
+						}
+					>
+						{proposal ? 'Decline' : editing ? 'Cancel edit' : 'Cancel'}
 					</Button>
 				)}
 				<Button
@@ -380,13 +381,57 @@ function PlanEditor({
 	);
 }
 
+export function ScheduleQuestion({
+	scope,
+	proposal,
+	decide,
+}: {
+	scope?: ScheduleScope;
+	proposal: NonNullable<PermissionRequestInfo['schedule']>;
+	decide(task?: LocalTask): void;
+}) {
+	const [draft, setDraft] = useState<PlanDraft>(() => ({
+		root: proposal.root,
+		name: proposal.name ?? '',
+		text: proposal.instructions,
+		start: proposal.start ?? '',
+		scheduled: !!proposal.start,
+		interval: {once: 0, hourly: 3600000, daily: 86400000, weekly: 604800000}[
+			proposal.repeat ?? 'once'
+		],
+	}));
+	if (
+		!scope ||
+		scope.project.id !== proposal.projectId ||
+		scope.project.canonicalRoot !== proposal.root ||
+		!available(scope.project)
+	) {
+		return (
+			<>
+				<p role="alert">The original trusted folder is unavailable.</p>
+				<Button onClick={() => decide()}>Decline</Button>
+			</>
+		);
+	}
+	return (
+		<div className="scheduled-tasks">
+			<div className="plan-heading">
+				<Folder size={16} aria-hidden="true" />
+				<strong title={proposal.root}>{scope.project.displayName}</strong>
+				<p>Reloading or quitting clears this plan.</p>
+			</div>
+			<PlanEditor {...scope} draft={draft} proposal={{setDraft, decide}} />
+		</div>
+	);
+}
+
 function PlanRow({
 	project,
 	state,
 	task,
 	onThread,
 	onEdit,
-}: Scope & {
+}: ScheduleScope & {
 	task: LocalTask;
 	onThread?(id: string): void;
 	onEdit?(task: LocalTask): void;
@@ -514,8 +559,7 @@ export function ScheduledTasks({
 	state,
 	threadId,
 	onThread,
-	fromChat,
-}: ScheduledTasksProps & {fromChat?: {text: string; onCancel(): void}}) {
+}: ScheduledTasksProps) {
 	const plans = projectTasks(state.tasks, project);
 	const saved = state.drafts[project.id];
 	const draft =
@@ -525,13 +569,7 @@ export function ScheduledTasks({
 			: undefined;
 	const edit = (task?: LocalTask) =>
 		state.setDraft(project.id, planDraft(project.canonicalRoot, task));
-	const [opening, setOpening] = useState(() =>
-		fromChat
-			? {restored: !!draft, text: draft ? '' : fromChat.text}
-			: undefined,
-	);
-	const showEditor = Boolean(opening || draft || !plans.length);
-	const priorityThread = fromChat ? undefined : threadId;
+	const showEditor = Boolean(draft || !plans.length);
 	return (
 		<div className="scheduled-tasks">
 			<div className="plan-heading">
@@ -551,28 +589,14 @@ export function ScheduledTasks({
 				<PlanEditor
 					state={state}
 					project={project}
-					draft={
-						draft ?? {
-							...planDraft(project.canonicalRoot),
-							text: opening?.text ?? '',
-						}
-					}
-					chat={
-						opening && {
-							restored: opening.restored,
-							onFinish: approved => {
-								setOpening(undefined);
-								if (!approved) fromChat?.onCancel();
-							},
-						}
-					}
+					draft={draft ?? planDraft(project.canonicalRoot)}
 				/>
 			) : (
 				plans
 					.sort((a, b) =>
-						priorityThread
-							? Number(linkedThreadId(b) === priorityThread) -
-								Number(linkedThreadId(a) === priorityThread)
+						threadId
+							? Number(linkedThreadId(b) === threadId) -
+								Number(linkedThreadId(a) === threadId)
 							: 0,
 					)
 					.map(task => (
@@ -595,7 +619,7 @@ export function ThreadAutomations({
 	threadId,
 	state,
 	onManage,
-}: Scope & {threadId: string; onManage(): void}) {
+}: ScheduleScope & {threadId: string; onManage(): void}) {
 	const linked = projectTasks(state.tasks, project, threadId);
 	if (!linked.length) return null;
 	return (

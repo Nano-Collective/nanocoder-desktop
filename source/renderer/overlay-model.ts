@@ -49,7 +49,6 @@ export const workspaceDialogLabels = {
 	usage: 'usage and stats',
 	runtime: 'settings',
 	profile: 'settings',
-	'schedule task': 'Schedule task',
 	'scheduled tasks': 'settings',
 	capabilities: 'capabilities, with reasons',
 	diagnostics: 'review captured diagnostics',

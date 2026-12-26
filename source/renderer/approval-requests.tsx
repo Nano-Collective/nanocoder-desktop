@@ -1,5 +1,7 @@
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
+import type {LocalTask} from '@/renderer/local-tasks';
+import {ScheduleQuestion, type ScheduleScope} from '@/renderer/scheduled-tasks';
 import {Button, Card} from '@/renderer/ui';
 import type {
 	IpcResult,
@@ -49,7 +51,8 @@ export function openQuestionId(
 	collapsed: ReadonlySet<string>,
 ): string | undefined {
 	const first = requests[0];
-	return first?.question === true && !collapsed.has(first.id)
+	return first?.schedule ||
+		(first?.question === true && !collapsed.has(first.id))
 		? first.id
 		: undefined;
 }
@@ -326,7 +329,9 @@ function PermissionCard({
 
 function focusables(dialog: HTMLDialogElement) {
 	return [
-		...dialog.querySelectorAll<HTMLElement>('button:not(:disabled)'),
+		...dialog.querySelectorAll<HTMLElement>(
+			':is(button, input, textarea):not(:disabled)',
+		),
 	].filter(canFocus);
 }
 
@@ -336,12 +341,22 @@ function QuestionDialog({
 	error,
 	choose,
 	dismiss,
+	scheduleScope,
+	onCancel,
+	stopping,
 }: {
 	request: PermissionRequestInfo;
 	answering: boolean;
 	error: string | undefined;
-	choose(request: PermissionRequestInfo, optionId: string): void;
+	choose(
+		request: PermissionRequestInfo,
+		optionId: string,
+		task?: LocalTask,
+	): void;
 	dismiss(): void;
+	scheduleScope?: ScheduleScope;
+	onCancel?(): void;
+	stopping?: boolean;
 }) {
 	const id = React.useId();
 	const dialog = React.useRef<HTMLDialogElement>(null);
@@ -349,7 +364,8 @@ function QuestionDialog({
 	React.useLayoutEffect(() => {
 		const node = dialog.current;
 		if (node && !node.open) node.showModal();
-		close.current?.focus();
+		const input = node?.querySelector<HTMLElement>('[data-autofocus]');
+		(input ?? close.current)?.focus();
 	}, []);
 	React.useLayoutEffect(() => {
 		const node = dialog.current;
@@ -359,15 +375,23 @@ function QuestionDialog({
 	return (
 		<dialog
 			ref={dialog}
-			className="question-dialog"
+			className={
+				request.schedule
+					? 'question-dialog schedule-question'
+					: 'question-dialog'
+			}
 			role="alertdialog"
 			aria-modal="true"
 			aria-labelledby={`${id}-title`}
-			aria-describedby={[
-				`${id}-meta`,
-				`${id}-question`,
-				...(request.source?.kind === 'subagent' ? [`${id}-source`] : []),
-			].join(' ')}
+			aria-describedby={
+				request.schedule
+					? `${id}-meta`
+					: [
+							`${id}-meta`,
+							`${id}-question`,
+							...(request.source?.kind === 'subagent' ? [`${id}-source`] : []),
+						].join(' ')
+			}
 			onCancel={event => {
 				event.preventDefault();
 				dismiss();
@@ -375,6 +399,7 @@ function QuestionDialog({
 			// Escape can close a modal dialog without a cancelable cancel event.
 			onClose={dismiss}
 			onKeyDown={event => {
+				if (event.defaultPrevented) return;
 				if (event.key === 'Escape') {
 					event.preventDefault();
 					dismiss();
@@ -395,7 +420,7 @@ function QuestionDialog({
 					}
 					return;
 				}
-				if (answering) return;
+				if (answering || request.schedule) return;
 				const option = shortcutOption(event, request.options);
 				if (!option) return;
 				event.preventDefault();
@@ -404,43 +429,69 @@ function QuestionDialog({
 		>
 			<div data-stream-announcement-host="modal" />
 			<div className="question-dialog-head">
-				<h2 id={`${id}-title`}>{QUESTION_TITLE}</h2>
+				<h2 id={`${id}-title`}>
+					{request.schedule ? request.title : QUESTION_TITLE}
+				</h2>
 				<Button
 					ref={close}
 					className="question-dialog-close"
-					aria-label="close choice"
+					aria-label={request.schedule ? 'Decline proposal' : 'close choice'}
 					onClick={dismiss}
 				>
 					<Icon name="close" size={16} />
 				</Button>
 			</div>
 			<div className="question-dialog-body">
-				<p id={`${id}-question`} className="question-dialog-prompt">
-					{request.title}
-				</p>
-				<SourceLine request={request} id={id} className="approval-effect" />
-				<div className="question-choices">
-					{request.options.map((option, index) => {
-						const shortcut = index < 9 ? String(index + 1) : undefined;
-						return (
-							<button
-								key={option.id}
-								type="button"
-								className="question-choice"
-								aria-keyshortcuts={shortcut}
-								disabled={answering}
-								onClick={() => choose(request, option.id)}
-							>
-								{option.name}
-								<span aria-hidden="true">{index + 1}</span>
-							</button>
-						);
-					})}
-				</div>
-				<p id={`${id}-meta`} className="question-dialog-meta">
-					<span>ask_user</span>
-					{request.options.length ? QUESTION_META : NO_OPTIONS}
-				</p>
+				{request.schedule ? (
+					<>
+						<fieldset disabled={answering || stopping}>
+							<ScheduleQuestion
+								scope={scheduleScope}
+								proposal={request.schedule}
+								decide={task =>
+									choose(request, task ? 'schedule' : 'decline', task)
+								}
+							/>
+						</fieldset>
+						<div id={`${id}-meta`} className="question-dialog-meta">
+							<span>This request may expire after one minute.</span>
+							{onCancel && (
+								<Button disabled={answering || stopping} onClick={onCancel}>
+									{stopping ? 'Cancelling…' : 'Cancel turn'}
+								</Button>
+							)}
+						</div>
+					</>
+				) : (
+					<>
+						<p id={`${id}-question`} className="question-dialog-prompt">
+							{request.title}
+						</p>
+						<SourceLine request={request} id={id} className="approval-effect" />
+						<div className="question-choices">
+							{request.options.map((option, index) => {
+								const shortcut = index < 9 ? String(index + 1) : undefined;
+								return (
+									<button
+										key={option.id}
+										type="button"
+										className="question-choice"
+										aria-keyshortcuts={shortcut}
+										disabled={answering}
+										onClick={() => choose(request, option.id)}
+									>
+										{option.name}
+										<span aria-hidden="true">{index + 1}</span>
+									</button>
+								);
+							})}
+						</div>
+						<p id={`${id}-meta`} className="question-dialog-meta">
+							<span>ask_user</span>
+							{request.options.length ? QUESTION_META : NO_OPTIONS}
+						</p>
+					</>
+				)}
 				{error && <p role="alert">{error}</p>}
 			</div>
 		</dialog>
@@ -449,6 +500,7 @@ function QuestionDialog({
 
 export function ApprovalRequests({
 	requests,
+	scheduleScope,
 	mode,
 	busy,
 	fallbackFocus,
@@ -459,6 +511,7 @@ export function ApprovalRequests({
 	onAnswer,
 }: {
 	requests: readonly PermissionRequestInfo[];
+	scheduleScope?: ScheduleScope;
 	mode: NanocoderMode;
 	busy: boolean;
 	fallbackFocus?: React.RefObject<HTMLElement | null>;
@@ -499,7 +552,11 @@ export function ApprovalRequests({
 		id: string;
 		message: string;
 	} | null>(null);
-	const choose = async (request: PermissionRequestInfo, optionId: string) => {
+	const choose = async (
+		request: PermissionRequestInfo,
+		optionId: string,
+		task?: LocalTask,
+	) => {
 		if (pending.current) return;
 		pending.current = true;
 		setAnswering(true);
@@ -507,6 +564,8 @@ export function ApprovalRequests({
 		try {
 			const result = await onAnswer(request.id, optionId);
 			if (!result.ok) setError({id: request.id, message: result.error.message});
+			else if (task && scheduleScope)
+				scheduleScope.state.setTasks(list => [task, ...list]);
 		} catch {
 			setError({
 				id: request.id,
@@ -535,10 +594,17 @@ export function ApprovalRequests({
 				<QuestionDialog
 					key={active.id}
 					request={active}
+					scheduleScope={scheduleScope}
+					stopping={stopping}
+					onCancel={onCancel}
 					answering={answering}
 					error={error?.id === active.id ? error.message : undefined}
 					choose={choose}
-					dismiss={() => collapse(active.id)}
+					dismiss={() =>
+						active.schedule
+							? void choose(active, 'decline')
+							: collapse(active.id)
+					}
 				/>
 			) : (
 				<PermissionCard

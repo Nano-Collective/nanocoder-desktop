@@ -543,6 +543,49 @@ const SITE_QUESTION = {
 	],
 };
 
+test('DEC-58 only a live Desktop schedule question carries the trusted folder and accepts one decision', async t => {
+	const supervisor = make();
+	t.teardown(() => supervisor.close());
+	const chosen = project();
+	await supervisor.ensureProcess(chosen);
+	const {id} = await supervisor.getConnection(chosen.id).newSession('normal');
+	const proposal = {
+		title: 'Schedule this task?',
+		schedule: {instructions: 'Summarise recent commits.'},
+		options: [{id: 'schedule', name: 'Schedule', kind: 'allow_once' as const}],
+	};
+	const nextRequest = () =>
+		nextEvent(
+			supervisor,
+			event => event.type === 'turn' && event.events[0].type === 'permission',
+		).then(event => {
+			if (event.type !== 'turn' || event.events[0].type !== 'permission')
+				throw new Error('Expected permission');
+			return event.events[0].request;
+		});
+	t.is(await supervisor.askDesktop(chosen.id, id, proposal), null);
+	const ordinary = nextRequest();
+	const turn = supervisor.prompt(chosen.id, id, 'run');
+	t.is((await ordinary).schedule, undefined);
+	t.is(await supervisor.askDesktop(chosen.id, 'other', proposal), null);
+	const proposed = nextRequest();
+	const answer = supervisor.askDesktop(chosen.id, id, proposal);
+	const request = await proposed;
+	t.deepEqual(request.schedule, {
+		...proposal.schedule,
+		projectId: chosen.id,
+		root: chosen.canonicalRoot,
+	});
+	t.false(supervisor.answerPermission(chosen.id, id, request.id, 'always'));
+	t.true(supervisor.answerPermission(chosen.id, id, request.id, 'schedule'));
+	t.false(supervisor.answerPermission(chosen.id, id, request.id, 'schedule'));
+	t.is(await answer, 'schedule');
+	const pending = supervisor.askDesktop(chosen.id, id, proposal);
+	await supervisor.cancel(chosen.id, id);
+	t.is(await pending, null);
+	await turn;
+});
+
 test('BRW-13 a desktop question appears in the active turn of its own chat and returns only the offered answer', async t => {
 	const supervisor = make();
 	t.teardown(() => supervisor.close());

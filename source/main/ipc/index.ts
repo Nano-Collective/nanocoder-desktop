@@ -59,6 +59,7 @@ import {NanocoderFailure} from '@/main/nanocoder/acp-client';
 import {DiagnosticsExporter} from '@/main/nanocoder/diagnostics';
 import {bundledRuntimePaths, resolveNanocoder} from '@/main/nanocoder/runtime';
 import {createLookup} from '@/main/nanocoder/runtime-lookup';
+import {scheduleTool} from '@/main/nanocoder/schedule-tool';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import type {TrustRefusal} from '@/main/nanocoder/trust';
 import {nativeAvatarCodec, pickAvatarImage} from '@/main/profile/native-avatar';
@@ -494,6 +495,12 @@ export function registerIpcHandlers(
 			tools: [
 				browserStatusTool(projectId => pages.pageFor(projectId)),
 				...browserBrokerTools(pages),
+				scheduleTool(async (projectId, ...args) => {
+					const project = folderProject(store.projects.get(projectId));
+					if (!project?.trusted || project.availability !== 'available')
+						return null;
+					return supervisor?.askDesktop(projectId, ...args) ?? null;
+				}),
 			],
 		});
 		// Until it listens, sessions get no server and the gate says why (BRW-17).
