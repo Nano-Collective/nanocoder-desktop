@@ -147,14 +147,17 @@ test('thread lists flag held work without exposing queue or stash contents (CHAT
 	const {scope, service, composer} = await setup(t);
 	const list = () =>
 		service.listThreads({projectId: scope.projectId, archiveState: 'active'});
-	t.falsy((await list())[0]?.hasUnsentWork);
+	const [initial] = await list();
+	t.falsy(initial?.hasUnsentWork);
+	const withHeldWork = [{...initial, hasUnsentWork: true}];
+
 	composer.queueFollowUp({...scope, text: 'private follow-up'});
-	t.true((await list())[0]?.hasUnsentWork);
+	t.deepEqual(await list(), withHeldWork);
 	composer.clearFollowUp(scope);
+	t.deepEqual(await list(), [initial]);
+
 	composer.stashDraft({...scope, text: 'private stash'});
-	const rows = await list();
-	t.true(rows[0]?.hasUnsentWork);
-	t.false(JSON.stringify(rows).includes('private'));
+	t.deepEqual(await list(), withHeldWork);
 });
 
 test('a queued follow-up rejected before dispatch remains held and leaves no user echo (#70)', async t => {
