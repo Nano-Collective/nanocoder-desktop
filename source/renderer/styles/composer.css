@@ -1,3 +1,5 @@
+@import "./composer-pickers.css";
+
 .composer-hint-row {
 	margin-bottom: 6px;
 	padding: 0 14px;
@@ -148,12 +150,143 @@
 }
 
 .composer {
+	anchor-scope: --draft;
+	anchor-name: --draft;
 	position: relative;
 	box-sizing: border-box;
 	width: 100%;
 	min-width: 0;
 	overflow: hidden;
 	gap: 0;
+}
+
+.composer-drop {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	z-index: 2;
+	border: 2px dashed var(--colors-primary);
+	border-radius: inherit;
+	background: var(--colors-surface-panel);
+	color: var(--colors-primary);
+}
+
+.composer-files:popover-open {
+	position: fixed;
+	position-anchor: --draft;
+	position-area: top;
+	position-try-fallbacks: flip-block;
+	position-try-order: most-height;
+	inset: auto;
+	margin: 8px 0;
+	width: min(590px, anchor-size(width));
+	max-height: min(320px, 100% - 16px);
+	box-sizing: border-box;
+	padding: 6px;
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--colors-stroke);
+	border-radius: 14px;
+	color: var(--colors-on-surface-muted);
+	background: var(--colors-surface-panel);
+	box-shadow: 0 8px 24px rgb(0 0 0 / 15%);
+	font-size: 13px;
+}
+
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+	.composer-files:popover-open,
+	.composer .composer-pill .dropdown-list.composer-picker {
+		background: var(--composer-fill);
+		box-shadow: var(--glass-rim), var(--menu-depth);
+		backdrop-filter: blur(28px) saturate(135%);
+	}
+}
+
+.composer-files > :not([role="listbox"]) {
+	padding: 7px 10px;
+}
+
+.composer-files [role="status"] button {
+	margin-inline-start: 8px;
+	border: none;
+	background: transparent;
+	color: var(--colors-primary);
+	font: inherit;
+	cursor: pointer;
+}
+
+.composer-files footer {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin-top: 5px;
+	border-top: 1px solid var(--colors-stroke-soft);
+}
+
+.composer-files [role="option"] > svg {
+	flex: none;
+	color: var(--colors-primary);
+}
+
+.composer-files [role="listbox"] {
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+
+.composer-files [role="option"],
+.composer-image-names button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 9px 10px;
+	width: 100%;
+	border-radius: 7px;
+	border: none;
+	background: transparent;
+	color: var(--colors-on-surface);
+	font: inherit;
+	font-size: 14px;
+	cursor: pointer;
+}
+
+.composer-files [aria-selected="true"],
+.composer-image-names button:hover {
+	background: var(--colors-primary-soft);
+	color: var(--colors-primary);
+}
+
+.composer-files [role="option"] > svg:last-child {
+	margin-inline-start: auto;
+}
+
+.composer-files [role="option"] > span,
+.composer-files small,
+.composer-image-names span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.composer-files small {
+	color: var(--colors-on-surface-muted);
+	font-size: 13px;
+}
+
+.composer-image-names {
+	display: flex;
+	gap: 6px;
+	margin: 4px;
+}
+
+.composer-image-names button {
+	width: auto;
+	min-width: 0;
+	gap: 5px;
+	padding: 3px 6px;
+	background: var(--colors-stroke-soft);
+	font-size: 12px;
 }
 
 .composer .composer-inactive-control:disabled {
@@ -620,6 +753,9 @@
 	color: var(--colors-on-surface-muted);
 }
 
+.composer-attachments:has(img) {
+	align-items: center;
+}
 .composer-chip:has(img) {
 	position: relative;
 	padding: 0;

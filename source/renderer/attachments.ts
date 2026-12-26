@@ -1,4 +1,6 @@
 import {isPicture} from '@/renderer/attachment-previews';
+import {imageName} from '@/renderer/image-canvas';
+import {displayName} from '@/shared/files';
 import {
 	MAX_PROMPT_IMAGES,
 	type PromptAttachment,
@@ -42,8 +44,9 @@ export const attachmentKey = (projectId: string, threadId: string): string =>
 	`${projectId}\u0000${threadId}`;
 
 export function labelFor(item: PendingAttachment): string {
-	if (item.kind === 'image') return item.note ?? 'Image';
-	if (item.kind === 'file') return item.path;
+	if (item.kind === 'image')
+		return displayName(imageName(item) || item.note || 'Image');
+	if (item.kind === 'file') return displayName(item.path);
 	if (item.kind === 'browser-page') {
 		try {
 			const url = new URL(item.url);

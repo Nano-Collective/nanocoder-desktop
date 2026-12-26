@@ -563,7 +563,7 @@ export function App() {
 	useEffect(() => {
 		if (picture && picture.key !== attachKey) setPicture(null);
 	}, [attachKey, picture]);
-	const reviewPicture = (source: File | string) => {
+	const reviewPicture = (source: string) => {
 		if (!attachKey || attachReason) return;
 		if (
 			attached.filter(item => item.kind === 'image').length >= MAX_PROMPT_IMAGES
@@ -2971,9 +2971,12 @@ export function App() {
 										? source => setPicture({key: attachKey, source})
 										: undefined
 								}
-								onPicture={
-									!attachReason && !sending ? reviewPicture : undefined
+								onAttachFile={
+									folderProjectId && projectTrusted && !attachReason && !sending
+										? path => attach({kind: 'file', path})
+										: undefined
 								}
+								onPicture={!attachReason && !sending ? attach : undefined}
 								emptyThread={centredComposer}
 								scope={
 									centredComposer && currentProject

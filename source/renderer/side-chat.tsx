@@ -23,7 +23,6 @@ import {useProjectControls} from '@/renderer/use-project-controls';
 import {useStartModels} from '@/renderer/use-start-models';
 import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
 import type {DefaultMode, NanocoderMode} from '@/shared/ipc';
-import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 export interface ChatSettings {
 	scheduleScope?: ScheduleScope;
 	projectName: string;
@@ -355,18 +354,12 @@ export function SideChat({
 							: undefined
 				}
 				onEditImage={sending ? undefined : setPicture}
-				onPicture={file => {
-					if (sending) return;
-					if (
-						attached.length >= MAX_ATTACHMENTS ||
-						attached.filter(a => a.kind === 'image').length >= MAX_PROMPT_IMAGES
-					) {
-						setError('Attach up to four images and twenty items per message.');
-						return;
-					}
-					setError('');
-					setPicture(file);
-				}}
+				onAttachFile={
+					standalone || sending
+						? undefined
+						: path => attach({kind: 'file', path})
+				}
+				onPicture={sending ? undefined : attach}
 			/>
 		</div>
 	);
