@@ -35,6 +35,7 @@ import {ProviderDialog} from '@/renderer/provider-dialog';
 import {SlashSuggestions} from '@/renderer/stream-commands';
 import type {Transcript} from '@/renderer/transcript';
 import {Button} from '@/renderer/ui';
+import {type CitationOptions, useCitations} from '@/renderer/use-citations';
 import {useDictation} from '@/renderer/use-dictation';
 import {usePictureInput} from '@/renderer/use-picture-input';
 import type {DraftStash, QueuedFollowUp} from '@/shared/composer';
@@ -58,6 +59,7 @@ export interface ComposerScope {
 }
 
 export interface ComposerProps {
+	citations?: CitationOptions;
 	projectId?: string | null;
 	sideChat?: boolean;
 	standalone?: boolean;
@@ -171,7 +173,7 @@ export function Composer(props: ComposerProps) {
 	const input = props.inputRef ?? localInput;
 	React.useLayoutEffect(() => {
 		const element = input.current;
-		if (props.sideChat || !element || element.value !== props.draft) return;
+		if (props.sideChat || !element) return;
 		if (!props.draft || props.waitingForDecision) {
 			element.style.height = '';
 			return;
@@ -379,12 +381,27 @@ export function Composer(props: ComposerProps) {
 			? 'Stop side chat'
 			: 'cancel turn';
 	const queueLabel = props.followUp ? 'replace follow-up' : 'queue follow-up';
+	const ready =
+		props.active !== false && props.editable && !props.waitingForDecision;
+	const pictures = usePictureInput(
+		props.historyScope,
+		props.attachments,
+		props.editable && props.active !== false && !props.filesDisabledReason
+			? props.onPicture
+			: undefined,
+	);
+	const cite = useCitations(
+		input,
+		props,
+		ready,
+		!props.running && !blockedReason && !pictures.pending,
+	);
 	const voice = useDictation(
 		input,
 		props.historyScope,
-		props.draft,
-		props.active !== false && props.editable && !props.waitingForDecision,
-		props.onDraft,
+		cite.value,
+		ready,
+		cite.change,
 	);
 	const available =
 		props.editable &&
@@ -395,14 +412,9 @@ export function Composer(props: ComposerProps) {
 		input,
 		available && props.onAttachFile ? (props.projectId ?? null) : null,
 		props.historyScope,
-		props.draft,
-		props.onDraft,
+		cite.value,
+		cite.change,
 		props.onAttachFile,
-	);
-	const pictures = usePictureInput(
-		props.historyScope,
-		props.attachments,
-		available ? props.onPicture : undefined,
 	);
 	const canQueue =
 		!pictures.pending &&
@@ -497,6 +509,7 @@ export function Composer(props: ComposerProps) {
 				/>
 			)}
 			{voice.notice}
+			{!voice.active && cite.tools}
 			{pictures.error && (
 				<p className="composer-alert" role="alert">
 					{pictures.error}
@@ -643,12 +656,21 @@ export function Composer(props: ComposerProps) {
 						))}
 					</ul>
 				)}
-				<label className="composer-message">
-					<span className="sr-only">
+				<div className="composer-message">
+					<label className="sr-only" htmlFor={`${id}-message`}>
 						{props.sideChat ? 'Side chat message' : 'message'}
-					</span>
+					</label>
 					<textarea
+						id={`${id}-message`}
+						data-citation-scope={props.historyScope}
 						{...files.attributes}
+						onSelect={event => {
+							files.attributes.onSelect(event);
+							cite.remember(event.currentTarget);
+						}}
+						onCopy={cite.clipboard}
+						onCut={cite.clipboard}
+						onScroll={cite.onScroll}
 						onBlur={files.close}
 						onCompositionStart={files.close}
 						onCompositionEnd={event => files.update(event.currentTarget)}
@@ -667,6 +689,7 @@ export function Composer(props: ComposerProps) {
 						ref={input}
 						value={voice.value}
 						onChange={event => {
+							cite.remember(event.currentTarget);
 							if (!(event.nativeEvent as InputEvent).isComposing)
 								files.update(event.currentTarget);
 							if (historyState.walk.index !== null)
@@ -674,10 +697,14 @@ export function Composer(props: ComposerProps) {
 									scope: props.historyScope,
 									walk: idlePromptHistoryWalk,
 								});
-							props.onDraft(event.currentTarget.value);
+							cite.change(
+								event.currentTarget.value,
+								event.currentTarget.selectionStart,
+							);
 						}}
 						onKeyDown={event => {
-							if (voice.active || files.keyDown(event)) return;
+							if (voice.active || files.keyDown(event) || cite.keyDown(event))
+								return;
 							const keyEvent = {
 								key: event.key,
 								shiftKey: event.shiftKey,
@@ -729,7 +756,8 @@ export function Composer(props: ComposerProps) {
 						aria-describedby={`${descriptionId} ${helpId}`}
 						rows={props.sideChat || props.running ? 1 : 2}
 					/>
-				</label>
+					{!voice.active && cite.overlay}
+				</div>
 				{props.attachments?.some(chip => chip.image) && (
 					<div className="composer-image-names">
 						{props.attachments.map(

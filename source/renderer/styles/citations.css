@@ -1,0 +1,121 @@
+::highlight(cited-passage) {
+	background: color-mix(in srgb, var(--colors-primary) 42%, transparent);
+}
+
+.citation-popover {
+	position: fixed;
+	z-index: 40;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 5px;
+	max-width: calc(100vw - 16px);
+	border-radius: 12px;
+	border: 1px solid var(--control-border);
+	background: var(--colors-surface-elevated);
+	color: var(--colors-on-surface);
+	box-shadow: var(--glass-rim), var(--glass-shadow);
+	font-size: 13px;
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+	.citation-popover {
+		background: var(--composer-fill);
+		backdrop-filter: blur(24px) saturate(135%);
+	}
+}
+
+.citation-popover[role="dialog"] {
+	display: block;
+	width: 320px;
+	padding: 9px;
+}
+.citation-popover textarea {
+	width: 100%;
+	min-height: 62px;
+	resize: none;
+	padding: 4px 6px;
+	font: inherit;
+	line-height: 1.5;
+	border: 0;
+	background: transparent;
+	color: inherit;
+}
+.citation-popover textarea::placeholder {
+	color: var(--colors-on-surface-muted);
+}
+.citation-popover > div {
+	display: flex;
+	gap: 6px;
+	justify-content: flex-end;
+}
+.citation-popover button {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.citation-popover button:is(:hover, :focus-visible):enabled {
+	background: var(--glass-button);
+}
+.citation-popover button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+.citation-popover[role="toolbar"] svg {
+	color: var(--colors-on-surface-muted);
+}
+.citation-popover button.citation-save,
+.citation-popover button.citation-save:hover:enabled {
+	background: var(--colors-primary);
+	color: var(--colors-surface);
+}
+.citation-popover[role="dialog"] button:last-child {
+	border: 1px solid var(--control-border);
+}
+.citation-popover kbd {
+	font: inherit;
+	font-size: 11px;
+}
+
+.composer-message:has(.citation-mirror) {
+	position: relative;
+}
+.composer .composer-message:has(.citation-mirror) textarea {
+	color: transparent;
+	caret-color: var(--colors-on-surface);
+}
+.citation-mirror {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	padding: 0 4px;
+	overflow: hidden;
+	white-space: pre-wrap;
+	overflow-wrap: break-word;
+	color: var(--colors-on-surface);
+	font: inherit;
+	line-height: 1.5;
+}
+.side-chat .citation-mirror {
+	font-size: 14px;
+}
+.citation-mirror button {
+	display: inline;
+	font: inherit;
+	vertical-align: baseline;
+	color: var(--colors-primary);
+	border: 0;
+	padding: 0;
+	background: none;
+	cursor: pointer;
+	pointer-events: auto;
+}
+.citation-mirror button:hover {
+	text-decoration: underline;
+}

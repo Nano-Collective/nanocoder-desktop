@@ -31,6 +31,7 @@ import {
 } from '@/renderer/attachments';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
 import {useChatMarks} from '@/renderer/chat-inbox';
+import type {Citation} from '@/renderer/citations';
 import {CompareRuns, useComparison} from '@/renderer/compare-runs';
 import {ConnectedComposer} from '@/renderer/composer';
 import {ConnectedConversationStream} from '@/renderer/conversation-stream';
@@ -415,6 +416,15 @@ export function App() {
 	const configUncertain =
 		modelControls.controls?.modelGate.reason === CONFIG_UNCERTAINTY_REASON;
 	const [tabs, setTabs] = useState<TabState>({tabs: [], active: null});
+	const [citationBook] = useState(() => new Map<string, Citation[]>());
+	const [sideCitation, setSideCitation] = useState<{
+		tab: `chat:${number}`;
+		citation: Citation;
+	}>();
+	useEffect(() => {
+		if (sideCitation && !tabs.tabs.includes(sideCitation.tab))
+			setSideCitation(undefined);
+	}, [tabs, sideCitation]);
 	const inspector = tabs.active;
 	const currentTabs = useRef(tabs);
 	currentTabs.current = tabs;
@@ -1224,6 +1234,18 @@ export function App() {
 		[folderProjectId, isStandalone, setInspector],
 	);
 	const {open: openBrowserAddress} = browser;
+	const askInSideChat = (citation: Citation) => {
+		const number =
+			1 +
+			Math.max(
+				0,
+				...tabs.tabs
+					.filter(tab => tab.startsWith('chat:'))
+					.map(tab => Number(tab.slice(5))),
+			);
+		const tab = `chat:${number}` as const;
+		if (showPanel(tab)) setSideCitation({tab, citation});
+	};
 	const {openInProject: openReviewFile} = reviewPanel;
 	const {openInProject: openFilePreview} = files;
 	const openInBrowser = useCallback(
@@ -2612,6 +2634,7 @@ export function App() {
 										}
 										chatSettings={{
 											recordDecision: localTasks.recordDecision,
+											sideCitation,
 											registerSideChat: sidebar.registerSideChat,
 											scheduleScope,
 											projectName:
@@ -2985,6 +3008,13 @@ export function App() {
 									/>
 								)}
 							<ConnectedComposer
+								citations={{
+									book: citationBook,
+									onAskInSideChat:
+										currentProject?.trusted && composerShown
+											? askInSideChat
+											: undefined,
+								}}
 								projectId={projectId}
 								standalone={isStandalone}
 								startupStatus={startingAtInput ? recoveryTools : undefined}

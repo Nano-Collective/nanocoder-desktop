@@ -83,6 +83,12 @@ The mode menu describes each mode and distinguishes the current choice from the 
 
 In a trusted project, type `@` at a word boundary, narrow the file list and press Enter to attach the selected file. Only the token at the caret is replaced. Escape keeps the text. The existing slash commands and draft shortcuts are separate. Paste or drop a raster image to add it directly to the draft. Selecting the thumbnail reopens the image editor. Image preparation blocks sending and is cancelled on a change of draft scope.
 
+### Inline citations (CHAT-16)
+
+Select up to 2,000 characters within an assistant reply, including code. Cite opens an optional comment field. Enter saves the reference at the last caret position, Shift+Enter inserts a line break, Escape cancels and Cmd/Ctrl+Enter sends the draft when sending is available. Use the pencil to edit the comment, follow the link to highlight the source or press Backspace immediately after the link to remove it. In a trusted main chat, Ask in side chat opens a separate unsent draft. It does not send the source or alter the main draft.
+
+The draft contains the actual quoted text and comment. Copy, history, stashes, follow-ups and sends use plain text, not the shortened label. Link metadata is bounded and local to the renderer. If the source is no longer on screen, the link can only jump to it when the matching reply is mounted. After a reload the text survives wherever it normally would, without a live source link.
+
 ### Composer by thread state
 
 | Thread state | Composer | Notes |

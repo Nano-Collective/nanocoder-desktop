@@ -11,6 +11,7 @@ import {
 	removeAttachment,
 	replaceImage,
 } from '@/renderer/attachments';
+import {type Citation, citationText} from '@/renderer/citations';
 import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
 import type {CopyText} from '@/renderer/copy-button';
@@ -26,6 +27,7 @@ import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
 import type {DefaultMode, NanocoderMode} from '@/shared/ipc';
 export interface ChatSettings {
 	recordDecision: ReturnType<typeof useLocalTasks>['recordDecision'];
+	sideCitation?: {tab: string; citation: Citation};
 	scheduleScope?: ScheduleScope;
 	projectName: string;
 	registerSideChat(threadId: string): () => void;
@@ -68,7 +70,13 @@ export function SideChat({
 		controls.subscribeTranscript,
 		controls.getTranscript,
 	);
-	const [draft, setDraft] = React.useState('');
+	const initial =
+		settings.sideCitation && settings.sideCitation.tab === tabId
+			? settings.sideCitation.citation
+			: undefined;
+	const [draft, setDraft] = React.useState(() =>
+		initial ? citationText(initial) : '',
+	);
 	const waitingForDecision = transcript.permissions.length > 0;
 	const [showDraft, setShowDraft] = React.useState(false);
 	if (showDraft && !waitingForDecision) setShowDraft(false);
@@ -312,6 +320,7 @@ export function SideChat({
 				/>
 			)}
 			<Composer
+				citations={{initial}}
 				standalone={standalone}
 				sideChat
 				waitingForDecision={waitingForDecision}
