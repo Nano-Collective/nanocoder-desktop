@@ -8,6 +8,7 @@ import {
 	isFenceClose,
 	matchFenceOpen,
 } from '@/renderer/copy-content';
+import {HtmlFragment, HtmlPanel, htmlInMarkdown} from '@/renderer/html-preview';
 import {findLocalUrls} from '@/shared/local-url';
 
 const MarkdownSource = React.createContext('');
@@ -57,6 +58,7 @@ function MarkdownPre({
 }: React.ComponentProps<'pre'> & ExtraProps) {
 	const copy = React.useContext(CopyContext);
 	const source = React.useContext(MarkdownSource);
+	const streaming = React.useContext(Streaming);
 	const start = node?.position?.start.offset;
 	const end = node?.position?.end.offset;
 	const text =
@@ -72,6 +74,13 @@ function MarkdownPre({
 						start,
 					),
 				);
+	if (
+		text &&
+		start !== undefined &&
+		/^(?:`{3,}|~{3,})[ \t]*html?(?:\s|$)/i.test(source.slice(start, end))
+	) {
+		return <HtmlPanel source={text} streaming={streaming} />;
+	}
 	return (
 		<div className="stream-code-block">
 			{copy && text !== undefined && text.length > 0 && (
@@ -110,6 +119,12 @@ function LiveContent({children}: React.PropsWithChildren) {
 }
 
 const components: Components = {
+	article: function HtmlSection({children}) {
+		const streaming = React.useContext(Streaming);
+		return typeof children === 'string' ? (
+			<HtmlFragment source={children} streaming={streaming} />
+		) : null;
+	},
 	p: ({children}) => (
 		<p>
 			<LiveContent>{children}</LiveContent>
@@ -235,6 +250,7 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
 			<Markdown
 				skipHtml
 				remarkPlugins={[remarkGfm]}
+				rehypePlugins={text.includes('<') ? [htmlInMarkdown] : []}
 				unwrapDisallowed
 				urlTransform={url => localHref(url) ?? ''}
 				allowedElements={[
@@ -252,6 +268,17 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
 					'pre',
 					'code',
 					'strong',
+					'article',
+					'span',
+					'mark',
+					'kbd',
+					'sub',
+					'sup',
+					'small',
+					'b',
+					'i',
+					's',
+					'u',
 					'em',
 					'del',
 					'hr',
@@ -282,16 +309,33 @@ export const AgentMarkdown = React.memo(function AgentMarkdown({
 	text: string;
 	streaming?: boolean;
 }) {
+	const isDocument =
+		/^(?:[ \t]*\r?\n)* {0,3}(?:<!doctype\s+html\b|<html(?:\s|>))/i.test(text);
+	const close = isDocument && /<\/html\s*>[ \t]*(?:\r?\n|$)/i.exec(text);
+	const end = close
+		? close.index + close[0].length
+		: isDocument
+			? text.length
+			: 0;
+	const markdown = text.slice(end);
 	return (
 		<div className="stream-markdown">
-			{splitMarkdownBlocks(text).map((block, index, blocks) => (
-				<Streaming.Provider
-					key={index}
-					value={!!streaming && index === blocks.length - 1}
-				>
-					<MarkdownBlock text={block} />
-				</Streaming.Provider>
-			))}
+			{isDocument && (
+				<HtmlPanel
+					source={text.slice(0, end)}
+					document
+					streaming={streaming && !markdown}
+				/>
+			)}
+			{markdown &&
+				splitMarkdownBlocks(markdown).map((block, index, blocks) => (
+					<Streaming.Provider
+						key={index}
+						value={!!streaming && index === blocks.length - 1}
+					>
+						<MarkdownBlock text={block} />
+					</Streaming.Provider>
+				))}
 		</div>
 	);
 });

@@ -76,9 +76,8 @@ export function fieldFindSpans<N>(
 }
 
 const fieldSelector = '[data-find-id]';
-// Exclude copy controls and appended localhost host labels, while keeping
-// visible localhost link button text searchable and highlightable.
-const chromeSelector = '.stream-copy, .stream-code-copy';
+const chromeSelector =
+	'.stream-copy, .stream-code-copy, .html-actions, .html-expanded';
 const blockSelector =
 	'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, tr, td, th';
 const matchName = 'find-match';
