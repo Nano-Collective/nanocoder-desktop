@@ -46,6 +46,7 @@ export type ThreadDialog =
 
 export const workspaceDialogLabels = {
 	projects: 'your projects',
+	'project-settings': 'settings',
 	usage: 'usage and stats',
 	runtime: 'settings',
 	profile: 'settings',
@@ -130,25 +131,22 @@ export function filterPalette(
 	threads: PaletteThread[],
 	query: string,
 ): PaletteGroup[] {
-	if (!query.trim())
-		return [
-			{
-				id: 'actions',
-				label: 'actions',
-				results: actions.map(action => ({...action, kind: 'action'})),
-			},
-		];
+	const recent = !query.trim();
 	const fold = (value: string) =>
 		value.toLocaleLowerCase().replaceAll('ς', 'σ');
 	const words = fold(query.trim()).split(/\s+/);
-	const matches = threads.filter(thread => {
-		const label = fold(thread.label);
-		return words.every(word => label.includes(word));
-	});
+	const matches = recent
+		? threads
+				.filter(thread => !thread.archived && thread.label !== 'new thread')
+				.slice(0, 5)
+		: threads.filter(thread => {
+				const label = fold(`${thread.label} ${thread.projectName ?? ''}`);
+				return words.every(word => label.includes(word));
+			});
 	const groups: PaletteGroup[] = [
 		{
 			id: 'active-threads',
-			label: 'active threads',
+			label: recent ? 'recent threads' : 'active threads',
 			results: matches
 				.filter(thread => !thread.archived)
 				.map(thread => ({...thread, kind: 'thread'})),
@@ -428,9 +426,12 @@ export function notifyImported(
 // Settings and its runtime and profile entries are one dialog.
 export function showsSettings(
 	request: OverlayRequest | null | undefined,
-): request is 'settings' | 'runtime' | 'profile' {
+): request is 'settings' | 'runtime' | 'profile' | 'project-settings' {
 	return (
-		request === 'settings' || request === 'runtime' || request === 'profile'
+		request === 'settings' ||
+		request === 'runtime' ||
+		request === 'profile' ||
+		request === 'project-settings'
 	);
 }
 

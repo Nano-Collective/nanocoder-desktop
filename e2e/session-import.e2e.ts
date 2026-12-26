@@ -218,6 +218,17 @@ test('ACP-18 keyboard import remains metadata-only until an explicit same-sessio
 		).toHaveLength(1);
 		await open(second);
 		await expect(
+			page
+				.getByRole('region', {name: 'project-a threads'})
+				.getByText(title, {exact: true}),
+		).toBeVisible();
+		await expect(
+			page
+				.getByRole('region', {name: 'project threads', exact: true})
+				.getByText(title, {exact: true}),
+		).toHaveCount(0);
+		await page.getByRole('button', {name: 'Collapse project-a chats'}).click();
+		await expect(
 			page.getByText('<script>saved fixture</script>', {exact: true}),
 		).toHaveCount(0);
 		await openImportsFromPalette(page);

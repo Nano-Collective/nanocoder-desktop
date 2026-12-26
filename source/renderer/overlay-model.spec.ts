@@ -29,6 +29,21 @@ test('Greek sigma matches regardless of whether the query ends at the sigma', t 
 	t.is(filterPalette([], threads, 'οσ')[0]?.results[0]?.id, 'greek');
 });
 
+test('CHAT-03 empty search shows five recent chats, while a project and title find archived matches', t => {
+	const threads = Array.from({length: 7}, (_, index) => ({
+		...action(String(index), `Audit log ${index}`),
+		archived: index === 0,
+		current: false,
+		projectName: 'tide',
+	}));
+	const recent = filterPalette([], threads, '');
+	t.deepEqual(
+		recent[0].results.map(item => item.id),
+		['1', '2', '3', '4', '5'],
+	);
+	t.is(filterPalette([], threads, 'tide log 0')[0]?.id, 'archived-threads');
+});
+
 function undoFixture() {
 	let now = 0;
 	let sequence = 0;

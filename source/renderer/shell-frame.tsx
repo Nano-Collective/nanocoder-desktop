@@ -17,6 +17,7 @@ const chatMin = 420;
 const workbenchMin = 440;
 const workbenchDefaultMax = 720;
 const narrowViewportMax = 840;
+export const CompactRail = React.createContext(false);
 
 const readViewport = () => ({
 	width: globalThis.innerWidth ?? 1280,
@@ -151,11 +152,11 @@ export function useShellLayout(settings = false, shortcut = true) {
 	const railMax = Math.max(railMin, Math.min(420, canvasWidth - chatMin));
 	const rail =
 		mode === 'compact'
-			? 71
+			? 74
 			: mode === 'drawer'
-				? 321
+				? 318
 				: clampSize(
-						sizes.rail ?? (viewport.width <= 1240 ? railMin : 321),
+						sizes.rail ?? (viewport.width <= 1240 ? railMin : 318),
 						railMin,
 						railMax,
 					);
@@ -209,7 +210,53 @@ export function SidebarToggle({
 			}
 			onClick={toggle}
 		>
-			<Icon name={layout.opening ? 'sidebarOpen' : 'sidebarClose'} size={18} />
+			{settings ? (
+				<Icon
+					name={layout.opening ? 'sidebarOpen' : 'sidebarClose'}
+					size={18}
+				/>
+			) : (
+				<svg
+					viewBox="0 0 34 20"
+					width="34"
+					height="20"
+					fill="none"
+					aria-hidden="true"
+					data-opening={layout.opening}
+				>
+					<rect
+						x="1"
+						y="1"
+						width="32"
+						height="18"
+						rx="5"
+						stroke="currentColor"
+						strokeOpacity=".54"
+						strokeWidth="1.2"
+					/>
+					<rect
+						className="fold-pane"
+						x="3.5"
+						y="3.5"
+						width={railHidden ? 3 : layout.mode === 'compact' ? 6 : 9}
+						height="13"
+						rx="2.5"
+						fill="currentColor"
+						opacity=".85"
+					/>
+					<path
+						d={
+							layout.opening
+								? 'm19 6.8 3.4 3.2-3.4 3.2'
+								: 'm23 6.8-3.4 3.2 3.4 3.2'
+						}
+						stroke="currentColor"
+						strokeLinecap="round"
+						strokeLinejoin="round"
+						strokeWidth="1.7"
+					/>
+				</svg>
+			)}
 		</button>
 	);
 }
@@ -253,7 +300,7 @@ function SidebarDrawer({
 				else if (
 					event.target instanceof Element &&
 					event.target.closest(
-						'.thread-open,.thread-new,.projects-open-folder,.sidebar-link,.project-preview button,.footer-icon-button,.projects-add,.sidebar-manage,.project-compose',
+						'.thread-open,.thread-new,.projects-open-folder,.sidebar-link,.footer-icon-button,.projects-add,.project-compose,.project-menu button,.sidebar-manage + .sidebar-popover button,.profile-popover button',
 					)
 				)
 					onDismiss();
@@ -284,6 +331,9 @@ export function ShellFrame({
 	onFocusCapture?: React.FocusEventHandler<HTMLDivElement>;
 }) {
 	const {rail, railMax, railHidden, setSize} = layout;
+	const logo = logoSrc && (
+		<img className="official-logo" src={logoSrc} alt="" />
+	);
 	const railPanel = (
 		<aside
 			className="shell-project-rail"
@@ -304,7 +354,7 @@ export function ShellFrame({
 				/>
 			)}
 			<div className="shell-brand">
-				{logoSrc && <img className="official-logo" src={logoSrc} alt="" />}
+				{!railHidden && logo}
 				<h1
 					className={
 						settings || !logoSrc ? 'shell-brand-title' : 'overlay-sr-only'
@@ -314,7 +364,9 @@ export function ShellFrame({
 				</h1>
 				{!settings && !railHidden && <SidebarToggle layout={layout} />}
 			</div>
-			{sidebar}
+			<CompactRail.Provider value={layout.mode === 'compact'}>
+				{sidebar}
+			</CompactRail.Provider>
 		</aside>
 	);
 	return (
@@ -340,7 +392,12 @@ export function ShellFrame({
 		>
 			{!settings && (
 				<div className="workspace-window-controls">
-					{railHidden && <SidebarToggle layout={layout} />}
+					{railHidden && (
+						<>
+							{logo}
+							<SidebarToggle layout={layout} />
+						</>
+					)}
 				</div>
 			)}
 			{layout.mode === 'drawer' ? (

@@ -1,9 +1,12 @@
 import * as React from 'react';
+import {ArchivedChats} from '@/renderer/archived-chats';
+import {AutoSettle} from '@/renderer/auto-settle';
 import {profileLabel, profileOptions} from '@/renderer/browser-profile-options';
 import {dictionary, dictionaryKey} from '@/renderer/dictation';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
 import {ProfileSettings} from '@/renderer/profile-editor';
+import {ProjectIconSettings} from '@/renderer/project-icons';
 import {
 	RuntimeDialogBody,
 	RuntimeDialogFooter,
@@ -20,11 +23,13 @@ import {ShortcutsList} from '@/renderer/shortcuts-list';
 import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
 import {Button, Loading} from '@/renderer/ui';
+import type {SidebarThreads} from '@/renderer/use-sidebar-threads';
 import type {BrowserProfileList, BrowserSnapshot} from '@/shared/browser';
 import {bodyFontLabel, bodyFonts, codeFonts} from '@/shared/fonts';
 import type {
 	CapabilityGates,
 	DesktopSettings,
+	ProjectInfo,
 	SettingsPatch,
 } from '@/shared/ipc';
 import {
@@ -105,6 +110,7 @@ function SpeechTerms() {
 export type SettingsSection =
 	| 'profile'
 	| 'appearance'
+	| 'projects'
 	| 'browser'
 	| 'sessions'
 	| 'terminal'
@@ -129,6 +135,10 @@ export interface SettingsBrowserProps {
 }
 
 export interface SettingsDialogProps {
+	projects?: readonly ProjectInfo[];
+	activeProjectId?: string | null;
+	initialProjectId?: string;
+	sidebar?: SidebarThreads;
 	settings: DesktopSettings;
 	logoSrc?: string;
 	runtime?: RuntimeDialogProps;
@@ -148,6 +158,7 @@ export interface SettingsDialogProps {
 const SECTIONS: readonly SettingsSection[] = [
 	'profile',
 	'appearance',
+	'projects',
 	'browser',
 	'sessions',
 	'terminal',
@@ -270,6 +281,26 @@ function Appearance({
 										: mode === 'expanded'
 											? 'Full'
 											: 'Compact'}
+								</label>
+							))}
+						</div>
+					)}
+					{sidebar.useCompact && (
+						<div
+							className="sidebar-layout"
+							role="radiogroup"
+							aria-label="Compact navigation"
+						>
+							{(['icons', 'picker'] as const).map(option => (
+								<label key={option}>
+									<input
+										type="radio"
+										name="compact-navigation"
+										value={option}
+										checked={sidebar.navigation === option}
+										onChange={() => sidebar.setNavigation(option)}
+									/>
+									{option === 'icons' ? 'Project icons' : 'One picker'}
 								</label>
 							))}
 						</div>
@@ -995,6 +1026,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
 	const [section, setSection] = React.useState<SettingsSection>(
 		props.initialSection ?? 'appearance',
 	);
+	const [projectId, selectProject] = React.useState(props.initialProjectId);
+	const project =
+		section === 'projects' &&
+		props.projects?.find(
+			item => item.scope === 'project' && item.id === projectId,
+		);
 	// Kept here, not in the browser section, so switching sections keeps an unsaved address.
 	const [addressDraft, setAddressDraft] = React.useState<string | null>(null);
 	const shortcutUndo = useShortcutUndo();
@@ -1061,6 +1098,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 											{
 												profile: 'profile',
 												appearance: 'appearance',
+												projects: 'folder',
 												browser: 'browser',
 												sessions: 'archive',
 												terminal: 'terminal',
@@ -1089,9 +1127,28 @@ export function SettingsDialog(props: SettingsDialogProps) {
 			<div className="shell-main-area">
 				<header className="shell-title-bar">
 					<div className="shell-identity">
-						<SidebarToggle layout={layout} />
-						<h2>{section}</h2>
+						{project ? (
+							<>
+								<button
+									type="button"
+									className="settings-projects-back"
+									aria-label="All projects"
+									onClick={() => selectProject(undefined)}
+								>
+									Projects <Icon name="expand" size={14} />
+								</button>
+								<h2
+									className="settings-project-name"
+									title={project.displayName}
+								>
+									{project.displayName}
+								</h2>
+							</>
+						) : (
+							<h2>{section}</h2>
+						)}
 					</div>
+					<SidebarToggle layout={layout} />
 					<button
 						type="button"
 						className="shell-menu-button"
@@ -1116,6 +1173,13 @@ export function SettingsDialog(props: SettingsDialogProps) {
 						</p>
 					)}
 					{section === 'profile' && <ProfileSettings />}
+					{section === 'projects' && (
+						<ProjectIconSettings
+							projects={props.projects ?? []}
+							projectId={projectId}
+							onSelect={selectProject}
+						/>
+					)}
 					{section === 'appearance' && (
 						<Appearance
 							settings={settings}
@@ -1147,7 +1211,18 @@ export function SettingsDialog(props: SettingsDialogProps) {
 							<Profiles settings={settings} browser={browser} />
 						</>
 					)}
-					{section === 'sessions' && <Sessions retention={props.retention} />}
+					{section === 'sessions' && (
+						<>
+							{props.sidebar && <AutoSettle sidebar={props.sidebar} />}
+							{props.projects && (
+								<ArchivedChats
+									projects={props.projects}
+									activeProjectId={props.activeProjectId}
+								/>
+							)}
+							<Sessions retention={props.retention} />
+						</>
+					)}
 					{section === 'terminal' && (
 						<Terminal settings={settings} onUpdateSettings={onUpdateSettings} />
 					)}

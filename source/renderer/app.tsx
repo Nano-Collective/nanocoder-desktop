@@ -6,6 +6,7 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from 'react';
 import {AppShell} from '@/renderer/app-shell';
 import {ApprovalRequests} from '@/renderer/approval-requests';
@@ -27,7 +28,6 @@ import {
 	removeAttachment,
 	replaceImage,
 } from '@/renderer/attachments';
-import {BackgroundProjects} from '@/renderer/background-projects';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
 import {CompareRuns, useComparison} from '@/renderer/compare-runs';
 import {ConnectedComposer} from '@/renderer/composer';
@@ -104,6 +104,7 @@ import {runtimeSetup} from '@/renderer/runtime-setup';
 import {SessionImportList} from '@/renderer/session-import-list';
 import {shouldOpenBrowserDefault} from '@/renderer/settings-controller';
 import {SidebarFooter} from '@/renderer/sidebar-footer';
+import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
 import {SubagentPanel} from '@/renderer/subagent-run-card';
 import {
@@ -124,7 +125,7 @@ import {
 	threadSearchPalette,
 } from '@/renderer/thread-palette';
 import {ThreadRail} from '@/renderer/thread-rail';
-import {threadGroups, untouchedThread} from '@/renderer/thread-rail-model';
+import {untouchedThread} from '@/renderer/thread-rail-model';
 import {ThreadRecoveryNotice} from '@/renderer/thread-recovery-notice';
 import type {Transcript, TranscriptItem} from '@/renderer/transcript';
 import {
@@ -152,6 +153,7 @@ import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
 import {useReview, useReviewTextDiff} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
 import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
+import {useSidebarThreads} from '@/renderer/use-sidebar-threads';
 import {useStartModels} from '@/renderer/use-start-models';
 import {useTerminal} from '@/renderer/use-terminal';
 import {useEffectiveTheme} from '@/renderer/use-theme';
@@ -291,6 +293,7 @@ export function App() {
 	const archivesOpen = projectId !== null && archiveFor === projectId;
 	const readingChat = !importOpen && !archivesOpen;
 	const archiveOpener = useRef<HTMLElement | null>(null);
+	const [settingsProjectId, setSettingsProjectId] = useState<string>();
 	const [collapsedProject, setCollapsedProject] = useState<string | null>(null);
 	const paletteTrigger = useRef<HTMLButtonElement>(null);
 	const importOpener = useRef<HTMLElement | null>(null);
@@ -1472,17 +1475,35 @@ export function App() {
 		action: string;
 	} | null>(null);
 	const [allProjectThreads, setAllProjectThreads] = useState<ThreadInfo[]>([]);
+	const [scopeProjectId, setScopeProjectId] = useState('');
+	const {view: sidebarView} = useSidebarPreferences();
+	const searchProject = allSearchProjects.find(
+		p => p.id === scopeProjectId && !projectControls.hidden.includes(p.id),
+	);
 	const [loadingAllThreads, setLoadingAllThreads] = useState(false);
-	const allThreadsRequest = useRef(0);
-	const onThreadSearchScopeChange = (scope: 'project' | 'all') => {
-		const request = ++allThreadsRequest.current;
-		if (scope !== 'all') {
-			setAllProjectThreads([]);
-			setLoadingAllThreads(false);
+	const composeInScope = () => {
+		if (!searchProject || searchProject.id === projectId) {
+			onNew();
 			return;
 		}
+		if (searchProject.availability === 'missing') {
+			projectControls.onLocate(searchProject.id);
+			return;
+		}
+		const create = () =>
+			setDestination({projectId: searchProject.id, action: 'new'});
+		if (searchProject.scope === 'standalone')
+			projectControls.onStandalone(create);
+		else projectControls.onOpen(searchProject.id, create);
+	};
+	const allThreadsRequest = useRef(0);
+	const onThreadSearchScopeChange = (scope: 'project' | 'all' | 'closed') => {
+		const request = ++allThreadsRequest.current;
 		const others = allSearchProjects.filter(
-			project => project.id !== projectId,
+			project =>
+				project.id !== projectId &&
+				(scope === 'all' ||
+					(scope === 'project' && searchProject?.id === project.id)),
 		);
 		if (others.length === 0) {
 			setAllProjectThreads([]);
@@ -1532,7 +1553,7 @@ export function App() {
 		else if (action === 'archives') {
 			archiveOpener.current = document.querySelector<HTMLButtonElement>(
 				isStandalone
-					? '.rail-links [data-archives]'
+					? '.projects-heading .sidebar-link'
 					: '.project-switch ~ .project-actions',
 			);
 			setImportFor(null);
@@ -1617,6 +1638,34 @@ export function App() {
 							? CONFIG_UNCERTAINTY_REASON
 							: null);
 	const followUp = useFollowUp(projectId, thread?.id ?? null);
+	const typing = useSyncExternalStore(
+		controls.subscribeDraft,
+		() => !!controls.getDraft(),
+	);
+	const sidebar = useSidebarThreads({
+		projects: allSearchProjects,
+		hidden: projectControls.hidden,
+		selected: workspace.activeThreadId,
+		ready: !workspace.loading && !workspace.pending && !projectControls.pending,
+		retention,
+		hasDraft: row =>
+			Boolean(
+				(row.id === workspace.activeThreadId
+					? typing
+					: controls.readDraft(row.projectId, row.id).text) ||
+					attachments[attachmentKey(row.projectId, row.id)]?.length ||
+					(row.id === workspace.activeThreadId &&
+						(followUp.followUp || followUp.stashes.length)),
+			),
+	});
+	const openSidebarThread = (id: string) => {
+		const row = sidebar.byId.get(id);
+		if (!row) return;
+		const target = allSearchProjects.find(p => p.id === row.thread.projectId);
+		if (target?.availability === 'missing') projectControls.onLocate(target.id);
+		else if (row.thread.projectId === projectId) void openThread(id);
+		else openAllProjectsThread(row.thread.projectId, id);
+	};
 	const {promptHistory, userMessages} = transcript;
 	const userMessageCount = userMessages.length;
 	const followUpScopeRef = useRef({
@@ -2030,6 +2079,9 @@ export function App() {
 			: null,
 		settings: {
 			logoSrc: logoUrl,
+			projects: allSearchProjects,
+			activeProjectId: projectId,
+			initialProjectId: settingsProjectId,
 			settings: workspaceSettings.settings,
 			saving: workspaceSettings.saving,
 			error: workspaceSettings.error,
@@ -2051,6 +2103,7 @@ export function App() {
 			},
 			gates: gates[projectId ?? ''] ?? null,
 			retention,
+			sidebar,
 			mac,
 		},
 		browserController: browser.controller,
@@ -2115,16 +2168,25 @@ export function App() {
 					/>
 				)
 			}
-			threadScopeProjectName={currentProject?.displayName}
+			threadScopeProjectName={
+				searchProject?.displayName ?? currentProject?.displayName
+			}
 			canSearchAllProjects={Boolean(projectId) && allSearchProjects.length > 1}
+			defaultSearchAll={sidebarView === 'Threads' && !searchProject}
 			loadingAllThreads={loadingAllThreads}
 			onThreadSearchScopeChange={onThreadSearchScopeChange}
 			threads={threadSearchPalette({
-				projectId,
-				threads: workspace.threads,
+				projectId: searchProject?.id ?? projectId,
+				threads:
+					searchProject && searchProject.id !== projectId
+						? allProjectThreads
+						: workspace.threads,
 				activeThreadId: workspace.activeThreadId,
 				pending,
-				onOpen: openPaletteThread,
+				onOpen: id =>
+					searchProject
+						? openAllProjectsThread(searchProject.id, id)
+						: openPaletteThread(id),
 			})}
 			allThreads={allProjectsThreadSearchPalette({
 				projects: allSearchProjects,
@@ -2140,8 +2202,11 @@ export function App() {
 			actions={[
 				...threadPalette({
 					projectId,
-					projectName: currentProject?.displayName,
-					standalone: isStandalone,
+					projectName:
+						searchProject?.displayName ?? currentProject?.displayName,
+					standalone: searchProject
+						? searchProject.scope === 'standalone'
+						: isStandalone,
 					newShortcut,
 					thread,
 					pending,
@@ -2149,11 +2214,13 @@ export function App() {
 					renameDisabledReason: thread?.nanocoderSessionId
 						? renameDisabledReason
 						: undefined,
-					onNew,
+					onNew: composeInScope,
 					onRename,
 					onArchive,
 				}),
-				...(!isStandalone && projectControls.standalone
+				...(!isStandalone &&
+				searchProject?.scope !== 'standalone' &&
+				projectControls.standalone
 					? [
 							{
 								id: 'new-standalone-thread',
@@ -2347,6 +2414,52 @@ export function App() {
 				}
 				palette={
 					<>
+						{folderProject && (
+							<TaskCentre
+								key={folderProject.id + folderProject.canonicalRoot}
+								state={localTasks}
+								children={
+									<CompareRuns
+										project={folderProject}
+										projects={projectControls.projects}
+										state={comparison}
+									/>
+								}
+								contextPanel={close => (
+									<TaskContext
+										projectId={folderProject.id}
+										context={transcript.context}
+										attachments={chips(attached)}
+										commands={transcript.commands ?? []}
+										editable={editable && renderComposer && !sending}
+										empty={!controls.getDraft()}
+										onFile={path => {
+											close();
+											openFromFilePicker(path);
+										}}
+										onInsert={command => {
+											if (!controls.getDraft()) {
+												controls.setDraft(command);
+												close();
+												composerInput.current?.focus();
+											}
+										}}
+										onRemove={id => {
+											if (attachKey)
+												setAttachments(current =>
+													removeAttachment(current, attachKey, id),
+												);
+										}}
+									/>
+								)}
+								project={folderProject}
+								projects={projectControls.projects}
+								onProject={id => {
+									if (id !== folderProject.id) projectControls.onOpen(id);
+								}}
+								onThread={id => void openThread(id)}
+							/>
+						)}
 						{readingChat &&
 							thread &&
 							currentProject &&
@@ -2466,6 +2579,7 @@ export function App() {
 											<SubagentPanel transcripts={controls} running={sending} />
 										}
 										chatSettings={{
+											registerSideChat: sidebar.registerSideChat,
 											projectName:
 												currentProject?.displayName ?? 'selected project',
 											onDefault: mode => {
@@ -2595,63 +2709,21 @@ export function App() {
 				threadRail={
 					<>
 						<ProjectSwitch
+							sidebar={sidebar}
+							onThread={openSidebarThread}
+							onProjectSettings={(id, opener) => {
+								setSettingsProjectId(id);
+								openDialog('project-settings', opener);
+							}}
+							searchShortcut={formatKeyboardChord(
+								keyboardBindings.palette,
+								mac,
+							)}
+							scope={searchProject}
+							onScope={setScopeProjectId}
+							onCompose={composeInScope}
 							onSearch={opener => openOverlay('palette', opener)}
-							tasks={
-								folderProject && (
-									<TaskCentre
-										key={folderProject.id + folderProject.canonicalRoot}
-										state={localTasks}
-										children={
-											<CompareRuns
-												project={folderProject}
-												projects={projectControls.projects}
-												state={comparison}
-											/>
-										}
-										contextPanel={close => (
-											<TaskContext
-												projectId={folderProject.id}
-												context={transcript.context}
-												attachments={chips(attached)}
-												commands={transcript.commands ?? []}
-												editable={editable && renderComposer && !sending}
-												empty={!controls.getDraft()}
-												onFile={path => {
-													close();
-													openFromFilePicker(path);
-												}}
-												onInsert={command => {
-													if (!controls.getDraft()) {
-														controls.setDraft(command);
-														close();
-														composerInput.current?.focus();
-													}
-												}}
-												onRemove={id => {
-													if (attachKey)
-														setAttachments(current =>
-															removeAttachment(current, attachKey, id),
-														);
-												}}
-											/>
-										)}
-										project={folderProject}
-										projects={projectControls.projects}
-										onProject={id => {
-											if (id !== folderProject.id) projectControls.onOpen(id);
-										}}
-										onThread={id => void openThread(id)}
-									/>
-								)
-							}
 							standalone={projectControls.standalone}
-							standaloneCount={
-								isStandalone
-									? threadGroups(projectId, workspace.threads, new Date())
-											.filter(group => group.id !== 'archived')
-											.reduce((count, group) => count + group.threads.length, 0)
-									: undefined
-							}
 							onOpenStandalone={threadId => {
 								projectControls.onStandalone(id => {
 									if (threadId)
@@ -2694,32 +2766,40 @@ export function App() {
 							onAddFolder={projectControls.onAdd}
 							addFolderReason={openFolderReason}
 						>
-							<ThreadRail
-								parents={branches.parents}
-								onActions={(threadId, opener) =>
-									openOverlay({kind: 'thread-menu', threadId}, opener)
-								}
-								key={`threads:${projectId}`}
-								projectId={projectId}
-								threads={workspace.threads}
-								activeThreadId={workspace.activeThreadId}
-								pending={pending}
-								now={new Date()}
-								retention={retentionView}
-								onOpen={id => {
-									void openThread(id);
-								}}
-							/>
+							{(items, flat) => {
+								if (!items.length) return null;
+								const owner = flat ? null : items[0].thread.projectId;
+								return (
+									<ThreadRail
+										sidebar={sidebar}
+										flat={flat}
+										activeProjectId={projectId}
+										label={
+											flat
+												? 'threads'
+												: owner === projectId
+													? 'project threads'
+													: sidebar.names.get(owner ?? '') + ' threads'
+										}
+										parents={flat ? undefined : branches.parents}
+										onActions={(threadId, opener) => {
+											if (
+												sidebar.byId.get(threadId)?.thread.projectId ===
+												projectId
+											)
+												openOverlay({kind: 'thread-menu', threadId}, opener);
+										}}
+										projectId={owner}
+										threads={items.map(row => row.thread)}
+										activeThreadId={workspace.activeThreadId}
+										pending={pending || projectControls.pending}
+										now={sidebar.now}
+										retention={retentionView}
+										onOpen={openSidebarThread}
+									/>
+								);
+							}}
 						</ProjectSwitch>
-						{projectId && (
-							<BackgroundProjects
-								items={background.filter(
-									item => !projectControls.hidden.includes(item.projectId),
-								)}
-								pending={connecting || projectControls.pending}
-								onOpen={projectControls.onOpen}
-							/>
-						)}
 						{!projectId && (
 							<SidebarRecents
 								projects={projectControls.projects}
