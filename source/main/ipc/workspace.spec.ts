@@ -24,6 +24,8 @@ const thread = {...project, threadId};
 const sender: Sender = {url: `${APP_ORIGIN}/index.html`, isMainFrame: true};
 const payloads = {
 	getSettings: {},
+	getUsageHistory: {},
+	changeUsageHistory: {action: 'enable'},
 	updateSettings: {patch: {theme: 'light'}},
 	getUiState: {},
 	updateUiState: {patch: {activeProjectId: projectId}},
@@ -73,6 +75,20 @@ const payloads = {
 	importSession: {...project, sessionId: 'session-1'},
 } satisfies WorkspaceRequests;
 const methods = Object.keys(payloads) as WorkspaceMethod[];
+
+test('usage history cannot import records or accept arbitrary actions', async t => {
+	const request = registered();
+	for (const payload of [
+		{action: 'import'},
+		{action: 'clear', rows: []},
+		{enabled: true},
+	]) {
+		t.like(await request('changeUsageHistory', payload), {
+			ok: false,
+			error: {code: 'VALIDATION'},
+		});
+	}
+});
 
 function registered(services?: WorkspaceServices) {
 	const handlers = new Map<

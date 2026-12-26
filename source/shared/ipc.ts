@@ -5,6 +5,7 @@ import type {
 	ProviderSetupResult,
 } from '@/shared/provider-setup';
 import type {RetentionWarnings} from '@/shared/retention';
+import type {UsageAction, UsageHistory, UsageSelection} from '@/shared/usage';
 import type {UserMessagePresentation} from '@/shared/user-message-presentation';
 
 export type ErrorCode =
@@ -48,6 +49,8 @@ export const CHANNELS = {
 	resetZoom: 'window:reset-zoom',
 	connectNanocoder: 'nanocoder:connect',
 	getSettings: 'store:get-settings',
+	getUsageHistory: 'store:get-usage-history',
+	changeUsageHistory: 'store:change-usage-history',
 	updateSettings: 'store:update-settings',
 	getUiState: 'store:get-ui-state',
 	updateUiState: 'store:update-ui-state',
@@ -233,6 +236,7 @@ export type TurnEvent = (
 			at?: number;
 			messageId?: string;
 			composerTurnToken?: string;
+			selection?: UsageSelection;
 			// Set on replayed user messages whose attachment provenance cannot be confirmed.
 			excludeFromHistory?: true;
 	  } & UserMessagePresentation)
@@ -583,6 +587,8 @@ export type ThreadUndoOffer = ThreadRequest & {
 
 export interface WorkspaceRequests {
 	getSettings: Record<string, never>;
+	getUsageHistory: Record<string, never>;
+	changeUsageHistory: {action: UsageAction};
 	updateSettings: {patch: SettingsPatch};
 	getUiState: Record<string, never>;
 	updateUiState: {patch: UiStatePatch};
@@ -647,6 +653,8 @@ export interface WorkspaceRequests {
 
 export interface WorkspaceValues {
 	getSettings: DesktopSettings;
+	getUsageHistory: UsageHistory;
+	changeUsageHistory: UsageHistory;
 	updateSettings: DesktopSettings;
 	getUiState: UiState;
 	updateUiState: UiState;

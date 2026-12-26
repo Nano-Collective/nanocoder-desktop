@@ -87,11 +87,12 @@ export function pngSize(bytes: Buffer): {width: number; height: number} {
 interface LaunchOptions {
 	edits?: readonly FixtureEdit[];
 	linuxPasswordStore?: 'system' | 'basic';
+	recordVideo?: {dir: string; size: {width: number; height: number}};
 }
 
 async function startApp(
 	work: string,
-	{edits = [], linuxPasswordStore}: LaunchOptions,
+	{edits = [], linuxPasswordStore, recordVideo}: LaunchOptions,
 ): Promise<{app: ElectronApplication; page: Page}> {
 	const cli = path.join(work, 'nanocoder/dist/cli.js');
 	mkdirSync(path.dirname(cli), {recursive: true});
@@ -107,6 +108,7 @@ async function startApp(
 	);
 	const app = await electron.launch({
 		cwd: root,
+		recordVideo,
 		args: [
 			root,
 			`--user-data-dir=${path.join(work, 'profile')}`,

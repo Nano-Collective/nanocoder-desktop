@@ -40,6 +40,12 @@ Let the user add a project, start or resume durable Nanocoder chats, follow each
 
 ## Behaviour
 
+### Usage (CHAT-19)
+
+Thread usage reads the loaded conversation without requiring history. It labels the turn behind the latest usable report and keeps context and reported session cost separate from token counts and USD estimates. A replay may have counts but no selection.
+
+Local activity is off by default. With consent, it groups new Desktop turns from the last 7 or 30 local calendar days by the provider and model selected at send time, or by thread. This is not a verified route, a provider bill or an account balance. Unknown totals and unpriced turns stay in the coverage denominator. Pausing keeps existing rows; clearing removes the usage records, not conversations. See [metadata and reported usage](../streaming-conversation.md#metadata-and-reported-usage).
+
 ### Local plans and activity (DEC-58)
 
 The sidebar shows an in-memory activity inbox and project notes. A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Reloading or quitting discards schedules and notes, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).

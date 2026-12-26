@@ -34,6 +34,7 @@ export type TranscriptItem = (
 			messageId?: string;
 			rowId?: string;
 			composerTurnToken?: string;
+			selection?: Extract<TurnEvent, {type: 'user'}>['selection'];
 			excludeFromHistory?: true;
 	  } & UserMessagePresentation &
 			MessageTiming)
@@ -448,6 +449,9 @@ function applyContent(
 				: {
 						kind,
 						text: event.text,
+						...(event.type === 'user' && event.selection
+							? {selection: event.selection}
+							: {}),
 						...(event.type === 'user' && event.composerTurnToken
 							? {composerTurnToken: event.composerTurnToken}
 							: {}),
