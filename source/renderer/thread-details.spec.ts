@@ -1,7 +1,12 @@
 import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {previousAgentRuns, ThreadDetailsBody} from '@/renderer/thread-details';
+import {
+	previousAgentRuns,
+	ThreadDetails,
+	ThreadDetailsBody,
+} from '@/renderer/thread-details';
+import {useLocalTasks} from '@/renderer/use-local-tasks';
 import type {TranscriptStore} from '@/renderer/use-threads';
 import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 
@@ -38,6 +43,45 @@ const baseProject: ProjectInfo = {
 	lastOpenedAt: '2026-01-01T00:00:00.000Z',
 	scope: 'standalone',
 };
+
+test('DEC-58: Thread details exposes notes only for the matching project folder', t => {
+	const render = (project: ProjectInfo) => {
+		function Details() {
+			const tasks = useLocalTasks([project], {});
+			return createElement(ThreadDetails, {
+				project,
+				thread: baseThread,
+				transcripts: emptyStore,
+				tasks: {
+					...tasks,
+					notes: {[project.id]: {root: '/workspace/demo', text: 'Local note'}},
+				},
+				comparison: 'Compare worktrees',
+				contextPanel: () => 'Chat context',
+				onManageTasks() {},
+				onOpenReview() {},
+			});
+		}
+		return renderToStaticMarkup(createElement(Details));
+	};
+	const folder = {
+		...baseProject,
+		scope: 'project' as const,
+		canonicalRoot: '/workspace/demo',
+	};
+	const html = render(folder);
+	t.regex(html, /aria-label="Project notes"/);
+	t.true(html.includes('Local note'));
+	t.true(html.includes('Compare worktrees'));
+	t.true(html.includes('Chat context'));
+	t.notRegex(html, /Activity history|Activity inbox|Chat inbox/);
+	t.false(render({...folder, canonicalRoot: '/moved'}).includes('Local note'));
+	t.false(render({...folder, trusted: false}).includes('Chat context'));
+	t.notRegex(
+		render(baseProject),
+		/Project notes|Chat context|Compare worktrees/,
+	);
+});
 
 test('folder project thread details keep the root path, Git status and file checkpoints', t => {
 	const folder: ProjectInfo = {

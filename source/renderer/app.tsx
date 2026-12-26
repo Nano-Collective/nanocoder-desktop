@@ -8,7 +8,6 @@ import {
 	useState,
 	useSyncExternalStore,
 } from 'react';
-import {ActivityInbox} from '@/renderer/activity-inbox';
 import {AppShell} from '@/renderer/app-shell';
 import {ApprovalRequests} from '@/renderer/approval-requests';
 import {ArchivedThreads} from '@/renderer/archives-dialog';
@@ -30,7 +29,6 @@ import {
 	replaceImage,
 } from '@/renderer/attachments';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
-import {useChatMarks} from '@/renderer/chat-inbox';
 import type {Citation} from '@/renderer/citations';
 import {CompareRuns, useComparison} from '@/renderer/compare-runs';
 import {ConnectedComposer} from '@/renderer/composer';
@@ -787,7 +785,6 @@ export function App() {
 	const turnMarks = useRef(new Set<string>());
 	const comparison = useComparison();
 	const localTasks = useLocalTasks(projectControls.projects, activity);
-	const activityDialog = useRef<HTMLDialogElement>(null);
 	const scheduleScope = folderProject
 		? {project: folderProject, state: localTasks}
 		: undefined;
@@ -1692,7 +1689,6 @@ export function App() {
 						(followUp.followUp || followUp.stashes.length)),
 			),
 	});
-	const mark = useChatMarks(sidebar, workspace.activeThreadId);
 	const openSidebarThread = (id: string) => {
 		const row = sidebar.byId.get(id);
 		if (!row) return;
@@ -2037,7 +2033,6 @@ export function App() {
 		renameDisabledReason,
 		deleteHistoryDisabledReason,
 		actions: {
-			mark,
 			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
@@ -2405,18 +2400,6 @@ export function App() {
 			]}
 		>
 			<AppShell
-				inbox={
-					currentProject && {
-						sidebar,
-						mark,
-						onThread: openSidebarThread,
-						onNew:
-							pending || searchProject?.availability === 'missing'
-								? undefined
-								: composeInScope,
-						onHistory: () => activityDialog.current?.showModal(),
-					}
-				}
 				sidebarShortcut={sidebarShortcutAvailable(keyboardBindings, mac)}
 				conversationMode={
 					readingChat && thread && !showArrival ? thread.mode : undefined
@@ -2464,26 +2447,25 @@ export function App() {
 				}
 				palette={
 					<>
-						{currentProject && (
-							<ActivityInbox
-								key={currentProject.id + currentProject.canonicalRoot}
-								ref={activityDialog}
-								state={localTasks}
-								sidebar={sidebar}
-								onThread={openSidebarThread}
-								children={
-									folderProject && (
+						{readingChat &&
+							thread &&
+							currentProject &&
+							thread.projectId === currentProject.id && (
+								<ThreadDetails
+									key={thread.id}
+									project={currentProject}
+									thread={thread}
+									tasks={localTasks}
+									comparison={
 										<CompareRuns
-											project={folderProject}
+											project={currentProject}
 											projects={projectControls.projects}
 											state={comparison}
 										/>
-									)
-								}
-								contextPanel={close =>
-									folderProject && (
+									}
+									contextPanel={close => (
 										<TaskContext
-											projectId={folderProject.id}
+											projectId={currentProject.id}
 											context={transcript.context}
 											attachments={chips(attached)}
 											commands={transcript.commands ?? []}
@@ -2507,20 +2489,7 @@ export function App() {
 													);
 											}}
 										/>
-									)
-								}
-								project={currentProject}
-							/>
-						)}
-						{readingChat &&
-							thread &&
-							currentProject &&
-							thread.projectId === currentProject.id && (
-								<ThreadDetails
-									key={thread.id}
-									project={currentProject}
-									thread={thread}
-									tasks={localTasks}
+									)}
 									onManageTasks={() => openDialog('scheduled tasks')}
 									onHistoryOpen={openPaletteThread}
 									onBranch={
@@ -2633,7 +2602,6 @@ export function App() {
 											<SubagentPanel transcripts={controls} running={sending} />
 										}
 										chatSettings={{
-											recordDecision: localTasks.recordDecision,
 											sideCitation,
 											registerSideChat: sidebar.registerSideChat,
 											scheduleScope,
@@ -2978,9 +2946,6 @@ export function App() {
 							}
 							stopping={stopping}
 							onCancel={() => void cancel()}
-							onDecision={(request, optionId) =>
-								localTasks.recordDecision(thread, request, optionId)
-							}
 							onAnswer={(id, optionId) =>
 								controls.answer(thread.id, id, optionId)
 							}

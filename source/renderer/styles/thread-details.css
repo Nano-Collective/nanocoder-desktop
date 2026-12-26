@@ -120,7 +120,7 @@
 .thread-details-agents[open] summary > .ui-icon {
 	transform: rotate(90deg);
 }
-.thread-details-dialog:has(.history-tools details[open]) {
+.thread-details-dialog:has(.history-tools details[open], .task-section[open]) {
 	--details-width: min(540px, calc(100vw - 16px));
 }
 .history-tools summary {

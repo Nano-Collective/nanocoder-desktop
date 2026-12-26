@@ -1,9 +1,10 @@
-import {Bot, GitBranch} from 'lucide-react';
+import {Bot, GitBranch, NotebookPen} from 'lucide-react';
 import * as React from 'react';
 import {HistoryTools} from '@/renderer/history-tools';
 import {Icon} from '@/renderer/icons';
 import {shortRoot} from '@/renderer/recency';
 import {ThreadAutomations} from '@/renderer/scheduled-tasks';
+import {TaskSection} from '@/renderer/task-section';
 import type {Transcript} from '@/renderer/transcript';
 import {transcriptRowKeys} from '@/renderer/transcript-find';
 import {Button, Loading} from '@/renderer/ui';
@@ -209,6 +210,8 @@ export function ThreadDetails({
 	project,
 	thread,
 	tasks,
+	comparison,
+	contextPanel,
 	onManageTasks,
 	transcripts,
 	onBranch,
@@ -218,6 +221,8 @@ export function ThreadDetails({
 	project: ProjectInfo;
 	thread: ThreadInfo;
 	tasks: ReturnType<typeof useLocalTasks>;
+	comparison: React.ReactNode;
+	contextPanel(close: () => void): React.ReactNode;
 	onManageTasks(): void;
 	transcripts: TranscriptStore;
 	onBranch?: (text: string) => void;
@@ -234,6 +239,7 @@ export function ThreadDetails({
 		open ? previousAgentRuns : noAgentRuns,
 	);
 	if (project.id !== thread.projectId) return null;
+	const note = tasks.notes[project.id];
 	return (
 		<>
 			<Button
@@ -314,6 +320,31 @@ export function ThreadDetails({
 							onOpenReview();
 						}}
 					/>
+				)}
+				{project.scope === 'project' && (
+					<div className="task-sections" key={project.canonicalRoot}>
+						{project.trusted &&
+							project.availability === 'available' &&
+							contextPanel(() => dialog.current?.close())}
+						<TaskSection title="Project notes" icon={NotebookPen}>
+							<p>Notes clear on reload or quit.</p>
+							<textarea
+								aria-label="Project notes"
+								rows={2}
+								placeholder="Conventions and reminders for this folder"
+								maxLength={3000}
+								value={note?.root === project.canonicalRoot ? note.text : ''}
+								onChange={event => {
+									const text = event.target.value;
+									tasks.setNotes(prev => ({
+										...prev,
+										[project.id]: {root: project.canonicalRoot, text},
+									}));
+								}}
+							/>
+						</TaskSection>
+						{comparison}
+					</div>
 				)}
 			</dialog>
 		</>

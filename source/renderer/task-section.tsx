@@ -1,5 +1,5 @@
 import {ChevronRight, type LucideIcon} from 'lucide-react';
-import type {ReactNode} from 'react';
+import * as React from 'react';
 
 export function TaskSection({
 	title,
@@ -9,7 +9,7 @@ export function TaskSection({
 }: {
 	title: string;
 	icon: LucideIcon;
-	children: ReactNode;
+	children: React.ReactNode;
 	onToggle?: (open: boolean) => void;
 }) {
 	return (

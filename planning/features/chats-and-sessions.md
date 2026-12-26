@@ -3,7 +3,7 @@
 Projects, threads, durable resume, view-only threads, approvals, and model and mode controls.
 
 - Status: Draft
-- Last updated: 2026-12-26
+- Last updated: 2026-12-27
 - Drafted by: @akramcodez
 
 ## Purpose
@@ -62,19 +62,13 @@ Settings → Sessions contains an optional Auto-settle rule, off by default. Cho
 
 Only ready, inactive threads in available, visible workspaces can move. Keep the selected thread, pins, drafts, attachments, stashes, queued work, unread results, retention warnings and threads needing attention out of the sweep. A thread can also opt out through **Never auto-settle**. The renderer stores local preferences, identifiers, flags and times only. Main reports the presence of unsent composer work, not its contents, in thread metadata.
 
-### Chat inbox (CHAT-03, CHAT-22)
-
-Open Inbox in the window header for a separate view of chats in visible projects. The expanded sidebar keeps its normal view and filters mounted behind the inbox. At narrower widths or with the sidebar hidden, Inbox opens a dialog. Search by title or project, browse Recent or By project, or show only Unread. Settled and snoozed chats stay in their usual sections. Use the envelope on a row or Mark unread in thread actions to leave a reminder. Opening the chat clears it.
-
-Needs you lists the actual waiting threads above the results, even when a search or Unread filter would exclude them. Selecting a row opens the matching project and thread without sending a decision. A waiting chat stays there until its live state changes. Activity history groups the last 50 turn outcomes and confirmed decisions by thread. It keeps identifiers, outcome labels and times in memory, not tool arguments, answers or messages. Titles are looked up from visible threads. A finished turn does not imply that a tool ran.
-
-### Local plans and activity (DEC-58)
+### Local plans and project notes (DEC-58)
 
 In a trusted project chat, Nanocoder can call `desktop_propose_schedule` on the session's HTTP MCP server (DEC-47). The tool proposes instructions and optional timing, not a project or approval. Main binds it to the active turn and folder. The editable question is separate from the chat draft, attachments and any unfinished plan in Settings > Scheduled tasks. An ordinary tool permission cannot approve a plan. A declined or withdrawn request leaves no task.
 
 A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Thread details > Automations shows the plan linked to its latest run, not every plan in the project. Run now brings the next run forward, not into the current chat. Run now and Resume both require review and approval.
 
-The workspace header opens the activity inbox, project notes, chat context and worktree comparison. Notes are only added to a plan on request. Reloading or quitting discards schedules, notes and inbox entries, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
+Thread details in a project chat includes project notes, chat context and worktree comparison. Notes are only added to a plan on request. Reloading or quitting discards schedules and notes, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
 
 
 ### Choosing a model and adding context (CHAT-10, CHAT-16, CHAT-20)
@@ -211,4 +205,4 @@ Thread details searches loaded messages among the 100 most recent active threads
 
 The timeline appears after two prompts. Hover or focus a marker to preview the prompt and answer. The arrow keys move between markers, Enter jumps and Tab reaches the bookmark button. Bookmarks last until the window reloads or quits. Preview text excludes thought and tool events (CHAT-05).
 
-Activity inbox > Compare worktrees can run one explicit prompt in two trusted worktrees of the same repository (CHAT-22). The projects need separate active connections. Each normal-mode turn has independent approval requests. Each checkout may change files. Worktrees share Git history. The comparison shows the last 2,000 characters of each reply and the run time. Model choice requires pre-session model discovery. Older connections use the project default.
+Thread details > Compare worktrees can run one explicit prompt in two trusted worktrees of the same repository (CHAT-22). The projects need separate active connections. Each normal-mode turn has independent approval requests. Each checkout may change files. Worktrees share Git history. The comparison shows the last 2,000 characters of each reply and the run time. Model choice requires pre-session model discovery. Older connections use the project default.

@@ -93,10 +93,10 @@ test('DEC-58: navigation restores only draft fields for the same folder and requ
 		await choose(repeat, '86400000');
 		await start.fill('2099-02-02T11:30');
 		await button('Close settings').click();
-		await button('Activity inbox').click();
+		await button('Thread details').click();
 		await page.getByText('Project notes').click();
 		await page.getByLabel('Project notes').fill('No changes.');
-		await button('Close activity').click();
+		await button('Close thread details').click();
 		await open();
 		await expect(plan).toHaveValue('Include test counts.');
 		await expectValue(repeat, '86400000');
@@ -163,12 +163,13 @@ test('DEC-58: Settings approves plans and only the latest run has thread control
 			page.getByRole('textbox', {name: 'message', exact: true}),
 		).toBeEnabled();
 		await expect(button('Tasks and activity')).toHaveCount(0);
-		await button('Activity inbox').click();
+		await expect(button('Activity inbox')).toHaveCount(0);
+		await button('Thread details').click();
 		await page.getByText('Chat context and tools').click();
 		await expect(page.getByText('No draft attachments.')).toBeVisible();
 		await page.getByText('Project notes').click();
 		await page.getByLabel('Project notes').fill('Do not modify files.');
-		await button('Close activity').click();
+		await button('Close thread details').click();
 		await button('settings').click();
 		await tab.click();
 		await expect(settings).toContainText('Reloading or quitting');

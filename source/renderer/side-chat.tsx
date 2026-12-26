@@ -20,13 +20,11 @@ import {FileSearch} from '@/renderer/file-search';
 import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
 import type {ScheduleScope} from '@/renderer/scheduled-tasks';
 import {followWorkDisclosure} from '@/renderer/transcript-follow';
-import type {useLocalTasks} from '@/renderer/use-local-tasks';
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useStartModels} from '@/renderer/use-start-models';
 import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
 import type {DefaultMode, NanocoderMode} from '@/shared/ipc';
 export interface ChatSettings {
-	recordDecision: ReturnType<typeof useLocalTasks>['recordDecision'];
 	sideCitation?: {tab: string; citation: Citation};
 	scheduleScope?: ScheduleScope;
 	projectName: string;
@@ -284,9 +282,6 @@ export function SideChat({
 					onToggleDraft={() => setShowDraft(value => !value)}
 					stopping={stopping}
 					onCancel={() => void cancel()}
-					onDecision={(request, optionId) =>
-						settings.recordDecision(thread, request, optionId)
-					}
 					onAnswer={(requestId, optionId) =>
 						controls.answer(thread.id, requestId, optionId)
 					}

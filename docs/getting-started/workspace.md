@@ -46,9 +46,9 @@ Give the plan an optional name, edit the instructions and choose when to start a
 
 In the latest run's chat, **Thread details > Automations** shows the plan. **Manage** opens its settings. **Run now** brings the next run forward after you approve it. Pausing or editing stops future runs until you approve the plan again.
 
-Keep the window open. Reloading or quitting clears plans, project notes and the activity inbox. Open **Activity inbox** in the workspace header for updates across projects, chat context and project notes. Use **Add notes to plan** in the plan editor to include your notes.
+Keep the window open. Reloading or quitting clears plans and project notes. Open **Thread details** in a project chat to check **Chat context and tools** or edit **Project notes**. Use **Add notes to plan** in the plan editor to include your notes.
 
-To compare two approaches, create a worktree under **Review > Git actions**. Open and trust both project folders. In **Activity inbox > Compare worktrees**, choose **Find worktrees**, review the two paths and model choices, then send one prompt to both. Both runs can use provider credits and change files. Each has its own working directory and approvals. The checkouts share Git history.
+To compare two approaches, create a worktree under **Review > Git actions**. Open and trust both project folders. In **Thread details > Compare worktrees**, choose **Find worktrees**, review the two paths and model choices, then send one prompt to both. Both runs can use provider credits and change files. Each has its own working directory and approvals. The checkouts share Git history.
 
 ## Stage part of a file
 

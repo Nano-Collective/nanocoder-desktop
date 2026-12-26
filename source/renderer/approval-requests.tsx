@@ -575,7 +575,6 @@ export function ApprovalRequests({
 	onCancel,
 	stopping,
 	onAnswer,
-	onDecision,
 }: {
 	requests: readonly PermissionRequestInfo[];
 	scheduleScope?: ScheduleScope;
@@ -587,7 +586,6 @@ export function ApprovalRequests({
 	onCancel?(): void;
 	stopping?: boolean;
 	onAnswer(id: string, optionId: string): Promise<IpcResult<null>>;
-	onDecision?(request: PermissionRequestInfo, optionId: string): void;
 }) {
 	const pending = React.useRef(false);
 	const [answering, setAnswering] = React.useState(false);
@@ -632,11 +630,8 @@ export function ApprovalRequests({
 		try {
 			const result = await onAnswer(request.id, optionId);
 			if (!result.ok) setError({id: request.id, message: result.error.message});
-			else {
-				if (task && scheduleScope)
-					scheduleScope.state.setTasks(list => [task, ...list]);
-				onDecision?.(request, optionId);
-			}
+			else if (task && scheduleScope)
+				scheduleScope.state.setTasks(list => [task, ...list]);
 		} catch {
 			setError({
 				id: request.id,

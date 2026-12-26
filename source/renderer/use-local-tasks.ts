@@ -1,22 +1,12 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {
-	addActivity,
-	createTurnHistory,
-	decisionActivity,
-	type HistoryItem,
-} from '@/renderer/activity-history';
-import {
 	claimDue,
 	type LocalTask,
 	type PlanDraft,
 	settleTask,
 } from '@/renderer/local-tasks';
 import type {ActivityState} from '@/renderer/project-activity';
-import type {
-	PermissionRequestInfo,
-	ProjectInfo,
-	ThreadInfo,
-} from '@/shared/ipc';
+import type {ProjectInfo} from '@/shared/ipc';
 
 function keepRoot<T extends {root: string}>(
 	values: Record<string, T>,
@@ -33,27 +23,14 @@ export function useLocalTasks(
 	activity: ActivityState,
 ) {
 	const [tasks, setTasks] = useState<LocalTask[]>([]);
-	const [inbox, setInbox] = useState<HistoryItem[]>([]);
 	const [notes, setNotes] = useState<
 		Record<string, {root: string; text: string}>
 	>({});
 	const [drafts, setDrafts] = useState<Record<string, PlanDraft>>({});
 	const setDraft = (id: string, draft?: PlanDraft) =>
 		setDrafts(prev => (draft ? {...prev, [id]: draft} : keepRoot(prev, id)));
-	const [unread, setUnread] = useState(false);
 	const active = useRef(new Set<string>());
-	const recordDecision = (
-		thread: ThreadInfo,
-		request: PermissionRequestInfo,
-		optionId: string,
-	) => {
-		const entry = decisionActivity(thread, request, optionId);
-		if (!entry) return;
-		const time = Date.now();
-		setInbox(list => addActivity(list, entry, time));
-	};
 	useEffect(() => {
-		const observe = createTurnHistory();
 		return window.desktop.onProjectEvent(event => {
 			if (event.type === 'project') {
 				const {id, canonicalRoot} = event.project;
@@ -66,17 +43,9 @@ export function useLocalTasks(
 			if (event.type === 'project-removed') {
 				const removed = event.projectId;
 				setTasks(list => list.filter(t => t.projectId !== removed));
-				setInbox(list => list.filter(e => e.projectId !== removed));
 				setNotes(prev => keepRoot(prev, removed));
 				setDrafts(prev => keepRoot(prev, removed));
 			}
-			if (event.type === 'thread-removed')
-				setInbox(list => list.filter(e => e.threadId !== event.threadId));
-			const entry = observe(event);
-			if (!entry) return;
-			const time = Date.now();
-			setInbox(list => addActivity(list, entry, time));
-			setUnread(true);
 		});
 	}, []);
 	const tick = useEffectEvent(() => {
@@ -90,7 +59,6 @@ export function useLocalTasks(
 		const complete = (success: boolean, detail: string) => {
 			const now = Date.now();
 			update(item => ({...settleTask(item, success, now), detail}));
-			setUnread(true);
 		};
 		try {
 			const created = await window.desktop.createThread({
@@ -142,9 +110,5 @@ export function useLocalTasks(
 		setNotes,
 		drafts,
 		setDraft,
-		inbox,
-		recordDecision,
-		unread,
-		setUnread,
 	};
 }

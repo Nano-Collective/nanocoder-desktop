@@ -28,24 +28,21 @@ test('CHAT-06 moving through a question and reopening it does not answer', async
 		).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect(turnEnded(page)).toBeVisible();
-		await page.getByRole('button', {name: 'Activity inbox'}).click();
-		const history = page.getByRole('region', {name: 'Activity history'});
-		await expect(history.getByRole('button')).toHaveCount(1);
-		await expect(history).toContainText('Question answered · Resolved');
-		await expect(history).toContainText('Finished');
+		await expect(page.locator('.gate-message-tool code')).toHaveText(
+			'selected answer-0',
+		);
 	} finally {
 		await capture.app.close();
 		rmSync(capture.work, {recursive: true, force: true});
 	}
 });
 
-test('CHAT-22 unread chats and pending decisions return to the exact thread', async () => {
+test('CHAT-22 Threads keeps pending approvals reachable without Inbox or Activity', async () => {
 	const capture = await launchCapture();
 	const {page} = capture;
 	const button = (name: string) =>
 		page.getByRole('button', {name, exact: true});
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
-	const inbox = page.getByRole('region', {name: 'Chat inbox'});
 	const request = page.getByRole('region', {name: 'Permission request'});
 	try {
 		await capture.openProject(capture.project('Harbour', 'ok'));
@@ -55,12 +52,25 @@ test('CHAT-22 unread chats and pending decisions return to the exact thread', as
 		await expect(request).toContainText('execute_bash: echo hi');
 		await button('new thread').click();
 		await expect(request).toHaveCount(0);
-		await expect(button('Inbox')).toBeVisible();
-		await button('Inbox').click();
-		await inbox.getByRole('button', {name: 'Filter inbox'}).click();
-		await button('Unread').click();
-		const review = inbox.getByRole('button', {name: /^Run echo hi/});
+		await expect(button('Inbox')).toHaveCount(0);
+		await expect(button('Activity inbox')).toHaveCount(0);
+		await expect(button('Activity history')).toHaveCount(0);
+		await expect(button('Thread details')).toBeVisible();
+		await expect(button('Toggle workbench')).toBeVisible();
+		await button('Sidebar view: Projects').click();
+		await button('Threads').click();
+		await button('Filter by project or status').click();
+		await button('Completed').click();
+		await button('Done').click();
+		await button('Approval outside filter · 1').click();
+		const review = page.getByRole('button', {
+			name: /^Run echo hi.*approval required$/,
+		});
 		await expect(review).toContainText('Harbour');
+		await expect(review.locator('.thread-indicator')).toHaveAttribute(
+			'data-indicator',
+			'waiting-approval',
+		);
 		await review.click();
 		await expect(request).toContainText('execute_bash: echo hi');
 		await expect(review).toBeVisible();
@@ -68,40 +78,34 @@ test('CHAT-22 unread chats and pending decisions return to the exact thread', as
 		await expect(review).toBeVisible();
 		await request.getByRole('button', {name: 'Confirm'}).click();
 		await expect(turnEnded(page)).toBeVisible();
-		await expect(inbox.getByText('Needs you')).toHaveCount(0);
-		await button('New thread').click();
-		await inbox.getByRole('button', {name: 'Activity history'}).click();
-		const history = page.getByRole('region', {name: 'Activity history'});
-		await expect(history).toContainText('Finished');
-		await history.getByRole('button', {name: /Tool denied · Resolved/}).click();
-		await expect(turnEnded(page)).toBeVisible();
-		await expect(request).toHaveCount(0);
-		await button('Close inbox').click();
-		await button('thread actions').click();
-		await button('Mark unread').click();
-		await button('new thread').click();
-		await button('Inbox').click();
-		await button('Filter inbox').click();
-		await button('Unread').click();
-		await expect(review).toContainText('Harbour');
-		await review.click();
-		await expect(turnEnded(page)).toBeVisible();
 		await expect(review).toHaveCount(0);
-		await expect(inbox).toContainText('No unread chats');
+		await button('Clear filters').click();
+		await button('new thread').click();
+		const finished = page.getByRole('button', {name: /^Run echo hi.*ready$/});
+		await expect(finished.locator('.thread-indicator')).toHaveAttribute(
+			'data-indicator',
+			'completed',
+		);
+		await finished.click();
+		await expect(turnEnded(page)).toContainText('Tool denied.');
+		await expect(request).toHaveCount(0);
+		await button('thread actions').click();
+		await expect(button('archive thread…')).toBeVisible();
+		await expect(button('Mark unread')).toHaveCount(0);
+		await expect(button('Mark read')).toHaveCount(0);
 	} finally {
 		await capture.app.close();
 		rmSync(capture.work, {recursive: true, force: true});
 	}
 });
 
-test('the narrow inbox opens a waiting chat in another project without answering it', async () => {
+test('the compact sidebar opens a waiting chat in another project without answering it', async () => {
 	const capture = await launchCapture();
 	const {page} = capture;
 	const button = (name: string) =>
 		page.getByRole('button', {name, exact: true});
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	const request = page.getByRole('region', {name: 'Permission request'});
-	const inbox = page.getByRole('region', {name: 'Chat inbox'});
 	try {
 		await capture.openProject(capture.project('Harbour', 'ok'));
 		await input.fill('Check the north pier.');
@@ -111,28 +115,26 @@ test('the narrow inbox opens a waiting chat in another project without answering
 		await expect(request).toHaveCount(0);
 		await input.fill('Leave this draft alone');
 		await setWidth(page, 840);
-		await button('Inbox').click();
-		await inbox.getByRole('searchbox').fill('no such thread');
-		await expect(inbox).toContainText('No matching chats');
+		await expect(button('Inbox')).toHaveCount(0);
+		await expect(button('Activity inbox')).toHaveCount(0);
+		await button('Ledger threads').click();
+		await expect(button('New thread in Ledger')).toBeVisible();
 		await page.keyboard.press('Escape');
-		await button('Close inbox').click();
 		await expect(input).toHaveValue('Leave this draft alone');
-		await button('Inbox').click();
-		await button('Filter inbox').click();
-		await button('By project').click();
-		await expect(inbox).toContainText('Ledger');
-		await inbox.getByRole('button', {name: /north pier.*Harbour/}).click();
-		await expect(inbox).toHaveCount(0);
+		await button('Harbour threads').click();
+		const harbour = page.getByRole('dialog', {name: 'Harbour threads'});
+		const review = harbour.getByRole('button', {name: /north pier/});
+		await expect(review).toHaveAccessibleDescription('approval required');
+		await review.click();
+		await expect(harbour).toHaveCount(0);
 		await expect(request).toContainText('execute_bash: echo hi');
 		await expect(request.getByRole('button', {name: 'Confirm'})).toBeDisabled();
 		await request.getByRole('radio', {name: 'Deny'}).check();
 		await request.getByRole('button', {name: 'Confirm'}).click();
 		await expect(turnEnded(page)).toBeVisible();
-		await button('Inbox').click();
-		await button('Activity history').click();
-		await expect(
-			page.getByRole('region', {name: 'Activity history'}),
-		).toContainText('Tool denied');
+		await expect(turnEnded(page)).toContainText('Tool denied.');
+		await button('Harbour threads').click();
+		await expect(review).toHaveAccessibleDescription('completed');
 	} finally {
 		await capture.app.close();
 		rmSync(capture.work, {recursive: true, force: true});
