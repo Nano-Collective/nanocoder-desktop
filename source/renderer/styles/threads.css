@@ -15,47 +15,12 @@
 	min-width: 0;
 }
 
-.thread-group-heading {
-	margin: 0 0 var(--spacing-sm);
-	color: var(--colors-on-surface-muted);
-	font-size: var(--typography-label-section-font-size);
-	font-weight: var(--typography-label-section-font-weight);
-	letter-spacing: var(--typography-label-section-letter-spacing);
-	text-transform: uppercase;
-}
-
-.project-navigation .thread-new {
-	position: sticky;
-	top: 0;
-	z-index: 1;
-	justify-content: flex-start;
-	width: 100%;
-	min-height: 36px;
-	padding: 4px 8px;
-	border-color: transparent;
-	background: var(--colors-surface-elevated);
-	font-size: 13px;
-	line-height: 20px;
-}
-
-.project-navigation .thread-new:hover:not(:disabled) {
-	background: var(--colors-stroke-soft);
-	border-color: transparent;
-}
-
-.project-navigation .thread-new .ui-key-hint {
-	margin-left: auto;
-	color: var(--colors-on-surface-muted);
-}
-
-.thread-rail .thread-group,
 .sidebar-recents {
 	display: grid;
 	gap: 3px;
 	min-width: 0;
 }
 
-.thread-rail .thread-group-heading,
 .sidebar-recents .side-label {
 	display: flex;
 	align-items: center;
@@ -184,12 +149,6 @@
 	color: var(--colors-on-surface-muted);
 	font-size: 12px;
 	line-height: 18px;
-}
-
-.project-group:has(> :is(.thread-rail, .project-preview):empty)
-	.project-navigation-row
-	.project-compose:not(:disabled) {
-	opacity: 1;
 }
 
 .thread-view-only-notice {
@@ -416,15 +375,6 @@
 	overflow-wrap: anywhere;
 }
 
-.thread-group-heading {
-	font-size: 12px;
-	font-weight: 400;
-}
-
-.thread-rail .thread-group-heading {
-	display: none;
-}
-
 .projects-heading {
 	display: flex;
 	align-items: center;
@@ -449,32 +399,6 @@
 	background: var(--colors-stroke-soft);
 	color: var(--colors-on-surface);
 }
-.threads-heading {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 4px;
-	margin: 12px 3px 3px 8px;
-}
-.threads-heading > button {
-	display: grid;
-	place-items: center;
-	width: 28px;
-	height: 26px;
-	background: transparent;
-	border: 0;
-	border-radius: 6px;
-	color: var(--colors-on-surface-muted);
-	cursor: pointer;
-}
-.threads-heading > button:disabled {
-	cursor: default;
-}
-.threads-heading > button:hover:not(:disabled) {
-	background: var(--colors-surface-elevated);
-	color: var(--colors-on-surface);
-}
-.threads-heading > h2,
 .projects-heading > h2 {
 	flex: 1;
 	margin: 0;
@@ -490,29 +414,6 @@
 	font-size: 12px;
 	font-variant-numeric: tabular-nums;
 	line-height: 18px;
-}
-.standalone-threads
-	.thread-list
-	> .thread-row:not([data-parent="true"])
-	> .thread-open {
-	padding-inline-start: 8px;
-}
-.standalone-more {
-	width: 100%;
-	padding: 0 8px;
-	border: 0;
-	border-radius: 8px;
-	background: transparent;
-	color: var(--colors-on-surface-muted);
-	font: inherit;
-	font-size: 13px;
-	line-height: 32px;
-	text-align: left;
-	cursor: pointer;
-}
-.standalone-more:hover {
-	background: var(--colors-stroke-soft);
-	color: var(--colors-on-surface);
 }
 .projects-open-folder {
 	display: flex;
@@ -708,8 +609,7 @@
 	color: var(--colors-on-surface-muted);
 }
 .project-compose,
-.project-other,
-.project-preview button {
+.project-other {
 	font: inherit;
 	border: 0;
 	background: transparent;
@@ -731,39 +631,15 @@
 	margin-inline: -3px -2px;
 }
 .project-navigation-row:not(:hover, :focus-within)
-	:is(.project-actions, .project-compose):not([aria-expanded="true"]) {
+	.project-actions:not([aria-expanded="true"]) {
 	opacity: 0;
 }
 .project-navigation-row
 	:is(.project-compose, .project-actions, .project-folder-mark):hover {
 	color: var(--colors-on-surface);
 }
-.project-preview {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-}
-.project-preview button,
-.project-preview > span,
 .thread-list > .thread-row:not([data-parent="true"]) > .thread-open {
-	padding-inline-start: 30px;
-}
-.project-preview button,
-.project-preview > span {
-	text-align: left;
-	font-size: 13px;
-	line-height: 32px;
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	border-radius: 8px;
-}
-.project-preview button:hover {
-	background: var(--colors-stroke-soft);
-	color: var(--colors-on-surface);
-}
-.projects-heading .tasks-trigger {
-	margin-inline-start: auto;
-	position: relative;
+	padding-inline-start: 25px;
 }
 .tasks-trigger[data-unread="true"]::after {
 	content: "";

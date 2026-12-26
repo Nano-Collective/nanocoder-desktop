@@ -29,15 +29,18 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
 - The default palette binding is `⌘K` on macOS or `Ctrl+K` elsewhere. Query words filter
   labels and keywords, with exact labels before prefixes, label words and
   keywords. Equal matches keep their original order.
-- With an empty query, the palette lists only existing actions. Unavailable
+- With an empty query, the palette lists up to five recent non-archived
+  threads followed by existing actions. Unavailable
   actions remain visible with their reason and cannot run. Arrow keys include
   unavailable rows so their reasons can be read. Enter runs the selected
   available action.
-- With a non-empty query, the renderer also searches the current project's
-  thread titles by case-insensitive words in any order. When a project is open,
+- The sidebar Search button and keyboard shortcut open the same palette.
+  Search follows the sidebar project filter, otherwise it starts in the
+  current project in Projects view and across projects in Threads view.
+  The renderer matches words in any order without regard to case. When a project is open,
   the search input and empty state name that project, and when more than one
   project is saved the scope control and empty state offer an **All projects**
-  search. **All projects** searches local thread metadata (titles only, never
+  search. **All projects** searches local thread metadata (titles and project names, never
   conversation bodies) across saved projects and labels each matching thread
   with its project; opening a thread in another project switches to that
   project and opens the thread. Results are grouped as active threads, archived

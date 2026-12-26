@@ -143,6 +143,20 @@ async function setup(
 	};
 }
 
+test('thread lists flag held work without exposing queue or stash contents (CHAT-03)', async t => {
+	const {scope, service, composer} = await setup(t);
+	const list = () =>
+		service.listThreads({projectId: scope.projectId, archiveState: 'active'});
+	t.falsy((await list())[0]?.hasUnsentWork);
+	composer.queueFollowUp({...scope, text: 'private follow-up'});
+	t.true((await list())[0]?.hasUnsentWork);
+	composer.clearFollowUp(scope);
+	composer.stashDraft({...scope, text: 'private stash'});
+	const rows = await list();
+	t.true(rows[0]?.hasUnsentWork);
+	t.false(JSON.stringify(rows).includes('private'));
+});
+
 test('a queued follow-up rejected before dispatch remains held and leaves no user echo (#70)', async t => {
 	const {scope, service, store, supervisor, composer} = await setup(t);
 	const text = 'follow-up survives pre-dispatch refusal';

@@ -191,6 +191,112 @@ async function openUndoFixture() {
 	return page.locator(`.thread-row[data-thread-id="${id}"]`);
 }
 
+test('CHAT-03 the Sessions rule previews without moving, then settles on return with Undo', async () => {
+	writeFileSync(
+		path.join(work, 'project', '.fake-nanocoder'),
+		'reported-usage',
+	);
+	await openProjectFolder(page);
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('Review cache invalidation');
+	await input.press('Enter');
+	await expect(turnEnded(page)).toBeVisible();
+	const row = page
+		.locator('.thread-row')
+		.filter({hasText: 'Review cache invalidation'});
+	await expect(row).toHaveAttribute('data-selected', 'true');
+	await button('Sidebar view: Projects').click();
+	await button('Threads').click();
+	await expect(row).toHaveAttribute('data-selected', 'true');
+	await button('new thread').click();
+	await expect(row).toHaveAttribute('data-selected', 'false');
+	await page.clock.setFixedTime(new Date(Date.now() + 8 * 86_400_000));
+	const focus = () =>
+		page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await focus();
+	await button('settings').click();
+	await page.getByRole('tab', {name: 'sessions'}).click();
+	const rule = page.getByRole('checkbox', {
+		name: 'Auto-settle inactive threads',
+	});
+	await expect(rule).not.toBeChecked();
+	await rule.check();
+	await expect(page.getByText('1 thread would move to Settled')).toBeVisible();
+	await button('14 days').click();
+	await expect(page.getByText('No threads match this rule.')).toBeVisible();
+	await button('7 days').click();
+	await button('Save rule').click();
+	await expect(button('Settle 1 thread now')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(row).toBeVisible();
+	await focus();
+	await expect(row).toHaveCount(0);
+	await page.getByRole('button', {name: 'Settled 1'}).click();
+	await expect(row).toBeVisible();
+	await button('Undo').click();
+	await focus();
+	await expect(page.getByRole('button', {name: 'Settled 1'})).toHaveCount(0);
+	await expect(row).toBeVisible();
+});
+
+test('CHAT-03 search and compose respect the filter while the open chat and draft stay intact', async () => {
+	writeFileSync(
+		path.join(work, 'project', '.fake-nanocoder'),
+		'reported-usage',
+	);
+	await openProjectFolder(page);
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	const chord = process.platform === 'darwin' ? 'Meta' : 'Control';
+	const filter = async (project: string, status = '') => {
+		await button('Filter by project or status').click();
+		const menu = page.getByRole('dialog', {
+			name: 'Filter by project or status',
+		});
+		await menu
+			.getByRole('combobox', {name: 'Project'})
+			.selectOption({label: project});
+		await menu.getByRole('combobox', {name: 'Status'}).selectOption(status);
+		await page.keyboard.press('Escape');
+	};
+	await input.fill('Compare layouts');
+	await input.press('Enter');
+	await expect(turnEnded(page)).toBeVisible();
+	await filter('Standalone');
+	await expect(page.locator('button.project-switch')).toHaveCount(0);
+	await expect(turnEnded(page)).toBeVisible();
+	await page.keyboard.press(`${chord}+k`);
+	const query = page.getByRole('combobox', {name: 'find a thread or action'});
+	await query.fill('Compare layouts');
+	await expect(page.getByRole('option', {name: /Compare layouts/})).toHaveCount(
+		0,
+	);
+	await page.keyboard.press('Escape');
+	await page.keyboard.press(`${chord}+n`);
+	await expect(button('Archived standalone threads')).toBeVisible();
+	await expect(input).toBeEnabled();
+	await input.fill('unsent fixture');
+	await filter('Standalone', 'draft');
+	const draft = page.locator('.thread-row').filter({hasText: 'Draft'});
+	await expect(draft).toHaveCount(1);
+	await expect(draft).not.toContainText('unsent fixture');
+	await filter('project');
+	await button('new thread').click();
+	await expect(page.locator('button.project-switch')).toHaveText('project');
+	await expect(input).toHaveValue('');
+	await button('Clear filters').click();
+	await draft.locator('.thread-open').click();
+	await expect(input).toHaveValue('unsent fixture');
+	await input.fill('');
+	await button('Sidebar view: Projects').click();
+	await button('Threads').click();
+	await page.reload();
+	await expect(button('Sidebar view: Threads')).toBeVisible();
+});
+
 test('#66 archive Undo by shortcut restores and selects the same thread', async () => {
 	const row = await openUndoFixture();
 	const title = await row.locator('.thread-title').innerText();

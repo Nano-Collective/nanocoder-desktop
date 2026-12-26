@@ -253,7 +253,7 @@ function SidebarDrawer({
 				else if (
 					event.target instanceof Element &&
 					event.target.closest(
-						'.thread-open,.thread-new,.projects-open-folder,.sidebar-link,.project-preview button,.footer-icon-button,.projects-add,.sidebar-manage,.project-compose',
+						'.thread-open,.thread-new,.projects-open-folder,.sidebar-link,.footer-icon-button,.projects-add,.sidebar-manage,.project-compose',
 					)
 				)
 					onDismiss();
@@ -269,6 +269,7 @@ export function ShellFrame({
 	settings,
 	title,
 	logoSrc,
+	sidebarHeader,
 	sidebar,
 	children,
 	style,
@@ -278,6 +279,7 @@ export function ShellFrame({
 	settings?: boolean;
 	title: React.ReactNode;
 	logoSrc?: string;
+	sidebarHeader?: React.ReactNode;
 	sidebar: React.ReactNode;
 	children: React.ReactNode;
 	style?: React.CSSProperties;
@@ -312,6 +314,7 @@ export function ShellFrame({
 				>
 					{title}
 				</h1>
+				{sidebarHeader}
 				{!settings && !railHidden && <SidebarToggle layout={layout} />}
 			</div>
 			{sidebar}

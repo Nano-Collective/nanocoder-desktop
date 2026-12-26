@@ -26,7 +26,14 @@ const modeKey = 'workspace.sidebar.mode';
 const stepKey = 'workspace.sidebar.step';
 const compactKey = 'workspace.sidebar.useCompact';
 const transparencyKey = 'workspace.sidebar.transparency';
+const viewKey = 'workspace.sidebar.view';
+const workingKey = 'workspace.sidebar.working';
+type SidebarView = 'Projects' | 'Threads';
 const preferences = React.createContext({
+	view: 'Projects' as SidebarView,
+	working: true,
+	setView: (_value: SidebarView) => {},
+	setWorking: (_value: boolean) => {},
 	mode: 'auto' as SidebarMode,
 	step: 'default' as SidebarStep,
 	useCompact: true,
@@ -38,6 +45,12 @@ const preferences = React.createContext({
 });
 
 export function SidebarProvider({children}: {children: React.ReactNode}) {
+	const [view, changeView] = React.useState<SidebarView>(() =>
+		read(viewKey) === 'Threads' ? 'Threads' : 'Projects',
+	);
+	const [working, changeWorking] = React.useState(
+		() => read(workingKey) !== 'false',
+	);
 	const [mode, changeMode] = React.useState(() =>
 		parseSidebarMode(read(modeKey)),
 	);
@@ -73,6 +86,16 @@ export function SidebarProvider({children}: {children: React.ReactNode}) {
 	);
 	const value = React.useMemo(
 		() => ({
+			view,
+			working,
+			setView(next: SidebarView) {
+				changeView(next);
+				save(viewKey, next);
+			},
+			setWorking(next: boolean) {
+				changeWorking(next);
+				save(workingKey, String(next));
+			},
 			mode,
 			step,
 			setStep,
@@ -93,7 +116,7 @@ export function SidebarProvider({children}: {children: React.ReactNode}) {
 				if (step !== 'hidden') setStep('default');
 			},
 		}),
-		[mode, step, setStep, useCompact, transparency],
+		[mode, step, setStep, useCompact, transparency, view, working],
 	);
 	return <preferences.Provider value={value}>{children}</preferences.Provider>;
 }

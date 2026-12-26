@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {AutoSettle} from '@/renderer/auto-settle';
 import {profileLabel, profileOptions} from '@/renderer/browser-profile-options';
 import {dictionary, dictionaryKey} from '@/renderer/dictation';
 import {Dropdown} from '@/renderer/dropdown';
@@ -20,6 +21,7 @@ import {ShortcutsList} from '@/renderer/shortcuts-list';
 import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
 import type {EffectiveTheme, ThemeChoice} from '@/renderer/theme';
 import {Button, Loading} from '@/renderer/ui';
+import type {SidebarThreads} from '@/renderer/use-sidebar-threads';
 import type {BrowserProfileList, BrowserSnapshot} from '@/shared/browser';
 import {bodyFontLabel, bodyFonts, codeFonts} from '@/shared/fonts';
 import type {
@@ -129,6 +131,7 @@ export interface SettingsBrowserProps {
 }
 
 export interface SettingsDialogProps {
+	sidebar?: SidebarThreads;
 	settings: DesktopSettings;
 	logoSrc?: string;
 	runtime?: RuntimeDialogProps;
@@ -1147,7 +1150,12 @@ export function SettingsDialog(props: SettingsDialogProps) {
 							<Profiles settings={settings} browser={browser} />
 						</>
 					)}
-					{section === 'sessions' && <Sessions retention={props.retention} />}
+					{section === 'sessions' && (
+						<>
+							{props.sidebar && <AutoSettle sidebar={props.sidebar} />}
+							<Sessions retention={props.retention} />
+						</>
+					)}
 					{section === 'terminal' && (
 						<Terminal settings={settings} onUpdateSettings={onUpdateSettings} />
 					)}

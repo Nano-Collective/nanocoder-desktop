@@ -1,40 +1,5 @@
 import type {DefaultMode, ThreadInfo} from '@/shared/ipc';
 
-interface ThreadGroup {
-	id: 'today' | 'earlier' | 'archived';
-	threads: ThreadInfo[];
-}
-
-export function threadGroups(
-	projectId: string | null,
-	threads: readonly ThreadInfo[],
-	now: Date,
-): ThreadGroup[] {
-	if (!projectId) return [];
-	const sorted = threads
-		.filter(
-			thread =>
-				thread.projectId === projectId &&
-				!(thread.runState === 'new' && thread.title === 'new thread'),
-		)
-		.sort(
-			(a, b) =>
-				Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt) ||
-				a.id.localeCompare(b.id),
-		);
-	const today = (thread: ThreadInfo) =>
-		new Date(thread.lastActivityAt).toDateString() === now.toDateString();
-	const active = sorted.filter(thread => thread.archiveState === 'active');
-	return [
-		{id: 'today', threads: active.filter(today)},
-		{id: 'earlier', threads: active.filter(thread => !today(thread))},
-		{
-			id: 'archived',
-			threads: sorted.filter(thread => thread.archiveState === 'archived'),
-		},
-	];
-}
-
 export function untouchedThread(
 	thread: ThreadInfo,
 	defaultMode: DefaultMode = 'normal',

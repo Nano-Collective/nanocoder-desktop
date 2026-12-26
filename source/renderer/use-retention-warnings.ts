@@ -11,14 +11,24 @@ export function useRetentionWarnings(
 	// biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey asks for another read.
 	React.useEffect(() => {
 		let current = true;
-		void window.desktop
-			.getRetentionWarnings({})
-			.then(result => {
-				if (current && result.ok) setWarnings(result.value);
-			})
-			.catch(() => {});
+		let revision = 0;
+		const reload = () => {
+			const request = ++revision;
+			void window.desktop
+				.getRetentionWarnings({})
+				.then(result => {
+					if (current && request === revision && result.ok)
+						setWarnings(result.value);
+				})
+				.catch(() => {});
+		};
+		reload();
+		window.addEventListener('focus', reload);
+		const timer = window.setInterval(reload, 3_600_000);
 		return () => {
 			current = false;
+			window.removeEventListener('focus', reload);
+			window.clearInterval(timer);
 		};
 	}, [refreshKey]);
 	return warnings;

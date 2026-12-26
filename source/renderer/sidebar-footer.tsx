@@ -36,7 +36,7 @@ export function SidebarFooter({
 						title="Usage and stats"
 						onClick={event => onOpenUsage?.(event.currentTarget)}
 					>
-						<Icon name="usage" /> <span>Usage</span>
+						<Icon name="usage" />
 					</Button>
 				)}
 				{onOpenSettings && (
