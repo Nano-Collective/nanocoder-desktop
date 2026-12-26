@@ -63,6 +63,7 @@ import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import type {TrustRefusal} from '@/main/nanocoder/trust';
 import {nativeAvatarCodec, pickAvatarImage} from '@/main/profile/native-avatar';
 import {createProfileService} from '@/main/profile/profile-service';
+import {showFolderReview} from '@/main/projects/folder-review';
 import {confirmProjectTrust} from '@/main/projects/project-consent';
 import {
 	createProjectService,
@@ -235,20 +236,30 @@ async function chooseProjectRoot(): Promise<string | undefined> {
 	return picked.canceled || !folder ? undefined : folder;
 }
 
-// A native dialog in main, so the renderer can never grant trust on the user's behalf.
 async function confirmTrust(
 	refusal: TrustRefusal,
 	root: string,
+	launch: AbortSignal,
 ): Promise<boolean> {
+	const window = appWindow();
+	if (!window) return false;
+	const signal = AbortSignal.any([rendererAttachment.signal, launch]);
 	return confirmProjectTrust({
 		root,
 		refusal,
-		signal: rendererAttachment.signal,
+		signal,
+		review: details =>
+			showFolderReview(
+				window,
+				details,
+				workspaceServices.store?.getSettings().theme ?? 'dark',
+				signal,
+			),
 		ask: async options => {
-			const window = BrowserWindow.getFocusedWindow();
-			const {response} = window
-				? await dialog.showMessageBox(window, options)
-				: await dialog.showMessageBox(options);
+			const {response} = await dialog.showMessageBox(window, {
+				...options,
+				signal,
+			});
 			return response;
 		},
 	});

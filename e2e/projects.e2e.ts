@@ -121,6 +121,104 @@ async function add(root: string) {
 	return result.value.project;
 }
 
+test('CHAT-02 SEC-17 only a deliberate answer in the isolated folder review can trust the current settings', async () => {
+	const root = path.join(work, 'project & tools');
+	mkdirSync(root);
+	writeFileSync(path.join(root, '.fake-nanocoder'), 'changed');
+	const {id: projectId} = await add(root);
+	await app.evaluate(({app, BrowserWindow}) => {
+		const [parent] = BrowserWindow.getAllWindows();
+		if (parent.isVisible()) return;
+		parent.isVisible = () => true;
+		app.on('browser-window-created', (_event, child) => {
+			child.show = () => {};
+			child.isFocused = () => true;
+			child.isVisible = () => true;
+		});
+	});
+	const review = async () => {
+		const next = app.waitForEvent('window', {timeout: 5000});
+		const opened = call('openProject', {projectId});
+		const prompt = await next;
+		const cancel = prompt.getByRole('button', {name: 'Cancel', exact: true});
+		await expect(cancel).toBeFocused();
+		return {
+			async answer(activate: () => Promise<void>) {
+				expect(prompt.isClosed()).toBe(false);
+				const closed = prompt.waitForEvent('close', {timeout: 5000});
+				await activate().catch(error => {
+					if (
+						!/Target page, context or browser has been closed/.test(
+							error.message,
+						)
+					)
+						throw error;
+				});
+				await closed;
+				return opened;
+			},
+			prompt,
+			accept: prompt.getByRole('button', {name: 'Trust and open'}),
+		};
+	};
+	const first = await review();
+	await expect(first.prompt.getByRole('heading')).toHaveText(
+		'Project settings changed',
+	);
+	await expect(first.prompt.getByText(root, {exact: true})).toBeVisible();
+	await expect(
+		first.prompt.getByText('It will run 1 MCP server (fake-server).'),
+	).toBeVisible();
+	expect(
+		await first.prompt.evaluate(
+			() => 'desktop' in window || 'require' in window,
+		),
+	).toBe(false);
+	await first.accept.evaluate(button => (button as HTMLButtonElement).click());
+	expect(
+		await first.answer(() => first.prompt.keyboard.press('Enter')),
+	).toMatchObject({value: {status: 'untrusted'}});
+	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+
+	const dismissed = await review();
+	const disclosure = dismissed.prompt.locator('summary');
+	await expect(disclosure).toHaveAccessibleName(/View details/);
+	await disclosure.click();
+	await expect(disclosure).toHaveAccessibleName(/Hide details/);
+	expect(
+		await dismissed.answer(() => dismissed.prompt.keyboard.press('Escape')),
+	).toMatchObject({value: {status: 'untrusted'}});
+
+	const replaced = await review();
+	const reload = () =>
+		app.evaluate(({BrowserWindow}) => {
+			BrowserWindow.getAllWindows()
+				.find(window => window.getParentWindow())
+				?.reload();
+		});
+	expect(await replaced.answer(reload)).toMatchObject({
+		value: {status: 'untrusted'},
+	});
+	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+
+	const stale = await review();
+	writeFileSync(path.join(root, '.fake-fingerprint'), 'fingerprint-2');
+	expect(await stale.answer(() => stale.accept.click())).toMatchObject({
+		value: {status: 'untrusted'},
+	});
+	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+
+	const current = await review();
+	await current.accept.focus();
+	expect(
+		await current.answer(() => current.prompt.keyboard.press('Space')),
+	).toMatchObject({value: {status: 'opened'}});
+	expect(readFileSync(path.join(root, '.fake-trust-calls'), 'utf8')).toBe(
+		'--status --json\n'.repeat(4) +
+			'--grant fingerprint-1\n--status --json\n--grant fingerprint-2\n',
+	);
+});
+
 test('a canonical non-Git project selected in main remains in recents after restart (CHAT-01)', async () => {
 	const root = path.join(work, 'project');
 	mkdirSync(root);

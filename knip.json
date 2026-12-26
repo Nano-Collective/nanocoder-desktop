@@ -4,6 +4,7 @@
 		"source/main/index.ts",
 		"source/main/terminal/pty-worker.ts",
 		"source/preload/index.ts",
+		"source/preload/folder-trust.ts",
 		"source/renderer/main.tsx",
 		"e2e/**/*.e2e.ts",
 		"scripts/*.{js,mjs}",

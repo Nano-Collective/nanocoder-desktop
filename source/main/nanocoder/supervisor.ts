@@ -93,7 +93,11 @@ export interface ProjectLaunchPolicy {
 interface SupervisorOptions {
 	resolveRuntime(root: string, signal: AbortSignal): Promise<Resolution>;
 	clientInfo: ConnectOptions['clientInfo'];
-	confirmTrust(refusal: TrustRefusal, canonicalRoot: string): Promise<boolean>;
+	confirmTrust(
+		refusal: TrustRefusal,
+		canonicalRoot: string,
+		signal: AbortSignal,
+	): Promise<boolean>;
 	// Per-launch check and trust wrapper, created fresh for each launch attempt.
 	prepareLaunch?(project: ProjectInfo): ProjectLaunchPolicy;
 	env?: NodeJS.ProcessEnv;
@@ -583,9 +587,9 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			abort: {signal},
 		} = entry;
 		const launchPolicy = this.options.prepareLaunch?.(project);
-		const confirmTrust = launchPolicy
-			? launchPolicy.confirmTrust(this.options.confirmTrust)
-			: this.options.confirmTrust;
+		const ask = (refusal: TrustRefusal, root: string) =>
+			this.options.confirmTrust(refusal, root, signal);
+		const confirmTrust = launchPolicy ? launchPolicy.confirmTrust(ask) : ask;
 		const validateRoot = async () => {
 			const root = await untilAborted(
 				canonicalPath(project.canonicalRoot),
