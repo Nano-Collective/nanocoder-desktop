@@ -1,6 +1,7 @@
 import type {AgentRunRepository} from '@/main/store/agent-runs';
 import type {ProfileRepository} from '@/main/store/profile';
 import type {ThreadHistoryRepository} from '@/main/store/thread-execution-identities';
+import type {usageHistory} from '@/main/store/usage-history';
 import type {
 	DesktopSettings,
 	ProjectInfo,
@@ -104,6 +105,7 @@ export interface DesktopStore {
 	projects: ProjectRepository;
 	threads: ThreadRepository;
 	threadHistory: ThreadHistoryRepository;
+	usageHistory: ReturnType<typeof usageHistory>;
 	agentRuns: AgentRunRepository;
 	retention: RetentionRepository;
 	profile: ProfileRepository;

@@ -71,6 +71,10 @@ const workspaceSchemas: {
 	[K in WorkspaceMethod]: z.ZodType<WorkspaceRequests[K]>;
 } = {
 	getSettings: empty,
+	getUsageHistory: empty,
+	changeUsageHistory: z.strictObject({
+		action: z.enum(['enable', 'pause', 'clear']),
+	}),
 	updateSettings: z.strictObject({patch: settingsPatch}),
 	getUiState: empty,
 	updateUiState: z.strictObject({patch: uiPatch}),
@@ -191,6 +195,9 @@ export function registerWorkspaceHandlers(
 		) => WorkspaceValues[K] | Promise<WorkspaceValues[K]>;
 	} = {
 		getSettings: () => available(services.store).getSettings(),
+		getUsageHistory: () => available(services.store).usageHistory.read(),
+		changeUsageHistory: ({action}) =>
+			available(services.store).usageHistory.change(action),
 		updateSettings: ({patch}) => {
 			const saved = available(services.store).updateSettings(patch);
 			if (patch.theme) services.onThemeChanged?.(saved.theme);

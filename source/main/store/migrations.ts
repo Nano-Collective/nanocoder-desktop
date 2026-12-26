@@ -19,6 +19,7 @@ import {replayInterruptionSql} from '@/main/store/migrations/016-replay-interrup
 import {localProfileSql} from '@/main/store/migrations/017-local-profile';
 import {onboardingSql} from '@/main/store/migrations/018-onboarding';
 import {projectScopeSql} from '@/main/store/migrations/019-project-scope';
+import {usageHistorySql} from '@/main/store/migrations/020-usage-history';
 
 export const migrations = [
 	{version: 1, sql: metadataSql},
@@ -40,6 +41,7 @@ export const migrations = [
 	{version: 17, sql: localProfileSql},
 	{version: 18, sql: onboardingSql},
 	{version: 19, sql: projectScopeSql},
+	{version: 20, sql: usageHistorySql},
 ] as const;
 
 export function transaction<T>(

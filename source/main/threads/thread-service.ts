@@ -20,6 +20,7 @@ import type {
 } from '@/main/nanocoder/supervisor';
 import {canonicalPath} from '@/main/paths';
 import type {DesktopStore} from '@/main/store/contracts';
+import {usageSelection} from '@/main/store/usage-history';
 import {
 	nanocoderSessionIdSchema,
 	threadTitlePatch,
@@ -1428,12 +1429,16 @@ export function createThreadService(
 						}
 						// A closed or unconfigured session must refuse before recording a user row.
 						connection.assertCanPrompt?.(sessionId);
+						const selection = usageSelection(
+							connection.getSessionOffers?.(sessionId)?.configOptions,
+						);
 						recorder.startTurn(
 							thread,
 							sessionId,
 							lease,
 							resume.preparedSession(thread.id)?.source === 'new',
 							request.attachments?.length ? undefined : request.text,
+							selection,
 						);
 						thread = updateThread(thread, current => ({
 							title:
@@ -1459,6 +1464,7 @@ export function createThreadService(
 								{
 									type: 'user',
 									text: request.text,
+									...(selection.provider || selection.model ? {selection} : {}),
 									...(options.composer ? {composerTurnToken} : {}),
 									...(attached?.summary.length
 										? {attachmentSummary: attached.summary}
@@ -1483,8 +1489,8 @@ export function createThreadService(
 							options.composer?.commitFollowUpReservation(followUpReservation);
 							followUpReservation = null;
 						}
-						const liveFailure = recorder.turn(thread.id)?.failure;
-						if (liveFailure) throw liveFailure;
+						const live = recorder.turn(thread.id);
+						if (live?.failure) throw live.failure;
 						const current = getThread(request);
 						if (!owns(current))
 							throw new IpcFailure(
@@ -1495,10 +1501,12 @@ export function createThreadService(
 							result.metadata &&
 							!signal.aborted &&
 							result.stopReason !== 'cancelled'
-						)
+						) {
+							if (live?.usage) live.usage.report = result.metadata.usage;
 							recorder.append(current, [
 								{type: 'metadata', metadata: result.metadata},
 							]);
+						}
 						const liveOutcome = recorder.turn(thread.id)?.outcome;
 						const finalRunState =
 							liveOutcome === 'failed'

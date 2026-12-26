@@ -28,6 +28,7 @@ import {
 } from '@/renderer/transcript-highlights';
 import {compactingContext, TurnActivity} from '@/renderer/turn-activity';
 import {type ActivityRow, groupTurnWork} from '@/renderer/turn-work';
+import {tokenCount} from '@/renderer/usage';
 
 import {displayName} from '@/shared/files';
 import type {
@@ -47,15 +48,14 @@ function ReportedMetadata({metadata}: {metadata?: StreamMetadata}) {
 	if (!metadata || !show) return null;
 	const usage = metadata.usage;
 	const tokens = usage?.totalTokens;
-	const tokenLabel =
-		tokens !== undefined
-			? `+${tokens >= 1000 ? `${(tokens / 1000).toFixed(1)}k` : tokens} tok`
-			: [
-					usage?.inputTokens === undefined ? '' : `${usage.inputTokens} in`,
-					usage?.outputTokens === undefined ? '' : `${usage.outputTokens} out`,
-				]
-					.filter(Boolean)
-					.join(' · ');
+	const tokenLabel = tokens
+		? `+${tokenCount(tokens)} tok`
+		: [
+				usage?.inputTokens ? `${tokenCount(usage.inputTokens)} in` : '',
+				usage?.outputTokens ? `${tokenCount(usage.outputTokens)} out` : '',
+			]
+				.filter(Boolean)
+				.join(' · ');
 	return (
 		<div className="stream-reported">
 			{tokenLabel && (
@@ -63,7 +63,9 @@ function ReportedMetadata({metadata}: {metadata?: StreamMetadata}) {
 					{tokenLabel}
 				</span>
 			)}
-			{usage?.cost !== undefined && <span>reported cost: {usage.cost}</span>}
+			{usage?.cost !== undefined && usage.cost > 0 && (
+				<span>estimated cost: {usage.cost} USD</span>
+			)}
 			{metadata.durationMs !== undefined && (
 				<span>reported duration: {metadata.durationMs} ms</span>
 			)}
@@ -1020,7 +1022,8 @@ export function ConversationStream({
 							)}
 							{context && (
 								<p className="stream-context">
-									reported context: {context.used} / {context.size} tokens
+									reported context: {tokenCount(context.used)} /{' '}
+									{tokenCount(context.size)} tokens
 									{context.cost && (
 										<>
 											{' '}

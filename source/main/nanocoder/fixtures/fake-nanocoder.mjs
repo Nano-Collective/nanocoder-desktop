@@ -29,6 +29,27 @@ let nextSession = 0;
 const scopedSessions = process.env.NANOCODER_TEST_SCOPED_SESSIONS === '1';
 const sessionPrefix = `fake-session-${createHash('sha256').update(process.cwd()).digest('hex').slice(0, 12)}`;
 let replayModel = 'old';
+let usageStep = 0;
+const usageTurns = [
+	['Anthropic', 'claude-sonnet-5-5', 6200, 850, 2],
+	['Anthropic', 'claude-sonnet-5-5', 8400, 1120, 3],
+	['Ollama', 'qwen3-coder:30b', 7410, 680, 0],
+	['Ollama', 'qwen3-coder:30b', 8830, 970, 2],
+	['Anthropic', 'claude-sonnet-5-5', 9420, 1380, 4],
+	['OpenRouter', 'anthropic/claude-sonnet-5-5', 0, 0, 0],
+];
+const usageConfig = () =>
+	['provider', 'model'].map((id, index) => {
+		const value = usageTurns[usageStep][index];
+		return {
+			id,
+			type: 'select',
+			category: 'model',
+			name: id,
+			currentValue: value,
+			options: [{name: value, value}],
+		};
+	});
 const replayConfig = () => [
 	{
 		id: 'model',
@@ -140,6 +161,7 @@ const results = {
 					: 'fake-session',
 			modes: modeState(),
 			...(mode === 'replay-gates' && {configOptions: replayConfig()}),
+			...(mode === 'usage-history' && {configOptions: usageConfig()}),
 			...disabledEcho(params),
 		};
 	},
@@ -702,6 +724,51 @@ async function subagentFixture(id, {sessionId, prompt}) {
 // One turn: some text, protected tool calls that wait for the client's answers, more text.
 async function runTurn(id, params) {
 	const {sessionId} = params;
+	if (mode === 'usage-history') {
+		const [provider, , inputTokens, outputTokens, tools] =
+			usageTurns[usageStep];
+		for (let i = 0; i < tools; i++)
+			notify('session/update', {
+				sessionId,
+				update: {
+					sessionUpdate: 'tool_call',
+					toolCallId: `read-${usageStep}-${i}`,
+					title: 'Read table source',
+					kind: 'read',
+					status: 'completed',
+				},
+			});
+		say(sessionId, `Checked export step ${usageStep + 1}.`);
+		usageStep = (usageStep + 1) % usageTurns.length;
+		notify('session/update', {
+			sessionId,
+			update: {
+				sessionUpdate: 'config_option_update',
+				configOptions: usageConfig(),
+			},
+		});
+		send({
+			id,
+			result: {
+				stopReason: 'end_turn',
+				...(inputTokens && {
+					usage: {
+						inputTokens,
+						outputTokens,
+						totalTokens: inputTokens + outputTokens,
+					},
+				}),
+				...(provider === 'Anthropic' && {
+					_meta: {
+						'nanocoder/usage': {
+							cost: (inputTokens * 3 + outputTokens * 15) / 1e6,
+						},
+					},
+				}),
+			},
+		});
+		return;
+	}
 	if (mode === 'replay-gates') {
 		say(sessionId, 'live replay gate fixture');
 		send({id, result: {stopReason: 'end_turn'}});

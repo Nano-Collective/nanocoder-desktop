@@ -21,6 +21,7 @@ import {
 import type {
 	IpcResult,
 	ProjectEvent,
+	StreamUsage,
 	ThreadInfo,
 	ThreadReplay,
 	ThreadSnapshot,
@@ -28,6 +29,7 @@ import type {
 	TurnResult,
 } from '@/shared/ipc';
 import {threadReplaySchema} from '@/shared/thread-replay';
+import type {UsageSelection} from '@/shared/usage';
 
 type Observer = ReturnType<typeof createThreadHistoryObserver>;
 export type TurnLog = Pick<ThreadSnapshot, 'sequence' | 'events' | 'result'>;
@@ -44,11 +46,13 @@ export interface LiveTurn {
 	promptTag?: string;
 	failure?: IpcFailure;
 	outcome?: 'failed' | 'cancelled';
+	usage?: {generation: number; selection: UsageSelection; report?: StreamUsage};
 }
 
 interface RecorderOptions {
 	now?: () => number;
-	store: Pick<DesktopStore, 'threadHistory' | 'agentRuns'>;
+	store: Pick<DesktopStore, 'threadHistory' | 'agentRuns'> &
+		Partial<Pick<DesktopStore, 'usageHistory'>>;
 	operations: Pick<ReturnType<typeof createProjectOperations>, 'assertCurrent'>;
 	promptRecallKey?: Uint8Array;
 	onEvent?(event: ProjectEvent): void;
@@ -166,6 +170,21 @@ export function createTurnRecorder({
 				);
 				live.history = {...mapped.history, revision};
 				live.accepted = true;
+				if (mapped.terminal && timing && live.usage) {
+					const {generation, selection, report} = live.usage;
+					delete live.usage;
+					try {
+						store.usageHistory?.record(
+							generation,
+							live.turnId,
+							timing.endedAt,
+							selection,
+							report,
+						);
+					} catch {
+						console.warn('Could not save local usage for this turn');
+					}
+				}
 				const previous = historyObservers.get(thread.id);
 				if (previous?.observer !== live.observer) previous?.observer.dispose();
 				historyObservers.set(thread.id, {
@@ -222,6 +241,7 @@ export function createTurnRecorder({
 			lease: ProjectOperationLease,
 			newSession: boolean,
 			recallText?: string,
+			selection?: UsageSelection,
 		) {
 			const scope = {
 				projectId: thread.projectId,
@@ -230,7 +250,17 @@ export function createTurnRecorder({
 			};
 			const previous = store.threadHistory.read(scope);
 			const turnId = randomUUID();
+			let usage: LiveTurn['usage'];
+			if (selection) {
+				try {
+					const generation = store.usageHistory?.begin();
+					if (generation != null) usage = {generation, selection};
+				} catch {
+					console.warn('Could not read local usage preferences');
+				}
+			}
 			liveTurns.set(thread.id, {
+				usage,
 				startedAt: now(),
 				lease,
 				scope,

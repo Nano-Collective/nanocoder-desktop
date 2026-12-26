@@ -742,7 +742,12 @@ test('DEC-62 upgrading keeps existing projects in the project scope and allows o
 	store.close();
 	const upgraded = f.driver.open(f.filename);
 	t.teardown(() => upgraded.close());
-	t.is(schemaVersion(upgraded), 19);
+	t.is(schemaVersion(upgraded), 20);
+	t.is(
+		upgraded.prepare('SELECT enabled FROM usage_settings').get()?.enabled,
+		0,
+	);
+	t.is(upgraded.prepare('SELECT count(*) AS n FROM usage_turn').get()?.n, 0);
 	t.throws(() => upgraded.prepare("UPDATE project SET scope = 'shared'").run());
 	const standalone = upgraded.prepare(`
 		INSERT INTO project (
