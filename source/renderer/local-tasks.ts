@@ -10,7 +10,21 @@ export interface LocalTask {
 	interval: number;
 	status: 'approved' | 'paused' | 'running' | 'failed' | 'completed';
 	threadId?: string;
+	previousThreadId?: string;
 	detail?: string;
+}
+
+export interface PlanDraft {
+	root: string;
+	editing?: LocalTask;
+	text: string;
+	scheduled: boolean;
+	start: string;
+	interval: number;
+}
+
+export function linkedThreadId(task: LocalTask) {
+	return task.threadId ?? task.previousThreadId;
 }
 
 export function projectTasks(
@@ -22,7 +36,7 @@ export function projectTasks(
 		task =>
 			task.projectId === project.id &&
 			task.root === project.canonicalRoot &&
-			(threadId === undefined || task.threadId === threadId),
+			(threadId === undefined || linkedThreadId(task) === threadId),
 	);
 }
 
@@ -75,7 +89,13 @@ export function claimDue(
 			return task;
 		busy.add(task.projectId);
 		changed = true;
-		return {...task, status: 'running', threadId: undefined, detail: undefined};
+		return {
+			...task,
+			status: 'running',
+			previousThreadId: task.threadId,
+			threadId: undefined,
+			detail: undefined,
+		};
 	});
 	return changed ? next : tasks;
 }
@@ -87,6 +107,8 @@ export function settleTask(
 ): LocalTask {
 	return {
 		...task,
+		threadId: linkedThreadId(task),
+		previousThreadId: undefined,
 		status: !success ? 'failed' : task.interval ? 'approved' : 'completed',
 		due: success && task.interval ? now + task.interval : task.due,
 	};

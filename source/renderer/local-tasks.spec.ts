@@ -49,6 +49,18 @@ test('a stale review, pause or removal cannot replace a claimed or newer run', t
 	t.is(next[0].due, 200 + task.interval);
 });
 
+test('DEC-58: a pending run keeps the last chat link but cannot cancel that chat', t => {
+	const [pending] = claimDue([task], [project], {}, 100);
+	t.is(pending.threadId, undefined);
+	t.deepEqual(projectTasks([pending], project, 'last-run'), [pending]);
+	const failed = settleTask(pending, false, 200);
+	t.is(failed.threadId, 'last-run');
+	const next = {...pending, threadId: 'next-run'};
+	t.deepEqual(projectTasks([next], project, 'last-run'), []);
+	t.deepEqual(projectTasks([next], project, 'next-run'), [next]);
+	t.is(settleTask(next, true, 200).threadId, 'next-run');
+});
+
 test('paused plans wait for approval; bringing a run forward still checks trust and activity', t => {
 	const paused = {...task, status: 'paused'} as const;
 	const tasks = reviseTask([task], task, paused);

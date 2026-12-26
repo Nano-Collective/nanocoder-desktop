@@ -10,7 +10,13 @@ import {
 import {useLayoutEffect, useRef, useState} from 'react';
 import {Dropdown} from '@/renderer/dropdown';
 import {Icon} from '@/renderer/icons';
-import {type LocalTask, projectTasks, reviseTask} from '@/renderer/local-tasks';
+import {
+	type LocalTask,
+	linkedThreadId,
+	type PlanDraft,
+	projectTasks,
+	reviseTask,
+} from '@/renderer/local-tasks';
 import {Button} from '@/renderer/ui';
 import type {useLocalTasks} from '@/renderer/use-local-tasks';
 import type {ProjectInfo} from '@/shared/ipc';
@@ -108,21 +114,30 @@ function ReviewPlan({
 	);
 }
 
+function planDraft(root: string, editing?: LocalTask): PlanDraft {
+	const start =
+		editing && editing.due > Date.now() ? localTime(editing.due) : '';
+	return {
+		root,
+		editing,
+		text: editing?.text ?? '',
+		scheduled: Boolean(start),
+		start,
+		interval: editing?.interval ?? 0,
+	};
+}
+
 function PlanEditor({
 	state,
 	project,
-	editing,
-	onDone,
+	draft,
 }: Scope & {
-	editing?: LocalTask;
-	onDone(): void;
+	draft: PlanDraft;
 }) {
-	const [text, setText] = useState(editing?.text ?? '');
-	const [start, setStart] = useState(() =>
-		editing && editing.due > Date.now() ? localTime(editing.due) : '',
-	);
-	const [scheduled, setScheduled] = useState(Boolean(start));
-	const [interval, setIntervalValue] = useState(editing?.interval ?? 0);
+	const {editing, text, start, scheduled, interval} = draft;
+	const update = (fields: Partial<PlanDraft>) =>
+		state.setDraft(project.id, {...draft, ...fields});
+	const discard = () => state.setDraft(project.id);
 	const [review, setReview] = useState(false);
 	const {tasks, setTasks, notes} = state;
 	const note = notes[project.id];
@@ -137,13 +152,14 @@ function PlanEditor({
 		const task: LocalTask = {
 			...plan,
 			id: editing?.id ?? crypto.randomUUID(),
+			threadId: editing?.threadId,
 			projectId: project.id,
 			status: 'approved',
 		};
 		setTasks(list =>
 			editing ? reviseTask(list, editing, task) : [task, ...list],
 		);
-		onDone();
+		discard();
 	};
 	if (review) {
 		return (
@@ -165,12 +181,14 @@ function PlanEditor({
 				rows={4}
 				maxLength={8000}
 				value={text}
-				onChange={e => setText(e.target.value)}
+				onChange={e => update({text: e.target.value})}
 			/>
 			{memory.trim() && (
 				<Button
 					disabled={text.length + memory.length + (text ? 2 : 0) > 8000}
-					onClick={() => setText([text, memory].filter(Boolean).join('\n\n'))}
+					onClick={() =>
+						update({text: [text, memory].filter(Boolean).join('\n\n')})
+					}
 				>
 					<NotebookPen size={14} aria-hidden="true" /> Add notes to plan
 				</Button>
@@ -185,7 +203,7 @@ function PlanEditor({
 							{value: 'now', label: 'After approval'},
 							{value: 'scheduled', label: 'Schedule…'},
 						]}
-						onChange={value => setScheduled(value === 'scheduled')}
+						onChange={value => update({scheduled: value === 'scheduled'})}
 					/>
 				</div>
 				<div className="task-choice">
@@ -194,7 +212,7 @@ function PlanEditor({
 						aria-label="Repeat task"
 						value={String(interval)}
 						options={repeats}
-						onChange={value => setIntervalValue(Number(value))}
+						onChange={value => update({interval: Number(value)})}
 					/>
 				</div>
 			</div>
@@ -204,7 +222,7 @@ function PlanEditor({
 					<input
 						type="datetime-local"
 						value={start}
-						onChange={e => setStart(e.target.value)}
+						onChange={e => update({start: e.target.value})}
 					/>
 				</label>
 			)}
@@ -216,8 +234,10 @@ function PlanEditor({
 				<p>Recurring plans stop if a run fails.</p>
 			) : null}
 			<div className="task-actions">
-				{(editing || projectTasks(tasks, project).length > 0) && (
-					<Button onClick={onDone}>{editing ? 'Cancel edit' : 'Cancel'}</Button>
+				{state.drafts[project.id] === draft && (
+					<Button onClick={discard}>
+						{editing ? 'Cancel edit' : 'Cancel'}
+					</Button>
 				)}
 				<Button
 					className="task-primary"
@@ -251,6 +271,7 @@ function PlanRow({
 		return paused;
 	};
 	const {threadId, status} = task;
+	const linked = linkedThreadId(task);
 	const resume = status === 'paused';
 	if (review === task) {
 		const due = resume ? task.due : Date.now();
@@ -324,8 +345,8 @@ function PlanRow({
 						Stop run
 					</Button>
 				)}
-				{threadId && onThread && (
-					<Button onClick={() => onThread(threadId)}>
+				{linked && onThread && (
+					<Button onClick={() => onThread(linked)}>
 						<Icon name="thread" size={14} /> View chat
 					</Button>
 				)}
@@ -361,17 +382,22 @@ export function ScheduledTasks({
 	onThread,
 }: ScheduledTasksProps) {
 	const plans = projectTasks(state.tasks, project);
-	const [editor, setEditor] = useState<LocalTask | 'new' | null>(null);
-	const editing =
-		editor && editor !== 'new' && plans.includes(editor) ? editor : undefined;
-	const showEditor = editor === 'new' || editing || !plans.length;
+	const saved = state.drafts[project.id];
+	const draft =
+		saved?.root === project.canonicalRoot &&
+		(!saved.editing || plans.includes(saved.editing))
+			? saved
+			: undefined;
+	const edit = (task?: LocalTask) =>
+		state.setDraft(project.id, planDraft(project.canonicalRoot, task));
+	const showEditor = draft !== undefined || !plans.length;
 	return (
 		<div className="scheduled-tasks">
 			<div className="plan-heading">
 				<Folder size={16} aria-hidden="true" />
 				<strong title={project.canonicalRoot}>{project.displayName}</strong>
 				{!showEditor && (
-					<Button className="task-primary" onClick={() => setEditor('new')}>
+					<Button className="task-primary" onClick={() => edit()}>
 						<Plus size={14} aria-hidden="true" /> New plan
 					</Button>
 				)}
@@ -387,15 +413,14 @@ export function ScheduledTasks({
 				<PlanEditor
 					state={state}
 					project={project}
-					editing={editing}
-					onDone={() => setEditor(null)}
+					draft={draft ?? planDraft(project.canonicalRoot)}
 				/>
 			) : (
 				plans
 					.sort((a, b) =>
 						threadId
-							? Number(b.threadId === threadId) -
-								Number(a.threadId === threadId)
+							? Number(linkedThreadId(b) === threadId) -
+								Number(linkedThreadId(a) === threadId)
 							: 0,
 					)
 					.map(task => (
@@ -405,7 +430,7 @@ export function ScheduledTasks({
 							state={state}
 							task={task}
 							onThread={onThread}
-							onEdit={setEditor}
+							onEdit={edit}
 						/>
 					))
 			)}
