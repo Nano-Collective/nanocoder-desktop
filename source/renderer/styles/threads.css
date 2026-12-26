@@ -280,12 +280,6 @@
 	white-space: nowrap;
 }
 
-.footer-profile-role {
-	color: var(--colors-on-surface-muted);
-	font-size: var(--typography-label-section-font-size);
-	line-height: 14px;
-}
-
 .footer-navigation {
 	display: flex;
 	justify-content: space-between;

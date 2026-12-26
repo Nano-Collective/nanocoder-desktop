@@ -247,6 +247,7 @@ The shortest path that proves the app is alive. Run on every build.
 - [ ] Code blocks have a copy control that works.
 - [ ] Tool calls show their name, status and result in the stream.
 - [ ] Usage (tokens or cost) shows when Nanocoder reports it.
+- [ ] Opening the sidebar profile leaves history off until enabled in Usage. With history enabled, check today's chat and turn counts, reported tokens by hour, partial reporting, the previous six days and the edit pencil in both themes.
 - [ ] Slash commands advertised by Nanocoder appear as suggestions when typing `/`; selecting one fills the draft.
 - [ ] `ask_user` questions show selectable options and the chosen answer is sent back.
 

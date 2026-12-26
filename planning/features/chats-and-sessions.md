@@ -46,6 +46,8 @@ Thread usage reads the loaded conversation without requiring history. It labels 
 
 Local activity is off by default. With consent, it groups new Desktop turns from the last 7 or 30 local calendar days by the provider and model selected at send time, or by thread. This is not a verified route, a provider bill or an account balance. Unknown totals and unpriced turns stay in the coverage denominator. Pausing keeps existing rows; clearing removes the usage records, not conversations. See [metadata and reported usage](../streaming-conversation.md#metadata-and-reported-usage).
 
+With local activity enabled, selecting the sidebar profile shows turns, distinct chats and reported tokens for today. Step back through the last seven local days and hover, focus or select an hour to inspect its total. Hours refer to when turns ended, not time spent working. The popover reads the same history as Usage; opening it never enables history.
+
 ### Sidebar organisation (CHAT-03, CHAT-13, CHAT-22, CHAT-23)
 
 Projects groups recent threads by folder and Standalone. Folding a group hides its chats without changing the open thread or answering a request. Threads lists the same chats across workspaces, newest first, with their project names. Its optional Working section holds unpinned running threads only. Completion, failure or a request for approval takes a thread out of Working. Neither changing views nor applying a filter selects a different thread. A pending approval outside the filter has its own way back.

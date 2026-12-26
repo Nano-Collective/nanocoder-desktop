@@ -300,7 +300,7 @@ function SidebarDrawer({
 				else if (
 					event.target instanceof Element &&
 					event.target.closest(
-						'.thread-open,.thread-new,.projects-open-folder,.sidebar-link,.footer-icon-button,.projects-add,.project-compose,.project-menu button,.sidebar-manage + .sidebar-popover button,.profile-popover button',
+						'.thread-open,.thread-new,.projects-open-folder,.sidebar-link,.footer-icon-button,.projects-add,.project-compose,.project-menu button,.sidebar-manage + .sidebar-popover button,.profile-edit',
 					)
 				)
 					onDismiss();

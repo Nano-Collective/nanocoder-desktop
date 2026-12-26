@@ -2409,12 +2409,6 @@ export function App() {
 				sidebarFooter={
 					<SidebarFooter
 						profile={profileState.profile}
-						onToggleTheme={() => {
-							void overlays.current?.selectTheme(
-								effectiveTheme === 'dark' ? 'light' : 'dark',
-							);
-						}}
-						light={effectiveTheme === 'light'}
 						onOpenProfile={opener => openDialog('profile', opener)}
 						runtimeSetup={setup}
 						onRuntimeSetup={() => openDialog('runtime')}

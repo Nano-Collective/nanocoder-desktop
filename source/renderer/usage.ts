@@ -2,6 +2,7 @@ import type {Transcript} from '@/renderer/transcript';
 import type {StreamUsage} from '@/shared/ipc';
 import {
 	localDay,
+	type UsageHistory,
 	type UsageRow,
 	type UsageSelection,
 	usageAmounts,
@@ -73,6 +74,19 @@ export function activity(rows: UsageRow[], today: number, range: RangeDays) {
 		days,
 		active: byDay.size,
 		peak: Math.max(...days.map(day => day.tokens ?? 0)),
+	};
+}
+
+export function profileDay(history: UsageHistory, at: number) {
+	const start = localDay(at);
+	const end = localDay(at, 1);
+	const rows = history.rows.filter(row => row.at >= start && row.at < end);
+	const hours = groupBy(rows, row => new Date(row.at).getHours());
+	return {
+		...totals(rows),
+		threads: new Set(rows.map(row => row.threadId)).size,
+		limited: history.truncated && (history.rows.at(-1)?.at ?? 0) >= start,
+		hours: Array.from({length: 24}, (_, hour) => totals(hours.get(hour) ?? [])),
 	};
 }
 
