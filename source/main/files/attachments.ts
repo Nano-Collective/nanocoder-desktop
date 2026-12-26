@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import type {ContentBlock} from '@agentclientprotocol/sdk';
 import {PAGE_DATA_LABEL} from '@/main/browser/page-data';
@@ -67,7 +68,11 @@ export async function resolveAttachments(
 				text: 'User annotation for the next image: ' + note,
 			});
 		blocks.push({type: 'image', data, mimeType});
-		summary.push({name, mimeType});
+		summary.push({
+			name,
+			mimeType,
+			imageDigest: createHash('sha256').update(data).digest('hex'),
+		});
 	};
 	for (const item of attachments) {
 		if (item.kind === 'image') {

@@ -324,6 +324,7 @@ export function SideChat({
 				defaultMode={settings.defaultMode}
 				onDefault={standalone ? undefined : settings.onDefault}
 				projectName={settings.projectName}
+				projectId={projectId}
 				onMode={mode => void configure(mode)}
 				controlReason={locked ? 'Controls are busy' : null}
 				projectControls={offers ?? null}
@@ -341,7 +342,7 @@ export function SideChat({
 				stopping={stopping}
 				onSend={() => void send()}
 				onCancel={() => void cancel()}
-				attachments={chips(attached)}
+				attachments={sending ? undefined : chips(attached)}
 				onRemoveAttachment={key =>
 					setAttachments(store => removeAttachment(store, draftKey, key))
 				}

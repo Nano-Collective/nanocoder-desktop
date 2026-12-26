@@ -7,6 +7,7 @@ import {
 	Square,
 } from 'lucide-react';
 import * as React from 'react';
+import {draftPicture} from '@/renderer/attachment-previews';
 import type {AttachmentChip, EditableImage} from '@/renderer/attachments';
 import {composerEnter} from '@/renderer/composer-key';
 import {composerStatusCopy} from '@/renderer/composer-queue';
@@ -47,6 +48,7 @@ export interface ComposerScope {
 }
 
 export interface ComposerProps {
+	projectId?: string | null;
 	sideChat?: boolean;
 	standalone?: boolean;
 	loadingConversation?: boolean;
@@ -105,6 +107,49 @@ export interface ComposerProps {
 	onMode(mode: NanocoderMode): void;
 	onDefault?(mode: DefaultMode): void;
 	onConfig(id: ProjectConfigSelect['id'], value: string): void;
+}
+
+function DraftImage({
+	image,
+	label,
+	projectId,
+}: {
+	image: EditableImage;
+	label: string;
+	projectId?: string | null;
+}) {
+	const [loaded, setLoaded] = React.useState<{
+		image: EditableImage;
+		src: string;
+	}>();
+	React.useEffect(() => {
+		if (image.kind !== 'file' || !projectId) return;
+		let active = true;
+		void draftPicture(image, projectId).then(picture => {
+			if (active && picture)
+				setLoaded({
+					image,
+					src: `data:${picture.mimeType};base64,${picture.data}`,
+				});
+		});
+		return () => {
+			active = false;
+		};
+	}, [image, projectId]);
+	const src =
+		image.kind === 'image'
+			? `data:${image.mimeType};base64,${image.data}`
+			: loaded?.image === image
+				? loaded.src
+				: undefined;
+	return src ? (
+		<img width="64" height="64" alt={label} src={src} />
+	) : (
+		<>
+			<Icon name="file" size={14} />
+			<span className="composer-chip-label">{label}</span>
+		</>
+	);
 }
 
 const modes: NanocoderMode[] = [
@@ -513,30 +558,27 @@ export function Composer(props: ComposerProps) {
 								className="composer-chip"
 								data-page={chip.page ? true : undefined}
 							>
-								{chip.image && props.onEditImage ? (
+								{chip.image ? (
 									<button
 										type="button"
 										className="composer-edit-image"
 										aria-label={`Edit image ${chip.label}`}
+										title={`Edit image ${chip.label}`}
+										disabled={!props.onEditImage}
 										onClick={() =>
 											chip.image && props.onEditImage?.(chip.image)
 										}
 									>
-										{chip.thumbnail ? (
-											<img width="24" height="24" alt="" src={chip.thumbnail} />
-										) : (
-											<Icon name="file" size={14} />
-										)}
-										<span className="composer-chip-label">{chip.label}</span>
+										<DraftImage
+											image={chip.image}
+											label={chip.label}
+											projectId={props.projectId}
+										/>
 										<Pencil size={13} aria-hidden="true" />
 									</button>
 								) : (
 									<>
-										{chip.thumbnail ? (
-											<img width="24" height="24" alt="" src={chip.thumbnail} />
-										) : (
-											<Icon name={chip.page ? 'browser' : 'file'} size={14} />
-										)}
+										<Icon name={chip.page ? 'browser' : 'file'} size={14} />
 										{chip.page ? (
 											<span className="composer-page-label">
 												<strong>{chip.page.title}</strong>

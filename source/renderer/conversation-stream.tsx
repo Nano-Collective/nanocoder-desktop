@@ -357,7 +357,7 @@ const StreamRow = React.memo(function StreamRow({
 						data-find-id={transcriptFieldId(rowKey, 'agent')}
 					>
 						<CopyContext.Provider value={active ? undefined : copy}>
-							<AgentMarkdown text={item.text} />
+							<AgentMarkdown text={item.text} streaming={streaming} />
 						</CopyContext.Provider>
 					</div>
 					{answerText !== undefined && (

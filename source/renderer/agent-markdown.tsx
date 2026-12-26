@@ -1,3 +1,4 @@
+import {Globe} from 'lucide-react';
 import * as React from 'react';
 import Markdown, {type Components, type ExtraProps} from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -10,6 +11,7 @@ import {
 import {findLocalUrls} from '@/shared/local-url';
 
 const MarkdownSource = React.createContext('');
+const Streaming = React.createContext(false);
 
 export const LocalUrlContext = React.createContext<
 	((url: string) => void) | undefined
@@ -40,10 +42,11 @@ function MarkdownLink({
 			type="button"
 			className="stream-local-link"
 			title={`open ${href} in the browser`}
+			aria-description={`Open ${href} in the browser`}
 			onClick={() => open(href)}
 		>
+			<Globe aria-hidden="true" size={14} strokeWidth={1.75} />
 			{children}
-			<span className="stream-link-target"> ({new URL(href).host})</span>
 		</button>
 	);
 }
@@ -79,7 +82,54 @@ function MarkdownPre({
 	);
 }
 
+function LiveText({text}: {text: string}) {
+	const [previous, setPrevious] = React.useState({text, starts: [0]});
+	if (previous.text !== text) {
+		const starts = text.startsWith(previous.text)
+			? [...previous.starts.slice(-15), previous.text.length]
+			: [0];
+		setPrevious({text, starts});
+	}
+	return (
+		<>
+			{text.slice(0, previous.starts[0])}
+			{previous.starts.map((start, index) => (
+				<span className="stream-fresh" key={start}>
+					{text.slice(start, previous.starts[index + 1])}
+				</span>
+			))}
+		</>
+	);
+}
+
+function LiveContent({children}: React.PropsWithChildren) {
+	if (!React.useContext(Streaming)) return children;
+	return React.Children.map(children, child =>
+		typeof child === 'string' && child ? <LiveText text={child} /> : child,
+	);
+}
+
 const components: Components = {
+	p: ({children}) => (
+		<p>
+			<LiveContent>{children}</LiveContent>
+		</p>
+	),
+	strong: ({children}) => (
+		<strong>
+			<LiveContent>{children}</LiveContent>
+		</strong>
+	),
+	li: ({node: _, children, ...props}) => (
+		<li {...props}>
+			<LiveContent>{children}</LiveContent>
+		</li>
+	),
+	code: ({node: _, children, ...props}) => (
+		<code {...props}>
+			<LiveContent>{children}</LiveContent>
+		</code>
+	),
 	a: MarkdownLink,
 	pre: MarkdownPre,
 	img: ({alt}) => (
@@ -227,13 +277,20 @@ const MarkdownBlock = React.memo(function MarkdownBlock({
 // Swappable while DEC-39 is proposed. Only localhost links act, and only through the opener; main still applies the origin policy.
 export const AgentMarkdown = React.memo(function AgentMarkdown({
 	text,
+	streaming,
 }: {
 	text: string;
+	streaming?: boolean;
 }) {
 	return (
 		<div className="stream-markdown">
-			{splitMarkdownBlocks(text).map((block, index) => (
-				<MarkdownBlock key={index} text={block} />
+			{splitMarkdownBlocks(text).map((block, index, blocks) => (
+				<Streaming.Provider
+					key={index}
+					value={!!streaming && index === blocks.length - 1}
+				>
+					<MarkdownBlock text={block} />
+				</Streaming.Provider>
 			))}
 		</div>
 	);

@@ -1,3 +1,4 @@
+import {isPicture} from '@/renderer/attachment-previews';
 import {
 	MAX_PROMPT_IMAGES,
 	type PromptAttachment,
@@ -10,7 +11,6 @@ export type EditableImage = Extract<PromptAttachment, {kind: 'image' | 'file'}>;
 export interface AttachmentChip {
 	image?: EditableImage;
 	id: string;
-	thumbnail?: string;
 	label: string;
 	page?: {title: string; origin: string; url: string};
 }
@@ -63,14 +63,7 @@ export function chips(list: readonly PendingAttachment[]): AttachmentChip[] {
 	return list.map((item, index) => {
 		const label = labelFor(item);
 		const chip: AttachmentChip = {id: `${index}:${label}`, label};
-		if (
-			item.kind === 'image' ||
-			(item.kind === 'file' &&
-				/\.(png|jpe?g|webp|gif|bmp|avif|ico)$/i.test(item.path))
-		)
-			chip.image = item;
-		if (item.kind === 'image')
-			chip.thumbnail = 'data:' + item.mimeType + ';base64,' + item.data;
+		if (isPicture(item)) chip.image = item;
 		if (item.kind === 'browser-page') {
 			try {
 				const origin = new URL(item.url).origin;

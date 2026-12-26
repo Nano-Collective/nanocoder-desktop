@@ -527,6 +527,7 @@ export function App() {
 	const modalOpen = useModalOpen();
 	const onRegionFocus = useRegionFocus({projectId, modalOpen});
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
+	const [submitted, setSubmitted] = useState<PendingAttachment[]>([]);
 	const attachKey =
 		projectId && thread ? attachmentKey(projectId, thread.id) : null;
 	const attached: PendingAttachment[] = attachKey
@@ -1127,6 +1128,7 @@ export function App() {
 			if (startModels.loading) return;
 			const key = attachKey;
 			const sent = attached;
+			if (sent.length) setSubmitted(current => [...current, ...sent]);
 			void controls
 				.send(
 					sent.length ? promptAttachments(sent) : undefined,
@@ -1141,6 +1143,12 @@ export function App() {
 						startModels.forget(workspace.activeThreadId);
 					if (result?.ok && key && sent.length)
 						setAttachments(current => clearSentAttachments(current, key, sent));
+				})
+				.finally(() => {
+					if (sent.length)
+						setSubmitted(current =>
+							current.filter(item => !sent.includes(item)),
+						);
 				});
 		}
 	};
@@ -2954,6 +2962,7 @@ export function App() {
 									/>
 								)}
 							<ConnectedComposer
+								projectId={projectId}
 								standalone={isStandalone}
 								startupStatus={startingAtInput ? recoveryTools : undefined}
 								loadingConversation={loadingConversation}
@@ -3076,7 +3085,9 @@ export function App() {
 								}
 								commands={transcript.commands ?? []}
 								context={transcript.context}
-								attachments={chips(attached)}
+								attachments={chips(attached).filter(
+									(_, index) => !submitted.includes(attached[index]),
+								)}
 								onRemoveAttachment={id => {
 									if (attachKey)
 										setAttachments(current =>

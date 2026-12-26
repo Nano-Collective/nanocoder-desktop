@@ -1,3 +1,4 @@
+import {isPicture, rememberPicture} from '@/renderer/attachment-previews';
 import type {StreamBatchClock} from '@/renderer/stream-batcher';
 import {
 	createThreadController,
@@ -9,7 +10,12 @@ import {
 } from '@/renderer/thread-conversations';
 import {emptyTranscript} from '@/renderer/transcript';
 import type {DesktopApi} from '@/shared/desktop-api';
-import type {IpcResult, PromptAttachment, StartSelection} from '@/shared/ipc';
+import {
+	type IpcResult,
+	MAX_PROMPT_IMAGES,
+	type PromptAttachment,
+	type StartSelection,
+} from '@/shared/ipc';
 
 export interface ThreadWorkspaceState {
 	workspace: ThreadControllerState;
@@ -238,6 +244,10 @@ export function createThreadWorkspace(options: {
 				return null;
 			const ticket = conversations.beginTurn(threadId, text);
 			if (!ticket) return null;
+			for (const item of attachments
+				?.filter(isPicture)
+				.slice(0, MAX_PROMPT_IMAGES) ?? [])
+				void rememberPicture(item, ticket.projectId).catch(() => {});
 			const {revision} = conversations.readDraft(ticket.projectId, threadId);
 			const result = await controller.prompt(
 				threadId,

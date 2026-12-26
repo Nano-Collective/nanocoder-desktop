@@ -1240,12 +1240,18 @@
 }
 .workspace-activity .turn-activity {
 	position: static;
-	border-top: 1px solid var(--row-divider);
-	padding: 12px 0 8px;
+	padding: 12px 0 14px;
+}
+.workspace-activity .turn-activity-line {
+	gap: 4px 8px;
 }
 .workspace-activity .turn-activity-line strong {
-	margin-right: auto;
-	color: var(--colors-primary);
+	font-size: 14px;
+	font-weight: 400;
+}
+.workspace-activity .turn-activity-line [role="timer"] {
+	font-size: var(--typography-meta-font-size);
+	font-family: var(--typography-code-sm-font-family);
 }
 .turn-plan {
 	display: flex;
@@ -1310,11 +1316,6 @@
 	min-height: 32px;
 	padding: 0;
 	justify-content: center;
-}
-[data-sidebar] .composer .composer-cancel {
-	background: var(--colors-primary);
-	color: var(--colors-surface);
-	border-radius: 50%;
 }
 [data-sidebar]
 	.composer
