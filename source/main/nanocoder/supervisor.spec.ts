@@ -81,6 +81,95 @@ function nextEvent(
 
 test.after.always(removeFakeProjects);
 
+test('CHAT-17 trust refusal for a new child invalidates the existing project processes', async t => {
+	const supervisor = make();
+	t.teardown(() => supervisor.close());
+	const chosen = project();
+	await supervisor.ensureProcess(chosen, 'trusted');
+	writeFileSync(
+		path.join(chosen.canonicalRoot, '.fake-nanocoder'),
+		'untrusted',
+	);
+	t.is((await supervisor.ensureProcess(chosen, 'refused')).status, 'untrusted');
+	t.is(supervisor.getState(chosen.id).status, 'untrusted');
+	t.throws(() => supervisor.getConnection(chosen.id, 'trusted'), {
+		code: 'AGENT_UNAVAILABLE',
+	});
+});
+
+test('CHAT-17 idle shutdown only reaps unused siblings, leaving a running turn alone', async t => {
+	const clock = new FakeClock();
+	const offline = deferred<string>();
+	const supervisor = make({
+		clock,
+		idleTimeoutMs: 200,
+		activity: (_id, threadId) => ({
+			openSessions: threadId ? 0 : 1,
+			runningTurn: false,
+			lastActivityAt: 0,
+			preparing: false,
+		}),
+		threadOffline: (_id, threadId) => offline.resolve(threadId),
+	});
+	t.teardown(() => supervisor.close());
+	const chosen = project('wait-for-cancel');
+	await supervisor.ensureProcess(chosen, 'busy');
+	await supervisor.ensureProcess(chosen, 'idle');
+	const first = supervisor.getConnection(chosen.id, 'busy');
+	const {id} = await first.newSession('normal');
+	const turn = supervisor.prompt(chosen.id, id, 'wait', undefined, 'busy');
+	clock.advance(200);
+	t.is(await offline.promise, 'idle');
+	t.is(supervisor.getConnection(chosen.id, 'busy'), first);
+	await supervisor.cancel(chosen.id, id);
+	t.is((await turn).stopReason, 'cancelled');
+	clock.advance(1000);
+	t.is(supervisor.getConnection(chosen.id, 'busy'), first);
+});
+
+test('CHAT-17 forcing one stuck chat to stop does not block siblings, but stopping the whole project does', async t => {
+	const clock = new FakeClock();
+	const supervisor = make({
+		clock,
+		cancelGraceMs: 200,
+		connect: options => connectProject({...options, shutdownGraceMs: 30}),
+	});
+	const release = deferred<void>();
+	t.teardown(async () => {
+		release.resolve();
+		await supervisor.close();
+	});
+	const chosen = project('ignore-cancel');
+	await supervisor.ensureProcess(chosen, 'a');
+	const first = supervisor.getConnection(chosen.id, 'a');
+	const {id} = await first.newSession('normal');
+	const entered = deferred<void>();
+	const close = first.close.bind(first);
+	first.close = async () => {
+		entered.resolve();
+		await release.promise;
+		return close();
+	};
+	const turn = supervisor.prompt(chosen.id, id, 'stuck', undefined, 'a');
+	const cancel = supervisor.cancel(chosen.id, id);
+	clock.advance(200);
+	t.deepEqual(await turn, {stopReason: 'cancelled'});
+	await entered.promise;
+	t.is((await supervisor.ensureProcess(chosen, 'b')).status, 'ready');
+	release.resolve();
+	await cancel;
+	t.is(supervisor.getState(chosen.id, 'a').status, 'stopped');
+	t.is(supervisor.getState(chosen.id, 'b').status, 'ready');
+	const second = supervisor.getConnection(chosen.id, 'b');
+	t.is((await supervisor.ensureProcess(chosen, 'a')).status, 'ready');
+	t.not(supervisor.getConnection(chosen.id, 'a'), first);
+	t.is(supervisor.getConnection(chosen.id, 'b'), second);
+	const stop = supervisor.stop(chosen.id);
+	t.throws(() => supervisor.ensureProcess(chosen, 'c'), {code: 'BUSY'});
+	await stop;
+	t.is(supervisor.getState(chosen.id).status, 'stopped');
+});
+
 test('the native trust confirmer receives only the main-owned canonical project root (DEC-30)', async t => {
 	const chosen = {...project('untrusted'), trusted: false};
 	const roots: string[] = [];

@@ -7,7 +7,6 @@ import {Button} from '@/renderer/ui';
 import type {ThreadInfo} from '@/shared/ipc';
 
 export interface ThreadDialogActions {
-	open(threadId: string): Promise<boolean>;
 	rename(threadId: string, title: string): Promise<boolean>;
 	archive(threadId: string, archived: boolean): Promise<boolean>;
 	remove(threadId: string): Promise<boolean>;
@@ -28,12 +27,6 @@ interface BodyProps {
 	thread: ThreadInfo;
 	data: ThreadDialogData;
 	api: DialogApi;
-}
-
-function isRunning(thread: ThreadInfo) {
-	return (
-		thread.runState === 'running' || thread.runState === 'waiting-approval'
-	);
 }
 
 function reasonsFor(thread: ThreadInfo, data: ThreadDialogData) {
@@ -300,38 +293,6 @@ function RemoveDialog({thread, data, api}: BodyProps) {
 	);
 }
 
-function OtherThreadDialog({thread, data, api}: BodyProps) {
-	return (
-		<DialogShell
-			className="dialog-shell--other-thread"
-			title={thread.title}
-			closeLabel="close notice"
-			onClose={api.close}
-			footer={
-				<>
-					<Button className="dialog-quiet" onClick={api.close}>
-						keep reading
-					</Button>
-					<Button
-						onClick={() => {
-							api.close();
-							void data.actions.open(thread.id);
-						}}
-					>
-						return to active turn
-					</Button>
-				</>
-			}
-		>
-			<p className="dialog-note">
-				This thread is running in {data.projectName}. You can keep reading here.
-				Return to the active turn to cancel it or answer an approval. You can
-				send here once that turn ends.
-			</p>
-		</DialogShell>
-	);
-}
-
 export function ThreadDialogs({
 	request,
 	data,
@@ -343,12 +304,10 @@ export function ThreadDialogs({
 }): React.ReactElement | null {
 	const {close} = api;
 	const thread = data.threads.find(row => row.id === request.threadId);
-	const stale =
-		!thread || (request.kind === 'other-thread' && !isRunning(thread));
 	React.useEffect(() => {
-		if (stale) close();
-	}, [stale, close]);
-	if (!thread || stale) return null;
+		if (!thread) close();
+	}, [thread, close]);
+	if (!thread) return null;
 	switch (request.kind) {
 		case 'thread-menu':
 			return (
@@ -370,15 +329,6 @@ export function ThreadDialogs({
 		case 'remove':
 			return (
 				<RemoveDialog key={thread.id} thread={thread} data={data} api={api} />
-			);
-		case 'other-thread':
-			return (
-				<OtherThreadDialog
-					key={thread.id}
-					thread={thread}
-					data={data}
-					api={api}
-				/>
 			);
 	}
 }

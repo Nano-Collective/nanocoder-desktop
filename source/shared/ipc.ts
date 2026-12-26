@@ -651,6 +651,7 @@ export interface WorkspaceRequests {
 	listThreads: ProjectRequest & {archiveState: 'active' | 'archived'};
 	getRetentionWarnings: Record<string, never>;
 	createThread: ProjectRequest & {
+		sideChat?: true;
 		reuseDraftId?: string;
 		backgroundRoot?: string;
 	};

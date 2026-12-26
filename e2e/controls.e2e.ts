@@ -112,19 +112,19 @@ test('multiline composer keeps drafts, ignores IME Enter and changes mode/defaul
 	await input.press('Enter');
 	await expect(input).toHaveValue('');
 	await expect(
-		page.getByRole('combobox', {name: /model for every thread in project/}),
+		page.getByRole('combobox', {name: /model for this thread in project/}),
 	).toBeEnabled();
 });
 
-test('model controls use the confirmed provider response and remain available on a new draft-only thread (CHAT-10 ACP-14)', async () => {
+test('model controls use the confirmed provider response without applying it to a new draft-only thread (CHAT-10 ACP-14)', async () => {
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	await input.fill('fixture request');
 	await input.press('Enter');
 	const provider = page.getByRole('combobox', {
-		name: /provider for every thread in project/,
+		name: /provider for this thread in project/,
 	});
 	const model = page.getByRole('combobox', {
-		name: /model for every thread in project/,
+		name: /model for this thread in project/,
 	});
 	await expect(provider).toBeEnabled();
 	await choose(provider, 'b');
@@ -134,8 +134,12 @@ test('model controls use the confirmed provider response and remain available on
 		page,
 		page.getByRole('button', {name: 'new thread', exact: true}),
 	);
-	await expect(model).toBeEnabled();
-	await expectValue(model, 'confirmed');
+	await expect(
+		page.getByRole('button', {
+			name: /model and provider for this thread in project/,
+		}),
+	).toBeEnabled();
+	await expect(model).toHaveCount(0);
 	const threads = await page.evaluate(async () => {
 		const {desktop} = window as unknown as {desktop: DesktopApi};
 		const ui = await desktop.getUiState({});
@@ -149,6 +153,17 @@ test('model controls use the confirmed provider response and remain available on
 		threads.ok &&
 			threads.value.filter(thread => thread.nanocoderSessionId !== null).length,
 	).toBe(1);
+	await input.fill('independent chat');
+	await input.press('Enter');
+	await expectValue(provider, 'a');
+	await expectValue(model, 'old');
+	await page
+		.locator('.thread-row')
+		.filter({hasText: 'fixture request'})
+		.locator('.thread-open')
+		.click();
+	await expectValue(provider, 'b');
+	await expectValue(model, 'confirmed');
 });
 
 test('native yolo cancellation is the default and accepted pending yolo is never restored on restart (DEC-31)', async () => {

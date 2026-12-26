@@ -46,7 +46,10 @@ export function createThreadMetadata(options: MetadataOptions) {
 	const mutations = new Set<string>();
 
 	const assertMutable = (thread: ThreadInfo) => {
-		const active = options.supervisor.getState(thread.projectId).activeThreadId;
+		const active = options.supervisor.getState(
+			thread.projectId,
+			thread.id,
+		).activeThreadId;
 		if (
 			mutations.has(thread.id) ||
 			options.resume.isResuming(thread) ||

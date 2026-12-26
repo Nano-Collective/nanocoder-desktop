@@ -37,7 +37,7 @@ export interface ThreadControllerState {
 	loading: boolean;
 	pending: boolean;
 	opening?: boolean;
-	promptingThreadId: string | null;
+	promptingThreadIds: string[];
 	cancellingThreadIds: string[];
 	error: string | null;
 	replay?: Record<string, 'replaying' | 'failed'>;
@@ -65,7 +65,7 @@ export function createThreadController(options: {
 		activeThreadId: null,
 		loading: false,
 		pending: false,
-		promptingThreadId: null,
+		promptingThreadIds: [],
 		cancellingThreadIds: [],
 		error: null,
 	};
@@ -93,7 +93,9 @@ export function createThreadController(options: {
 		options.onChange(structuredClone(state));
 	};
 	const commandState = () => ({
-		promptingThreadId: commands.get('prompt')?.threadId ?? null,
+		promptingThreadIds: [...commands.values()]
+			.filter(command => command.kind === 'prompt')
+			.map(command => command.threadId),
 		cancellingThreadIds: [...commands.values()]
 			.filter(command => command.kind === 'cancel')
 			.map(command => command.threadId),
@@ -408,12 +410,15 @@ export function createThreadController(options: {
 				!text.trim() ||
 				state.pending ||
 				thread?.archiveState !== 'active' ||
-				thread.runState === 'view-only'
+				thread.runState === 'view-only' ||
+				thread.runState === 'running' ||
+				thread.runState === 'waiting-approval' ||
+				state.cancellingThreadIds.includes(threadId)
 			)
 				return Promise.resolve(null);
 			return command(
 				threadId,
-				'prompt',
+				`prompt:${threadId}`,
 				'prompt',
 				projectId =>
 					options.bridge.promptThread({
@@ -457,15 +462,11 @@ export function createThreadController(options: {
 			if (
 				selected?.archiveState !== 'active' ||
 				selected.runState === 'view-only' ||
-				state.promptingThreadId !== null ||
-				state.cancellingThreadIds.length > 0 ||
+				state.promptingThreadIds.includes(threadId) ||
+				state.cancellingThreadIds.includes(threadId) ||
 				state.replay?.[threadId] !== undefined ||
-				Object.values(state.replay ?? {}).includes('replaying') ||
-				state.threads.some(
-					thread =>
-						thread.runState === 'running' ||
-						thread.runState === 'waiting-approval',
-				)
+				selected.runState === 'running' ||
+				selected.runState === 'waiting-approval'
 			)
 				return Promise.resolve(false);
 			return run(
@@ -520,13 +521,15 @@ export function createThreadController(options: {
 					return true;
 				},
 			),
-		create: (reuseDraftId?: string) =>
+		create: (reuseDraftId?: string, sideChat = false) =>
 			run(
 				null,
 				projectId =>
 					options.bridge.createThread({
 						projectId,
-						...(reuseDraftId && {reuseDraftId}),
+						...(sideChat
+							? {sideChat: true as const}
+							: reuseDraftId && {reuseDraftId}),
 					}),
 				(thread, started) => {
 					if (!accept(thread, started)) return false;

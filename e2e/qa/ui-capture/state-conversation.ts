@@ -162,7 +162,7 @@ async function tabTo(page: Page, name: string): Promise<void> {
 }
 
 const MODE_SELECT = 'mode for this thread';
-const MODEL_SELECT = 'model for every thread in project tide';
+const MODEL_SELECT = 'model for this thread in project tide';
 
 const drivers: CaptureState[] = [
 	{

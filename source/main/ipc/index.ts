@@ -534,15 +534,19 @@ export function registerIpcHandlers(
 					services.store?.getSettings().nanocoderBrowserEnabled === true
 						? []
 						: ['browser'],
-				activity: projectId =>
-					threads?.activity(projectId) ?? {
+				activity: (projectId, threadId) =>
+					threads?.activity(projectId, threadId) ?? {
 						runningTurn: false,
 						openSessions: 0,
 						preparing: false,
 						lastActivityAt: 0,
 					},
-				recover: async (project, connection, signal) => {
-					await threads?.restore(project, connection, signal);
+				threadOffline: (projectId, threadId) => {
+					threads?.threadOffline(threadId);
+					controlRuntime?.invalidateThread(projectId, threadId);
+				},
+				recover: async (project, connection, signal, threadId) => {
+					await threads?.restore(project, connection, signal, threadId);
 				},
 			});
 	const ownedSupervisor = supervisor;
@@ -763,8 +767,10 @@ export function registerIpcHandlers(
 								)?.nanocoderSessionId;
 								if (!sessionId) return undefined;
 								try {
-									const connection =
-										snapshotSupervisor.getConnection(projectId);
+									const connection = snapshotSupervisor.getConnection(
+										projectId,
+										threadId,
+									);
 									return {
 										list: () => connection.listTimeline(sessionId),
 										read: (checkpointId, path) =>
@@ -936,18 +942,10 @@ export function registerIpcHandlers(
 					preDispatch = error instanceof IpcFailure && error.preDispatch;
 					throw error;
 				} finally {
-					void tracking
-						?.then(started =>
-							started
-								? tracker?.end(
-										request.projectId,
-										request.threadId,
-										succeeded,
-										preDispatch,
-									)
-								: undefined,
-						)
-						.catch(() => undefined);
+					if (tracking)
+						void tracker
+							?.end(request.projectId, request.threadId, succeeded, preDispatch)
+							.catch(() => undefined);
 				}
 			},
 		};
@@ -1014,7 +1012,10 @@ export function registerIpcHandlers(
 				projectId,
 				'checkpoint',
 				async lease => {
-					const connection = snapshotSupervisor.getConnection(projectId);
+					const connection = snapshotSupervisor.getConnection(
+						projectId,
+						threadId,
+					);
 					operations.bindConnection(lease, connection);
 					const entries = await operations.runOwnedStep(lease, () =>
 						connection.listTimeline(sessionId),

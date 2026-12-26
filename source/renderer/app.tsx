@@ -85,6 +85,7 @@ import {
 } from '@/renderer/project-refresh';
 import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
+import {forgetQuestion} from '@/renderer/question-panel';
 import {shortRoot} from '@/renderer/recency';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
@@ -322,21 +323,21 @@ export function App() {
 		!connecting &&
 		!projectControls.pending;
 	const rootBusy =
-		workspace.promptingThreadId !== null ||
+		workspace.promptingThreadIds.length > 0 ||
 		workspace.cancellingThreadIds.length > 0 ||
 		(processState?.activeThreadId ?? null) !== null;
 	const sending =
 		thread !== null &&
-		(workspace.promptingThreadId === thread.id ||
-			(thread.nanocoderSessionId !== null &&
-				thread.nanocoderSessionId === processState?.activeThreadId));
+		(workspace.promptingThreadIds.includes(thread.id) ||
+			thread.runState === 'running' ||
+			thread.runState === 'waiting-approval');
 	const stopping =
 		thread !== null && workspace.cancellingThreadIds.includes(thread.id);
 	const activeReplay = workspace.replay?.[thread?.id ?? ''];
 	const replayReason =
 		activeReplay === 'failed'
 			? (thread?.viewOnlyReason ?? REPLAY_FAILURE_REASON)
-			: Object.values(workspace.replay ?? {}).includes('replaying')
+			: activeReplay === 'replaying'
 				? processState?.status === 'failed'
 					? REPLAY_FAILURE_REASON
 					: REPLAY_REASON
@@ -381,8 +382,8 @@ export function App() {
 	);
 	const rootControlReason =
 		replayReason ??
-		(rootBusy
-			? 'model + mode locked until the project turn stops'
+		(sending || stopping
+			? 'model + mode locked until this turn stops'
 			: !accepting
 				? 'Nanocoder is not ready'
 				: workspace.loading || workspace.pending
@@ -974,6 +975,9 @@ export function App() {
 
 	useEffect(() => {
 		return window.desktop.onProjectEvent(event => {
+			if (event.type === 'turn')
+				for (const item of event.events)
+					if (item.type === 'permission-closed') forgetQuestion(item.id);
 			if (
 				(event.type === 'thread' && event.thread.nanocoderSessionId) ||
 				event.type === 'thread-removed' ||
@@ -1131,7 +1135,8 @@ export function App() {
 			accepting &&
 			editable &&
 			!replayReason &&
-			!rootBusy &&
+			!sending &&
+			!stopping &&
 			!modelControls.pending &&
 			!configUncertain &&
 			controls.getDraft().trim()
@@ -1426,24 +1431,9 @@ export function App() {
 	const cancel = async () => {
 		if (thread) await controls.cancel(thread.id);
 	};
-	const runningThreadId =
-		workspace.promptingThreadId ??
-		workspace.cancellingThreadIds[0] ??
-		workspace.threads.find(
-			row =>
-				row.nanocoderSessionId !== null &&
-				row.nanocoderSessionId === processState?.activeThreadId,
-		)?.id ??
-		null;
 	const newShortcut = formatKeyboardChord(keyboardBindings.newThread, mac);
 	const openThread = (id: string) => {
 		revealChat();
-		if (
-			runningThreadId &&
-			id !== runningThreadId &&
-			id !== workspace.activeThreadId
-		)
-			openOverlay({kind: 'other-thread', threadId: runningThreadId});
 		setArchiveFor(null);
 		setImportFor(null);
 		return controls.open(id);
@@ -1466,6 +1456,7 @@ export function App() {
 		if (!projectId || workspace.pending || workspace.loading) return;
 		revealChat();
 		const reuse =
+			!sending &&
 			thread?.runState === 'new' &&
 			thread.archiveState === 'active' &&
 			!controls.getDraft() &&
@@ -1663,8 +1654,8 @@ export function App() {
 			? notReadyReason
 			: thread?.archiveState === 'archived'
 				? 'this thread is archived; unarchive it before sending'
-				: !sending && rootBusy
-					? 'another thread is running'
+				: stopping
+					? 'stopping this turn'
 					: modelControls.pending
 						? 'a project control change is pending'
 						: configUncertain
@@ -1860,7 +1851,7 @@ export function App() {
 		return true;
 	};
 	const sendFollowUp = () => {
-		if (sending || !editable || sendReason !== null || rootBusy) return;
+		if (sending || !editable || sendReason !== null) return;
 		const selected = followUpScopeRef.current;
 		void followUp.claimManual().then(claimed => {
 			if (claimed.status === 'claimed' && followUpScopeRef.current === selected)
@@ -1916,8 +1907,7 @@ export function App() {
 			turn.value.stopReason === 'end_turn' &&
 			followUp.followUp?.status === 'armed' &&
 			editable &&
-			sendReason === null &&
-			!rootBusy
+			sendReason === null
 		) {
 			releasingFollowUpRef.current = selected;
 			void followUp.claimAuto().then(claimed => {
@@ -1954,7 +1944,6 @@ export function App() {
 		followUp.pending,
 		followUp.refresh,
 		processState?.status,
-		rootBusy,
 		sendReason,
 		sending,
 		thread?.runState,
@@ -2035,7 +2024,6 @@ export function App() {
 		renameDisabledReason,
 		deleteHistoryDisabledReason,
 		actions: {
-			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
 			remove: async id => {
@@ -2615,8 +2603,7 @@ export function App() {
 												});
 											},
 											defaultMode: activeDefaultMode ?? 'normal',
-											locked: !!rootControlReason || projectControls.pending,
-											projectTurnRunning: rootBusy,
+											locked: !accepting,
 											start:
 												processState?.gates?.features.startModels.enabled ===
 												true,

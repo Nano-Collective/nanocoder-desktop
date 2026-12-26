@@ -135,6 +135,60 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 	};
 }
 
+test('CHAT-17 legacy process-wide models and modes stay with the owning chat while another runs', async t => {
+	const f = await fixture(t);
+	const projectId = f.project.id;
+	await f.supervisor.ensureProcess(f.project);
+	const signal = () => {
+		let resolve!: () => void;
+		const promise = new Promise<void>(done => {
+			resolve = done;
+		});
+		return {resolve, promise};
+	};
+	const started = signal();
+	const release = signal();
+	t.teardown(() => release.resolve());
+	f.supervisor.getConnection(projectId).prompt = async () => {
+		started.resolve();
+		await release.promise;
+		return {stopReason: 'end_turn'};
+	};
+	const first = f.threads.promptThread({...f.request, text: 'stay active'});
+	await started.promise;
+	const peer = await f.threads.createThread({projectId});
+	const second = {projectId, threadId: peer.id};
+	const get = (threadId: string) =>
+		f.controls.controls.getProjectControls({projectId, threadId});
+	t.is(get(f.thread.id).modelScope, 'thread');
+	t.false(get(f.thread.id).modelGate.enabled);
+	t.deepEqual(get(peer.id).configOptions, []);
+	await f.controls.setThreadMode({...second, mode: 'plan'});
+	await f.threads.openThread({...second, prepareModels: true});
+	const peerOffers = get(peer.id);
+	t.true(peerOffers.modelGate.enabled);
+	await f.controls.controls.setProjectConfigOption({
+		...second,
+		revision: peerOffers.revision,
+		configId: 'provider',
+		value: 'b',
+	});
+	await f.threads.promptThread({...second, text: 'finish now'});
+	const provider = (threadId: string) =>
+		get(threadId).configOptions.find(option => option.id === 'provider')
+			?.currentValue;
+	t.is(provider(peer.id), 'b');
+	t.is(provider(f.thread.id), 'a');
+	t.is((await f.threads.getThreadSnapshot(second)).thread.mode, 'plan');
+	t.is(
+		(await f.threads.getThreadSnapshot(f.request)).thread.runState,
+		'running',
+	);
+	release.resolve();
+	t.deepEqual(await first, {stopReason: 'end_turn'});
+	t.is(f.launches(), 2);
+});
+
 test('composed first send keeps pending yolo memory-only and orders safe acknowledgement, identity, yolo and prompt (CHAT-04 DEC-31)', async t => {
 	const f = await fixture(t);
 	const initial = f.controls.controls.getProjectControls({

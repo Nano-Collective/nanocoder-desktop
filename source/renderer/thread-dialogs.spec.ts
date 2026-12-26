@@ -24,7 +24,6 @@ const thread: ThreadInfo = {
 };
 
 const actions: ThreadDialogActions = {
-	open: async () => true,
 	rename: async () => true,
 	archive: async () => true,
 	remove: async () => true,

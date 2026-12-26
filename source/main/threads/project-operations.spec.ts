@@ -96,3 +96,51 @@ test('binding refuses unknown, foreign and replaced thread ownership', async t =
 		})
 		.catch(error => t.true(error instanceof IpcFailure));
 });
+
+test('CHAT-17 independent thread leases keep mutations exclusive and invalidate only their owner', async t => {
+	const {operations, threads} = fixture();
+	threads.set('project/peer', {
+		sessionCwd: '/fixture/project',
+		nanocoderSessionId: 'peer',
+	});
+	await operations.runProjectOperation(
+		'project',
+		'prompt',
+		async first => {
+			const run = (kind: string, threadId?: string) =>
+				operations.runProjectOperation('project', kind, async () => {}, {
+					threadId,
+				});
+			await rejectsCode(t, run('prompt', 'thread'), 'BUSY');
+			await rejectsCode(t, run('git-write'), 'BUSY');
+			await rejectsCode(t, run('checkpoint', 'peer'), 'BUSY');
+			await rejectsCode(
+				t,
+				operations.runMetadataOperation(
+					'project',
+					'archive-thread',
+					async () => {},
+					{threadId: 'peer'},
+				),
+				'BUSY',
+			);
+			await rejectsCode(
+				t,
+				operations.runProjectOperation(
+					'project',
+					'resume',
+					async second => {
+						operations.invalidateThread('project', 'peer');
+						t.true(second.signal.aborted);
+						operations.assertCurrent(first);
+					},
+					{threadId: 'peer'},
+				),
+				'AGENT_UNAVAILABLE',
+			);
+			t.true(operations.isBusy('project'));
+		},
+		{threadId: 'thread'},
+	);
+	t.false(operations.isBusy('project'));
+});

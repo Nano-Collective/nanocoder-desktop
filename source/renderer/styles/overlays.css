@@ -167,27 +167,8 @@
 	color: var(--colors-on-surface);
 }
 
-:is(.dialog-shell--confirm, .dialog-shell--rename, .dialog-shell--other-thread)
-	.dialog-body {
+:is(.dialog-shell--confirm, .dialog-shell--rename) .dialog-body {
 	padding-bottom: 4px;
-}
-
-/* A long thread title scrolls with the notice instead of squeezing its text. */
-.dialog-shell--other-thread {
-	overflow-y: auto;
-}
-
-.dialog-shell--other-thread .dialog-head {
-	height: auto;
-	min-height: 60px;
-}
-
-.dialog-shell--other-thread .dialog-body {
-	flex-shrink: 0;
-}
-
-.dialog-shell--other-thread h2 {
-	overflow-wrap: anywhere;
 }
 
 .thread-open[data-menu-anchor] {

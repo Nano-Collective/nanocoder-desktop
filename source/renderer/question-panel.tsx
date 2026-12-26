@@ -25,7 +25,11 @@ interface Draft {
 	editing?: QuestionAnswer;
 }
 
-const drafts = new WeakMap<PermissionRequestInfo, Draft>();
+const drafts = new Map<string, Draft>();
+
+export function forgetQuestion(id: string) {
+	drafts.delete(id);
+}
 
 function value(question: UserQuestion, answer?: QuestionAnswer) {
 	if (!answer) return '';
@@ -60,9 +64,13 @@ export function QuestionPanel({
 			freeform: false,
 		},
 	];
-	const [draft, setDraft] = React.useState<Draft>(
-		() => drafts.get(request) ?? {answers: [], index: 0, stage: 'step'},
+	const [draft, update] = React.useState<Draft>(
+		() => drafts.get(request.id) ?? {answers: [], index: 0, stage: 'step'},
 	);
+	const setDraft = (next: Draft) => {
+		drafts.set(request.id, next);
+		update(next);
+	};
 	const {answers, index, stage, editing} = draft;
 	const question = questions[index];
 	const count = questions.length;
@@ -74,14 +82,11 @@ export function QuestionPanel({
 	const id = React.useId();
 	const header = React.useRef<HTMLButtonElement>(null);
 	const input = React.useRef<HTMLTextAreaElement>(null);
-	const panel = React.useRef<HTMLDialogElement>(null);
+	const sheet = React.useRef<HTMLDivElement>(null);
 	const focusHeader = React.useCallback(() => {
 		header.current?.focus({preventScroll: true});
-		if (panel.current) panel.current.scrollTop = 0;
+		if (sheet.current) sheet.current.scrollTop = 0;
 	}, []);
-	React.useLayoutEffect(() => {
-		drafts.set(request, draft);
-	}, [request, draft]);
 	React.useLayoutEffect(() => {
 		if (!document.querySelector('dialog:modal')) focusHeader();
 	}, [focusHeader]);
@@ -199,7 +204,6 @@ export function QuestionPanel({
 	return (
 		<dialog
 			open
-			ref={panel}
 			className="question-dialog question-banner"
 			data-review={review}
 			data-expanded={expanded}
@@ -215,7 +219,7 @@ export function QuestionPanel({
 			].join(' ')}
 			onKeyDown={keyboard}
 		>
-			<div className="question-sheet">
+			<div className="question-sheet" ref={sheet}>
 				<button
 					type="button"
 					className="question-fold"

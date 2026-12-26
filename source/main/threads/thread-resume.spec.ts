@@ -170,7 +170,7 @@ test('ACP-19 a resume that fails marks the replay failed and drops what was prep
 		{message: 'gone'},
 	);
 	t.deepEqual(markers(f), ['begin', 'failed']);
-	t.is(f.coordinator.replay(f.project.id)?.phase, 'failed');
+	t.is(f.coordinator.replay(f.stored().id)?.phase, 'failed');
 	t.false(f.coordinator.isPrepared(f.stored(), f.connection));
 	t.is(f.coordinator.preparedSession(f.stored().id), undefined);
 });
@@ -192,7 +192,7 @@ test('ACP-06 a resumed session with another id is refused', async t => {
 		),
 		{code: 'DENIED'},
 	);
-	t.is(f.coordinator.replay(f.project.id)?.phase, 'failed');
+	t.is(f.coordinator.replay(f.stored().id)?.phase, 'failed');
 	t.is(f.stored().runState, 'view-only');
 });
 

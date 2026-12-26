@@ -290,11 +290,10 @@ async function fixture(
 	> = async () => false;
 	const supervisor = new ProjectSupervisor({
 		clock: withLifecycle ? clock : undefined,
-		activity: withLifecycle ? id => service.activity(id) : undefined,
-		recover: withLifecycle
-			? (chosen, connection, signal) =>
-					service.restore(chosen, connection, signal)
+		activity: withLifecycle
+			? (...args) => service.activity(...args)
 			: undefined,
+		recover: withLifecycle ? (...args) => service.restore(...args) : undefined,
 		resolveRuntime: async () => {
 			calls.push('launch');
 			if (enableRuntime)
@@ -519,6 +518,176 @@ async function waitingThread(t: ExecutionContext, two = false) {
 		metadata,
 	};
 }
+
+test('CHAT-17 independent ACP children stream, approve and finish out of order without crossing histories', async t => {
+	const first = deferred<PermissionRequestInfo>();
+	const second = deferred<PermissionRequestInfo>();
+	const f = await fixture(
+		t,
+		true,
+		event => {
+			if (event.type !== 'turn') return;
+			for (const item of event.events) {
+				if (item.type === 'permission')
+					(event.threadId === a.threadId ? first : second).resolve(
+						item.request,
+					);
+			}
+		},
+		true,
+		{
+			connect: options =>
+				connectProject({
+					...options,
+					env: {...process.env, NANOCODER_TEST_SCOPED_SESSIONS: '1'},
+				}),
+		},
+	);
+	const {project, supervisor, service} = f;
+	const projectId = project.id;
+	const scope = async () => ({
+		projectId,
+		threadId: (await service.createThread({projectId})).id,
+	});
+	await supervisor.ensureProcess(project);
+	const original = supervisor.getConnection(projectId);
+	const a = await scope();
+	const turnA = service.promptThread({...a, text: 'first chat'});
+	const approvalA = await first.promise;
+	const before = await service.getThreadSnapshot(a);
+	t.true(before.events.some(event => event.type === 'text'));
+	await t.throwsAsync(service.promptThread({...a, text: 'duplicate'}), {
+		code: 'BUSY',
+	});
+	const b = await scope();
+	const turnB = service.promptThread({...b, text: 'second chat'});
+	const approvalB = await Promise.race([
+		second.promise,
+		turnB.then(() => {
+			throw new Error('Second turn finished without its own approval');
+		}),
+	]);
+	t.is(f.connections.length, 2);
+	t.is(supervisor.getConnection(projectId, a.threadId), original);
+	t.not(supervisor.getConnection(projectId, b.threadId), original);
+	await t.throwsAsync(
+		service.answerThreadPermission({
+			...a,
+			requestId: approvalB.id,
+			optionId: 'allow',
+		}),
+		{code: 'DENIED'},
+	);
+	const sessionA = before.thread.nanocoderSessionId;
+	if (!sessionA) return t.fail('Expected a session in the first chat');
+	f.notify(sessionA, 'wrong process');
+	f.notifyTitle(sessionA, 'wrong title');
+	await service.answerThreadPermission({
+		...b,
+		requestId: approvalB.id,
+		optionId: 'allow',
+	});
+	t.deepEqual(await turnB, {stopReason: 'end_turn'});
+	t.deepEqual(await service.openThread(a), before);
+	t.true(service.activity(projectId).runningTurn);
+	t.is((await service.getThreadSnapshot(b)).thread.runState, 'ready');
+	await supervisor.stop(projectId, b.threadId);
+	const replayed = await service.openThread(b);
+	t.false(replayed.replaying);
+	t.deepEqual(
+		replayed.events.map(event => event.type),
+		['user', 'text', 'tool'],
+	);
+	t.deepEqual(await service.getThreadSnapshot(a), before);
+	t.is(supervisor.getConnection(projectId, a.threadId), original);
+	t.is(f.connections.length, 3);
+	t.true(service.isProjectBusy(projectId, ''));
+	await t.throwsAsync(service.archiveThread({...b, archived: true}), {
+		code: 'BUSY',
+	});
+	await service.cancelThread(a);
+	t.deepEqual(await turnA, {stopReason: 'cancelled'});
+	await t.throwsAsync(
+		service.answerThreadPermission({
+			...a,
+			requestId: approvalA.id,
+			optionId: 'allow',
+		}),
+		{code: 'DENIED'},
+	);
+	t.is((await service.getThreadSnapshot(b)).thread.runState, 'ready');
+	t.false(service.activity(projectId).runningTurn);
+});
+
+test('CHAT-17 a late rejection after a child exits records only its own failure and detach cancels its pending retry', async t => {
+	const {service, project, supervisor, clock, connections} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+	);
+	const projectId = project.id;
+	const scope = {
+		projectId,
+		threadId: (await service.createThread({projectId})).id,
+	};
+	await supervisor.ensureProcess(project, scope.threadId);
+	const idle = supervisor.getConnection(projectId, scope.threadId);
+	const peer = await service.createThread({projectId, sideChat: true});
+	const second = {projectId, threadId: peer.id};
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'die-in-turn',
+	);
+	await supervisor.ensureProcess(project, peer.id);
+	const dying = supervisor.getConnection(projectId, peer.id);
+	const prompt = dying.prompt.bind(dying);
+	dying.prompt = async (...args) => {
+		try {
+			return await prompt(...args);
+		} finally {
+			await dying.exited;
+		}
+	};
+	await t.throwsAsync(service.promptThread({...second, text: 'fail'}));
+	t.is((await service.getThreadSnapshot(second)).thread.runState, 'failed');
+	t.is(supervisor.getConnection(projectId, scope.threadId), idle);
+	t.not(supervisor.getState(projectId, peer.id).restart.nextAttemptAt, null);
+	await service.detach([project]);
+	t.is(supervisor.getState(projectId, peer.id).restart.nextAttemptAt, null);
+	clock.advance(1000);
+	t.is(connections.length, 2);
+});
+
+test('CHAT-17 cancelling during attachment resolution cannot launch a delayed turn', async t => {
+	const entered = deferred<void>();
+	const finish = deferred<void>();
+	const {project, service, calls} = await fixture(t, true, undefined, true, {
+		resolveAttachments: async () => {
+			entered.resolve();
+			await finish.promise;
+			return {blocks: [], summary: []};
+		},
+	});
+	const projectId = project.id;
+	const thread = await service.createThread({projectId});
+	const target = {projectId, threadId: thread.id};
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'echo-text',
+	);
+	const turn = service.promptThread({
+		...target,
+		text: 'cancel',
+		attachments: [{kind: 'file', path: 'a.txt'}],
+	});
+	await entered.promise;
+	const cancellation = service.cancelThread(target);
+	finish.resolve();
+	await cancellation;
+	t.deepEqual(await turn, {stopReason: 'cancelled'});
+	t.deepEqual(calls, []);
+});
 
 test('Nanocoder dying during a recovery resume is retried as a process without resuming that thread again (ACP-13, CHAT-09)', async t => {
 	const {project, service, store, supervisor, clock, connections} =

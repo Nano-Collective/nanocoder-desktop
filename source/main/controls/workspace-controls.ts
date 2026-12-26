@@ -16,7 +16,10 @@ export function createWorkspaceControls(options: {
 		ReturnType<typeof createThreadService>,
 		'projectOperations' | 'runProjectOperation'
 	>;
-	getConnection(projectId: string): NanocoderConnection | undefined;
+	getConnection(
+		projectId: string,
+		threadId?: string,
+	): NanocoderConnection | undefined;
 	publishControls(controls: ProjectControls): void;
 	publishThread(thread: ThreadInfo): void;
 	publishProject(project: ProjectInfo): void;
@@ -71,7 +74,7 @@ export function createWorkspaceControls(options: {
 				thread: ThreadInfo,
 				reason: ThreadPrepareReason,
 			) {
-				const connection = options.getConnection(thread.projectId);
+				const connection = options.getConnection(thread.projectId, thread.id);
 				if (connection) controls.assertPromptAllowed({lease, connection});
 				modes.validateBeforePrepare(lease, thread, reason);
 			},
@@ -83,7 +86,6 @@ export function createWorkspaceControls(options: {
 			controls.invalidate(projectId);
 		},
 		invalidateThread(projectId: string, threadId: string) {
-			options.threads.projectOperations.invalidateThread(projectId, threadId);
 			modes.invalidateThread(projectId, threadId);
 			controls.invalidateThread(projectId, threadId);
 		},

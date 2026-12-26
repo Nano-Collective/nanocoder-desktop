@@ -219,6 +219,49 @@ test('config changes enter through ThreadService tracked operation admission (CH
 	t.deepEqual(f.admissions, ['config']);
 });
 
+test('CHAT-17 a provider write owns the project until the confirmed RPC settles', async t => {
+	const f = fixture(false, async () => true);
+	const projectId = f.project.id;
+	f.connection.addProvider = async () => {
+		await t.throwsAsync(
+			f.operations.runProjectOperation(projectId, 'prompt', async () => {}, {
+				threadId: f.thread.id,
+			}),
+			{code: 'BUSY'},
+		);
+	};
+	t.true(
+		await f.controls.addProvider({
+			projectId,
+			preset: 'Google',
+			model: 'example',
+		}),
+	);
+	t.false(f.operations.isBusy(projectId));
+});
+
+test('CHAT-17 a background chat config notification refreshes its offers while the main selection stays put', async t => {
+	const f = fixture();
+	await f.observe();
+	const projectId = f.project.id;
+	const peer = {...f.thread, id: 'peer', nanocoderSessionId: 'other'};
+	f.threads.set(peer.id, peer);
+	await f.observe(peer);
+	f.controls.selectThread(projectId, f.thread.id);
+	const get = (threadId: string) =>
+		f.controls.getProjectControls({projectId, threadId});
+	const before = get(peer.id);
+	f.sessionOffers('session', {
+		offeredModes: ['normal', 'plan', 'yolo'],
+		configOptions: get(f.thread.id).configOptions,
+	});
+	const published = f.published.length;
+	f.notify('other');
+	t.not(get(peer.id).revision, before.revision);
+	t.true(f.published.length > published);
+	t.is(f.controls.getProjectControls({projectId}).threadId, f.thread.id);
+});
+
 test('a root check that fails refuses with a fixed message before any config RPC (ACP-14 SEC-07)', async t => {
 	const f = fixture();
 	await f.observe();

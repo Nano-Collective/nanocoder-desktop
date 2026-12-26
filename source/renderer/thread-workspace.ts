@@ -29,7 +29,7 @@ const emptyWorkspace = (projectId: string | null): ThreadControllerState => ({
 	activeThreadId: null,
 	loading: projectId !== null,
 	pending: false,
-	promptingThreadId: null,
+	promptingThreadIds: [],
 	cancellingThreadIds: [],
 	error: null,
 });
@@ -112,11 +112,8 @@ export function createThreadWorkspace(options: {
 				)
 					conversations.flush(thread.id);
 			}
-			if (
-				previous.promptingThreadId &&
-				previous.promptingThreadId !== next.promptingThreadId
-			)
-				conversations.flush(previous.promptingThreadId);
+			for (const id of previous.promptingThreadIds)
+				if (!next.promptingThreadIds.includes(id)) conversations.flush(id);
 			conversations.selectThread(next.activeThreadId);
 			emit();
 		},
@@ -128,9 +125,10 @@ export function createThreadWorkspace(options: {
 		onVisible: threadId => conversations.restore(threadId),
 	});
 	workspace = controller.getState();
+	let sideChat = false;
 	const create = async (reuseDraftId?: string) => {
 		conversations.flush();
-		if (!(await controller.create(reuseDraftId))) return false;
+		if (!(await controller.create(reuseDraftId, sideChat))) return false;
 		const id = workspace.activeThreadId;
 		return id ? controller.read(id) : false;
 	};
@@ -154,6 +152,7 @@ export function createThreadWorkspace(options: {
 		getState,
 		selectProject: async (projectId: string | null, side = false) => {
 			if (disposed) return;
+			sideChat = side;
 			const current = ++selection;
 			const selecting = controller.selectProject(projectId);
 			if (!projectId || side) return selecting;
@@ -239,7 +238,8 @@ export function createThreadWorkspace(options: {
 				!threadId ||
 				workspace.pending ||
 				workspace.loading ||
-				workspace.promptingThreadId ||
+				workspace.promptingThreadIds.includes(threadId) ||
+				workspace.cancellingThreadIds.includes(threadId) ||
 				workspace.replay?.[threadId] !== undefined
 			)
 				return null;

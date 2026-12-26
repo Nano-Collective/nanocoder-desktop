@@ -39,7 +39,7 @@ type AnyLease =
 interface ProjectOperationOptions {
 	getProject(projectId: string): ProjectOwner | undefined;
 	getThread(projectId: string, threadId: string): ThreadOwner | undefined;
-	getConnection(projectId: string): object | undefined;
+	getConnection(projectId: string, threadId?: string): object | undefined;
 }
 
 interface OperationScope {
@@ -60,6 +60,7 @@ interface LeaseState {
 interface LeaseCheck {
 	session?: boolean;
 	cancelling?: boolean;
+	failedPrompt?: boolean;
 }
 
 const unavailable = () =>
@@ -80,7 +81,16 @@ const observe = (pending: Promise<unknown>) =>
 	);
 
 export function createProjectOperations(options: ProjectOperationOptions) {
-	const slots = new Map<string, LeaseState>();
+	const slots = new Map<string, Map<string | undefined, LeaseState>>();
+	const busy = (projectId: string, threadId?: string) => {
+		const project = slots.get(projectId);
+		return (
+			!!project &&
+			(threadId === undefined ||
+				project.has(undefined) ||
+				project.has(threadId))
+		);
+	};
 	const leases = new WeakMap<AnyLease, LeaseState>();
 	const epochs = new Map<string, number>();
 	let disposed = false;
@@ -101,7 +111,7 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 		if (
 			disposed ||
 			state.abort.signal.aborted ||
-			slots.get(lease.projectId) !== state ||
+			!slots.has(lease.projectId) ||
 			(epochs.get(lease.projectId) ?? 0) !== lease.epoch
 		)
 			throw unavailable();
@@ -125,14 +135,17 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			)
 				throw denied();
 		}
-		if (
-			state.connection &&
-			options.getConnection(lease.projectId) !== state.connection &&
-			!(
-				check.cancelling && options.getConnection(lease.projectId) === undefined
+		if (state.connection) {
+			const current = options.getConnection(lease.projectId, state.thread?.id);
+			if (
+				current !== state.connection &&
+				!(
+					current === undefined &&
+					(check.cancelling || (check.failedPrompt && lease.kind === 'prompt'))
+				)
 			)
-		)
-			throw unavailable();
+				throw unavailable();
+		}
 		return state;
 	};
 	const executionState = (
@@ -153,10 +166,10 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 	const invalidate = (projectId: string, settlement?: Promise<unknown>) => {
 		const observed = settlement && observe(settlement);
 		epochs.set(projectId, (epochs.get(projectId) ?? 0) + 1);
-		const state = slots.get(projectId);
-		if (!state) return;
-		if (observed) state.settlements.add(observed);
-		state.abort.abort(unavailable());
+		for (const state of slots.get(projectId)?.values() ?? []) {
+			if (observed) state.settlements.add(observed);
+			state.abort.abort(unavailable());
+		}
 	};
 	const bind = (lease: AnyLease, threadId: string) => {
 		const state = current(lease);
@@ -180,7 +193,12 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 		scope: OperationScope = {},
 	): Promise<T> => {
 		if (disposed || scope.signal?.aborted) throw unavailable();
-		if (slots.has(projectId))
+		const slot =
+			permission === 'execution' &&
+			['prompt', 'resume', 'mode', 'config'].includes(kind)
+				? scope.threadId
+				: undefined;
+		if (busy(projectId, slot))
 			throw new IpcFailure('BUSY', 'Wait for this project to finish', true);
 		const project = projectOwner(projectId, permission === 'execution');
 		const abort = new AbortController();
@@ -203,10 +221,12 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			sessionCwd: project.sessionCwd,
 			settlements: new Set(),
 		};
-		slots.set(projectId, state);
+		const projectSlots = slots.get(projectId) ?? new Map();
+		projectSlots.set(slot, state);
+		slots.set(projectId, projectSlots);
 		leases.set(lease, state);
 		const onAbort = () => {
-			if (slots.get(projectId) === state) invalidate(projectId);
+			abort.abort(unavailable());
 		};
 		scope.signal?.addEventListener('abort', onAbort, {once: true});
 		try {
@@ -227,7 +247,9 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 				await Promise.all(pending);
 			}
 			scope.signal?.removeEventListener('abort', onAbort);
-			if (slots.get(projectId) === state) slots.delete(projectId);
+			leases.delete(state.lease);
+			projectSlots.delete(slot);
+			if (!projectSlots.size) slots.delete(projectId);
 		}
 	};
 	const authority = {
@@ -324,7 +346,13 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			if (options.getThread(lease.projectId, state.thread.id)) throw denied();
 			state.removedThreadId = state.thread.id;
 		},
-		isBusy: (projectId: string) => slots.has(projectId),
+		isBusy: busy,
+		activeLease(projectId: string, threadId?: string) {
+			const project = slots.get(projectId);
+			const state = project?.get(threadId) ?? project?.get(undefined);
+			if (state?.lease[access] !== 'execution') return;
+			return {lease: state.lease, threadId: state.thread?.id};
+		},
 		runCancellationStep: async <T>(
 			lease: ProjectOperationLease,
 			work: () => Promise<T>,
@@ -333,10 +361,13 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 				throw denied();
 			const state = current(lease, {cancelling: true});
 			if (!state.thread) throw denied();
-			const connection = options.getConnection(lease.projectId);
+			const connection = options.getConnection(
+				lease.projectId,
+				state.thread.id,
+			);
 			const check = () => {
 				current(lease, {cancelling: true});
-				const latest = options.getConnection(lease.projectId);
+				const latest = options.getConnection(lease.projectId, state.thread?.id);
 				if (latest !== undefined && latest !== connection) throw unavailable();
 			};
 			const pending = work();
@@ -368,8 +399,12 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			executionState(lease);
 			return result;
 		},
-		assertCurrent: (lease: ProjectOperationLease) => {
-			executionState(lease);
+		assertCurrent: (
+			lease: ProjectOperationLease,
+			check?: Pick<LeaseCheck, 'failedPrompt'>,
+		) => {
+			if (lease[access] !== 'execution') throw denied();
+			current(lease, {failedPrompt: check?.failedPrompt});
 		},
 		bindThread: (lease: ProjectOperationLease, threadId: string) => {
 			executionState(lease);
@@ -401,7 +436,8 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 		bindConnection: (lease: ProjectOperationLease, connection: object) => {
 			const state = executionState(lease);
 			if (
-				options.getConnection(lease.projectId) !== connection ||
+				options.getConnection(lease.projectId, state.thread?.id) !==
+					connection ||
 				(state.connection && state.connection !== connection)
 			)
 				throw unavailable();
@@ -413,8 +449,11 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			threadId: string,
 			settlement?: Promise<unknown>,
 		) => {
-			if (slots.get(projectId)?.thread?.id === threadId)
-				invalidate(projectId, settlement);
+			const project = slots.get(projectId);
+			const state = project?.get(threadId) ?? project?.get(undefined);
+			if (state?.thread?.id !== threadId || state.removedThreadId) return;
+			if (settlement) state.settlements.add(observe(settlement));
+			state.abort.abort(unavailable());
 		},
 		dispose: () => {
 			disposed = true;

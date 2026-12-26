@@ -41,8 +41,7 @@ export type ThreadDialog =
 	| {kind: 'thread-menu'; threadId: string}
 	| {kind: 'rename'; threadId: string}
 	| {kind: 'archive'; threadId: string}
-	| {kind: 'remove'; threadId: string}
-	| {kind: 'other-thread'; threadId: string};
+	| {kind: 'remove'; threadId: string};
 
 export const workspaceDialogLabels = {
 	projects: 'your projects',
@@ -80,8 +79,6 @@ export function dialogLabel(request: OverlayRequest): string {
 			return 'archive thread';
 		case 'remove':
 			return 'remove from desktop';
-		case 'other-thread':
-			return 'another thread is running';
 	}
 }
 

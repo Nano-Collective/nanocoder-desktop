@@ -40,7 +40,10 @@ interface ProjectControlOptions {
 	>['runProjectOperation'];
 	getProject(projectId: string): ProjectInfo | undefined;
 	getThread(projectId: string, threadId: string): ThreadInfo | undefined;
-	getConnection(projectId: string): NanocoderConnection | undefined;
+	getConnection(
+		projectId: string,
+		threadId?: string,
+	): NanocoderConnection | undefined;
 	publishControls(controls: ProjectControls): void;
 	canonicalise?(path: string): Promise<string>;
 }
@@ -89,7 +92,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 				activeThreadId: null,
 				selectedThreadId: null,
 				configOptions: [],
-				modelScope: 'project',
+				modelScope: 'thread',
 				fingerprint: '',
 				reason: missingOffers,
 			};
@@ -108,7 +111,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 			row.nanocoderSessionId === source.session.id &&
 			source.thread.sessionCwd === owner.canonicalRoot &&
 			source.connection.agent.root === owner.canonicalRoot &&
-			options.getConnection(owner.id) === source.connection
+			options.getConnection(owner.id, source.thread.id) === source.connection
 		);
 	};
 	const scopedOffers = new WeakMap<PreparedSession, OfferState>();
@@ -118,10 +121,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 		for (const [id, source] of state.sessions) {
 			if (!eligible(owner, source)) state.sessions.delete(id);
 		}
-		const perSession = [...state.sessions.values()].some(
-			source => source.connection.agent.capabilities?.perSessionModel,
-		);
-		if (perSession && threadId) {
+		if (threadId) {
 			const session = state.sessions.get(threadId);
 			if (!session)
 				return {
@@ -139,26 +139,15 @@ export function createProjectControls(options: ProjectControlOptions) {
 			scopedOffers.set(session, state);
 		}
 		const followed = state.selectedThreadId ?? state.activeThreadId;
-		const previous =
-			state.activeThreadId && state.sessions.get(state.activeThreadId);
-		if (!force && operations.isBusy(projectId) && previous) return state;
-		let active: PreparedSession | undefined;
-		let offers: ReturnType<NanocoderConnection['getSessionOffers']>;
-		// Per-session model state: only the thread in view can supply the options it shows.
-		const sources = perSession
-			? [followed && state.sessions.get(followed)].filter(
-					(source): source is PreparedSession => !!source,
-				)
-			: [...state.sessions.values()];
-		if (previous && !perSession) sources.unshift(previous);
-		for (const source of sources) {
-			const current = source.connection.getSessionOffers(source.session.id);
-			if (current) {
-				active = source;
-				offers = current;
-				break;
-			}
-		}
+		const active = followed ? state.sessions.get(followed) : undefined;
+		if (
+			!force &&
+			active &&
+			operations.isBusy(projectId, active.thread.id) &&
+			state.fingerprint
+		)
+			return state;
+		const offers = active?.connection.getSessionOffers(active.session.id);
 		const uncertain = active && uncertainConnections.has(active.connection);
 		const configOptions = uncertain ? [] : (offers?.configOptions ?? []);
 		const reason = uncertain
@@ -167,12 +156,8 @@ export function createProjectControls(options: ProjectControlOptions) {
 				? null
 				: active
 					? 'this Nanocoder offered no model options to choose from'
-					: perSession
-						? missingOffers
-						: (state.reason ?? missingOffers);
-		const modelScope: ModelScope = perSession ? 'thread' : 'project';
+					: missingOffers;
 		const fingerprint = JSON.stringify([
-			modelScope,
 			active?.thread.id,
 			active?.session.id,
 			offers?.offeredModes,
@@ -184,7 +169,6 @@ export function createProjectControls(options: ProjectControlOptions) {
 			state.revision = randomUUID();
 			state.activeThreadId = active?.thread.id ?? null;
 			state.configOptions = structuredClone(configOptions);
-			state.modelScope = modelScope;
 			state.reason = reason;
 		}
 		return state;
@@ -204,6 +188,15 @@ export function createProjectControls(options: ProjectControlOptions) {
 			!operations.isBusy(projectId)
 		);
 	};
+	const setupOperation = <T>(
+		projectId: string,
+		connection: NanocoderConnection,
+		work: () => Promise<T>,
+	) =>
+		options.runProjectOperation(projectId, 'provider-setup', async lease => {
+			operations.bindConnection(lease, connection);
+			return operations.runOwnedStep(lease, work);
+		});
 
 	const snapshot = (
 		projectId: string,
@@ -212,7 +205,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 	): ProjectControls => {
 		const state = refresh(projectId, false, threadId);
 		const reason =
-			!ignoreBusy && operations.isBusy(projectId)
+			!ignoreBusy && operations.isBusy(projectId, threadId)
 				? 'stop the running turn first'
 				: state.reason;
 		return {
@@ -255,10 +248,22 @@ export function createProjectControls(options: ProjectControlOptions) {
 					)
 				);
 			},
-			onChange: () => {
-				if (disposed || !states.has(projectId)) return;
-				const revision = states.get(projectId)?.revision;
-				if (refresh(projectId, true).revision !== revision) publish(projectId);
+			onChange: sessionId => {
+				const state = states.get(projectId);
+				if (disposed || !state) return;
+				const source = [...state.sessions.values()].find(
+					source =>
+						source.connection === connection && source.session.id === sessionId,
+				);
+				if (!source) return;
+				const revision = state.revision;
+				const previous = scopedOffers.get(source)?.revision;
+				const scoped = refresh(projectId, true, source.thread.id);
+				if (
+					refresh(projectId, true).revision !== revision ||
+					scoped.revision !== previous
+				)
+					publish(projectId);
 			},
 		});
 		subscriptions.set(connection, {projectId, unsubscribe});
@@ -278,7 +283,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 		state.activeThreadId = null;
 		state.selectedThreadId = null;
 		state.configOptions = [];
-		state.modelScope = 'project';
+		state.modelScope = 'thread';
 		state.reason = reason;
 		state.fingerprint = '';
 		state.revision = randomUUID();
@@ -363,15 +368,15 @@ export function createProjectControls(options: ProjectControlOptions) {
 					return null;
 				if (!readyForSetup(projectId, connection)) throw changed();
 			}
-			const result = await connection.providerSetup(request).catch(() => {
-				throw new IpcFailure(
-					'AGENT_UNAVAILABLE',
-					'Check the provider name, address and credentials. Choose a unique name for each provider.',
-				);
-			});
-			if (options.getConnection(projectId) !== connection || disposed)
-				throw changed();
-			return result;
+			const setup = connection.providerSetup.bind(connection);
+			return setupOperation(projectId, connection, () =>
+				setup(request).catch(() => {
+					throw new IpcFailure(
+						'AGENT_UNAVAILABLE',
+						'Check the provider name, address and credentials. Choose a unique name for each provider.',
+					);
+				}),
+			);
 		},
 		async addProvider(request: WorkspaceRequests['addProvider']) {
 			const {projectId, preset, model} = request;
@@ -384,14 +389,15 @@ export function createProjectControls(options: ProjectControlOptions) {
 				);
 			if (!(await options.confirmProvider(request))) return false;
 			if (!ready()) throw changed();
-			try {
-				await connection.addProvider(preset, model);
-			} catch {
-				throw new IpcFailure(
-					'AGENT_UNAVAILABLE',
-					'Could not add the provider. Check your Nanocoder settings and any required environment key.',
-				);
-			}
+			const add = connection.addProvider.bind(connection);
+			await setupOperation(projectId, connection, () =>
+				add(preset, model).catch(() => {
+					throw new IpcFailure(
+						'AGENT_UNAVAILABLE',
+						'Could not add the provider. Check your Nanocoder settings and any required environment key.',
+					);
+				}),
+			);
 			return true;
 		},
 		async listStartModels({
@@ -486,11 +492,14 @@ export function createProjectControls(options: ProjectControlOptions) {
 						uncertainConnections.add(source.connection);
 						if (
 							!disposed &&
-							options.getConnection(request.projectId) === source.connection &&
+							options.getConnection(request.projectId, source.thread.id) ===
+								source.connection &&
 							options.getProject(request.projectId)?.canonicalRoot ===
 								lease.canonicalRoot
-						)
-							invalidate(request.projectId, uncertainReason);
+						) {
+							refresh(request.projectId, true, request.threadId);
+							publish(request.projectId);
+						}
 						if (error instanceof IpcFailure) throw error;
 						throw new IpcFailure(
 							'AGENT_UNAVAILABLE',
@@ -498,6 +507,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 						);
 					}
 				},
+				{threadId: request.threadId},
 			);
 		},
 		invalidate,
@@ -510,7 +520,11 @@ export function createProjectControls(options: ProjectControlOptions) {
 		},
 		invalidateThread(projectId: string, threadId: string) {
 			const state = states.get(projectId);
-			if (!state?.sessions.delete(threadId)) return;
+			const source = state?.sessions.get(threadId);
+			if (!state || !source) return;
+			state.sessions.delete(threadId);
+			subscriptions.get(source.connection)?.unsubscribe();
+			subscriptions.delete(source.connection);
 			state.fingerprint = '';
 			state.revision = randomUUID();
 			if (!disposed && options.getProject(projectId)) publish(projectId);

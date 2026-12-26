@@ -29,7 +29,7 @@ Nanocoder declares `@agentclientprotocol/sdk` `^1.3.0` and its lockfile resolves
 | ACP-11 | Answer `fs/read_text_file` only for paths inside the canonical project root, within size limits, through the same checks as the file browser. Offer no write and no terminal capability. | Decided ([whitepaper, Why ACP][wp-why]) |
 | ACP-12 | Parse Nanocoder's vendor data defensively: `_nanocoder/sessionTitleChanged` notifications and `_meta` keys (`nanocoder/usage`, `nanocoder/artifacts`, `nanocoder/response-usage`, `nanocoder/durationMs`, `nanocoder/outcome`). Unknown keys are ignored, malformed ones are logged and dropped. | Decided that they exist ([#122][pr122]); handling is Suggestion (not discussed) |
 | ACP-13 | Set the session mode with `session/set_mode` after every `session/new` and `session/resume`, including after a restart, and only between turns. Check the mode against the session's `availableModes` first; the thread takes no prompt until it succeeds. See [Session mode](#session-mode). | Proposed (awaiting @will-lamerton) (`DEC-31`, [#5][i5]) |
-| ACP-14 | Follow Nanocoder's model state. Where it advertises `perSessionModel`, a change reaches one thread's session and the control says so. Otherwise treat model and provider selection as process-global and say that it applies to every thread in the project. Either way, allow a change only when no turn is running in the project's process. | Decided that it was process-global ([whitepaper, Open risks][wp-risks]); the per-session reading is `DEC-51`, Proposed (awaiting @will-lamerton); the guard is Suggestion (not discussed) |
+| ACP-14 | Model and provider changes target the owning thread and wait for that thread to be idle. Separate processes isolate even older agents with process-global state. | Updates the [process-global risk][wp-risks] in `DEC-51` |
 | ACP-15 | Treat stdout as protocol only. A frame that does not parse ends the connection and fails the process. | Decided ([whitepaper, Architecture][wp-arch]) |
 | ACP-16 | Keep stderr in a bounded, redacted, in-memory ring that is never persisted and leaves the machine only after the user reviews it. | Decided ([whitepaper][wp-arch]) |
 | ACP-17 | Supervise the process: detect exit, keep the exit code and signal, mark running threads Failed, restart with limited backoff, resume the open thread. Never restart automatically when the process exits before `initialize` returns, as it does on a trust refusal. | Decided ([whitepaper, Process policy][wp-process]); backoff policy Suggestion (not discussed); no restart before `initialize` Proposed (awaiting @will-lamerton) (`DEC-30`) |
@@ -175,7 +175,7 @@ The six findings from [#122][pr122], checked at both commits, then the quirks th
 | 11 | `session/resume` working directory | Not checked | Uses the persisted directory and ignores the client's ([source][nc-resume]) | Store both canonical root and session cwd (`DATA-02`). |
 | 12 | Resume does not restore the session's model | Not checked | The resumed session uses the process's current model ([source][nc-resume]) | Show the current model on resume; do not imply the old one is active. |
 | 13 | Directory trust at startup | No check | `--acp` exits if the spawn directory is untrusted ([nanocoder#1847][nc1847]) | `ACP-20`, `DEC-30` ([Directory trust](#directory-trust)). |
-| 14 | Project configuration scope | Not checked | Read once from the spawn directory; plugins load per session ([docs][nc-acp-req]) | One process per project, spawned at the root. |
+| 14 | Project configuration scope | Not checked | Read once from the spawn directory; plugins load per session ([docs][nc-acp-req]) | Thread processes are spawned at the project root. |
 | 15 | Subagent approvals | Not checked | Always ask regardless of mode, are marked completed on approval before running, and share one handler per process ([docs][nc-acp-limits], [source][nc-global-handler]) | See [`subagents.md`](features/subagents.md). |
 | 16 | Failed tool status | Not checked | Only output starting with `Error` is reported as failed; fixed upstream after `8a5f4d4` in [`6dac501`][nc-6dac501] | Require a version with the fix for accurate status. |
 | 17 | Built-in `browser` tool | Not present | Present ([nanocoder#1626][nc1626]) | Kept, with a setting to turn it off (`DEC-48`). |
@@ -266,11 +266,11 @@ The pinned development build `fc01e239a80ddb2e09ca174e3c909508832d5340` forwards
 
 At `8a5f4d4`, `setSessionConfigOption` changes the model (or provider) on the one LLM client shared by every session in the process, and the code says so ([source][nc-config]). Consequences for the desktop:
 
-- A model change in one thread changes the model for every thread in that project.
-- A resumed thread runs on the process's current model, not the one it last used.
-- Two threads mid-turn at once would share the same client, the same tool approval handler and the same subagent approval routing. This is why one root turn at a time is a hard rule (`CHAT-17`).
+- Every live chat, including a side chat, has its own process. A model change cannot reconfigure a sibling.
+- Reopening an idle thread may require starting a process and resuming its session.
+- One root turn per process still protects shared approval handlers and subagent routing (`CHAT-17`).
 
-The UI says what is true: the model control belongs to the project, not the thread (`CHAT-10`).
+Project-wide setup and destructive operations remain exclusive; sending a message and changing the controls for an idle thread do not require other threads to stop.
 
 ## Nanocoder changes needed
 

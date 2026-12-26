@@ -124,6 +124,7 @@ const workspaceSchemas: {
 	getRetentionWarnings: empty,
 	createThread: z.strictObject({
 		...project,
+		sideChat: z.literal(true).optional(),
 		reuseDraftId: id.optional(),
 		backgroundRoot: z.string().min(1).max(4096).optional(),
 	}),
