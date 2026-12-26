@@ -49,6 +49,7 @@ export const workspaceDialogLabels = {
 	usage: 'usage and stats',
 	runtime: 'settings',
 	profile: 'settings',
+	'scheduled tasks': 'settings',
 	capabilities: 'capabilities, with reasons',
 	diagnostics: 'review captured diagnostics',
 	settings: 'settings',
@@ -425,12 +426,14 @@ export function notifyImported(
 	};
 }
 
-// Settings and its runtime and profile entries are one dialog.
 export function showsSettings(
 	request: OverlayRequest | null | undefined,
-): request is 'settings' | 'runtime' | 'profile' {
+): request is 'settings' | 'runtime' | 'profile' | 'scheduled tasks' {
 	return (
-		request === 'settings' || request === 'runtime' || request === 'profile'
+		request === 'settings' ||
+		request === 'runtime' ||
+		request === 'profile' ||
+		request === 'scheduled tasks'
 	);
 }
 

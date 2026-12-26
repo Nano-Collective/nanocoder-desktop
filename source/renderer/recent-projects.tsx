@@ -11,7 +11,6 @@ import {useProjectIds} from '@/renderer/use-projects';
 import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 
 interface ProjectSwitchProps {
-	tasks?: React.ReactNode;
 	onSearch?(opener: HTMLElement): void;
 	selected: ProjectInfo | undefined;
 	standalone?: ProjectInfo | null;
@@ -161,7 +160,6 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 							<Icon name="commands" />
 						</button>
 					)}
-					{props.tasks}
 					{props.onAddFolder && (
 						<button
 							type="button"

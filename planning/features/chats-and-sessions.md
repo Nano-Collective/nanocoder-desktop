@@ -48,7 +48,9 @@ Local activity is off by default. With consent, it groups new Desktop turns from
 
 ### Local plans and activity (DEC-58)
 
-The sidebar shows an in-memory activity inbox and project notes. A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Reloading or quitting discards schedules and notes, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
+Settings > Scheduled tasks shows plans for the current project folder. A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Thread details > Automations shows the plan linked to its latest run, not every plan in the project. Run now brings the next run forward, not into the current chat. Run now and Resume both require review and approval.
+
+The workspace header opens the activity inbox, project notes, chat context and worktree comparison. Notes are only added to a plan on request. Reloading or quitting discards schedules, notes and inbox entries, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
 
 
 ### Composer by thread state
@@ -173,4 +175,4 @@ Thread details searches loaded messages among the 100 most recent active threads
 
 The timeline appears after two prompts. Hover or focus a marker to preview the prompt and answer. The arrow keys move between markers, Enter jumps and Tab reaches the bookmark button. Bookmarks last until the window reloads or quits. Preview text excludes thought and tool events (CHAT-05).
 
-Tasks and activity can run one explicit prompt in two trusted worktrees of the same repository (CHAT-22). The projects need separate active connections. Each normal-mode turn has independent approval requests. Each checkout may change files. Worktrees share Git history. The comparison shows the last 2,000 characters of each reply and the run time. Model choice requires pre-session model discovery. Older connections use the project default.
+Activity inbox > Compare worktrees can run one explicit prompt in two trusted worktrees of the same repository (CHAT-22). The projects need separate active connections. Each normal-mode turn has independent approval requests. Each checkout may change files. Worktrees share Git history. The comparison shows the last 2,000 characters of each reply and the run time. Model choice requires pre-session model discovery. Older connections use the project default.

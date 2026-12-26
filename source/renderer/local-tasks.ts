@@ -13,6 +13,30 @@ export interface LocalTask {
 	detail?: string;
 }
 
+export function projectTasks(
+	tasks: LocalTask[],
+	project: Pick<ProjectInfo, 'id' | 'canonicalRoot'>,
+	threadId?: string,
+) {
+	return tasks.filter(
+		task =>
+			task.projectId === project.id &&
+			task.root === project.canonicalRoot &&
+			(threadId === undefined || task.threadId === threadId),
+	);
+}
+
+export function reviseTask(
+	tasks: LocalTask[],
+	original: LocalTask,
+	replacement: LocalTask | null,
+) {
+	if (original.status === 'running' || !tasks.includes(original)) return tasks;
+	return replacement
+		? tasks.map(task => (task === original ? replacement : task))
+		: tasks.filter(task => task !== original);
+}
+
 export function claimDue(
 	tasks: LocalTask[],
 	projects: Pick<
