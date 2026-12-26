@@ -54,6 +54,12 @@ export function Loading({
 // Header turn states are plain: a coloured glyph and an ink word. ACP states keep their pill.
 const badges = {
 	running: {glyph: '●', label: 'running', tone: 'running', plain: true},
+	question: {
+		glyph: '●',
+		label: 'waiting for your answer',
+		tone: 'approval',
+		plain: true,
+	},
 	approval: {
 		glyph: '●',
 		label: 'approval required',

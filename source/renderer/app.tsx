@@ -590,7 +590,9 @@ export function App() {
 		(turn !== null && !turn.ok && thread?.runState !== 'ready');
 	const processBadge = acpBadge(supervisors, selected?.root ?? '');
 	const turnStatus = transcript.permissions.length
-		? 'approval'
+		? transcript.permissions.every(request => request.question)
+			? 'question'
+			: 'approval'
 		: sending
 			? 'running'
 			: failed || (opened && !opened.ok)

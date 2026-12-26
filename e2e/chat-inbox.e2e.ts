@@ -27,6 +27,9 @@ test('CHAT-06 moving through a question and reopening it does not answer', async
 			question.getByRole('button', {name: 'First choice'}),
 		).toBeFocused();
 		await page.keyboard.press('Enter');
+		await expect(question).toContainText('Nothing sent yet.');
+		await expect(turnEnded(page)).toHaveCount(0);
+		await question.getByRole('button', {name: 'Submit answer'}).click();
 		await expect(turnEnded(page)).toBeVisible();
 		await expect(page.locator('.gate-message-tool code')).toHaveText(
 			'selected answer-0',

@@ -5,6 +5,7 @@ import type {
 	NanocoderMode,
 	ProjectEvent,
 	PromptAttachment,
+	RequestAnswer,
 	StartSelection,
 	ThreadInfo,
 	ThreadSnapshot,
@@ -430,7 +431,7 @@ export function createThreadController(options: {
 			command(threadId, `cancel:${threadId}`, 'cancel', projectId =>
 				options.bridge.cancelThread({projectId, threadId}),
 			),
-		answer: (threadId: string, requestId: string, optionId: string) =>
+		answer: (threadId: string, requestId: string, answer: RequestAnswer) =>
 			command(
 				threadId,
 				`answer:${threadId}:${requestId}`,
@@ -440,7 +441,9 @@ export function createThreadController(options: {
 						projectId,
 						threadId,
 						requestId,
-						optionId,
+						...(typeof answer === 'string'
+							? {optionId: answer}
+							: {answers: answer}),
 					}),
 			),
 		rename: (threadId: string, title: string) =>

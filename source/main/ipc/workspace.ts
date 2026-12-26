@@ -13,8 +13,10 @@ import {
 } from '@/main/store/validation';
 import {
 	CHANNELS,
+	MAX_ANSWER_LENGTH,
 	MAX_IMAGE_DATA,
 	MAX_PROMPT_LENGTH,
+	MAX_QUESTIONS,
 	MAX_REVIEW_EXCERPT,
 	MAX_REVIEW_LINE_SPAN,
 	type WorkspaceMethod,
@@ -32,6 +34,7 @@ const choice = z
 	.max(512)
 	.regex(/^[^\u0000-\u001f\u007f]+$/u);
 const thread = {...project, threadId: id};
+const pendingRequest = {...thread, requestId: z.string().min(1).max(200)};
 const empty = z.strictObject({});
 const projectRequest = z.strictObject(project);
 const threadRequest = z.strictObject(thread);
@@ -157,11 +160,24 @@ const workspaceSchemas: {
 	}),
 	cancelThread: threadRequest,
 	setThreadMode: z.strictObject({...thread, mode}),
-	answerThreadPermission: z.strictObject({
-		...thread,
-		requestId: z.string().min(1).max(200),
-		optionId: z.string().min(1).max(MAX_PERMISSION_OPTION_ID),
-	}),
+	answerThreadPermission: z.union([
+		z.strictObject({
+			...pendingRequest,
+			optionId: z.string().min(1).max(MAX_PERMISSION_OPTION_ID),
+		}),
+		z.strictObject({
+			...pendingRequest,
+			answers: z
+				.array(
+					z.union([
+						z.strictObject({choice: z.number().int().min(0).max(5)}),
+						z.strictObject({text: z.string().min(1).max(MAX_ANSWER_LENGTH)}),
+					]),
+				)
+				.min(1)
+				.max(MAX_QUESTIONS),
+		}),
+	]),
 	discoverSessions: projectRequest,
 	importSession: z.strictObject({
 		...project,

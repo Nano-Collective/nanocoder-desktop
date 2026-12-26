@@ -53,3 +53,34 @@ test('DEC-41 no banner shortcuts for ordinary approvals or schedule proposals', 
 	t.false(schedule.includes('question-banner'));
 	t.false(schedule.includes('question-choice'));
 });
+
+test('CHAT-21 a form starts with one inline composer, never a permission card or an early submit', t => {
+	const questions = [
+		{
+			title: 'Arrivals',
+			prompt: 'Which arrivals?',
+			options: ['All', 'Recent'],
+			freeform: true,
+		},
+		{
+			title: 'File format',
+			prompt: 'Which format?',
+			options: ['CSV', 'JSON'],
+			freeform: false,
+		},
+	];
+	const html = render({...request, options: [], questions});
+	t.true(html.includes('Which arrivals?'));
+	t.false(html.includes('Which format?'));
+	t.true(html.includes('1 / 2'));
+	t.true(html.includes('Alt+1'));
+	t.true(html.includes('Or type your own answer'));
+	t.false(html.includes('Submit answers'));
+	t.false(html.includes('approval-dialog'));
+	t.false(html.includes('aria-modal="true"'));
+	t.false(
+		render({...request, options: [], questions: [questions[1]]}).includes(
+			'<textarea',
+		),
+	);
+});

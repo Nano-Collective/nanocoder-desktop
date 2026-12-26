@@ -38,6 +38,7 @@ import type {
 	ProjectControls,
 	ProjectEvent,
 	ProjectInfo,
+	RequestAnswer,
 	ScheduleProposal,
 	SupervisorState,
 	ThreadInfo,
@@ -675,6 +676,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					for (const listener of this.titleListeners)
 						listener(structuredClone({...change, projectId: project.id}));
 				},
+				onQuestion: request => {
+					if (
+						signal.aborted ||
+						!entry.activeTurn ||
+						entry.activeTurn.cancelled ||
+						!('sessionId' in request) ||
+						entry.activeTurn.sessionId !== request.sessionId
+					)
+						return Promise.resolve({action: 'cancel'});
+					return this.brokerFor(entry, entry.activeTurn.sessionId).elicit(
+						request,
+					);
+				},
 				onPermission: request => {
 					if (
 						signal.aborted ||
@@ -924,13 +938,13 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		projectId: string,
 		sessionId: string,
 		id: string,
-		optionId: string,
+		answer: RequestAnswer,
 	): boolean {
 		return (
 			this.entries
 				.get(projectId)
 				?.permissions.get(sessionId)
-				?.answer(id, optionId) ?? false
+				?.answer(id, answer) ?? false
 		);
 	}
 

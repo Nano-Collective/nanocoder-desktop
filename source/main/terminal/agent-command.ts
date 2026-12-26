@@ -75,7 +75,8 @@ export class AgentCommandObserver {
 	capture(
 		request: WorkspaceRequests['answerThreadPermission'],
 	): (() => void) | undefined {
-		if (request.projectId !== this.projectId) return;
+		if (request.projectId !== this.projectId || !('optionId' in request))
+			return;
 		const pending = this.pending.get(request.requestId);
 		if (!pending || pending.command.threadId !== request.threadId) return;
 		const kind = pending.options.get(request.optionId);

@@ -1778,7 +1778,7 @@ export function createThreadService(
 						thread.projectId,
 						sessionId,
 						request.requestId,
-						request.optionId,
+						'optionId' in request ? request.optionId : request.answers,
 					)
 				)
 					throw denied();

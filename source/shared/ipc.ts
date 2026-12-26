@@ -168,6 +168,19 @@ export interface ScheduleProposal {
 	repeat?: 'once' | 'hourly' | 'daily' | 'weekly';
 }
 
+export const MAX_QUESTIONS = 6;
+export const MAX_ANSWER_LENGTH = 2000;
+
+export interface UserQuestion {
+	title: string;
+	prompt: string;
+	options: string[];
+	freeform: boolean;
+}
+
+export type QuestionAnswer = {choice: number} | {text: string};
+export type RequestAnswer = string | QuestionAnswer[];
+
 export interface PermissionRequestInfo {
 	id: string;
 	title: string;
@@ -175,6 +188,7 @@ export interface PermissionRequestInfo {
 	source?: import('@/shared/subagents').SubagentPermissionSource;
 	// Display only: set by main when the request has Nanocoder's ask_user shape.
 	question?: true;
+	questions?: UserQuestion[];
 	schedule?: ScheduleProposal & {projectId: string; root: string};
 }
 
@@ -655,7 +669,10 @@ export interface WorkspaceRequests {
 	};
 	cancelThread: ThreadRequest;
 	setThreadMode: ThreadRequest & {mode: NanocoderMode};
-	answerThreadPermission: ThreadRequest & {requestId: string; optionId: string};
+	answerThreadPermission: ThreadRequest & {requestId: string} & (
+			| {optionId: string}
+			| {answers: QuestionAnswer[]}
+		);
 	discoverSessions: ProjectRequest;
 	importSession: ProjectRequest & {sessionId: string};
 }

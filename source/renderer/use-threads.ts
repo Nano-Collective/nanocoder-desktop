@@ -16,6 +16,7 @@ import type {
 	IpcResult,
 	NanocoderMode,
 	PromptAttachment,
+	RequestAnswer,
 	StartSelection,
 	ThreadUndoOffer,
 } from '@/shared/ipc';
@@ -218,9 +219,9 @@ export function useThreads(
 		answer: (
 			id: string,
 			requestId: string,
-			optionId: string,
+			answer: RequestAnswer,
 		): Promise<IpcResult<null>> =>
-			model.current?.answer(id, requestId, optionId) ??
+			model.current?.answer(id, requestId, answer) ??
 			Promise.resolve({
 				ok: false,
 				error: {

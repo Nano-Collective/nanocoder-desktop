@@ -372,7 +372,6 @@ const drivers: CaptureState[] = [
 				question.getByRole('button', {name: 'close choice', exact: true}),
 			).toBeFocused();
 		},
-		// The modal question makes the transcript inert, so it cannot be wheel-scrolled.
 		async beforeShot(capture) {
 			await capture.page
 				.locator('ol[aria-label="conversation"]')

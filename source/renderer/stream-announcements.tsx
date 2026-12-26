@@ -151,7 +151,12 @@ export function createStreamAnnouncer(
 				enqueue({kind: 'state', text: 'turn started'});
 			}
 			if (active && waiting && !wasWaiting && !modal)
-				enqueue({kind: 'waiting', text: 'turn waiting for approval'});
+				enqueue({
+					kind: 'waiting',
+					text: transcript.permissions.every(request => request.question)
+						? 'turn waiting for your answer'
+						: 'turn waiting for approval',
+				});
 			// A successful prompt can resolve while its final text is still batched.
 			const ending =
 				active &&

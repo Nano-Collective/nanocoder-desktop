@@ -14,6 +14,7 @@ import {
 	type IpcResult,
 	MAX_PROMPT_IMAGES,
 	type PromptAttachment,
+	type RequestAnswer,
 	type StartSelection,
 } from '@/shared/ipc';
 
@@ -279,10 +280,10 @@ export function createThreadWorkspace(options: {
 		answer: async (
 			threadId: string,
 			requestId: string,
-			optionId: string,
+			answer: RequestAnswer,
 		): Promise<IpcResult<null>> => {
 			conversations.flush(threadId);
-			const result = await controller.answer(threadId, requestId, optionId);
+			const result = await controller.answer(threadId, requestId, answer);
 			conversations.flush(threadId);
 			return (
 				result ?? {

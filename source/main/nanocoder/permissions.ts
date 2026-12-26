@@ -1,17 +1,30 @@
 import type {
+	CreateElicitationRequest,
+	CreateElicitationResponse,
 	RequestPermissionRequest,
 	RequestPermissionResponse,
 } from '@agentclientprotocol/sdk';
+import {answerQuestions, readQuestions} from '@/main/nanocoder/question-form';
 import {permissionSource} from '@/main/nanocoder/subagent-display';
-import type {PermissionRequestInfo, TurnEvent} from '@/shared/ipc';
+import type {
+	PermissionRequestInfo,
+	RequestAnswer,
+	TurnEvent,
+	UserQuestion,
+} from '@/shared/ipc';
 
 export const MAX_PERMISSION_OPTION_ID = 200;
 
-interface Pending {
-	optionIds: ReadonlyMap<string, string>;
-	resolve(response: RequestPermissionResponse): void;
-	release(): void;
-}
+type Pending =
+	| {
+			optionIds: ReadonlyMap<string, string>;
+			resolve(response: RequestPermissionResponse): void;
+			release(): void;
+	  }
+	| {
+			questions: UserQuestion[];
+			resolve(response: CreateElicitationResponse): void;
+	  };
 
 const CANCELLED: RequestPermissionResponse = {outcome: {outcome: 'cancelled'}};
 
@@ -71,22 +84,55 @@ export class PermissionBroker {
 		});
 	}
 
-	// Only an option Nanocoder offered for a request that is still waiting counts.
-	answer(id: string, optionId: string): boolean {
+	elicit(
+		request: CreateElicitationRequest,
+	): Promise<CreateElicitationResponse> {
+		const questions = readQuestions(request);
+		if (!questions) return Promise.resolve({action: 'cancel'});
+		const id = this.nextId();
+		return new Promise(resolve => {
+			this.pending.set(id, {questions, resolve});
+			this.emit({
+				type: 'permission',
+				request: {
+					id,
+					title: questions[0].prompt,
+					options: [],
+					question: true,
+					questions,
+				},
+			});
+		});
+	}
+
+	answer(id: string, answer: RequestAnswer): boolean {
 		const entry = this.pending.get(id);
-		const offered = entry?.optionIds.get(optionId);
-		if (!entry || offered === undefined) return false;
-		this.pending.delete(id);
-		entry.release();
-		entry.resolve({outcome: {outcome: 'selected', optionId: offered}});
+		if (!entry) return false;
+		if ('questions' in entry) {
+			if (typeof answer === 'string') return false;
+			const content = answerQuestions(entry.questions, answer);
+			if (!content) return false;
+			this.pending.delete(id);
+			entry.resolve({action: 'accept', content});
+		} else {
+			if (typeof answer !== 'string') return false;
+			const offered = entry.optionIds.get(answer);
+			if (offered === undefined) return false;
+			this.pending.delete(id);
+			entry.release();
+			entry.resolve({outcome: {outcome: 'selected', optionId: offered}});
+		}
 		this.emit({type: 'permission-closed', id});
 		return true;
 	}
 
 	cancelAll(): void {
 		for (const [id, entry] of this.pending) {
-			entry.release();
-			entry.resolve(CANCELLED);
+			if ('questions' in entry) entry.resolve({action: 'cancel'});
+			else {
+				entry.release();
+				entry.resolve(CANCELLED);
+			}
 			this.emit({type: 'permission-closed', id});
 		}
 		this.pending.clear();

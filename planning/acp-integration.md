@@ -67,6 +67,7 @@ Method names are the wire names from the SDK's method tables. "Status at `8a5f4d
 |---|---|---|
 | `session/update` | Stream rendering (`CHAT-05`): `user_message_chunk`, `agent_message_chunk`, `agent_thought_chunk`, `tool_call`, `tool_call_update`, `plan`, `available_commands_update`, and any other update type the SDK defines. Main annotates recognised in-project tool locations and `file://` plan URIs with canonical project-relative paths in memory only (`DEC-52`, `DATA-04`, `SEC-03`). | Sent. Replay sends past tool calls with `status: completed` ([source][nc-replay]). |
 | `session/request_permission` | Permission cards (`ACP-10`). | Sent for protected tools, and for subagent tools with `subagent:`-prefixed IDs ([source][nc-subagent-approval]). |
+| `elicitation/create` | Advertise `elicitation.form` for the [question panel](approvals-and-cancel.md#question-panel). A form belongs to the active session and cannot grant a permission. Unsupported forms and URL requests are cancelled. | Not sent at this revision. Requires a CLI with structured `ask_user` support. |
 | `fs/read_text_file` | Root-checked reads (`ACP-11`). | Used for `@`-mentioned resources when the client advertises the capability ([source][nc-prompt-read]). |
 | `fs/write_text_file`, `terminal/*` | Not offered. | Not used by the desktop by design. |
 | `_nanocoder/sessionTitleChanged` (notification) | Update the thread title (`CHAT-12`). | Sent after a successful turn when a title is generated ([source][nc-title]). |

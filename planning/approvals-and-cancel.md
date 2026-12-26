@@ -11,7 +11,7 @@ Requirements: `CHAT-06`, `ACP-10`, `CHAT-07`, `ACP-09`, `CHAT-21`, `A11Y-02`. Vi
 
 Nanocoder supplies the title, option IDs, kinds and labels. `PermissionBroker` remains the main-process authority: only an offered option on a waiting request counts. Unknown IDs, duplicate answers and closed requests are refused. With no permission handler, the ACP client answers cancelled, never allowed.
 
-The renderer forwards only the request ID and option ID. It never records a remembered allow/reject policy, fabricates options or interprets an option's name as permission. `ask_user` uses the same selection-only flow, with Nanocoder's own question and option labels; there is no free-text answer.
+For permissions, the renderer forwards only the request ID and the offered option ID. It never records a remembered policy, fabricates options or interprets text as permission. The same rule applies to older versions of Nanocoder that ask questions via permission requests.
 
 Main adds one display-only question hint (`DEC-41`). It marks a permission request as a question only when the request matches the exact shape Nanocoder uses for `ask_user`: the same tool call announced this turn with kind `other`, a question and 2 to 6 string options in its raw input, and option ids `answer-0` to `answer-(N-1)` in order, all `allow_once` and named as their labels. The ids are 0-based, as Nanocoder sends them. Nanocoder reports no tool name, so this is recognition from shape, not a reported fact. A request that does not match stays an ordinary approval. The hint never adds, renames or reorders an option, never changes an option ID, and never lets the renderer answer. Known limit: a question whose text or option label contains a control or format character, such as a newline, or is over its size bound (2048 bytes for the question, 512 bytes per label), gets no hint and stays an ordinary approval card. That fails closed: the same options still answer through the same check. Its security review is required before merge.
 
@@ -35,17 +35,13 @@ Native palette and shortcut dialogs keep focus while open. Incoming approvals ar
 
 `.approval-key-hints .ui-key-hint` uses full-opacity muted ink. `DESIGN.md` retires the 55% key-hint style, so this is no longer a deviation (`DEC-41`).
 
-## Question dialog
+## Question panel
 
-A request with the question hint opens the question dialog (`DEC-41`), titled "Nanocoder needs a choice", above the relevant composer in main or side chat. It shows Nanocoder's question text and each offered option as a numbered button. A subagent request also shows the same source line as the approval card. Up and Down move focus without answering. Enter on a choice, its number or a click sends the same request ID and option ID as the approval card, through the same main-process check. There is no free-text field.
+Main and side chats show one non-modal question panel in place of the composer. Legacy questions remain option-only. With a compatible Nanocoder, Desktop advertises `elicitation.form` and handles `elicitation/create` for the active turn's session. Main accepts one to six sequential `qN` string enums with two to six options each. An optional `qN_other` string permits up to 2,000 characters of custom text. Malformed or unsupported requests are cancelled. Main validates exactly one answer per question before returning the form. Neither form responses nor custom answers can resolve permission requests.
 
-The chevron or Escape collapses the question to the approval shelf without answering it. Show question reopens the dialog. The request stays pending until the user chooses an offered option or cancels the turn. The dialog traps focus while open. When it closes, a waiting approval takes focus, as described above. Schedule proposals keep their separate review flow.
+Choose an option, or type a custom answer when offered. Arrow keys move focus. Fixed choices use number shortcuts; custom-enabled questions use Alt plus the number so typing digits is safe. Escape or the chevron folds the panel without sending. Choices and drafts stay in memory for that request across thread switches. Back revisits a step. Review shows all answers; Edit, Cancel and Save affect one answer at a time. Only Submit resolves the request. Cancelling the turn discards pending questions. Ordinary approvals and schedule proposals keep their separate controls.
 
-A question that is already pending when the shelf mounts, for example after switching back to its thread, takes focus before the shelf can record where focus was. Its focus origin is therefore empty, so focus returns to the composer once the request resolves. This is the accepted behaviour. A permission card that mounts pending keeps the control that had focus when it appeared.
-
-The dialog's meta line keeps Nanocoder's `ask_user` label, as in the approved copy. Only the `ask_user` path produces this shape on pinned Nanocoder, so the label names the tool that actually asks.
-
-Accepted risk: a request from another source with the same question shape would open this dialog without the mode and approval effect lines. Pinned Nanocoder sends this shape only for `ask_user`, so this cannot happen today. A subagent request still shows its source line, and answers still pass the offered-option check.
+The existing display hint is still a shape check, not proof of the tool's identity. No authority follows from the hint. A legacy selection still has to match the offered option in main.
 
 ## Cancel
 
