@@ -125,9 +125,6 @@ async function startTurn() {
 	).toBeVisible();
 }
 
-const rail = () =>
-	page.getByRole('region', {name: 'projects in the background'});
-
 test('CHAT-22 a turn waiting for approval in another project is marked in the rail, stays unanswered, and the marker opens it', async () => {
 	await launch();
 	await openFolder(project('alpha-project'));
@@ -138,11 +135,21 @@ test('CHAT-22 a turn waiting for approval in another project is marked in the ra
 		`${await selected.locator('.thread-title').innerText()} · approval required`,
 	);
 	await openFolder(project('beta-project'));
-	const marker = rail().getByRole('button', {
-		name: 'alpha-project · needs approval · open',
-	});
+	const alpha = page.getByRole('region', {name: 'alpha-project threads'});
+	const marker = alpha.getByRole('button', {name: / · approval required$/});
 	await expect(marker).toBeVisible();
-	await expect(rail()).toContainText('in the background');
+	await expect(marker.locator('.thread-indicator')).toHaveAttribute(
+		'data-indicator',
+		'waiting-approval',
+	);
+	await page
+		.getByRole('button', {name: 'Collapse alpha-project chats'})
+		.click();
+	await expect(alpha).toHaveCount(0);
+	await expect(
+		page.locator('.project-navigation-row .thread-indicator'),
+	).toHaveCount(0);
+	await page.getByRole('button', {name: 'Expand alpha-project chats'}).click();
 	// The new project has no request of its own, and nothing was answered for the old one.
 	await expect(
 		page.getByRole('region', {name: 'Permission request'}),
@@ -151,7 +158,11 @@ test('CHAT-22 a turn waiting for approval in another project is marked in the ra
 	await expect(
 		page.getByRole('region', {name: 'Permission request'}),
 	).toContainText('execute_bash: echo hi');
-	await expect(rail()).toHaveCount(0);
+	await expect(alpha).toHaveCount(0);
+	await expect(selected.locator('.thread-indicator')).toHaveAttribute(
+		'data-indicator',
+		'waiting-approval',
+	);
 });
 
 async function stubQuitQuestion(response: number) {

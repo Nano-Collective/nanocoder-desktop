@@ -1,3 +1,4 @@
+import {ChartNoAxesColumn, ChevronDown} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import type {RuntimeSetup} from '@/renderer/runtime-setup';
@@ -27,6 +28,16 @@ export function SidebarFooter({
 }: SidebarFooterProps): React.ReactElement {
 	return (
 		<div className="sidebar-footer">
+			{profile && onOpenProfile && (
+				<ProfileRow
+					profile={profile}
+					onOpen={onOpenProfile}
+					onToggleTheme={onToggleTheme}
+					light={light}
+					usage={onOpenUsage}
+					settings={onOpenSettings}
+				/>
+			)}
 			<div className="footer-navigation">
 				{onOpenUsage && (
 					<Button
@@ -36,7 +47,7 @@ export function SidebarFooter({
 						title="Usage and stats"
 						onClick={event => onOpenUsage?.(event.currentTarget)}
 					>
-						<Icon name="usage" />
+						<ChartNoAxesColumn size={17} aria-hidden />
 					</Button>
 				)}
 				{onOpenSettings && (
@@ -51,16 +62,6 @@ export function SidebarFooter({
 					</Button>
 				)}
 			</div>
-			{profile && onOpenProfile && (
-				<ProfileRow
-					profile={profile}
-					onOpen={onOpenProfile}
-					onToggleTheme={onToggleTheme}
-					light={light}
-					usage={onOpenUsage}
-					settings={onOpenSettings}
-				/>
-			)}
 			{runtimeSetup && (
 				<div className="footer-alert">
 					<p role="alert">{runtimeSetup.reason}</p>
@@ -125,11 +126,8 @@ function ProfileRow({
 				/>
 				<span className="footer-profile-copy">
 					<span className="footer-profile-name">{name}</span>
-					{profile.role && (
-						<span className="footer-profile-role">{profile.role}</span>
-					)}
 				</span>
-				<Icon name="profileMenu" size={15} />
+				<ChevronDown size={13} aria-hidden />
 			</button>
 			<div
 				role="dialog"
@@ -146,6 +144,9 @@ function ProfileRow({
 				}}
 			>
 				<strong>{name}</strong>
+				{profile.role && (
+					<span className="footer-profile-role">{profile.role}</span>
+				)}
 				<button type="button" onClick={() => launch(onOpen)}>
 					<Icon name="profile" />
 					Edit profile

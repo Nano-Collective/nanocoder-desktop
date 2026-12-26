@@ -40,9 +40,9 @@ export function AutoSettle({sidebar}: {sidebar: SidebarThreads}) {
 				</label>
 			</div>
 			<p className="settings-note">
-				Move quiet threads to Settled on startup, when you return to the app and
-				every hour. They stay searchable and return when opened or active.
-				History and retention are unchanged.
+				{enabled
+					? 'Move quiet threads to Settled on startup, when you return to the app and every hour. They stay searchable and return when opened or active. History and retention are unchanged.'
+					: 'Settled chats stay searchable. They aren’t archived.'}
 			</p>
 			{enabled && (
 				<>
@@ -143,28 +143,32 @@ export function AutoSettle({sidebar}: {sidebar: SidebarThreads}) {
 					</div>
 				</>
 			)}
-			<div className="settle-actions">
-				{saved && !dirty && (
-					<span className="settings-note" role="status">
-						{sidebar.temporary ? 'Saved for this window only.' : 'Rule saved.'}
-					</span>
-				)}
-				{enabled && !dirty && count > 0 && (
-					<Button onClick={() => sidebar.move(preview)}>
-						Settle {label} now
+			{(dirty || enabled || saved) && (
+				<div className="settle-actions">
+					{saved && !dirty && (
+						<span className="settings-note" role="status">
+							{sidebar.temporary
+								? 'Saved for this window only.'
+								: 'Rule saved.'}
+						</span>
+					)}
+					{enabled && !dirty && count > 0 && (
+						<Button onClick={() => sidebar.move(preview)}>
+							Settle {label} now
+						</Button>
+					)}
+					<Button
+						disabled={!dirty || (enabled && (!included || !valid))}
+						onClick={() => {
+							sidebar.save(draft);
+							setInput(String(draft.days));
+							setSaved(true);
+						}}
+					>
+						Save rule
 					</Button>
-				)}
-				<Button
-					disabled={!dirty || (enabled && (!included || !valid))}
-					onClick={() => {
-						sidebar.save(draft);
-						setInput(String(draft.days));
-						setSaved(true);
-					}}
-				>
-					Save rule
-				</Button>
-			</div>
+				</div>
+			)}
 			<SidebarUndo sidebar={sidebar} />
 		</section>
 	);

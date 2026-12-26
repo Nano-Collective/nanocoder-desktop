@@ -28,7 +28,6 @@ import {
 	removeAttachment,
 	replaceImage,
 } from '@/renderer/attachments';
-import {BackgroundProjects} from '@/renderer/background-projects';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
 import {CompareRuns, useComparison} from '@/renderer/compare-runs';
 import {ConnectedComposer} from '@/renderer/composer';
@@ -105,7 +104,6 @@ import {runtimeSetup} from '@/renderer/runtime-setup';
 import {SessionImportList} from '@/renderer/session-import-list';
 import {shouldOpenBrowserDefault} from '@/renderer/settings-controller';
 import {SidebarFooter} from '@/renderer/sidebar-footer';
-import {SidebarViewMenu} from '@/renderer/sidebar-menu';
 import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
 import {SubagentPanel} from '@/renderer/subagent-run-card';
@@ -295,6 +293,7 @@ export function App() {
 	const archivesOpen = projectId !== null && archiveFor === projectId;
 	const readingChat = !importOpen && !archivesOpen;
 	const archiveOpener = useRef<HTMLElement | null>(null);
+	const [settingsProjectId, setSettingsProjectId] = useState<string>();
 	const [collapsedProject, setCollapsedProject] = useState<string | null>(null);
 	const paletteTrigger = useRef<HTMLButtonElement>(null);
 	const importOpener = useRef<HTMLElement | null>(null);
@@ -1659,6 +1658,14 @@ export function App() {
 						(followUp.followUp || followUp.stashes.length)),
 			),
 	});
+	const openSidebarThread = (id: string) => {
+		const row = sidebar.byId.get(id);
+		if (!row) return;
+		const target = allSearchProjects.find(p => p.id === row.thread.projectId);
+		if (target?.availability === 'missing') projectControls.onLocate(target.id);
+		else if (row.thread.projectId === projectId) void openThread(id);
+		else openAllProjectsThread(row.thread.projectId, id);
+	};
 	const {promptHistory, userMessages} = transcript;
 	const userMessageCount = userMessages.length;
 	const followUpScopeRef = useRef({
@@ -2072,6 +2079,9 @@ export function App() {
 			: null,
 		settings: {
 			logoSrc: logoUrl,
+			projects: allSearchProjects,
+			activeProjectId: projectId,
+			initialProjectId: settingsProjectId,
 			settings: workspaceSettings.settings,
 			saving: workspaceSettings.saving,
 			error: workspaceSettings.error,
@@ -2404,6 +2414,52 @@ export function App() {
 				}
 				palette={
 					<>
+						{folderProject && (
+							<TaskCentre
+								key={folderProject.id + folderProject.canonicalRoot}
+								state={localTasks}
+								children={
+									<CompareRuns
+										project={folderProject}
+										projects={projectControls.projects}
+										state={comparison}
+									/>
+								}
+								contextPanel={close => (
+									<TaskContext
+										projectId={folderProject.id}
+										context={transcript.context}
+										attachments={chips(attached)}
+										commands={transcript.commands ?? []}
+										editable={editable && renderComposer && !sending}
+										empty={!controls.getDraft()}
+										onFile={path => {
+											close();
+											openFromFilePicker(path);
+										}}
+										onInsert={command => {
+											if (!controls.getDraft()) {
+												controls.setDraft(command);
+												close();
+												composerInput.current?.focus();
+											}
+										}}
+										onRemove={id => {
+											if (attachKey)
+												setAttachments(current =>
+													removeAttachment(current, attachKey, id),
+												);
+										}}
+									/>
+								)}
+								project={folderProject}
+								projects={projectControls.projects}
+								onProject={id => {
+									if (id !== folderProject.id) projectControls.onOpen(id);
+								}}
+								onThread={id => void openThread(id)}
+							/>
+						)}
 						{readingChat &&
 							thread &&
 							currentProject &&
@@ -2650,61 +2706,15 @@ export function App() {
 							}
 						: undefined
 				}
-				sidebarHeader={
-					<>
-						<SidebarViewMenu />
-						{folderProject && (
-							<TaskCentre
-								key={folderProject.id + folderProject.canonicalRoot}
-								state={localTasks}
-								children={
-									<CompareRuns
-										project={folderProject}
-										projects={projectControls.projects}
-										state={comparison}
-									/>
-								}
-								contextPanel={close => (
-									<TaskContext
-										projectId={folderProject.id}
-										context={transcript.context}
-										attachments={chips(attached)}
-										commands={transcript.commands ?? []}
-										editable={editable && renderComposer && !sending}
-										empty={!controls.getDraft()}
-										onFile={path => {
-											close();
-											openFromFilePicker(path);
-										}}
-										onInsert={command => {
-											if (!controls.getDraft()) {
-												controls.setDraft(command);
-												close();
-												composerInput.current?.focus();
-											}
-										}}
-										onRemove={id => {
-											if (attachKey)
-												setAttachments(current =>
-													removeAttachment(current, attachKey, id),
-												);
-										}}
-									/>
-								)}
-								project={folderProject}
-								projects={projectControls.projects}
-								onProject={id => {
-									if (id !== folderProject.id) projectControls.onOpen(id);
-								}}
-								onThread={id => void openThread(id)}
-							/>
-						)}
-					</>
-				}
 				threadRail={
 					<>
 						<ProjectSwitch
 							sidebar={sidebar}
+							onThread={openSidebarThread}
+							onProjectSettings={(id, opener) => {
+								setSettingsProjectId(id);
+								openDialog('project-settings', opener);
+							}}
 							searchShortcut={formatKeyboardChord(
 								keyboardBindings.palette,
 								mac,
@@ -2785,41 +2795,11 @@ export function App() {
 										pending={pending || projectControls.pending}
 										now={sidebar.now}
 										retention={retentionView}
-										onOpen={id => {
-											const row = sidebar.byId.get(id);
-											if (!row) return;
-											const target = allSearchProjects.find(
-												p => p.id === row.thread.projectId,
-											);
-											if (target?.availability === 'missing')
-												projectControls.onLocate(target.id);
-											else if (row.thread.projectId === projectId)
-												void openThread(id);
-											else openAllProjectsThread(row.thread.projectId, id);
-										}}
+										onOpen={openSidebarThread}
 									/>
 								);
 							}}
 						</ProjectSwitch>
-						{projectId && (
-							<BackgroundProjects
-								items={background.filter(
-									item =>
-										!projectControls.hidden.includes(item.projectId) &&
-										(sidebarView === 'Projects' ||
-											!sidebar.rows.some(
-												({thread}) =>
-													thread.projectId === item.projectId &&
-													((thread.runState === 'running' &&
-														item.status === 'running') ||
-														(thread.runState === 'waiting-approval' &&
-															item.status === 'needs-approval')),
-											)),
-								)}
-								pending={connecting || projectControls.pending}
-								onOpen={projectControls.onOpen}
-							/>
-						)}
 						{!projectId && (
 							<SidebarRecents
 								projects={projectControls.projects}

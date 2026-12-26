@@ -1,10 +1,23 @@
-import {AlarmClock, CircleCheck, LoaderCircle} from 'lucide-react';
+import {
+	CircleCheck,
+	CircleDashed,
+	Clock3,
+	Columns2,
+	Pin,
+	SquarePen,
+} from 'lucide-react';
 import * as React from 'react';
+import {CompactProjects} from '@/renderer/compact-projects';
 import {Icon} from '@/renderer/icons';
+import {ProjectIcon} from '@/renderer/project-icons';
+import {CompactRail} from '@/renderer/shell-frame';
 import {
 	filterLabel,
+	matchesStatus,
 	SidebarFilter,
+	SidebarMenu,
 	type SidebarStatus,
+	SidebarViewMenu,
 } from '@/renderer/sidebar-menu';
 import type {SidebarRow} from '@/renderer/sidebar-organisation';
 import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
@@ -15,6 +28,8 @@ import type {ProjectInfo} from '@/shared/ipc';
 interface ProjectSwitchProps {
 	sidebar?: SidebarThreads;
 	searchShortcut?: string;
+	onThread?(id: string): void;
+	onProjectSettings?(id: string | undefined, opener: HTMLElement): void;
 	onSearch?(opener: HTMLElement): void;
 	scope?: ProjectInfo;
 	onScope?(id: string): void;
@@ -51,20 +66,22 @@ function Shelf({
 	children,
 	filtered,
 }: {
-	name: 'Working' | 'Snoozed' | 'Settled';
+	name: 'Working' | 'Snoozed' | 'Settled' | 'Pinned';
 	rows: SidebarRow[];
 	children: (items: SidebarRow[]) => React.ReactNode;
 	filtered: boolean;
 }) {
-	const [open, setOpen] = React.useState(name === 'Working');
+	const [open, setOpen] = React.useState(
+		name === 'Working' || name === 'Pinned',
+	);
 	if (!rows.length) return null;
 	const expanded = filtered || open;
-	const Mark =
-		name === 'Working'
-			? LoaderCircle
-			: name === 'Settled'
-				? CircleCheck
-				: AlarmClock;
+	const Mark = {
+		Working: CircleDashed,
+		Pinned: Pin,
+		Settled: CircleCheck,
+		Snoozed: Clock3,
+	}[name];
 	return (
 		<div className="thread-shelf">
 			<button
@@ -88,7 +105,9 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 	const {ids: pins, update} = useProjectIds('pinned-projects');
 	const manage = React.useRef<HTMLButtonElement>(null);
 	const [status, setStatus] = React.useState<SidebarStatus>('');
-	const [standaloneOpen, setStandaloneOpen] = React.useState(true);
+	const compact = React.useContext(CompactRail);
+	const [folded, setFolded] = React.useState<string[]>([]);
+	const [standaloneExpanded, setStandaloneExpanded] = React.useState<boolean>();
 	const {sidebar, standalone, selected} = props;
 	const standaloneActive = selected?.scope === 'standalone';
 	const projects = sidebar?.projects ?? props.projects ?? [];
@@ -119,16 +138,14 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 	const filtered = filterLabel(target, status);
 	const matches = (row: SidebarRow) =>
 		(!target || row.thread.projectId === target.id) &&
-		(!status ||
-			status === row.thread.runState ||
-			status === row.section ||
-			(status === 'draft' && row.unsent));
-	const all = (sidebar?.rows ?? []).filter(
-		({thread, unsent, selected, mark}) =>
-			thread.runState !== 'new' ||
-			thread.title !== 'new thread' ||
-			mark.pinned ||
-			(unsent && (!selected || status === 'draft')),
+		matchesStatus(row, status);
+	const untitled = ({thread, mark}: SidebarRow) =>
+		thread.runState === 'new' && thread.title === 'new thread' && !mark.pinned;
+	const candidates = (sidebar?.rows ?? []).filter(
+		row => !untitled(row) || row.unsent,
+	);
+	const all = candidates.filter(
+		row => !row.selected || status === 'draft' || !untitled(row),
 	);
 	const rows = all.filter(matches);
 	const outside = all.filter(
@@ -148,39 +165,131 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				? props.children(items, showProject)
 				: null
 			: props.children;
-	const archives = standaloneActive
-		? 'Archived standalone threads'
-		: 'Archived threads';
-	const heading = pinned.length
-		? 'Pinned'
-		: flat
-			? 'Active'
-			: folders.length
-				? 'Folders'
-				: 'Workspaces';
 	const empty = folders.length === 0;
+	const standaloneOpen =
+		standaloneExpanded ??
+		(standaloneActive ||
+			personal.some(row => row.unsent || row.indicator === 'waiting-approval'));
+	const setAllGroups = (open: boolean) => {
+		setFolded(open ? [] : folders.map(p => p.id));
+		if (activeFolder && props.expanded !== open) props.onToggle();
+		setStandaloneExpanded(open);
+	};
+	const expandAll = (open: boolean) => {
+		preferences.setView('Projects');
+		reset();
+		setAllGroups(open);
+	};
+	const search = (
+		<button
+			type="button"
+			className="sidebar-link"
+			title="Search threads and commands"
+			aria-label="Search"
+			onClick={event => props.onSearch?.(event.currentTarget)}
+		>
+			<Icon name="search" size={compact ? 18 : 16} />
+			{!compact && (
+				<>
+					<span>Search</span>
+					<kbd>{props.searchShortcut?.replaceAll('+', ' ')}</kbd>
+				</>
+			)}
+		</button>
+	);
+	if (compact)
+		return (
+			<section className="project-navigation" aria-label="projects">
+				<div className="rail-links">{search}</div>
+				<CompactProjects
+					projects={standalone ? [...folders, standalone] : folders}
+					active={selected}
+					rows={all}
+					now={sidebar?.now ?? new Date()}
+					pending={props.pending}
+					onThread={props.onThread}
+					onProjectSettings={props.onProjectSettings}
+					onNew={project => {
+						if (project.id === selected?.id) props.onNew();
+						else if (project.scope === 'standalone')
+							props.onOpenStandalone?.('new');
+						else props.onChoose?.(project, 'new');
+					}}
+					onExpand={() => {
+						expandAll(true);
+						preferences.setStep('expanded');
+					}}
+					onAddFolder={props.onAddFolder}
+					addFolderReason={props.addFolderReason}
+				/>
+			</section>
+		);
 	return (
 		<section className="project-navigation" aria-label="projects">
-			<div className="rail-links">
-				<button
-					type="button"
-					className="sidebar-link"
-					title="Search threads and commands"
-					aria-label="Search"
-					onClick={event => props.onSearch?.(event.currentTarget)}
+			<div className="projects-heading">
+				<SidebarViewMenu />
+				{props.onAddFolder && (
+					<button
+						type="button"
+						className="projects-add"
+						aria-label="Add a project folder"
+						title={props.addFolderReason ?? 'Add a project folder'}
+						disabled={!!props.addFolderReason}
+						onClick={props.onAddFolder}
+					>
+						<Icon name="folderAdd" size={17} />
+					</button>
+				)}
+				<SidebarMenu
+					className="sidebar-manage"
+					label="Project options"
+					triggerRef={manage}
+					trigger={<Icon name="more" size={17} />}
 				>
-					<Icon name="search" size={17} />
-					<span>Search</span>
-					<kbd>{props.searchShortcut}</kbd>
-				</button>
+					<button
+						type="button"
+						onClick={() => {
+							if (manage.current) props.onOpen(manage.current);
+						}}
+					>
+						<Icon name="project" />
+						Manage projects
+					</button>
+					<button
+						type="button"
+						onClick={() => {
+							if (manage.current)
+								props.onProjectSettings?.(undefined, manage.current);
+						}}
+					>
+						<Icon name="settings" />
+						Project settings
+					</button>
+					<button type="button" onClick={() => expandAll(true)}>
+						<Columns2 size={16} aria-hidden />
+						Expand all folders
+					</button>
+					<button type="button" onClick={() => expandAll(false)}>
+						<Icon name="folder" />
+						Collapse all folders
+					</button>
+				</SidebarMenu>
+			</div>
+			<div className="rail-links">
+				{search}
 				<SidebarFilter
 					projects={projects}
 					project={target}
 					status={status}
-					onProject={setFilter}
-					onStatus={setStatus}
-					onAdd={props.onAddFolder}
-					reason={props.addFolderReason}
+					onProject={id => {
+						setFilter(id);
+						if (id) setAllGroups(true);
+					}}
+					onStatus={next => {
+						setStatus(next);
+						if (next) setAllGroups(true);
+					}}
+					rows={candidates}
 				/>
 				<button
 					type="button"
@@ -198,108 +307,36 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 					aria-keyshortcuts={props.ariaShortcut}
 					onClick={props.onCompose ?? props.onNew}
 				>
-					<Icon name="newThread" size={18} />
+					<SquarePen size={17} aria-hidden />
 					<kbd className="overlay-sr-only">{props.shortcut}</kbd>
 				</button>
-				<button
-					type="button"
-					className="sidebar-link"
-					data-archives=""
-					title={archives}
-					aria-label={archives}
-					disabled={!selected || props.pending}
-					onClick={e => props.onArchives(e.currentTarget)}
-				>
-					<Icon name="archive" />
-				</button>
 			</div>
-			<div className="rail-shortcuts">
+			{filtered && (
 				<button
 					type="button"
-					aria-label="Show threads"
-					title="Show threads"
-					onClick={() => preferences.setMode('expanded')}
+					className="sidebar-chip"
+					aria-label="Clear filters"
+					onClick={reset}
 				>
-					<Icon name="threads" />
+					<span>{filtered}</span>
+					<Icon name="close" size={14} />
 				</button>
+			)}
+			{outside.length > 0 && (
 				<button
+					className="sidebar-attention"
 					type="button"
-					aria-label="Manage projects"
-					title="Manage projects"
-					onClick={e => props.onOpen(e.currentTarget)}
+					onClick={() => {
+						setFilter('');
+						setStatus('waiting-approval');
+						setAllGroups(true);
+					}}
 				>
-					<Icon name="project" />
+					<Icon name="mode" />
+					Approval outside filter · {outside.length}
 				</button>
-			</div>
+			)}
 			<div className="workspace-list">
-				{filtered && (
-					<button
-						type="button"
-						className="sidebar-chip"
-						aria-label="Clear filters"
-						onClick={reset}
-					>
-						<span>{filtered}</span>
-						<Icon name="close" size={14} />
-					</button>
-				)}
-				{outside.length > 0 && (
-					<button
-						className="sidebar-attention"
-						type="button"
-						onClick={() => {
-							setFilter('');
-							setStatus('waiting-approval');
-						}}
-					>
-						<Icon name="mode" />
-						Approval outside filter · {outside.length}
-					</button>
-				)}
-				<div className="projects-heading">
-					<h2>
-						{heading}
-						{pinned.length
-							? ' · ' + pinned.length
-							: flat
-								? ' · ' + active.length
-								: null}
-					</h2>
-					{standaloneActive && (
-						<button
-							className="sidebar-link"
-							type="button"
-							aria-label={archives}
-							title={archives}
-							disabled={props.pending}
-							onClick={e => props.onArchives(e.currentTarget)}
-						>
-							<Icon name="archive" />
-						</button>
-					)}
-					{props.onAddFolder && (
-						<button
-							type="button"
-							className="projects-add"
-							aria-label="Add a project folder"
-							title={props.addFolderReason ?? 'Add a project folder'}
-							disabled={!!props.addFolderReason}
-							onClick={props.onAddFolder}
-						>
-							<Icon name="folderAdd" />
-						</button>
-					)}
-					<button
-						type="button"
-						className="sidebar-manage"
-						title="Manage projects"
-						aria-label="Manage projects"
-						ref={manage}
-						onClick={e => props.onOpen(e.currentTarget)}
-					>
-						<Icon name="manage" />
-					</button>
-				</div>
 				{selected && props.onAddFolder && (
 					<button
 						type="button"
@@ -314,12 +351,20 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 						Open a project folder
 					</button>
 				)}
-				{pinned.length > 0 && render(pinned)}
+				<Shelf name="Pinned" rows={pinned} filtered={!!status}>
+					{render}
+				</Shelf>
 				{!selected && <ProjectRow {...props} active rows={[]} />}
 				{flat ? (
 					<>
-						{pinned.length > 0 && (
-							<h2 className="active-heading">Active · {active.length}</h2>
+						{working && (
+							<Shelf
+								name="Working"
+								rows={rows.filter(row => row.section === 'Working')}
+								filtered={!!status}
+							>
+								{render}
+							</Shelf>
 						)}
 						{render(active)}
 					</>
@@ -343,7 +388,20 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 									active={activeFolder?.id === project.id}
 									selected={project}
 									pinned={pin}
-									forceOpen={!!filtered}
+									expanded={
+										project.id === activeFolder?.id
+											? props.expanded
+											: !folded.includes(project.id)
+									}
+									onToggle={() => {
+										if (project.id === activeFolder?.id) props.onToggle();
+										else
+											setFolded(previous =>
+												previous.includes(project.id)
+													? previous.filter(id => id !== project.id)
+													: [...previous, project.id],
+											);
+									}}
 									onPin={() => update(project.id, !pin)}
 									remove={() => {
 										update(project.id, false);
@@ -365,30 +423,18 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 											type="button"
 											className="project-other"
 											aria-expanded={standaloneOpen}
-											onClick={() => setStandaloneOpen(!standaloneOpen)}
+											onClick={() => {
+												setStandaloneExpanded(!standaloneOpen);
+											}}
 										>
-											<Icon name="thread" />
+											<ProjectIcon project={standalone} />
 											Standalone
-											{!!count && (
-												<span className="threads-count">{count}</span>
-											)}
 											<Icon
 												name={standaloneOpen ? 'collapse' : 'expand'}
 												size={14}
 											/>
 										</button>
-										{!standaloneActive && (
-											<button
-												className="project-actions"
-												type="button"
-												title="Archived standalone threads"
-												aria-label="Archived standalone threads"
-												disabled={props.pending}
-												onClick={() => props.onOpenStandalone?.('archives')}
-											>
-												<Icon name="archive" />
-											</button>
-										)}
+										{!!count && <span className="threads-count">{count}</span>}
 										<button
 											type="button"
 											className="project-compose"
@@ -404,16 +450,7 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 											<Icon name="plus" />
 										</button>
 									</div>
-									{render(
-										standaloneOpen
-											? personal
-											: personal.filter(
-													item =>
-														item.selected ||
-														item.thread.runState === 'waiting-approval',
-												),
-										false,
-									)}
+									{standaloneOpen && render(personal, false)}
 								</section>
 							)}
 					</>
@@ -421,21 +458,16 @@ export function ProjectSwitch(props: ProjectSwitchProps): React.ReactElement {
 				{filtered && !rows.length && (
 					<p className="sidebar-empty">No matching threads.</p>
 				)}
-				<div className="thread-shelves">
-					{(['Working', 'Snoozed', 'Settled'] as const).map(
-						name =>
-							(name !== 'Working' || working) && (
-								<Shelf
-									name={name}
-									key={name}
-									filtered={!!status}
-									rows={rows.filter(row => row.section === name)}
-								>
-									{render}
-								</Shelf>
-							),
-					)}
-				</div>
+				{(['Snoozed', 'Settled'] as const).map(name => (
+					<Shelf
+						name={name}
+						key={name}
+						filtered={!!status}
+						rows={rows.filter(row => row.section === name)}
+					>
+						{render}
+					</Shelf>
+				))}
 				{sidebar && <SidebarUndo sidebar={sidebar} />}
 			</div>
 		</section>
@@ -463,18 +495,13 @@ function ProjectRow(
 	props: ProjectSwitchProps & {
 		active: boolean;
 		rows: SidebarRow[];
-		forceOpen?: boolean;
 		pinned?: boolean;
 		onPin?(): void;
 		remove?(): void;
 	},
 ) {
 	const project = props.selected;
-	const [preview, setPreview] = React.useState<boolean>();
-	const expanded = props.active
-		? props.expanded
-		: (preview ?? !!props.forceOpen);
-	const toggle = props.active ? props.onToggle : () => setPreview(!expanded);
+	const {expanded, onToggle: toggle} = props;
 	const verb = expanded ? 'Collapse' : 'Expand';
 	const missing = project?.availability === 'missing';
 	const choose = (action?: string) => {
@@ -507,6 +534,19 @@ function ProjectRow(
 		trigger.current?.focus();
 	};
 	const actions = [
+		...(props.onProjectSettings
+			? [
+					{
+						label: 'Project settings',
+						icon: 'settings' as const,
+						run: () => {
+							if (project && trigger.current)
+								props.onProjectSettings?.(project.id, trigger.current);
+						},
+						disabled: false,
+					},
+				]
+			: []),
 		{
 			label: 'New thread',
 			icon: 'newThread',
@@ -596,9 +636,7 @@ function ProjectRow(
 						}
 					}}
 				>
-					<span className="project-folder-mark">
-						<Icon name={project && expanded ? 'folderOpen' : 'folder'} />
-					</span>
+					{project ? <ProjectIcon project={project} /> : <Icon name="folder" />}
 					{props.pinned && <Icon name="pin" size={12} />}
 					<span className="project-switch-name">
 						{props.selected?.displayName ?? 'Choose a project'}
@@ -607,7 +645,7 @@ function ProjectRow(
 						<Icon name={expanded ? 'collapse' : 'expand'} size={14} />
 					)}
 				</button>
-				{props.selected && (
+				{props.selected && !expanded && (
 					<span className="folder-count" aria-hidden="true">
 						{props.rows.length || ''}
 					</span>
@@ -718,18 +756,10 @@ function ProjectRow(
 					</>
 				)}
 			</div>
-			{typeof props.children === 'function'
-				? props.children(
-						expanded
-							? props.rows
-							: props.rows.filter(
-									item =>
-										item.selected ||
-										item.thread.runState === 'waiting-approval',
-								),
-						false,
-					)
-				: expanded && props.children}
+			{expanded &&
+				(typeof props.children === 'function'
+					? props.children(props.rows, false)
+					: props.children)}
 		</div>
 	);
 }

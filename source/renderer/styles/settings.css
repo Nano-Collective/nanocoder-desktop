@@ -1,7 +1,7 @@
 .overlay-dialog:has(.dialog-shell--settings:not([hidden] *)) {
 	max-width: none;
 	max-height: none;
-	width: min(864px, calc(100vw - 36px));
+	width: min(850px, calc(100vw - 36px));
 	border-radius: 24px;
 	box-shadow:
 		0 18px 64px #0a17333b,
@@ -578,15 +578,15 @@
 	}
 }
 .dialog-shell--settings {
-	height: min(660px, calc(100dvh - max(96px, var(--window-header) * 2)));
+	height: min(624px, calc(100dvh - max(96px, var(--window-header) * 2)));
 	border: 1px solid var(--rail-line);
 	border-radius: 24px;
 }
 .dialog-shell--settings[data-rail-hidden="false"] {
-	grid-template-columns: min(34%, calc(var(--shell-rail-width) - 44px)) minmax(
-			0,
-			1fr
-		);
+	grid-template-columns: min(
+			34%,
+			max(176px, calc(var(--shell-rail-width) - 104px))
+		) minmax(0, 1fr);
 }
 .dialog-shell--settings .shell-brand {
 	background: transparent;
@@ -636,8 +636,8 @@
 	content: none;
 }
 .dialog-shell--settings .shell-title-bar {
-	padding: 16px 18px 0;
-	min-height: 62px;
+	padding: 8px 20px 0 28px;
+	min-height: 65px;
 	app-region: no-drag;
 	border: none;
 }
@@ -645,8 +645,30 @@
 	font-size: 19px;
 	text-transform: capitalize;
 }
+.dialog-shell--settings .shell-identity h2.settings-project-name {
+	text-transform: none;
+}
+.settings-projects-back {
+	font: inherit;
+	font-size: 19px;
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	padding: 0;
+	border: none;
+	background: none;
+	color: var(--colors-on-surface-muted);
+	cursor: pointer;
+}
+.settings-projects-back:hover {
+	color: var(--colors-on-surface);
+}
 .settings-body {
-	padding: 16px clamp(18px, 3vw, 32px) 28px;
+	padding: 16px clamp(16px, 3vw, 28px) 28px;
+	scrollbar-width: thin;
+}
+.settings-body:has(.project-icon-settings) {
+	padding-top: 0;
 }
 .settings-tab {
 	min-height: 36px;

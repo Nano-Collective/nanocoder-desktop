@@ -80,9 +80,9 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
   follows live operating-system colour-scheme changes and stays synchronised
   across the command palette and settings dialog.
 - The workspace settings dialog opens from the sidebar footer beside
-  keyboard shortcuts, and from the command palette, inside the
+  Usage, and from the command palette, inside the
   same native modal shell with Escape dismissal and focus return. It exposes
-  seven sections (profile, appearance, browser, sessions, terminal, runtime and shortcuts),
+  eight sections (profile, appearance, projects, browser, sessions, terminal, runtime and shortcuts),
   reuses the existing settings store, browser service, terminal lifecycle and
   shared shortcuts list without adding a second source of authority, and
   states beside the browser controls that public browsing applies only to the
@@ -166,7 +166,9 @@ routing respect IME composition.
 
 One button cycles the workspace sidebar from full to compact to hidden, then through compact back to full. Control+Command+B on macOS and Ctrl+B on Windows and Linux follow the same cycle. A saved binding for the same chord takes priority. The shortcut leaves editor and terminal input alone.
 
-The Nano Collective logo stays above the controls in compact mode. When the sidebar is hidden, the logo moves into the title bar beside **Show sidebar**.
+The Nano Collective logo stays above the controls in compact mode. When the sidebar is hidden, the logo moves into the title bar beside **Show sidebar**. Compact navigation has Search, projects and Settings. Choose individual icons or one project picker under Appearance. Each project opens a flyout with its threads, a new-thread action and a way back to the full sidebar.
+
+Settings → Projects lists folders. The menu or context menu on a project opens **Project settings** for just that project, as does the gear in its compact flyout. The locally generated default is a coloured symbol. Search symbols, choose a colour, use an offline PalletFace sprite or show the first two letters. Save applies the choice to that project ID only. Cancel drops edits, Reset previews the default, and Undo reverses a save. Standalone retains its conversation symbol.
 
 In Appearance, turning off Use compact sidebar switches directly between full and hidden at desktop widths. With it on, Appearance offers Automatic, Full and Compact layouts. Automatic switches to icons below 1024 CSS pixels. Below 768 CSS pixels, the button opens a temporary modal drawer. Escape dismisses the drawer and returns focus to the button. The drawer does not change the saved desktop preference.
 

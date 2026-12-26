@@ -4,6 +4,7 @@ import {
 	organiseThread,
 	readOrganisation,
 	reconcileMarks,
+	recordThreadState,
 	type SidebarMark,
 } from '@/renderer/sidebar-organisation';
 import type {ThreadInfo} from '@/shared/ipc';
@@ -25,6 +26,35 @@ const rule = {enabled: true, days: 7, excluded: []};
 const quiet = {activity: thread.lastActivityAt};
 const row = (mark: SidebarMark = {}, patch: Partial<ThreadInfo> = {}) =>
 	organiseThread({...thread, ...patch}, mark, now, false, false, false);
+
+test('only a finished turn earns a completed dot, not idle or resumed sessions', t => {
+	const idle = readOrganisation(null);
+	const run = recordThreadState(idle, {...thread, runState: 'running'});
+	const finished = recordThreadState(run, thread);
+	const restarted = readOrganisation(JSON.stringify(run));
+	t.is(
+		row(recordThreadState(restarted, thread).marks.one).indicator,
+		undefined,
+	);
+	const saved = readOrganisation(JSON.stringify(finished));
+	t.is(recordThreadState(idle, thread), idle);
+	t.is(row().indicator, undefined);
+	t.is(row(saved.marks.one).indicator, 'completed');
+	t.is(
+		row(saved.marks.one, {lastActivityAt: new Date(now).toISOString()})
+			.indicator,
+		undefined,
+	);
+	for (const runState of ['running', 'waiting-approval', 'failed'] as const)
+		t.is(row(saved.marks.one, {runState}).indicator, runState);
+	for (const runState of ['failed', 'interrupted'] as const) {
+		const stopped = recordThreadState(run, {...thread, runState});
+		t.is(
+			row(recordThreadState(stopped, thread).marks.one).indicator,
+			undefined,
+		);
+	}
+});
 
 test('CHAT-22 a background result stays unread until selected, even after reload', t => {
 	const initial = readOrganisation(null);

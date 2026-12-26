@@ -54,6 +54,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/renderer/workbench.tsx`, `workbench-tabs.ts` | Project tools, editor and side chat tabs, with a shared new tab launcher and a bounded tab list |
 | `source/renderer/use-local-tasks.ts`, `task-centre.tsx` | Session-only plan scheduling, notes and project activity inbox (`DEC-58`) |
 | `source/renderer/recent-projects.tsx`, `use-sidebar-threads.ts`, `sidebar-organisation.ts` | Projects and Threads views, metadata-only sidebar organisation and the opt-in Auto-settle rule in Settings → Sessions (`CHAT-03`, `CHAT-22`, `CHAT-23`) |
+| `source/renderer/compact-projects.tsx`, `project-icons.tsx`, `archived-chats.tsx` | Compact project navigation, local per-project marks and cross-project archive search and restore (`CHAT-03`, `CHAT-13`) |
 | `source/renderer/turn-rail.tsx`, `turn-activity.tsx`, `tool-activity.tsx`, `turn-work.ts` | Prompt navigation, session bookmarks, live progress, grouped tool calls and completed work summaries |
 | `source/renderer/onboarding.tsx`, `halftone.ts` | First-run steps shown in place of the workspace until finished or skipped (`onboardingCompleted`), over a dithered canvas of the NC mark |
 | `source/renderer/compare-runs.tsx` | Explicit normal-mode runs across two trusted worktrees |

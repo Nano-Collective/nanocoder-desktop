@@ -113,7 +113,7 @@ export function TaskCentre({
 					setUnread(false);
 				}}
 			>
-				<ListChecks size={16} aria-hidden="true" />
+				<Inbox size={17} aria-hidden="true" />
 			</button>
 			<dialog
 				className="tasks-dialog"

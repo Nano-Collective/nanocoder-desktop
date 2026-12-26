@@ -5,6 +5,7 @@ const markSchema = z.object({
 	pinned: z.boolean().optional(),
 	never: z.boolean().optional(),
 	unread: z.boolean().optional(),
+	turn: z.union([z.literal('running'), z.iso.datetime()]).optional(),
 	resumed: z.number().optional(),
 	quiet: z
 		.object({activity: z.string(), until: z.number().optional()})
@@ -21,6 +22,23 @@ const organisationSchema = z.object({
 export type SidebarMark = z.infer<typeof markSchema>;
 type Organisation = z.infer<typeof organisationSchema>;
 export type AutoRule = Organisation['rule'];
+
+export function recordThreadState(
+	state: Organisation,
+	thread: ThreadInfo,
+): Organisation {
+	const mark = state.marks[thread.id];
+	const turn =
+		thread.runState === 'running' || thread.runState === 'waiting-approval'
+			? 'running'
+			: thread.runState === 'ready'
+				? mark?.turn === 'running'
+					? thread.lastActivityAt
+					: mark?.turn
+				: undefined;
+	if (turn === mark?.turn) return state;
+	return {...state, marks: {...state.marks, [thread.id]: {...mark, turn}}};
+}
 
 export function reconcileMarks(
 	state: Organisation,
@@ -56,7 +74,10 @@ export function reconcileMarks(
 
 export function readOrganisation(raw: string | null): Organisation {
 	try {
-		return organisationSchema.parse(JSON.parse(raw ?? ''));
+		const state = organisationSchema.parse(JSON.parse(raw ?? ''));
+		for (const mark of Object.values(state.marks))
+			if (mark.turn === 'running') delete mark.turn;
+		return state;
 	} catch {
 		return {rule: {enabled: false, days: 7, excluded: []}, marks: {}};
 	}
@@ -71,6 +92,14 @@ export function organiseThread(
 	atRisk: boolean,
 ) {
 	const unsent = draft || !!thread.hasUnsentWork;
+	const indicator =
+		thread.runState === 'ready' && mark.turn === thread.lastActivityAt
+			? ('completed' as const)
+			: thread.runState === 'running' ||
+					thread.runState === 'waiting-approval' ||
+					thread.runState === 'failed'
+				? thread.runState
+				: undefined;
 	const canSettle =
 		thread.archiveState === 'active' &&
 		thread.runState === 'ready' &&
@@ -94,7 +123,16 @@ export function organiseThread(
 			: thread.runState === 'running'
 				? 'Working'
 				: 'Active';
-	return {thread, mark, section, canSettle, selected, unsent, quiet} as const;
+	return {
+		thread,
+		mark,
+		section,
+		canSettle,
+		selected,
+		unsent,
+		quiet,
+		indicator,
+	} as const;
 }
 
 export type SidebarRow = ReturnType<typeof organiseThread>;

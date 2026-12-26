@@ -195,7 +195,7 @@ test('a clean launch lands on a standalone empty thread with an empty Workspaces
 	).toBeVisible();
 
 	await expect(
-		page.getByRole('heading', {name: 'Workspaces', exact: true}),
+		page.getByRole('button', {name: 'Sidebar view: Projects', exact: true}),
 	).toBeVisible();
 	await expect(page.locator('.standalone-section')).toBeHidden();
 	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
@@ -206,7 +206,13 @@ test('a clean launch lands on a standalone empty thread with an empty Workspaces
 			name: 'Archived standalone threads',
 			exact: true,
 		}),
-	).toBeVisible();
+	).toHaveCount(0);
+	await page.getByRole('button', {name: 'settings', exact: true}).click();
+	await page.getByRole('tab', {name: 'sessions'}).click();
+	await expect(
+		page.getByRole('region', {name: 'Archived chats'}),
+	).toContainText('No archived chats');
+	await page.keyboard.press('Escape');
 	await expect(openProjectFolderButton(page)).toHaveAttribute(
 		'data-empty',
 		'true',
@@ -346,6 +352,7 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 	await expect(message()).toHaveValue('pending changes');
 	await page.reload();
 	await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+	await message().fill('draft after reload');
 	await button('show sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
 	await button('expand sidebar').click();
@@ -353,8 +360,12 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 	await resize(930, 730);
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
 	await expect(button('Search')).toBeVisible();
-	await expect(button('Archived threads')).toBeVisible();
-	await expect(button('Manage projects')).toBeVisible();
+	await expect(button('Archived threads')).toHaveCount(0);
+	await expect(button('Manage projects')).toHaveCount(0);
+	await expect(button('Filter by project or status')).toHaveCount(0);
+	await expect(button('Standalone threads')).toBeVisible();
+	await expect(button('settings')).toBeVisible();
+	await expect(button('usage and stats')).toBeHidden();
 	await button('hide sidebar').click();
 	await button('show sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
@@ -376,8 +387,11 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 	await button('hide sidebar').click();
 	await button('show sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
-	await button('Show threads').click();
+	await button('Standalone threads').click();
+	await expect(button('New thread in Standalone')).toBeVisible();
+	await button('Show full sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await expect(message()).toHaveValue('draft after reload');
 });
 
 test('Chat and Changes open and close the project review without losing a follow-up', async () => {

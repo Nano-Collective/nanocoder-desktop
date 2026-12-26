@@ -12,6 +12,7 @@ import {
 	organiseThread,
 	readOrganisation,
 	reconcileMarks,
+	recordThreadState,
 	type SidebarMark,
 	type SidebarRow,
 } from '@/renderer/sidebar-organisation';
@@ -20,7 +21,11 @@ import {type RetentionWarnings, warningWindow} from '@/shared/retention';
 
 const storageKey = 'workspace.sidebar.organisation';
 
-function useThreadLists(projects: ProjectInfo[], selected: string | null) {
+function useThreadLists(
+	projects: ProjectInfo[],
+	selected: string | null,
+	onThread: (thread: ThreadInfo) => void,
+) {
 	const [lists, setLists] = useState(new Map<string, ThreadInfo[]>());
 	const ids = JSON.stringify(projects.map(project => project.id).sort());
 	const previous = useRef<{projectId: string; selected: string} | null>(null);
@@ -35,6 +40,13 @@ function useThreadLists(projects: ProjectInfo[], selected: string | null) {
 				archiveState: 'active',
 			});
 			if (requests.get(projectId) !== request) return;
+			if (request === 1 && result.ok)
+				for (const thread of result.value)
+					if (
+						thread.runState === 'running' ||
+						thread.runState === 'waiting-approval'
+					)
+						onThread(thread);
 			setLists(current =>
 				new Map(current).set(projectId, result.ok ? result.value : []),
 			);
@@ -42,6 +54,8 @@ function useThreadLists(projects: ProjectInfo[], selected: string | null) {
 		refresh.current = load;
 		for (const id of JSON.parse(ids) as string[]) void load(id);
 		const unsubscribe = window.desktop.onProjectEvent(event => {
+			if (event.type === 'thread' && requests.has(event.projectId))
+				onThread(event.thread);
 			if (
 				requests.has(event.projectId) &&
 				(event.type === 'thread' || event.type === 'thread-removed')
@@ -52,7 +66,7 @@ function useThreadLists(projects: ProjectInfo[], selected: string | null) {
 			requests.clear();
 			unsubscribe();
 		};
-	}, [ids]);
+	}, [ids, onThread]);
 	const current = projects.find(project =>
 		lists.get(project.id)?.some(row => row.id === selected),
 	)?.id;
@@ -80,7 +94,6 @@ export function useSidebarThreads({
 	retention: RetentionWarnings | null;
 	ready: boolean;
 }) {
-	const lists = useThreadLists(projects, selected);
 	const [state, setState] = useState(() => {
 		try {
 			return readOrganisation(localStorage.getItem(storageKey));
@@ -88,6 +101,12 @@ export function useSidebarThreads({
 			return readOrganisation(null);
 		}
 	});
+	const trackTurn = useCallback(
+		(thread: ThreadInfo) =>
+			setState(current => recordThreadState(current, thread)),
+		[],
+	);
+	const lists = useThreadLists(projects, selected, trackTurn);
 	const [now, setNow] = useState(Date.now);
 	const [undo, setUndo] = useState<SidebarRow[]>([]);
 	const [sideChats, setSideChats] = useState<ReadonlySet<string>>(new Set());

@@ -25,6 +25,8 @@ function save(key: string, value: string) {
 const modeKey = 'workspace.sidebar.mode';
 const stepKey = 'workspace.sidebar.step';
 const compactKey = 'workspace.sidebar.useCompact';
+const navigationKey = 'workspace.sidebar.navigation';
+type CompactNavigation = 'icons' | 'picker';
 const transparencyKey = 'workspace.sidebar.transparency';
 const viewKey = 'workspace.sidebar.view';
 const workingKey = 'workspace.sidebar.working';
@@ -37,6 +39,8 @@ const preferences = React.createContext({
 	mode: 'auto' as SidebarMode,
 	step: 'default' as SidebarStep,
 	useCompact: true,
+	navigation: 'icons' as CompactNavigation,
+	setNavigation: (_value: CompactNavigation) => {},
 	transparency: defaultSidebarTransparency,
 	setTransparency: (_value: number) => {},
 	setMode: (_mode: SidebarMode) => {},
@@ -45,6 +49,9 @@ const preferences = React.createContext({
 });
 
 export function SidebarProvider({children}: {children: React.ReactNode}) {
+	const [navigation, changeNavigation] = React.useState<CompactNavigation>(
+		() => (read(navigationKey) === 'picker' ? 'picker' : 'icons'),
+	);
 	const [view, changeView] = React.useState<SidebarView>(() =>
 		read(viewKey) === 'Threads' ? 'Threads' : 'Projects',
 	);
@@ -100,6 +107,11 @@ export function SidebarProvider({children}: {children: React.ReactNode}) {
 			step,
 			setStep,
 			useCompact,
+			navigation,
+			setNavigation(next: CompactNavigation) {
+				changeNavigation(next);
+				save(navigationKey, next);
+			},
 			transparency,
 			setTransparency(next: number) {
 				changeTransparency(next);
@@ -116,7 +128,7 @@ export function SidebarProvider({children}: {children: React.ReactNode}) {
 				if (step !== 'hidden') setStep('default');
 			},
 		}),
-		[mode, step, setStep, useCompact, transparency, view, working],
+		[mode, step, setStep, useCompact, transparency, view, working, navigation],
 	);
 	return <preferences.Provider value={value}>{children}</preferences.Provider>;
 }

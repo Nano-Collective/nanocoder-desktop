@@ -30,7 +30,6 @@ export function AppShell({
 	statusBadges,
 	projectRail,
 	threadRail,
-	sidebarHeader,
 	sidebarFooter,
 	onOpenThreadMenu,
 	timeline,
@@ -61,7 +60,6 @@ export function AppShell({
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
 	threadRail?: React.ReactNode;
-	sidebarHeader?: React.ReactNode;
 	// Sidebar footer slot. Its rows are styled by the sidebar.
 	sidebarFooter?: React.ReactNode;
 	// Shows the thread actions button after the title when set.
@@ -233,7 +231,6 @@ export function AppShell({
 			style={style}
 			title={title}
 			logoSrc={logoSrc}
-			sidebarHeader={sidebarHeader}
 			onFocusCapture={event => {
 				lastFocus.current = event.target;
 			}}

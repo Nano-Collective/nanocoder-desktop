@@ -1,6 +1,13 @@
-import {AlarmClock, ChevronRight, CircleCheck, ShieldAlert} from 'lucide-react';
+import {
+	AlarmClock,
+	ChevronRight,
+	CircleCheck,
+	CirclePause,
+	Pencil,
+} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
+import {ProjectIcon} from '@/renderer/project-icons';
 import {retentionLabel} from '@/renderer/retention-notice';
 import {SidebarMenu} from '@/renderer/sidebar-menu';
 import type {SidebarRow} from '@/renderer/sidebar-organisation';
@@ -56,23 +63,22 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 		const open = expanded.has(thread.id);
 
 		const item = props.sidebar?.byId.get(thread.id);
-		const project = props.sidebar?.names.get(thread.projectId);
+		const project =
+			props.flat &&
+			props.sidebar?.projects.find(p => p.id === thread.projectId);
 		const status = threadStateLabel(thread.runState);
-		const flag =
-			thread.runState === 'waiting-approval'
-				? 'Approval'
-				: thread.runState === 'running'
-					? 'Running'
-					: thread.runState === 'failed'
-						? 'Failed'
-						: thread.runState === 'interrupted'
-							? 'Interrupted'
-							: item?.unsent
-								? 'Draft'
-								: item?.mark.unread
-									? 'Unread'
-									: null;
-		const info = [props.flat && project, flag].filter(Boolean).join(' · ');
+		const draft =
+			item?.unsent &&
+			thread.runState !== 'running' &&
+			thread.runState !== 'waiting-approval';
+		const info = [
+			project && project.displayName,
+			item?.indicator === 'completed' && 'Completed',
+			draft && 'Draft',
+			item?.mark.unread && 'Unread',
+		]
+			.filter(Boolean)
+			.join(' · ');
 		const selected = thread.id === props.activeThreadId;
 		const risk = props.retention?.byThread.get(thread.id);
 		const riskLabel = risk ? retentionLabel(risk) : null;
@@ -88,6 +94,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 				data-parent={!!sessions}
 				data-thread-id={thread.id}
 				data-selected={selected}
+				data-unread={item?.mark.unread || undefined}
 			>
 				{sessions && (
 					<button
@@ -116,7 +123,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 					title={
 						riskLabel
 							? `${riskLabel}. ${props.retention?.hint}`
-							: `${thread.title} · ${status}`
+							: `${thread.title} · ${item?.indicator === 'completed' ? 'completed' : status}`
 					}
 					disabled={props.pending}
 					onContextMenu={event => {
@@ -137,24 +144,29 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 					}}
 					onClick={() => props.onOpen(thread.id)}
 				>
-					{item?.mark.pinned ? (
-						<Icon name="pin" size={13} />
-					) : thread.runState === 'waiting-approval' ? (
-						<ShieldAlert size={14} aria-hidden />
-					) : flag === 'Draft' ? (
-						<Icon name="rename" size={14} />
-					) : null}
+					{item?.indicator && (
+						<span
+							className="thread-indicator"
+							aria-hidden
+							data-indicator={item.indicator}
+						/>
+					)}
+					{project && <ProjectIcon project={project} />}
 					<span className="thread-copy">
-						<span className="thread-title" data-run-state={thread.runState}>
-							{thread.title}
-						</span>
-						{props.flat && <span className="thread-source">{info}</span>}
+						<span className="thread-title">{thread.title}</span>
+						{project && (
+							<span className="thread-source">{project.displayName}</span>
+						)}
 						{riskLabel && <span className="thread-retention">{riskLabel}</span>}
 					</span>
-					{!props.flat && flag && (
-						<span className="thread-flag" data-run-state={thread.runState}>
-							{flag}
-						</span>
+					{draft && (
+						<>
+							<Pencil size={13} aria-hidden />
+							<span className="overlay-sr-only">Draft</span>
+						</>
+					)}
+					{thread.runState === 'interrupted' && (
+						<CirclePause size={13} aria-label="Interrupted" />
 					)}
 					{age}
 				</button>
@@ -178,6 +190,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 	return (
 		<section
 			className="thread-rail thread-group"
+			data-flat={props.flat}
 			aria-label={props.label ?? 'project threads'}
 		>
 			<ol className="thread-list">

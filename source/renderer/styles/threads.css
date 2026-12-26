@@ -227,27 +227,6 @@
 	font-size: 12px;
 }
 
-.sidebar-background {
-	margin-top: 6px;
-}
-
-.background-project {
-	align-items: center;
-	min-height: 32px;
-}
-
-.background-project .sidebar-recent-name {
-	flex: 0 1 auto;
-	margin-inline-end: auto;
-}
-.background-project-state {
-	white-space: nowrap;
-}
-
-.background-project--needs-approval .background-project-state {
-	color: var(--colors-on-surface);
-}
-
 .sidebar-footer {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
@@ -576,14 +555,12 @@
 	grid-column: 1 / -1;
 	margin-inline-start: 12px;
 	padding-inline-start: 12px;
-	border-inline-start: 1px solid var(--colors-stroke);
 	color: var(--colors-on-surface-muted);
 }
 
 .project-group {
 	anchor-scope: --project-actions;
 	min-width: 0;
-	margin-bottom: 3px;
 }
 .project-navigation-row {
 	transition: background-color 130ms ease-out;
@@ -594,7 +571,6 @@
 .project-navigation-row:has(:focus-visible, :popover-open) {
 	background: var(--colors-stroke-soft);
 }
-.project-folder-mark,
 .project-compose,
 .project-actions {
 	display: grid;
@@ -627,27 +603,10 @@
 	padding: 0 2px;
 	background: transparent;
 }
-.project-folder-mark {
-	margin-inline: -3px -2px;
-}
 .project-navigation-row:not(:hover, :focus-within)
 	.project-actions:not([aria-expanded="true"]) {
 	opacity: 0;
 }
-.project-navigation-row
-	:is(.project-compose, .project-actions, .project-folder-mark):hover {
+.project-navigation-row :is(.project-compose, .project-actions):hover {
 	color: var(--colors-on-surface);
-}
-.thread-list > .thread-row:not([data-parent="true"]) > .thread-open {
-	padding-inline-start: 25px;
-}
-.tasks-trigger[data-unread="true"]::after {
-	content: "";
-	position: absolute;
-	top: 3px;
-	right: 3px;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--colors-on-surface);
 }

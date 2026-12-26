@@ -46,6 +46,7 @@ export type ThreadDialog =
 
 export const workspaceDialogLabels = {
 	projects: 'your projects',
+	'project-settings': 'settings',
 	usage: 'usage and stats',
 	runtime: 'settings',
 	profile: 'settings',
@@ -425,9 +426,12 @@ export function notifyImported(
 // Settings and its runtime and profile entries are one dialog.
 export function showsSettings(
 	request: OverlayRequest | null | undefined,
-): request is 'settings' | 'runtime' | 'profile' {
+): request is 'settings' | 'runtime' | 'profile' | 'project-settings' {
 	return (
-		request === 'settings' || request === 'runtime' || request === 'profile'
+		request === 'settings' ||
+		request === 'runtime' ||
+		request === 'profile' ||
+		request === 'project-settings'
 	);
 }
 
