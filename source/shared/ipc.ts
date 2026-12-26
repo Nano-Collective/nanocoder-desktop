@@ -161,6 +161,13 @@ export interface PermissionOptionInfo {
 	kind: PermissionOptionKind;
 }
 
+export interface ScheduleProposal {
+	name?: string;
+	instructions: string;
+	start?: string;
+	repeat?: 'once' | 'hourly' | 'daily' | 'weekly';
+}
+
 export interface PermissionRequestInfo {
 	id: string;
 	title: string;
@@ -168,6 +175,7 @@ export interface PermissionRequestInfo {
 	source?: import('@/shared/subagents').SubagentPermissionSource;
 	// Display only: set by main when the request has Nanocoder's ask_user shape.
 	question?: true;
+	schedule?: ScheduleProposal & {projectId: string; root: string};
 }
 
 export interface StreamCommand {

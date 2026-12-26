@@ -17,6 +17,7 @@ import type {CopyText} from '@/renderer/copy-button';
 import type {EditorGuard} from '@/renderer/editor-tab';
 import {FileSearch} from '@/renderer/file-search';
 import {ImageMarkup, type ImageSource} from '@/renderer/image-markup';
+import type {ScheduleScope} from '@/renderer/scheduled-tasks';
 import {followWorkDisclosure} from '@/renderer/transcript-follow';
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useStartModels} from '@/renderer/use-start-models';
@@ -24,6 +25,7 @@ import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
 import type {DefaultMode, NanocoderMode} from '@/shared/ipc';
 import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 export interface ChatSettings {
+	scheduleScope?: ScheduleScope;
 	projectName: string;
 	onDefault(mode: DefaultMode): void;
 	defaultMode: DefaultMode;
@@ -259,6 +261,7 @@ export function SideChat({
 			</div>
 			{active && thread && (
 				<ApprovalRequests
+					scheduleScope={settings.scheduleScope}
 					requests={transcript.permissions}
 					mode={thread.mode}
 					busy={running}

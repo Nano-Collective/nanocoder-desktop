@@ -7,6 +7,7 @@ import {
 	useRef,
 	useState,
 } from 'react';
+import {ActivityInbox} from '@/renderer/activity-inbox';
 import {AppShell} from '@/renderer/app-shell';
 import {ApprovalRequests} from '@/renderer/approval-requests';
 import {ArchivedThreads} from '@/renderer/archives-dialog';
@@ -60,7 +61,6 @@ import {
 	needsProviderSetup,
 	needsTerminalProviderGuidance,
 } from '@/renderer/model-controls';
-
 import {
 	focusReturn,
 	notifyImported,
@@ -111,7 +111,6 @@ import {
 	observeSupervisor,
 	type SupervisorIndex,
 } from '@/renderer/supervisor-state';
-import {TaskCentre} from '@/renderer/task-centre';
 import {TaskContext} from '@/renderer/task-context';
 import {LiveTerminalPanel} from '@/renderer/terminal-panel';
 import {threadComposerState} from '@/renderer/thread-composer-state';
@@ -773,6 +772,9 @@ export function App() {
 	const turnMarks = useRef(new Set<string>());
 	const comparison = useComparison();
 	const localTasks = useLocalTasks(projectControls.projects, activity);
+	const scheduleScope = folderProject
+		? {project: folderProject, state: localTasks}
+		: undefined;
 	const background = useMemo(
 		() => backgroundItems(activity, allSearchProjects, projectId),
 		[activity, allSearchProjects, projectId],
@@ -2031,6 +2033,14 @@ export function App() {
 		settings: {
 			logoSrc: logoUrl,
 			settings: workspaceSettings.settings,
+			scheduledTasks: folderProject
+				? {
+						project: folderProject,
+						state: localTasks,
+						threadId: thread?.id,
+						onThread: id => void openThread(id),
+					}
+				: undefined,
 			saving: workspaceSettings.saving,
 			error: workspaceSettings.error,
 			effectiveTheme,
@@ -2347,6 +2357,51 @@ export function App() {
 				}
 				palette={
 					<>
+						{folderProject && (
+							<ActivityInbox
+								key={folderProject.id + folderProject.canonicalRoot}
+								state={localTasks}
+								children={
+									<CompareRuns
+										project={folderProject}
+										projects={projectControls.projects}
+										state={comparison}
+									/>
+								}
+								contextPanel={close => (
+									<TaskContext
+										projectId={folderProject.id}
+										context={transcript.context}
+										attachments={chips(attached)}
+										commands={transcript.commands ?? []}
+										editable={editable && renderComposer && !sending}
+										empty={!controls.getDraft()}
+										onFile={path => {
+											close();
+											openFromFilePicker(path);
+										}}
+										onInsert={command => {
+											if (!controls.getDraft()) {
+												controls.setDraft(command);
+												close();
+												composerInput.current?.focus();
+											}
+										}}
+										onRemove={id => {
+											if (attachKey)
+												setAttachments(current =>
+													removeAttachment(current, attachKey, id),
+												);
+										}}
+									/>
+								)}
+								project={folderProject}
+								projects={projectControls.projects}
+								onProject={id => {
+									if (id !== folderProject.id) projectControls.onOpen(id);
+								}}
+							/>
+						)}
 						{readingChat &&
 							thread &&
 							currentProject &&
@@ -2355,6 +2410,8 @@ export function App() {
 									key={thread.id}
 									project={currentProject}
 									thread={thread}
+									tasks={localTasks}
+									onManageTasks={() => openDialog('scheduled tasks')}
 									onHistoryOpen={openPaletteThread}
 									onBranch={
 										pending || sending || activeReplay === 'replaying'
@@ -2466,6 +2523,7 @@ export function App() {
 											<SubagentPanel transcripts={controls} running={sending} />
 										}
 										chatSettings={{
+											scheduleScope,
 											projectName:
 												currentProject?.displayName ?? 'selected project',
 											onDefault: mode => {
@@ -2596,54 +2654,6 @@ export function App() {
 					<>
 						<ProjectSwitch
 							onSearch={opener => openOverlay('palette', opener)}
-							tasks={
-								folderProject && (
-									<TaskCentre
-										key={folderProject.id + folderProject.canonicalRoot}
-										state={localTasks}
-										children={
-											<CompareRuns
-												project={folderProject}
-												projects={projectControls.projects}
-												state={comparison}
-											/>
-										}
-										contextPanel={close => (
-											<TaskContext
-												projectId={folderProject.id}
-												context={transcript.context}
-												attachments={chips(attached)}
-												commands={transcript.commands ?? []}
-												editable={editable && renderComposer && !sending}
-												empty={!controls.getDraft()}
-												onFile={path => {
-													close();
-													openFromFilePicker(path);
-												}}
-												onInsert={command => {
-													if (!controls.getDraft()) {
-														controls.setDraft(command);
-														close();
-														composerInput.current?.focus();
-													}
-												}}
-												onRemove={id => {
-													if (attachKey)
-														setAttachments(current =>
-															removeAttachment(current, attachKey, id),
-														);
-												}}
-											/>
-										)}
-										project={folderProject}
-										projects={projectControls.projects}
-										onProject={id => {
-											if (id !== folderProject.id) projectControls.onOpen(id);
-										}}
-										onThread={id => void openThread(id)}
-									/>
-								)
-							}
 							standalone={projectControls.standalone}
 							standaloneCount={
 								isStandalone
@@ -2830,6 +2840,7 @@ export function App() {
 					thread && (
 						<ApprovalRequests
 							key={`${projectId}:${thread.id}`}
+							scheduleScope={scheduleScope}
 							requests={transcript.permissions}
 							mode={thread.mode}
 							busy={sending}

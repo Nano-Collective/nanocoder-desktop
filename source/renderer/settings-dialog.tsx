@@ -9,6 +9,10 @@ import {
 	RuntimeDialogFooter,
 	type RuntimeDialogProps,
 } from '@/renderer/runtime-dialog';
+import {
+	ScheduledTasks,
+	type ScheduledTasksProps,
+} from '@/renderer/scheduled-tasks';
 import {validateBrowserDefaultInput} from '@/renderer/settings-controller';
 import {
 	ShellFrame,
@@ -107,6 +111,7 @@ export type SettingsSection =
 	| 'appearance'
 	| 'browser'
 	| 'sessions'
+	| 'scheduled tasks'
 	| 'terminal'
 	| 'runtime'
 	| 'shortcuts';
@@ -140,6 +145,7 @@ export interface SettingsDialogProps {
 	browser: SettingsBrowserProps;
 	gates: CapabilityGates | null;
 	retention: RetentionWarnings | null;
+	scheduledTasks?: ScheduledTasksProps;
 	mac: boolean;
 	initialSection?: SettingsSection;
 	onClose: () => void;
@@ -150,6 +156,7 @@ const SECTIONS: readonly SettingsSection[] = [
 	'appearance',
 	'browser',
 	'sessions',
+	'scheduled tasks',
 	'terminal',
 	'runtime',
 	'shortcuts',
@@ -1003,7 +1010,8 @@ export function SettingsDialog(props: SettingsDialogProps) {
 		settings.browserDefaultUrl,
 	);
 	const id = React.useId();
-	const tabId = (name: SettingsSection) => `${id}-tab-${name}`;
+	const tabId = (name: SettingsSection) =>
+		`${id}-tab-${name.replaceAll(' ', '-')}`;
 	const panelId = `${id}-panel`;
 	const unsavedId = `${id}-unsaved`;
 	const layout = useShellLayout(true);
@@ -1063,6 +1071,7 @@ export function SettingsDialog(props: SettingsDialogProps) {
 												appearance: 'appearance',
 												browser: 'browser',
 												sessions: 'archive',
+												'scheduled tasks': 'schedule',
 												terminal: 'terminal',
 												runtime: 'runtime',
 												shortcuts: 'keyboard',
@@ -1116,6 +1125,25 @@ export function SettingsDialog(props: SettingsDialogProps) {
 						</p>
 					)}
 					{section === 'profile' && <ProfileSettings />}
+					{section === 'scheduled tasks' &&
+						(props.scheduledTasks ? (
+							<ScheduledTasks
+								key={
+									props.scheduledTasks.project.id +
+									props.scheduledTasks.project.canonicalRoot
+								}
+								{...props.scheduledTasks}
+								onThread={id => {
+									onClose();
+									props.scheduledTasks?.onThread(id);
+								}}
+							/>
+						) : (
+							<p className="settings-note">
+								Open a project folder to create and manage scheduled tasks.
+								Plans clear on reload or quit.
+							</p>
+						))}
 					{section === 'appearance' && (
 						<Appearance
 							settings={settings}

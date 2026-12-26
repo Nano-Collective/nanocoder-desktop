@@ -761,17 +761,3 @@
 	background: var(--colors-stroke-soft);
 	color: var(--colors-on-surface);
 }
-.projects-heading .tasks-trigger {
-	margin-inline-start: auto;
-	position: relative;
-}
-.tasks-trigger[data-unread="true"]::after {
-	content: "";
-	position: absolute;
-	top: 3px;
-	right: 3px;
-	width: 6px;
-	height: 6px;
-	border-radius: 50%;
-	background: var(--colors-on-surface);
-}
