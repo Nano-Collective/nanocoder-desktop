@@ -191,6 +191,124 @@ async function openUndoFixture() {
 	return page.locator(`.thread-row[data-thread-id="${id}"]`);
 }
 
+test('CHAT-03 the Sessions rule previews without moving, then settles on return with Undo', async () => {
+	writeFileSync(
+		path.join(work, 'project', '.fake-nanocoder'),
+		'reported-usage',
+	);
+	await openProjectFolder(page);
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('Review cache invalidation');
+	await input.press('Enter');
+	await expect(turnEnded(page)).toBeVisible();
+	const row = page
+		.locator('.thread-row')
+		.filter({hasText: 'Review cache invalidation'});
+	await expect(row).toHaveAttribute('data-selected', 'true');
+	await expect(row.locator('.thread-indicator')).toHaveAttribute(
+		'data-indicator',
+		'completed',
+	);
+	await button('Sidebar view: Projects').click();
+	await button('Threads').click();
+	await expect(row).toHaveAttribute('data-selected', 'true');
+	await expect(row.locator('.thread-indicator')).toHaveAttribute(
+		'data-indicator',
+		'completed',
+	);
+	await button('new thread').click();
+	await expect(row).toHaveAttribute('data-selected', 'false');
+	await page.clock.setFixedTime(new Date(Date.now() + 8 * 86_400_000));
+	const focus = () =>
+		page.evaluate(() => window.dispatchEvent(new Event('focus')));
+	await focus();
+	await button('settings').click();
+	await page.getByRole('tab', {name: 'sessions'}).click();
+	const rule = page.getByRole('checkbox', {
+		name: 'Auto-settle inactive threads',
+	});
+	await expect(rule).not.toBeChecked();
+	await rule.check();
+	await expect(page.getByText('1 thread would move to Settled')).toBeVisible();
+	await button('14 days').click();
+	await expect(page.getByText('No threads match this rule.')).toBeVisible();
+	await button('7 days').click();
+	await button('Save rule').click();
+	await expect(button('Settle 1 thread now')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(row).toBeVisible();
+	await focus();
+	await expect(row).toHaveCount(0);
+	await page.getByRole('button', {name: 'Settled 1'}).click();
+	await expect(row).toBeVisible();
+	await button('Undo').click();
+	await focus();
+	await expect(page.getByRole('button', {name: 'Settled 1'})).toHaveCount(0);
+	await expect(row).toBeVisible();
+});
+
+test('CHAT-03 search and compose respect the filter while the open chat and draft stay intact', async () => {
+	writeFileSync(
+		path.join(work, 'project', '.fake-nanocoder'),
+		'reported-usage',
+	);
+	await openProjectFolder(page);
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	const chord = process.platform === 'darwin' ? 'Meta' : 'Control';
+	const filter = async (project: string, status = '') => {
+		await button('Filter by project or status').click();
+		const menu = page.getByRole('dialog', {
+			name: 'Filter by project or status',
+		});
+		await menu.getByRole('button', {name: 'Project', exact: true}).click();
+		await menu.getByRole('button', {name: project, exact: true}).click();
+		const state = menu.locator(`button[data-status="${status}"]`);
+		await state.click();
+		await expect(state).toHaveAttribute('aria-pressed', 'true');
+		await menu.getByRole('button', {name: 'Done'}).click();
+	};
+	await input.fill('Compare layouts');
+	await input.press('Enter');
+	await expect(turnEnded(page)).toBeVisible();
+	await filter('Standalone');
+	await expect(page.locator('button.project-switch')).toHaveCount(0);
+	await expect(turnEnded(page)).toBeVisible();
+	await page.keyboard.press(`${chord}+k`);
+	const query = page.getByRole('combobox', {name: 'find a thread or action'});
+	await query.fill('Compare layouts');
+	await expect(page.getByRole('option', {name: /Compare layouts/})).toHaveCount(
+		0,
+	);
+	await page.keyboard.press('Escape');
+	await page.keyboard.press(`${chord}+n`);
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
+	await expect(input).toBeEnabled();
+	await input.fill('unsent fixture');
+	await filter('Standalone', 'draft');
+	const draft = page.locator('.thread-row').filter({hasText: 'Draft'});
+	await expect(draft).toHaveCount(1);
+	await expect(draft).not.toContainText('unsent fixture');
+	await filter('project');
+	await button('Collapse project chats').click();
+	await expect(button('Clear filters')).toBeVisible();
+	await button('Expand project chats').click();
+	await button('new thread').click();
+	await expect(page.locator('button.project-switch')).toHaveText('project');
+	await expect(input).toHaveValue('');
+	await button('Clear filters').click();
+	await draft.locator('.thread-open').click();
+	await expect(input).toHaveValue('unsent fixture');
+	await input.fill('');
+	await button('Sidebar view: Projects').click();
+	await button('Threads').click();
+	await page.reload();
+	await expect(button('Sidebar view: Threads')).toBeVisible();
+});
+
 test('#66 archive Undo by shortcut restores and selects the same thread', async () => {
 	const row = await openUndoFixture();
 	const title = await row.locator('.thread-title').innerText();
@@ -213,6 +331,76 @@ test('#66 archive Undo by shortcut restores and selects the same thread', async 
 	await expect(undo).toHaveCount(0);
 	await expect(row).toHaveAttribute('data-selected', 'true');
 	await expect(row).toBeVisible();
+});
+
+test('Sessions searches archived chats and restores a chat with Undo in its original project', async () => {
+	const row = await openUndoFixture();
+	const title = await row.locator('.thread-title').innerText();
+	await openThreadActions('archive thread…');
+	await page
+		.getByRole('dialog', {name: 'archive thread', exact: true})
+		.getByRole('button', {name: 'archive thread', exact: true})
+		.click();
+	await expect(row).toHaveCount(0);
+	await page.getByRole('button', {name: 'settings', exact: true}).click();
+	await page.getByRole('tab', {name: 'sessions'}).click();
+	const archive = page.getByRole('region', {name: 'Archived chats'});
+	const search = archive.getByRole('searchbox', {
+		name: 'Search archived chats',
+	});
+	const restore = archive.getByRole('button', {name: `Restore ${title}`});
+	await expect(restore).toBeVisible();
+	await search.fill('not a match');
+	await expect(restore).toHaveCount(0);
+	await search.press('Escape');
+	await expect(search).toHaveValue('');
+	const project = archive.getByRole('combobox', {
+		name: 'Filter archived chats by project',
+	});
+	await project.click();
+	await page.getByRole('option', {name: 'Standalone', exact: true}).click();
+	await expect(restore).toHaveCount(0);
+	await project.click();
+	await page.getByRole('option', {name: 'project', exact: true}).click();
+	await restore.click();
+	await expect(restore).toHaveCount(0);
+	await page
+		.getByRole('button', {
+			name: `undo: thread unarchived · ${title}`,
+			exact: true,
+		})
+		.click();
+	await expect(restore).toBeVisible();
+	await restore.click();
+	await expect(restore).toHaveCount(0);
+	await page.keyboard.press('Escape');
+	await expect(row).toBeVisible();
+});
+
+test('restoring a background chat keeps the active workspace and its draft', async () => {
+	const row = await openUndoFixture();
+	const title = await row.locator('.thread-title').innerText();
+	await openThreadActions('archive thread…');
+	await page
+		.getByRole('dialog', {name: 'archive thread', exact: true})
+		.getByRole('button', {name: 'archive thread', exact: true})
+		.click();
+	await expect(row).toHaveCount(0);
+	await page.getByRole('button', {name: 'New thread in Standalone'}).click();
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
+	const input = page.getByRole('textbox', {name: 'message', exact: true});
+	await input.fill('stay in Standalone');
+	await page.getByRole('button', {name: 'settings', exact: true}).click();
+	await page.getByRole('tab', {name: 'sessions'}).click();
+	const archive = page.getByRole('region', {name: 'Archived chats'});
+	await archive.getByRole('button', {name: `Restore ${title}`}).click();
+	await expect(
+		archive.getByRole('status').filter({hasText: 'Restored to project'}),
+	).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(row).toBeVisible();
+	await expect(page.locator('.shell-breadcrumb')).toHaveText('standalone');
+	await expect(input).toHaveValue('stay in Standalone');
 });
 
 test('#66 remove hides immediately, restores the same row, then expires on a later removal', async () => {

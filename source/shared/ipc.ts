@@ -519,6 +519,7 @@ export type ThreadRunState =
 	| 'view-only';
 
 export interface ThreadInfo {
+	hasUnsentWork?: boolean;
 	id: string;
 	projectId: string;
 	nanocoderSessionId: string | null;

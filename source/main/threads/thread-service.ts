@@ -358,7 +358,17 @@ export function createThreadService(
 			: acknowledged?.id === thread.nanocoderSessionId
 				? acknowledged.mode
 				: undefined;
-		return {...thread, ...(mode && {mode})};
+		const composer = options.composer?.get({
+			projectId: thread.projectId,
+			threadId: thread.id,
+		});
+		return {
+			...thread,
+			...(mode && {mode}),
+			...((composer?.followUp || composer?.stashes.length) && {
+				hasUnsentWork: true,
+			}),
+		};
 	};
 	const publishThread = (thread: ThreadInfo) => {
 		const replay = resume.replay(thread.projectId);

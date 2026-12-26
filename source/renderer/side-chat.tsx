@@ -27,6 +27,7 @@ import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 export interface ChatSettings {
 	scheduleScope?: ScheduleScope;
 	projectName: string;
+	registerSideChat(threadId: string): () => void;
 	onDefault(mode: DefaultMode): void;
 	defaultMode: DefaultMode;
 	locked: boolean;
@@ -82,6 +83,10 @@ export function SideChat({
 	const stream = React.useRef<HTMLDivElement>(null);
 	const following = React.useRef(true);
 	const id = workspace.activeThreadId;
+	const {registerSideChat} = settings;
+	React.useEffect(() => {
+		if (id) return registerSideChat(id);
+	}, [id, registerSideChat]);
 	const thread = workspace.threads.find(item => item.id === id);
 	const running =
 		sending ||

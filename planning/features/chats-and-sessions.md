@@ -46,6 +46,22 @@ Thread usage reads the loaded conversation without requiring history. It labels 
 
 Local activity is off by default. With consent, it groups new Desktop turns from the last 7 or 30 local calendar days by the provider and model selected at send time, or by thread. This is not a verified route, a provider bill or an account balance. Unknown totals and unpriced turns stay in the coverage denominator. Pausing keeps existing rows; clearing removes the usage records, not conversations. See [metadata and reported usage](../streaming-conversation.md#metadata-and-reported-usage).
 
+With local activity enabled, selecting the sidebar profile shows turns, distinct chats and reported tokens for today. Step back through the last seven local days and hover, focus or select an hour to inspect its total. Hours refer to when turns ended, not time spent working. The popover reads the same history as Usage; opening it never enables history.
+
+### Sidebar organisation (CHAT-03, CHAT-13, CHAT-22, CHAT-23)
+
+Projects groups recent threads by folder and Standalone. Folding a group hides its chats without changing the open thread or answering a request. Threads lists the same chats across workspaces, newest first, with their project names. Its optional Working section holds unpinned running threads only. Completion, failure or a request for approval takes a thread out of Working. Neither changing views nor applying a filter selects a different thread. A pending approval outside the filter has its own way back.
+
+The only status dots are on chat rows: running is blue, completed is green, waiting for approval is yellow and failed is red. A ready session is not evidence of completion by itself. Desktop records a completion when an observed running or waiting turn becomes ready. The marker belongs to that activity timestamp, independently of selection and unread state. Project names, folded groups and compact navigation have no status dots.
+
+Settings → Sessions lists archived chats across workspaces, including Standalone. Filter by project or search titles and project names. Restore changes the original chat's archive state without switching projects or resuming a session. In the active project, the normal thread Undo applies. Restoring in another project names the destination instead.
+
+Sidebar pins are not Nanocoder retention pins. Snooze lasts until 09:00 local time the following day. Settled and snoozed chats stay searchable. Opening a chat, choosing Reopen or Wake now, or new activity brings it back. The last move offers Undo. These actions never archive a thread, change its history or stop a process.
+
+Settings → Sessions contains an optional Auto-settle rule, off by default. Choose 1 to 90 days (initially 7) and exclude any workspaces that should stay active. The preview and explicit move use the same eligibility check. Saving the rule alone does not move anything. Desktop checks on launch, on returning to the window and hourly while open. Reopening or undoing a move restarts the inactivity interval for that thread.
+
+Only ready, inactive threads in available, visible workspaces can move. Keep the selected thread, pins, drafts, attachments, stashes, queued work, unread results, retention warnings and threads needing attention out of the sweep. A thread can also opt out through **Never auto-settle**. The renderer stores local preferences, identifiers, flags and times only. Main reports the presence of unsent composer work, not its contents, in thread metadata.
+
 ### Local plans and activity (DEC-58)
 
 In a trusted project chat, Nanocoder can call `desktop_propose_schedule` on the session's HTTP MCP server (DEC-47). The tool proposes instructions and optional timing, not a project or approval. Main binds it to the active turn and folder. The editable question is separate from the chat draft, attachments and any unfinished plan in Settings > Scheduled tasks. An ordinary tool permission cannot approve a plan. A declined or withdrawn request leaves no task.

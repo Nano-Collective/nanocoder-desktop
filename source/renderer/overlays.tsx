@@ -219,6 +219,7 @@ export function OverlayProvider({
 	allThreads = [],
 	threadScopeProjectName,
 	canSearchAllProjects = false,
+	defaultSearchAll = false,
 	loadingAllThreads = false,
 	onThreadSearchScopeChange,
 	undoProjectId = null,
@@ -245,8 +246,9 @@ export function OverlayProvider({
 	allThreads?: PaletteThread[];
 	threadScopeProjectName?: string;
 	canSearchAllProjects?: boolean;
+	defaultSearchAll?: boolean;
 	loadingAllThreads?: boolean;
-	onThreadSearchScopeChange?(scope: 'project' | 'all'): void;
+	onThreadSearchScopeChange?(scope: 'project' | 'all' | 'closed'): void;
 	undoProjectId?: string | null;
 	attachmentScope?: string | null;
 	composerVisible?: boolean;
@@ -285,6 +287,7 @@ export function OverlayProvider({
 	const dialog = useRef<HTMLDialogElement>(null);
 	const paletteInput = useRef<HTMLInputElement>(null);
 	const latestHooks = useRef({
+		defaultSearchAll,
 		bindings,
 		canClose,
 		onClosed,
@@ -325,7 +328,7 @@ export function OverlayProvider({
 			onClosed: request => {
 				if (request === 'palette') {
 					setThreadScope('project');
-					latestHooks.current.onThreadSearchScopeChange?.('project');
+					latestHooks.current.onThreadSearchScopeChange?.('closed');
 				}
 				latestHooks.current.onClosed?.(request);
 			},
@@ -428,8 +431,11 @@ export function OverlayProvider({
 				);
 			}
 			setQuery('');
-			setThreadScope('project');
-			latestHooks.current.onThreadSearchScopeChange?.('project');
+			if (request === 'palette') {
+				const scope = latestHooks.current.defaultSearchAll ? 'all' : 'project';
+				setThreadScope(scope);
+				latestHooks.current.onThreadSearchScopeChange?.(scope);
+			}
 			setSelectedId(null);
 			setCurrent(request);
 			setReturnTo(rules.returnTo());
@@ -490,6 +496,7 @@ export function OverlayProvider({
 	useLayoutEffect(() => {
 		latestActions.current = actions;
 		latestHooks.current = {
+			defaultSearchAll,
 			bindings,
 			canClose,
 			onClosed,

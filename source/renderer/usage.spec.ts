@@ -1,6 +1,12 @@
 import test from 'ava';
 import {applyEvent, emptyTranscript} from '@/renderer/transcript';
-import {activity, breakdown, threadReports, tokenCount} from '@/renderer/usage';
+import {
+	activity,
+	breakdown,
+	profileDay,
+	threadReports,
+	tokenCount,
+} from '@/renderer/usage';
 import {localDay, type UsageRow} from '@/shared/usage';
 
 test('CHAT-19 token counts switch units only at thousands, millions and billions', t => {
@@ -43,6 +49,32 @@ const row = (patch: Partial<UsageRow> = {}): UsageRow => ({
 	tokens: 30,
 	estimate: null,
 	...patch,
+});
+
+test('profile activity counts distinct chats and reported tokens by local end hour', t => {
+	const history = {
+		enabled: true,
+		since: null,
+		truncated: true,
+		rows: [
+			row({at: localDay(today, 1)}),
+			row({at: localDay(today, 1) - 1, tokens: null}),
+			row({threadId: 'two', tokens: 17}),
+			row({tokens: null}),
+			row(),
+			row({at: localDay(today)}),
+			row({at: localDay(today) - 1}),
+		],
+	};
+	const day = profileDay(history, today);
+	t.like(day, {turns: 5, threads: 2, reports: 3, tokens: 77, limited: false});
+	t.is(day.hours.length, 24);
+	t.like(day.hours[0], {turns: 1, tokens: 30});
+	t.like(day.hours[1], {turns: 0, tokens: 0});
+	t.like(day.hours[12], {turns: 3, reports: 2, tokens: 47});
+	t.like(day.hours[23], {turns: 1, reports: 0, tokens: null});
+	t.true(profileDay(history, localDay(today, -1)).limited);
+	t.like(profileDay(history, localDay(today, -2)), {turns: 0, limited: true});
 });
 
 test('calendar ranges include the first midnight, never tomorrow; gaps are distinct from idle days', t => {
