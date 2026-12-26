@@ -320,6 +320,11 @@ export type TurnEvent = (
 	  }
 	| {type: 'permission'; request: PermissionRequestInfo}
 	| {type: 'permission-closed'; id: string}
+	| {
+			type: 'question-receipt';
+			id: string;
+			answers: {title: string; text: string}[];
+	  }
 ) & {metadata?: StreamMetadata};
 
 export type StopReason =

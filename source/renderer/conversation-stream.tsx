@@ -1,4 +1,4 @@
-import {FoldVertical, Lightbulb, ListChecks} from 'lucide-react';
+import {CircleCheck, FoldVertical, Lightbulb, ListChecks} from 'lucide-react';
 import * as React from 'react';
 import {AgentMarkdown, LocalUrlContext} from '@/renderer/agent-markdown';
 import {CopyButton, CopyContext, type CopyText} from '@/renderer/copy-button';
@@ -384,6 +384,31 @@ const StreamRow = React.memo(function StreamRow({
 						<span className="stream-disclosure" aria-hidden="true" />
 					</summary>
 					<p>{item.text}</p>
+				</details>
+			);
+			break;
+		case 'question-receipt':
+			content = (
+				<details className="question-receipt" open>
+					<summary>
+						<CircleCheck size={16} aria-hidden />
+						{item.answers.length}{' '}
+						{item.answers.length === 1 ? 'answer' : 'answers'} submitted
+						<span className="stream-disclosure" aria-hidden />
+					</summary>
+					<ol className="question-answers">
+						{item.answers.map(({title, text}, index) => (
+							<li key={index}>
+								<span className="question-number" aria-hidden>
+									{index + 1}
+								</span>
+								<div>
+									<bdi>{title}</bdi>
+									<p dir="auto">{text}</p>
+								</div>
+							</li>
+						))}
+					</ol>
 				</details>
 			);
 			break;

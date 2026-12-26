@@ -114,6 +114,18 @@ export class PermissionBroker {
 			if (!content) return false;
 			this.pending.delete(id);
 			entry.resolve({action: 'accept', content});
+			this.emit({type: 'permission-closed', id});
+			this.emit({
+				type: 'question-receipt',
+				id,
+				answers: entry.questions.map(({title, prompt}, index) => {
+					const key = `q${index + 1}`;
+					return {
+						title: title === `Question ${index + 1}` ? prompt : title,
+						text: content[key] ?? content[`${key}_other`],
+					};
+				}),
+			});
 		} else {
 			if (typeof answer !== 'string') return false;
 			const offered = entry.optionIds.get(answer);
@@ -121,8 +133,8 @@ export class PermissionBroker {
 			this.pending.delete(id);
 			entry.release();
 			entry.resolve({outcome: {outcome: 'selected', optionId: offered}});
+			this.emit({type: 'permission-closed', id});
 		}
-		this.emit({type: 'permission-closed', id});
 		return true;
 	}
 

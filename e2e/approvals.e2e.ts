@@ -271,9 +271,16 @@ test('CHAT-21 a form keeps custom answers through collapse, navigation and revie
 	await button('Cancel').click();
 	await expect(rows).toHaveText(['Last Friday', 'CSV', 'Newest first']);
 	await button('Edit Arrivals').click();
+	await text.fill('A'.repeat(2000));
+	await button('Save answer').click();
+	await expect(button('Submit answers')).toBeInViewport();
+	await expect(rows.first()).toHaveText('A'.repeat(2000));
+	await button('Edit Arrivals').click();
 	await text.fill('Only last Friday.');
 	await button('Save answer').click();
 	await expect(rows).toHaveText(['Only last Friday.', 'CSV', 'Newest first']);
+	const receipt = page.locator('.question-receipt');
+	await expect(receipt).toHaveCount(0);
 	await expect(turnEnded(page)).toHaveCount(0);
 	await button('Submit answers').click();
 	await expect(panel).toHaveCount(0);
@@ -281,6 +288,13 @@ test('CHAT-21 a form keeps custom answers through collapse, navigation and revie
 		page.getByText('Received all three answers.', {exact: true}),
 	).toBeVisible();
 	await expect(turnEnded(page)).toBeVisible();
+	await expect(receipt.locator('li p')).toHaveText([
+		'Only last Friday.',
+		'CSV',
+		'Newest first',
+	]);
+	await receipt.getByText('3 answers submitted').click();
+	await expect(receipt.locator('li').first()).not.toBeVisible();
 });
 
 test.describe('approval and overlay focus', () => {

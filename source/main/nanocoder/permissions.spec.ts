@@ -77,6 +77,14 @@ test('CHAT-21 a complete reviewed form is answered once, separately from permiss
 	});
 	t.false(b.answer(id, [{choice: 0}, {choice: 0}]));
 	t.deepEqual(events[1], {type: 'permission-closed', id});
+	t.deepEqual(events[2], {
+		type: 'question-receipt',
+		id,
+		answers: [
+			{title: 'Arrivals', text: 'Only last Friday.'},
+			{title: 'Format', text: 'CSV'},
+		],
+	});
 	const ordinary = b.request(request);
 	t.false(b.answer('permission-2', [{choice: 0}]));
 	b.cancelAll();
