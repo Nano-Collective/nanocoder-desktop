@@ -1,3 +1,5 @@
+@import "./chat-inbox.css";
+
 /* Electron reports the usable title area in CSS pixels, including at page zoom. */
 :root {
 	--window-left: env(titlebar-area-x, 0px);

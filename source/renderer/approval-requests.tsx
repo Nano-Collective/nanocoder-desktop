@@ -1,3 +1,4 @@
+import {ChevronDown, ChevronUp} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import type {LocalTask} from '@/renderer/local-tasks';
@@ -361,6 +362,12 @@ function QuestionDialog({
 	const id = React.useId();
 	const dialog = React.useRef<HTMLDialogElement>(null);
 	const close = React.useRef<HTMLButtonElement>(null);
+	const [selected, setSelected] = React.useState<string>();
+	const answer = (option: PermissionOptionInfo) => {
+		if (answering || stopping) return;
+		setSelected(option.id);
+		choose(request, option.id);
+	};
 	React.useLayoutEffect(() => {
 		const node = dialog.current;
 		if (node && !node.open) node.showModal();
@@ -378,7 +385,7 @@ function QuestionDialog({
 			className={
 				request.schedule
 					? 'question-dialog schedule-question'
-					: 'question-dialog'
+					: 'question-dialog question-banner'
 			}
 			role="alertdialog"
 			aria-modal="true"
@@ -420,26 +427,72 @@ function QuestionDialog({
 					}
 					return;
 				}
-				if (answering || request.schedule) return;
+				if (
+					answering ||
+					stopping ||
+					request.schedule ||
+					event.nativeEvent.isComposing
+				)
+					return;
+				if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+					return;
+				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+					const choices = Array.from(
+						event.currentTarget.querySelectorAll<HTMLButtonElement>(
+							'.question-choice:enabled',
+						),
+					);
+					if (!choices.length) return;
+					event.preventDefault();
+					const index = choices.findIndex(
+						choice => choice === document.activeElement,
+					);
+					const down = event.key === 'ArrowDown';
+					const next =
+						index < 0
+							? down
+								? 0
+								: choices.length - 1
+							: (index + (down ? 1 : -1) + choices.length) % choices.length;
+					choices[next].focus();
+					return;
+				}
 				const option = shortcutOption(event, request.options);
 				if (!option) return;
 				event.preventDefault();
-				choose(request, option.id);
+				answer(option);
 			}}
 		>
 			<div data-stream-announcement-host="modal" />
 			<div className="question-dialog-head">
-				<h2 id={`${id}-title`}>
-					{request.schedule ? request.title : QUESTION_TITLE}
-				</h2>
-				<Button
-					ref={close}
-					className="question-dialog-close"
-					aria-label={request.schedule ? 'Decline proposal' : 'close choice'}
-					onClick={dismiss}
-				>
-					<Icon name="close" size={16} />
-				</Button>
+				{request.schedule ? (
+					<>
+						<h2 id={`${id}-title`}>{request.title}</h2>
+						<Button
+							ref={close}
+							className="question-dialog-close"
+							aria-label="Decline proposal"
+							onClick={dismiss}
+						>
+							<Icon name="close" size={16} />
+						</Button>
+					</>
+				) : (
+					<h2>
+						<button
+							ref={close}
+							className="question-dialog-close"
+							type="button"
+							aria-label="close choice"
+							title="Collapse question without answering"
+							aria-expanded="true"
+							onClick={dismiss}
+						>
+							<span id={`${id}-title`}>{QUESTION_TITLE}</span>
+							<ChevronDown size={16} aria-hidden="true" />
+						</button>
+					</h2>
+				)}
 			</div>
 			<div className="question-dialog-body">
 				{request.schedule ? (
@@ -464,11 +517,19 @@ function QuestionDialog({
 					</>
 				) : (
 					<>
-						<p id={`${id}-question`} className="question-dialog-prompt">
+						<p
+							id={`${id}-question`}
+							className="question-dialog-prompt"
+							dir="auto"
+						>
 							{request.title}
 						</p>
 						<SourceLine request={request} id={id} className="approval-effect" />
-						<div className="question-choices">
+						<div
+							className="question-choices"
+							role="group"
+							aria-labelledby={`${id}-question`}
+						>
 							{request.options.map((option, index) => {
 								const shortcut = index < 9 ? String(index + 1) : undefined;
 								return (
@@ -477,11 +538,16 @@ function QuestionDialog({
 										type="button"
 										className="question-choice"
 										aria-keyshortcuts={shortcut}
-										disabled={answering}
-										onClick={() => choose(request, option.id)}
+										aria-pressed={answering && selected === option.id}
+										disabled={answering || stopping}
+										onClick={() => answer(option)}
 									>
-										{option.name}
-										<span aria-hidden="true">{index + 1}</span>
+										<bdi>{option.name}</bdi>
+										{shortcut && (
+											<span aria-hidden="true">
+												<kbd>{shortcut}</kbd>
+											</span>
+										)}
 									</button>
 								);
 							})}
@@ -509,6 +575,7 @@ export function ApprovalRequests({
 	onCancel,
 	stopping,
 	onAnswer,
+	onDecision,
 }: {
 	requests: readonly PermissionRequestInfo[];
 	scheduleScope?: ScheduleScope;
@@ -520,6 +587,7 @@ export function ApprovalRequests({
 	onCancel?(): void;
 	stopping?: boolean;
 	onAnswer(id: string, optionId: string): Promise<IpcResult<null>>;
+	onDecision?(request: PermissionRequestInfo, optionId: string): void;
 }) {
 	const pending = React.useRef(false);
 	const [answering, setAnswering] = React.useState(false);
@@ -564,8 +632,11 @@ export function ApprovalRequests({
 		try {
 			const result = await onAnswer(request.id, optionId);
 			if (!result.ok) setError({id: request.id, message: result.error.message});
-			else if (task && scheduleScope)
-				scheduleScope.state.setTasks(list => [task, ...list]);
+			else {
+				if (task && scheduleScope)
+					scheduleScope.state.setTasks(list => [task, ...list]);
+				onDecision?.(request, optionId);
+			}
 		} catch {
 			setError({
 				id: request.id,
@@ -621,6 +692,20 @@ export function ApprovalRequests({
 					error={error?.id === active.id ? error.message : undefined}
 					choose={choose}
 				>
+					{active.question && (
+						<Button
+							disabled={answering || stopping}
+							onClick={() =>
+								setCollapsed(current => {
+									const next = new Set(current);
+									next.delete(active.id);
+									return next;
+								})
+							}
+						>
+							<ChevronUp size={14} aria-hidden="true" /> Show question
+						</Button>
+					)}
 					{ordered.length > 1 && (
 						<details key={active.id}>
 							<summary>

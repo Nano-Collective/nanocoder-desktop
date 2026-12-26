@@ -24,8 +24,12 @@
 .shell-approval-shelf:has(.question-dialog) {
 	padding-bottom: 0;
 }
-.side-chat > .approval-requests:has(.question-dialog) {
+.side-chat > .approval-requests:has(.schedule-question) {
 	position: absolute;
+}
+.approval-requests:has(> .question-banner) {
+	anchor-name: --question-shelf;
+	anchor-scope: --question-shelf;
 }
 .side-chat > .approval-requests {
 	max-height: 72%;
@@ -56,6 +60,13 @@
 
 .approval-requests .ui-card--approval:has(.approval-dialog:focus-visible) {
 	border-color: var(--colors-primary);
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+	.approval-requests .ui-card--approval {
+		background: var(--composer-fill);
+		box-shadow: var(--glass-rim), var(--composer-shadow);
+		backdrop-filter: blur(24px) saturate(125%);
+	}
 }
 
 .approval-dialog:focus,
@@ -307,16 +318,132 @@
 	padding: 0 18px 14px;
 }
 
-.question-dialog-prompt {
-	font-size: 17px;
-	font-weight: 500;
+.question-banner {
+	position: fixed;
+	position-anchor: --question-shelf;
+	position-area: top center;
+	align-self: end;
+	inset: auto;
+	box-sizing: border-box;
+	width: 100%;
+	max-width: none;
+	max-height: calc(100% - 24px);
+	display: flex;
+	flex-direction: column;
+	margin: 0 0 8px;
+	border: 1px solid var(--composer-line);
+	border-radius: 20px;
+	box-shadow: var(--glass-rim), var(--composer-shadow);
+	background: var(--colors-surface-elevated);
 }
-
-.question-choices {
-	margin-block: 14px;
+.question-banner:not([open]) {
+	display: none;
+}
+.question-banner::backdrop {
+	background: color-mix(in srgb, var(--colors-surface) 23%, transparent);
+}
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+	.question-banner {
+		background: var(--composer-fill);
+		backdrop-filter: blur(24px) saturate(125%);
+	}
+}
+.question-banner .question-dialog-head {
+	padding: 5px 10px 0;
+}
+.question-banner .question-dialog-head h2 {
+	margin: 0;
+	width: 100%;
+}
+.question-banner .question-dialog-close {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	width: 100%;
+	padding: 5px 10px;
+	cursor: pointer;
+	border: none;
+	border-radius: 12px;
+	font: inherit;
+	font-size: 12px;
+	font-weight: 500;
+	text-align: start;
+}
+.question-banner .question-dialog-close:hover {
+	background: color-mix(in srgb, currentColor 6%, transparent);
+}
+.question-banner .question-dialog-close:focus-visible {
+	outline: none;
+}
+.question-banner .question-dialog-close:focus-visible svg {
+	border-radius: 4px;
+	outline: 2px solid var(--focus-ring);
+	outline-offset: 3px;
+}
+.question-banner .question-dialog-body {
+	min-height: 0;
+	overflow: auto;
+	padding: 2px 12px 12px;
+}
+.question-banner .question-dialog-prompt {
+	margin: 0;
+	padding-inline: 8px;
+	font-size: 14px;
+	font-weight: 500;
+	user-select: text;
+}
+.question-banner .approval-effect {
+	padding-inline: 8px;
+	overflow-wrap: anywhere;
+}
+.question-banner .question-choices {
+	margin-block: 6px 9px;
+	gap: 1px;
 }
 .question-choice {
-	padding: 10px 12px;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 7px 8px;
+	border: none;
+	border-radius: 9px;
+	font-size: 14px;
+	line-height: 20px;
+}
+.question-choice::before {
+	content: "";
+	flex: none;
+	box-sizing: border-box;
+	width: 15px;
+	height: 15px;
+	margin-top: 2.5px;
+	border-radius: 50%;
+	border: 1px solid var(--colors-on-surface-muted);
+	background: var(--colors-surface-panel);
+}
+.question-choice:hover:not(:disabled),
+.question-choice:focus-visible {
+	background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.question-choice:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -2px;
+}
+.question-choice[aria-pressed="true"]::before {
+	border: 4px solid var(--colors-primary);
+}
+.question-choice > span {
+	box-sizing: border-box;
+	border-radius: 5px;
+	background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.question-choice kbd {
+	font: inherit;
+}
+.question-banner .question-dialog-meta {
+	margin: 0;
+	padding-inline: 8px;
+	font-size: 11.5px;
 }
 
 .question-choice:disabled {

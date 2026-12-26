@@ -30,6 +30,7 @@ import {
 	replaceImage,
 } from '@/renderer/attachments';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
+import {useChatMarks} from '@/renderer/chat-inbox';
 import {CompareRuns, useComparison} from '@/renderer/compare-runs';
 import {ConnectedComposer} from '@/renderer/composer';
 import {ConnectedConversationStream} from '@/renderer/conversation-stream';
@@ -776,6 +777,7 @@ export function App() {
 	const turnMarks = useRef(new Set<string>());
 	const comparison = useComparison();
 	const localTasks = useLocalTasks(projectControls.projects, activity);
+	const activityDialog = useRef<HTMLDialogElement>(null);
 	const scheduleScope = folderProject
 		? {project: folderProject, state: localTasks}
 		: undefined;
@@ -1668,6 +1670,7 @@ export function App() {
 						(followUp.followUp || followUp.stashes.length)),
 			),
 	});
+	const mark = useChatMarks(sidebar, workspace.activeThreadId);
 	const openSidebarThread = (id: string) => {
 		const row = sidebar.byId.get(id);
 		if (!row) return;
@@ -2012,6 +2015,7 @@ export function App() {
 		renameDisabledReason,
 		deleteHistoryDisabledReason,
 		actions: {
+			mark,
 			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
@@ -2379,6 +2383,18 @@ export function App() {
 			]}
 		>
 			<AppShell
+				inbox={
+					currentProject && {
+						sidebar,
+						mark,
+						onThread: openSidebarThread,
+						onNew:
+							pending || searchProject?.availability === 'missing'
+								? undefined
+								: composeInScope,
+						onHistory: () => activityDialog.current?.showModal(),
+					}
+				}
 				sidebarShortcut={sidebarShortcutAvailable(keyboardBindings, mac)}
 				conversationMode={
 					readingChat && thread && !showArrival ? thread.mode : undefined
@@ -2426,49 +2442,52 @@ export function App() {
 				}
 				palette={
 					<>
-						{folderProject && (
+						{currentProject && (
 							<ActivityInbox
-								key={folderProject.id + folderProject.canonicalRoot}
+								key={currentProject.id + currentProject.canonicalRoot}
+								ref={activityDialog}
 								state={localTasks}
+								sidebar={sidebar}
+								onThread={openSidebarThread}
 								children={
-									<CompareRuns
-										project={folderProject}
-										projects={projectControls.projects}
-										state={comparison}
-									/>
+									folderProject && (
+										<CompareRuns
+											project={folderProject}
+											projects={projectControls.projects}
+											state={comparison}
+										/>
+									)
 								}
-								contextPanel={close => (
-									<TaskContext
-										projectId={folderProject.id}
-										context={transcript.context}
-										attachments={chips(attached)}
-										commands={transcript.commands ?? []}
-										editable={editable && renderComposer && !sending}
-										empty={!controls.getDraft()}
-										onFile={path => {
-											close();
-											openFromFilePicker(path);
-										}}
-										onInsert={command => {
-											if (!controls.getDraft()) {
-												controls.setDraft(command);
+								contextPanel={close =>
+									folderProject && (
+										<TaskContext
+											projectId={folderProject.id}
+											context={transcript.context}
+											attachments={chips(attached)}
+											commands={transcript.commands ?? []}
+											editable={editable && renderComposer && !sending}
+											empty={!controls.getDraft()}
+											onFile={path => {
 												close();
-												composerInput.current?.focus();
-											}
-										}}
-										onRemove={id => {
-											if (attachKey)
-												setAttachments(current =>
-													removeAttachment(current, attachKey, id),
-												);
-										}}
-									/>
-								)}
-								project={folderProject}
-								projects={projectControls.projects}
-								onProject={id => {
-									if (id !== folderProject.id) projectControls.onOpen(id);
-								}}
+												openFromFilePicker(path);
+											}}
+											onInsert={command => {
+												if (!controls.getDraft()) {
+													controls.setDraft(command);
+													close();
+													composerInput.current?.focus();
+												}
+											}}
+											onRemove={id => {
+												if (attachKey)
+													setAttachments(current =>
+														removeAttachment(current, attachKey, id),
+													);
+											}}
+										/>
+									)
+								}
+								project={currentProject}
 							/>
 						)}
 						{readingChat &&
@@ -2592,6 +2611,7 @@ export function App() {
 											<SubagentPanel transcripts={controls} running={sending} />
 										}
 										chatSettings={{
+											recordDecision: localTasks.recordDecision,
 											registerSideChat: sidebar.registerSideChat,
 											scheduleScope,
 											projectName:
@@ -2935,6 +2955,9 @@ export function App() {
 							}
 							stopping={stopping}
 							onCancel={() => void cancel()}
+							onDecision={(request, optionId) =>
+								localTasks.recordDecision(thread, request, optionId)
+							}
 							onAnswer={(id, optionId) =>
 								controls.answer(thread.id, id, optionId)
 							}

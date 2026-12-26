@@ -1,3 +1,4 @@
+import {Mail, MailOpen} from 'lucide-react';
 import * as React from 'react';
 import {DialogShell} from '@/renderer/dialog-shell';
 import {Icon} from '@/renderer/icons';
@@ -7,6 +8,7 @@ import {Button} from '@/renderer/ui';
 import type {ThreadInfo} from '@/shared/ipc';
 
 export interface ThreadDialogActions {
+	mark?(threadId: string): {unread: boolean; toggle(): void} | undefined;
 	open(threadId: string): Promise<boolean>;
 	rename(threadId: string, title: string): Promise<boolean>;
 	archive(threadId: string, archived: boolean): Promise<boolean>;
@@ -47,6 +49,7 @@ function reasonsFor(thread: ThreadInfo, data: ThreadDialogData) {
 
 function ThreadMenuDialog({thread, data, api}: BodyProps) {
 	const reasons = reasonsFor(thread, data);
+	const reminder = data.actions.mark?.(thread.id);
 	const reasonId = React.useId();
 	const menu = React.useRef<HTMLDivElement>(null);
 	const focusedCommand = React.useRef<HTMLButtonElement>(null);
@@ -124,6 +127,24 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 				items[next]?.focus();
 			}}
 		>
+			{reminder && !reasons.shared && (
+				<div className="thread-menu-row">
+					<Button
+						className="thread-menu-item"
+						onClick={() => {
+							reminder.toggle();
+							api.close();
+						}}
+					>
+						{reminder.unread ? (
+							<MailOpen size={16} aria-hidden />
+						) : (
+							<Mail size={16} aria-hidden />
+						)}
+						{reminder.unread ? 'Mark read' : 'Mark unread'}
+					</Button>
+				</div>
+			)}
 			{commands.map(command => {
 				const note = !reasons.shared && command.reason;
 				const description = reasons.shared

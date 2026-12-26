@@ -3,7 +3,7 @@
 Implementation notes for phase 1.7 and U.6 from [work list #17](https://github.com/Nano-Collective/nanocoder-desktop/issues/17).
 
 - Status: Draft
-- Last updated: 2026-10-31
+- Last updated: 2026-12-26
 
 Requirements: `CHAT-06`, `ACP-10`, `CHAT-07`, `ACP-09`, `CHAT-21`, `A11Y-02`. Visual decisions remain in [`DESIGN.md`](../DESIGN.md), which follows the approved mockup where they differ (`DEC-41`).
 
@@ -37,9 +37,9 @@ Native palette and shortcut dialogs keep focus while open. Incoming approvals ar
 
 ## Question dialog
 
-A request with the question hint opens the question dialog (`DEC-41`), titled "Nanocoder needs a choice". It shows Nanocoder's question text and each offered option as a numbered button. A subagent request also shows the same source line as the approval card. The question text is a deliberate deviation from the approved mockup, which has no prompt line: the choices alone would not say what is being asked. Choosing an option sends the same request ID and option ID as the approval card, through the same main-process check. There is no free-text field.
+A request with the question hint opens the question dialog (`DEC-41`), titled "Nanocoder needs a choice", above the relevant composer in main or side chat. It shows Nanocoder's question text and each offered option as a numbered button. A subagent request also shows the same source line as the approval card. Up and Down move focus without answering. Enter on a choice, its number or a click sends the same request ID and option ID as the approval card, through the same main-process check. There is no free-text field.
 
-Closing the dialog, with its close control or Escape, does not answer the question. The request collapses to the approval shelf above the composer and stays pending until the user chooses an offered option there or cancels the turn. The dialog traps focus while open. When it closes, a waiting approval takes focus, as described above.
+The chevron or Escape collapses the question to the approval shelf without answering it. Show question reopens the dialog. The request stays pending until the user chooses an offered option or cancels the turn. The dialog traps focus while open. When it closes, a waiting approval takes focus, as described above. Schedule proposals keep their separate review flow.
 
 A question that is already pending when the shelf mounts, for example after switching back to its thread, takes focus before the shelf can record where focus was. Its focus origin is therefore empty, so focus returns to the composer once the request resolves. This is the accepted behaviour. A permission card that mounts pending keeps the control that had focus when it appeared.
 

@@ -3,7 +3,7 @@
 Projects, threads, durable resume, view-only threads, approvals, and model and mode controls.
 
 - Status: Draft
-- Last updated: 2026-12-20
+- Last updated: 2026-12-26
 - Drafted by: @akramcodez
 
 ## Purpose
@@ -62,6 +62,12 @@ Settings → Sessions contains an optional Auto-settle rule, off by default. Cho
 
 Only ready, inactive threads in available, visible workspaces can move. Keep the selected thread, pins, drafts, attachments, stashes, queued work, unread results, retention warnings and threads needing attention out of the sweep. A thread can also opt out through **Never auto-settle**. The renderer stores local preferences, identifiers, flags and times only. Main reports the presence of unsent composer work, not its contents, in thread metadata.
 
+### Chat inbox (CHAT-03, CHAT-22)
+
+Open Inbox in the window header for a separate view of chats in visible projects. The expanded sidebar keeps its normal view and filters mounted behind the inbox. At narrower widths or with the sidebar hidden, Inbox opens a dialog. Search by title or project, browse Recent or By project, or show only Unread. Settled and snoozed chats stay in their usual sections. Use the envelope on a row or Mark unread in thread actions to leave a reminder. Opening the chat clears it.
+
+Needs you lists the actual waiting threads above the results, even when a search or Unread filter would exclude them. Selecting a row opens the matching project and thread without sending a decision. A waiting chat stays there until its live state changes. Activity history groups the last 50 turn outcomes and confirmed decisions by thread. It keeps identifiers, outcome labels and times in memory, not tool arguments, answers or messages. Titles are looked up from visible threads. A finished turn does not imply that a tool ran.
+
 ### Local plans and activity (DEC-58)
 
 In a trusted project chat, Nanocoder can call `desktop_propose_schedule` on the session's HTTP MCP server (DEC-47). The tool proposes instructions and optional timing, not a project or approval. Main binds it to the active turn and folder. The editable question is separate from the chat draft, attachments and any unfinished plan in Settings > Scheduled tasks. An ordinary tool permission cannot approve a plan. A declined or withdrawn request leaves no task.
@@ -70,6 +76,12 @@ A plan needs review and approval before a one-off or recurring run. Each due run
 
 The workspace header opens the activity inbox, project notes, chat context and worktree comparison. Notes are only added to a plan on request. Reloading or quitting discards schedules, notes and inbox entries, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
 
+
+### Choosing a model and adding context (CHAT-10, CHAT-16, CHAT-20)
+
+The mode menu describes each mode and distinguishes the current choice from the project default. The model picker filters the options supplied by Nanocoder. Favourites are local provider and model identifiers, never an additional source of options. Choosing another provider requires an explicit switch before its models are available. Reasoning effort is only selectable when offered.
+
+In a trusted project, type `@` at a word boundary, narrow the file list and press Enter to attach the selected file. Only the token at the caret is replaced. Escape keeps the text. The existing slash commands and draft shortcuts are separate. Paste or drop a raster image to add it directly to the draft. Selecting the thumbnail reopens the image editor. Image preparation blocks sending and is cancelled on a change of draft scope.
 
 ### Composer by thread state
 

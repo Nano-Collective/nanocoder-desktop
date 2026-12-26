@@ -1,5 +1,10 @@
 import {Maximize2, Minimize2} from 'lucide-react';
 import * as React from 'react';
+import {
+	ChatInbox,
+	type ChatInboxData,
+	InboxButton,
+} from '@/renderer/chat-inbox';
 import {Icon} from '@/renderer/icons';
 import {WorkspaceNotifications} from '@/renderer/overlays';
 import {ResizeHandle} from '@/renderer/resize-handle';
@@ -30,6 +35,7 @@ export function AppShell({
 	statusBadges,
 	projectRail,
 	threadRail,
+	inbox,
 	sidebarFooter,
 	onOpenThreadMenu,
 	timeline,
@@ -60,6 +66,7 @@ export function AppShell({
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
 	threadRail?: React.ReactNode;
+	inbox?: ChatInboxData;
 	// Sidebar footer slot. Its rows are styled by the sidebar.
 	sidebarFooter?: React.ReactNode;
 	// Shows the thread actions button after the title when set.
@@ -191,6 +198,16 @@ export function AppShell({
 		follow.key === followKey &&
 		(!follow.following || latestFocused);
 	const layout = useShellLayout(false, sidebarShortcut);
+	const [inboxOpen, setInboxOpen] = React.useState(false);
+	const inboxButton = React.useRef<HTMLButtonElement>(null);
+	const docked = layout.mode === 'expanded';
+	const closeInbox = () => {
+		setInboxOpen(false);
+		inboxButton.current?.focus({preventScroll: true});
+	};
+	const inboxPanel = inboxOpen && inbox && (
+		<ChatInbox data={inbox} drawer={!docked} close={closeInbox} />
+	);
 	const {sizes, setSize, viewport, rail, railHidden, paneGutter} = layout;
 	const {workbenchMin, workbenchMax, workbenchSize, narrow} =
 		workbenchSplitLayout({
@@ -239,13 +256,17 @@ export function AppShell({
 					{projectRail && (
 						<div data-shell-slot="project-rail">{projectRail}</div>
 					)}
-					<div data-shell-slot="thread-rail">{threadRail}</div>
+					<div data-shell-slot="thread-rail" hidden={docked && !!inboxPanel}>
+						{threadRail}
+					</div>
+					{docked && inboxPanel}
 					{sidebarFooter && (
 						<footer className="shell-sidebar-footer">{sidebarFooter}</footer>
 					)}
 				</>
 			}
 		>
+			{!docked && inboxPanel}
 			<div
 				className="shell-main-area"
 				data-split={workbenchVisible && !takeover}
@@ -284,6 +305,14 @@ export function AppShell({
 						</div>
 						<div className="shell-header-actions">
 							{statusBadges}
+							{inbox && (
+								<InboxButton
+									ref={inboxButton}
+									sidebar={inbox.sidebar}
+									open={inboxOpen}
+									toggle={() => setInboxOpen(!inboxOpen)}
+								/>
+							)}
 							{palette}
 						</div>
 					</header>
