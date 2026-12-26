@@ -171,17 +171,22 @@ export async function resolveNanocoder(
 	options.signal?.throwIfAborted();
 	const {env, platform} = options;
 	let untrustedRoots: string[];
-	try {
-		untrustedRoots = options.untrustedRoots.map(root => {
-			if (!path.isAbsolute(root)) throw new Error('Project root is relative');
-			return canonicalPathSync(root);
-		});
-	} catch {
-		return {
-			ok: false,
-			code: 'DENIED',
-			message: 'The project root is unavailable',
-		};
+	// Skip roots that no longer exist (deleted/moved recent projects) instead of failing the whole lookup.
+	// A missing path cannot contain a Nanocoder, so we skip it gracefully.
+	untrustedRoots = [];
+	for (const root of options.untrustedRoots) {
+		if (!path.isAbsolute(root)) {
+			return {
+				ok: false,
+				code: 'DENIED',
+				message: 'The project root is unavailable',
+			};
+		}
+		try {
+			untrustedRoots.push(canonicalPathSync(root));
+		} catch {
+			// Skip this root if it doesn't exist or is otherwise unavailable
+		}
 	}
 	const dirs = pathDirectories(env);
 	const exe = (name: string) =>

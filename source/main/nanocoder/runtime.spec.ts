@@ -343,3 +343,30 @@ test('SEC-05 a bundled runtime inside the project folder is refused like any oth
 	t.false(old.ok);
 	if (!old.ok) t.is(old.code, 'UNSUPPORTED');
 });
+
+test('skips missing roots so that a deleted recent project does not block runtime lookup (HAZ-288)', async t => {
+	const prefix = tempDir();
+	const cli = makePackage(path.join(prefix, 'nanocoder'));
+	mkdirSync(path.join(prefix, 'bin'));
+	symlinkSync(cli, path.join(prefix, 'bin', 'nanocoder'));
+	symlinkSync(process.execPath, path.join(prefix, 'bin', 'node'));
+
+	// Create one existing project root
+	const existingProject = tempDir();
+
+	// Create one non-existent (deleted) project root
+	const deletedProject = path.join(tempDir(), 'deleted-project');
+	// This path does not exist
+
+	const result = await resolveNanocoder({
+		env: {PATH: path.join(prefix, 'bin')},
+		platform: process.platform,
+		untrustedRoots: [deletedProject, existingProject], // deleted first, then existing
+		readNodeVersion: v22,
+	});
+
+	t.true(result.ok);
+	if (result.ok) {
+		t.is(result.runtime.version, '1.32.0');
+	}
+});
