@@ -3,9 +3,11 @@ import * as React from 'react';
 import {HistoryTools} from '@/renderer/history-tools';
 import {Icon} from '@/renderer/icons';
 import {shortRoot} from '@/renderer/recency';
+import {ThreadAutomations} from '@/renderer/scheduled-tasks';
 import type {Transcript} from '@/renderer/transcript';
 import {transcriptRowKeys} from '@/renderer/transcript-find';
 import {Button, Loading} from '@/renderer/ui';
+import type {useLocalTasks} from '@/renderer/use-local-tasks';
 import {type TranscriptStore, useTranscriptView} from '@/renderer/use-threads';
 import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
 import type {ReviewStatus} from '@/shared/review';
@@ -119,6 +121,7 @@ const noAgentRuns = (): {key: string; label: string}[] => [];
 export function ThreadDetailsBody({
 	project,
 	thread,
+	automations,
 	transcripts,
 	agents,
 	openRevision,
@@ -128,6 +131,7 @@ export function ThreadDetailsBody({
 }: {
 	project: ProjectInfo;
 	thread: ThreadInfo;
+	automations?: React.ReactNode;
 	transcripts: TranscriptStore;
 	agents: readonly {key: string; label: string}[];
 	openRevision: number;
@@ -167,6 +171,7 @@ export function ThreadDetailsBody({
 						{project.trusted ? 'Project unavailable' : 'Project not trusted'}
 					</p>
 				))}
+			{automations}
 			<details className="thread-details-agents">
 				<summary>
 					<Bot size={16} aria-hidden="true" />
@@ -203,6 +208,8 @@ export function ThreadDetailsBody({
 export function ThreadDetails({
 	project,
 	thread,
+	tasks,
+	onManageTasks,
 	transcripts,
 	onBranch,
 	onHistoryOpen,
@@ -210,6 +217,8 @@ export function ThreadDetails({
 }: {
 	project: ProjectInfo;
 	thread: ThreadInfo;
+	tasks: ReturnType<typeof useLocalTasks>;
+	onManageTasks(): void;
 	transcripts: TranscriptStore;
 	onBranch?: (text: string) => void;
 	onHistoryOpen?: (id: string) => void;
@@ -270,6 +279,17 @@ export function ThreadDetails({
 					<ThreadDetailsBody
 						project={project}
 						thread={thread}
+						automations={
+							<ThreadAutomations
+								project={project}
+								threadId={thread.id}
+								state={tasks}
+								onManage={() => {
+									dialog.current?.close();
+									onManageTasks();
+								}}
+							/>
+						}
 						transcripts={transcripts}
 						agents={agents}
 						openRevision={openRevision}

@@ -53,6 +53,30 @@ test('a collapsed question stays pending in the shelf and is never answered by c
 	t.true(markup.includes(question.title));
 });
 
+test('DEC-58 a schedule never becomes a generic allow option when its folder is unavailable', t => {
+	const proposal = {
+		...request,
+		schedule: {
+			projectId: 'other',
+			root: '/other',
+			instructions: 'Review changes.',
+		},
+	};
+	t.is(openQuestionId([proposal], new Set([proposal.id])), proposal.id);
+	const markup = renderToStaticMarkup(
+		createElement(ApprovalRequests, {
+			requests: [proposal],
+			mode: 'normal',
+			busy: true,
+			onAnswer: async () => ({ok: true, value: null}),
+		}),
+	);
+	t.true(markup.includes('Decline'));
+	t.false(markup.includes('Allow once'));
+	t.false(markup.includes('Review plan'));
+	t.false(markup.includes('Review changes.'));
+});
+
 test('digit shortcuts select only offered options and never modified, repeated or Escape keys', t => {
 	const key = (value: string, extra: Partial<KeyboardEvent> = {}) => ({
 		key: value,

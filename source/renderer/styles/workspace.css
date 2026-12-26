@@ -269,7 +269,6 @@
 .rail-links > button,
 .sidebar-view,
 .compact-project,
-.tasks-trigger,
 .sidebar-popover button,
 .thread-shelf > button,
 .sidebar-chip,
@@ -288,15 +287,6 @@
 	font: inherit;
 	cursor: pointer;
 	app-region: no-drag;
-}
-.tasks-trigger {
-	justify-content: center;
-	width: 30px;
-	height: 30px;
-	color: var(--colors-on-surface-muted);
-}
-.tasks-trigger[data-unread="true"] {
-	color: var(--colors-primary);
 }
 [data-sidebar] [data-shell-slot="thread-rail"] {
 	overflow: hidden;
@@ -406,7 +396,6 @@
 .thread-shelf > button:hover,
 .sidebar-undo button:hover,
 .profile-popover button:hover,
-.tasks-trigger:hover,
 .conversation-views button:hover {
 	background: var(--rail-hover, var(--colors-stroke-soft));
 }

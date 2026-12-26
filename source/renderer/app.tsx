@@ -8,6 +8,7 @@ import {
 	useState,
 	useSyncExternalStore,
 } from 'react';
+import {ActivityInbox} from '@/renderer/activity-inbox';
 import {AppShell} from '@/renderer/app-shell';
 import {ApprovalRequests} from '@/renderer/approval-requests';
 import {ArchivedThreads} from '@/renderer/archives-dialog';
@@ -60,7 +61,6 @@ import {
 	needsProviderSetup,
 	needsTerminalProviderGuidance,
 } from '@/renderer/model-controls';
-
 import {
 	focusReturn,
 	notifyImported,
@@ -112,7 +112,6 @@ import {
 	observeSupervisor,
 	type SupervisorIndex,
 } from '@/renderer/supervisor-state';
-import {TaskCentre} from '@/renderer/task-centre';
 import {TaskContext} from '@/renderer/task-context';
 import {LiveTerminalPanel} from '@/renderer/terminal-panel';
 import {threadComposerState} from '@/renderer/thread-composer-state';
@@ -776,6 +775,9 @@ export function App() {
 	const turnMarks = useRef(new Set<string>());
 	const comparison = useComparison();
 	const localTasks = useLocalTasks(projectControls.projects, activity);
+	const scheduleScope = folderProject
+		? {project: folderProject, state: localTasks}
+		: undefined;
 	const background = useMemo(
 		() => backgroundItems(activity, allSearchProjects, projectId),
 		[activity, allSearchProjects, projectId],
@@ -2083,6 +2085,14 @@ export function App() {
 			activeProjectId: projectId,
 			initialProjectId: settingsProjectId,
 			settings: workspaceSettings.settings,
+			scheduledTasks: folderProject
+				? {
+						project: folderProject,
+						state: localTasks,
+						threadId: thread?.id,
+						onThread: id => void openThread(id),
+					}
+				: undefined,
 			saving: workspaceSettings.saving,
 			error: workspaceSettings.error,
 			effectiveTheme,
@@ -2415,7 +2425,7 @@ export function App() {
 				palette={
 					<>
 						{folderProject && (
-							<TaskCentre
+							<ActivityInbox
 								key={folderProject.id + folderProject.canonicalRoot}
 								state={localTasks}
 								children={
@@ -2457,7 +2467,6 @@ export function App() {
 								onProject={id => {
 									if (id !== folderProject.id) projectControls.onOpen(id);
 								}}
-								onThread={id => void openThread(id)}
 							/>
 						)}
 						{readingChat &&
@@ -2468,6 +2477,8 @@ export function App() {
 									key={thread.id}
 									project={currentProject}
 									thread={thread}
+									tasks={localTasks}
+									onManageTasks={() => openDialog('scheduled tasks')}
 									onHistoryOpen={openPaletteThread}
 									onBranch={
 										pending || sending || activeReplay === 'replaying'
@@ -2580,6 +2591,7 @@ export function App() {
 										}
 										chatSettings={{
 											registerSideChat: sidebar.registerSideChat,
+											scheduleScope,
 											projectName:
 												currentProject?.displayName ?? 'selected project',
 											onDefault: mode => {
@@ -2910,6 +2922,7 @@ export function App() {
 					thread && (
 						<ApprovalRequests
 							key={`${projectId}:${thread.id}`}
+							scheduleScope={scheduleScope}
 							requests={transcript.permissions}
 							mode={thread.mode}
 							busy={sending}

@@ -40,9 +40,15 @@ Use **Thread details** to search loaded messages or branch from an earlier promp
 
 ## Run a plan or compare two approaches
 
-Open **Tasks and activity** in the sidebar to review a plan, choose a start time and approve a run. Scheduled runs require the app to stay open. Plans, project notes and the activity inbox clear on reload or quit. Check the inbox for requests that need your attention.
+In a trusted project chat, try asking “Can you schedule this review every week?” If Nanocoder calls `desktop_propose_schedule`, you can edit its suggestion. In normal mode, allowing the tool only opens the proposal. Choose **Review plan** and approve the final details to save it, or decline to leave nothing scheduled. The bundled Nanocoder waits about one minute for a decision. If you need longer, you can create a plan in **Settings > Scheduled tasks** instead.
 
-To compare two approaches, create a worktree under **Review > Git actions**. Open and trust both project folders. In **Tasks and activity > Compare worktrees**, choose **Find worktrees**, review the two paths and model choices, then send one prompt to both. Both runs can use provider credits and change files. Each has its own working directory and approvals. The checkouts share Git history.
+Give the plan an optional name, edit the instructions and choose when to start and how often to repeat. Each run waits for the project to be free and starts a new chat in normal mode with just the approved instructions. It can use provider credits and change files. You still answer tool requests. Repeat intervals start when a run finishes and stop on failure.
+
+In the latest run's chat, **Thread details > Automations** shows the plan. **Manage** opens its settings. **Run now** brings the next run forward after you approve it. Pausing or editing stops future runs until you approve the plan again.
+
+Keep the window open. Reloading or quitting clears plans, project notes and the activity inbox. Open **Activity inbox** in the workspace header for updates across projects, chat context and project notes. Use **Add notes to plan** in the plan editor to include your notes.
+
+To compare two approaches, create a worktree under **Review > Git actions**. Open and trust both project folders. In **Activity inbox > Compare worktrees**, choose **Find worktrees**, review the two paths and model choices, then send one prompt to both. Both runs can use provider credits and change files. Each has its own working directory and approvals. The checkouts share Git history.
 
 ## Stage part of a file
 

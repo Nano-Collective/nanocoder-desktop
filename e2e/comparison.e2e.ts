@@ -48,7 +48,7 @@ test('Compare worktrees runs the same request once in each trusted checkout', as
 				page.getByRole('textbox', {name: 'message', exact: true}),
 			).toBeEnabled();
 		}
-		await page.getByRole('button', {name: 'Tasks and activity'}).click();
+		await page.getByRole('button', {name: 'Activity inbox'}).click();
 		await page.getByText('Compare worktrees', {exact: true}).click();
 		await page.getByRole('button', {name: 'Find worktrees'}).click();
 		await expect(

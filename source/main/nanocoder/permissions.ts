@@ -29,6 +29,7 @@ export class PermissionBroker {
 		params: RequestPermissionRequest,
 		question = false,
 		signal?: AbortSignal,
+		schedule?: PermissionRequestInfo['schedule'],
 	): Promise<RequestPermissionResponse> {
 		if (signal?.aborted) return Promise.resolve(CANCELLED);
 		const id = this.nextId();
@@ -51,6 +52,7 @@ export class PermissionBroker {
 			}),
 			...(source ? {source} : {}),
 			...(question ? {question: true} : {}),
+			...(schedule && {schedule}),
 		};
 		return new Promise(resolve => {
 			// A desktop question the user interrupted is withdrawn, never answered for them.

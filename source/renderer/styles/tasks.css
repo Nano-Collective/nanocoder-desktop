@@ -1,3 +1,13 @@
+.activity-trigger[data-unread="true"]::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	right: 3px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--colors-primary);
+}
 .tasks-dialog {
 	box-sizing: border-box;
 	width: min(560px, 94vw);
@@ -15,20 +25,21 @@
 .tasks-dialog::backdrop {
 	background: rgb(0 0 0 / 48%);
 }
-.tasks-dialog :is(h2, h3, p, pre) {
+:is(.tasks-dialog, .scheduled-tasks, .thread-automations)
+	:is(h2, h3, h4, p, pre) {
 	margin: 0;
 }
-.tasks-dialog
-	:is(
-		header,
-		h2,
-		h3,
-		.task-project,
-		.task-actions,
-		.task-schedule,
-		.task-choice,
-		.task-date
-	) {
+.tasks-dialog :is(header, h2, h3),
+.task-project,
+.task-actions,
+.task-schedule,
+.plan-path,
+.plan-timing,
+.plan-timing span,
+.plan-summary,
+.plan-destination,
+.task-date,
+.plan-heading {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -69,6 +80,9 @@
 	margin-inline-start: auto;
 }
 .tasks-dialog section,
+.plan-row,
+.plan-editor,
+.plan-review,
 .task-content {
 	min-width: 0;
 	display: grid;
@@ -82,11 +96,12 @@
 .tasks-dialog > section:last-child {
 	padding-bottom: 0;
 }
-.tasks-dialog p {
+:is(.tasks-dialog, .scheduled-tasks, .thread-automations) p {
 	color: var(--colors-on-surface-muted);
 }
-.tasks-dialog pre {
+.plan-review pre {
 	font: inherit;
+	user-select: text;
 	white-space: pre-wrap;
 	max-height: 28vh;
 	overflow: auto;
@@ -94,7 +109,7 @@
 	padding: 12px;
 	border-radius: var(--rounded-lg);
 }
-.tasks-dialog :is(textarea, input) {
+:is(.tasks-dialog, .plan-editor) :is(textarea, input) {
 	box-sizing: border-box;
 	min-width: 0;
 	padding: 10px 12px;
@@ -104,60 +119,257 @@
 	background: var(--colors-surface-panel);
 	font: inherit;
 }
-.tasks-dialog textarea {
+:is(.tasks-dialog, .plan-editor) textarea {
 	width: 100%;
 	resize: vertical;
 	min-height: 78px;
 	font-size: 14px;
 	line-height: 1.55;
 }
-.tasks-dialog textarea::placeholder {
+:is(.tasks-dialog, .plan-editor) textarea::placeholder {
 	color: var(--colors-on-surface-muted);
 }
-.tasks-dialog :is(textarea, input):focus-visible {
+:is(.tasks-dialog, .plan-editor) :is(textarea, input):focus-visible {
 	outline: none;
 	border-color: var(--colors-primary);
 }
 .task-schedule,
 .task-actions,
+.plan-timing,
+.plan-summary,
 .task-date {
 	flex-wrap: wrap;
 }
-.task-schedule .task-actions {
-	margin-inline-start: auto;
+.plan-field {
+	display: grid;
+	gap: 5px;
+	min-width: 0;
+	grid-template-columns: minmax(0, 1fr);
 }
-.task-choice {
-	position: relative;
-	max-width: 100%;
+.plan-field input,
+.task-date input {
+	padding-block: 7px;
 }
-.task-choice > svg {
-	position: absolute;
-	left: 10px;
-	z-index: 1;
+.plan-field .dropdown-trigger {
+	border-color: var(--control-border);
+	background: var(--colors-surface-panel);
+}
+.plan-field .dropdown-value {
+	margin-inline-end: auto;
+}
+.plan-field svg,
+.plan-timing svg,
+.plan-path svg,
+.plan-destination svg {
+	flex: none;
 	color: var(--colors-on-surface-muted);
-	pointer-events: none;
 }
-.task-choice .dropdown-trigger {
-	padding-left: 32px;
+.task-schedule {
 	gap: 12px;
 }
-.task-date input {
-	padding-block: 6px;
+.task-schedule > .plan-field {
+	flex: 1 1 165px;
 }
-.tasks-dialog .task-primary {
+.plan-timing {
+	gap: 5px 16px;
+	color: var(--colors-on-surface-muted);
+}
+.plan-timing span {
+	gap: 6px;
+}
+.task-date {
+	justify-content: space-between;
+}
+.task-date input {
+	max-width: 100%;
+}
+.plan-editor {
+	gap: 14px;
+}
+.plan-editor [role="alert"] {
+	color: var(--colors-error);
+}
+.plan-editor .plan-examples {
+	justify-content: flex-start;
+	gap: 6px;
+	margin-top: -5px;
+}
+.plan-editor .plan-examples .ui-button {
+	font-size: 12px;
+	padding: 4px 8px;
+	min-height: 28px;
+}
+.plan-examples svg {
+	color: var(--colors-primary);
+}
+.scheduled-tasks,
+.thread-automations {
+	font-size: 13px;
+	line-height: 1.5;
+	overflow-wrap: anywhere;
+}
+.schedule-question {
+	width: 530px;
+	background: var(--colors-surface);
+}
+.schedule-question .question-dialog-head {
+	padding: 14px 16px 8px 20px;
+}
+.schedule-question .question-dialog-head h2 {
+	color: var(--colors-on-surface);
+	font-size: 17px;
+	font-weight: 600;
+}
+.schedule-question .question-dialog-body {
+	padding: 0 20px 12px;
+}
+.schedule-question fieldset {
+	min-width: 0;
+	padding: 0;
+	margin: 0;
+	border: 0;
+}
+.schedule-question .question-dialog-meta {
+	justify-content: space-between;
+	margin-top: 12px;
+}
+.schedule-question .question-dialog-meta .ui-button {
+	border-color: transparent;
+	background: transparent;
+	color: inherit;
+	font-size: inherit;
+}
+.plan-heading {
+	margin-bottom: 8px;
+	flex-wrap: wrap;
+}
+.plan-heading strong {
+	margin-inline-end: auto;
+	min-width: 0;
+	flex: 1 1 90px;
+}
+.plan-heading .ui-button + p {
+	width: 100%;
+}
+.plan-heading > svg {
+	flex-shrink: 0;
+	color: var(--colors-on-surface-muted);
+}
+.plan-heading .ui-button {
+	flex-shrink: 0;
+}
+.scheduled-tasks > :is(.plan-editor, .plan-review),
+.thread-automations {
+	margin-top: 16px;
+	padding-top: 16px;
+	border-top: 1px solid var(--row-divider);
+}
+.scheduled-tasks :is(h4, strong) {
+	font-size: 14px;
+	font-weight: 500;
+}
+.plan-editor > .ui-button {
+	justify-self: start;
+}
+.plan-row {
+	gap: 7px;
+}
+.scheduled-tasks > .plan-row {
+	margin-top: 14px;
+	padding: 15px;
+	border: 1px solid var(--row-divider);
+	border-radius: var(--rounded-lg);
+	background: var(--colors-surface-panel);
+}
+.plan-summary {
+	align-items: baseline;
+	justify-content: space-between;
+	gap: 4px 12px;
+}
+.plan-summary strong {
+	flex: 1 1 160px;
+}
+.plan-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--colors-on-surface-muted);
+	font-size: 12px;
+}
+.plan-status::before {
+	content: "";
+	width: 6px;
+	height: 6px;
+	flex: none;
+	border-radius: 50%;
+	background: var(--colors-on-surface-muted);
+}
+.plan-row:is([data-status="approved"], [data-status="completed"])
+	.plan-status::before {
+	background: var(--colors-success);
+}
+.plan-row[data-status="running"] .plan-status::before {
+	background: var(--colors-primary);
+}
+.plan-row[data-status="waiting"] .plan-status::before {
+	background: var(--colors-warning);
+}
+.plan-row[data-status="failed"] .plan-status::before {
+	background: var(--colors-error);
+}
+.plan-row > .task-actions {
+	margin-top: 6px;
+}
+.task-actions:empty {
+	display: none;
+}
+.plan-tools {
+	display: flex;
+	gap: 4px;
+	margin-inline-start: auto;
+}
+.plan-row .plan-tools .ui-button {
+	border-color: transparent;
+	background: transparent;
+	color: var(--colors-on-surface-muted);
+	padding: 6px;
+}
+.plan-row .plan-tools .ui-button:hover {
+	color: var(--colors-on-surface);
+	background: var(--colors-stroke-soft);
+}
+.plan-editor > .task-actions:last-child,
+.plan-review .task-actions {
+	justify-content: flex-end;
+	border-top: 1px solid var(--row-divider);
+	padding-top: 14px;
+}
+.thread-automations {
+	margin-top: 10px;
+	padding-top: 10px;
+}
+.thread-details-dialog:has(.plan-review) {
+	--details-width: min(480px, calc(100vw - 16px));
+}
+:is(.thread-automations, .plan-row) .ui-button {
+	min-height: 28px;
+	padding: 3px 8px;
+	font-size: var(--typography-caption-font-size);
+}
+:is(.scheduled-tasks, .thread-automations) .task-primary {
 	background: var(--colors-primary-soft);
 	color: var(--colors-primary);
 	border-color: color-mix(in srgb, var(--colors-primary) 32%, transparent);
 	font-weight: 500;
 }
-.tasks-dialog .task-primary:enabled:hover {
+:is(.scheduled-tasks, .thread-automations) .task-primary:enabled:hover {
 	background: color-mix(
 		in srgb,
 		var(--colors-primary) 12%,
 		var(--colors-primary-soft)
 	);
 }
-.tasks-dialog .task-primary:disabled {
+:is(.scheduled-tasks, .thread-automations) .task-primary:disabled {
 	background: var(--colors-surface-panel);
 	color: var(--colors-on-surface-muted);
 	border-color: var(--colors-stroke);
@@ -268,9 +480,5 @@
 	}
 	.task-project span {
 		width: 100%;
-	}
-	.task-schedule .task-actions {
-		width: 100%;
-		justify-content: flex-end;
 	}
 }
