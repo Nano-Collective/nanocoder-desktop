@@ -2,6 +2,7 @@ import type {RequestPermissionRequest} from '@agentclientprotocol/sdk';
 import test from 'ava';
 import {
 	type BrowserMcpServer,
+	type BrowserTool,
 	createBrowserMcpServer,
 } from '@/main/browser-control/mcp-server';
 import {browserStatusTool} from '@/main/browser-control/status-tool';
@@ -20,6 +21,7 @@ import type {
 	ChatRequest,
 	Reply,
 } from '@/main/nanocoder/fixtures/scripted-provider';
+import {scheduleTool} from '@/main/nanocoder/schedule-tool';
 import {trustDirectory} from '@/main/nanocoder/trust';
 import type {BrowserSnapshot} from '@/shared/browser';
 
@@ -53,13 +55,18 @@ const toolNames = (request: ChatRequest | undefined): string[] =>
 		return typeof name === 'string' ? [name] : [];
 	});
 
-async function harness(name: string, script: Reply[]) {
+async function harness(
+	name: string,
+	script: Reply[],
+	tools: BrowserTool[] = [],
+) {
 	const {root, provider, env} = await setupProject(folder.work, name, script);
 	await trustDirectory({runtime, root, env});
 	const asked: string[] = [];
 	const server = createBrowserMcpServer({
 		version: '0.0.0-test',
 		tools: [
+			...tools,
 			browserStatusTool(projectId => {
 				asked.push(projectId);
 				return projectId === 'project-a' ? page : null;
@@ -101,6 +108,52 @@ async function closeAll(
 	await h.provider.close();
 	await h.server.close();
 }
+
+test('DEC-58 Nanocoder can propose a schedule in normal and auto-accept; neither mode decides the plan', async t => {
+	t.timeout(120_000);
+	const name = 'desktop_propose_schedule';
+	const proposal = {instructions: 'Report test failures.', repeat: 'weekly'};
+	const call = {toolCall: {name, arguments: proposal}};
+	const requests: RequestPermissionRequest[] = [];
+	const seen: unknown[] = [];
+	const h = await harness(
+		'schedule',
+		[call, {text: 'Done.'}, call, {text: 'Done.'}],
+		[
+			scheduleTool(async (project, session, question) => {
+				seen.push([project, session, question.schedule, requests.length]);
+				return seen.length === 1 ? 'schedule' : 'decline';
+			}),
+		],
+	);
+	const connection = await connectWith(
+		h,
+		h.server.forProject('project-a'),
+		requests,
+	);
+	try {
+		const first = await connection.newSession('normal');
+		await connection.prompt(first.id, 'Can you automate that?');
+		t.true(toolNames(h.provider.requests[0]).includes(name));
+		t.is(requests.length, 1);
+		const second = await connection.newSession('auto-accept');
+		await connection.prompt(second.id, 'Schedule this.');
+		t.is(requests.length, 1);
+		t.deepEqual(seen, [
+			['project-a', first.id, proposal, 1],
+			['project-a', second.id, proposal, 1],
+		]);
+		const results = h.provider.requests
+			.map(request => request.messages.at(-1))
+			.filter(message => message?.role === 'tool')
+			.map(message => message?.content);
+		t.is(results.length, 2);
+		t.regex(String(results[0]), /approved/i);
+		t.regex(String(results[1]), /declined/i);
+	} finally {
+		await closeAll(h, connection);
+	}
+});
 
 test('a session that presents the wrong secret gets no browser tool, while the session itself still works (DEC-47)', async t => {
 	t.timeout(120_000);

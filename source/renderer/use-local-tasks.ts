@@ -1,5 +1,10 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import {claimDue, type LocalTask, settleTask} from '@/renderer/local-tasks';
+import {
+	claimDue,
+	type LocalTask,
+	type PlanDraft,
+	settleTask,
+} from '@/renderer/local-tasks';
 import type {ActivityState} from '@/renderer/project-activity';
 import type {ProjectActivityStatus, ProjectInfo} from '@/shared/ipc';
 
@@ -8,6 +13,17 @@ interface Entry {
 	time: number;
 	status: ProjectActivityStatus;
 }
+
+function keepRoot<T extends {root: string}>(
+	values: Record<string, T>,
+	id: string,
+	root?: string,
+) {
+	if (!values[id] || values[id].root === root) return values;
+	const {[id]: _old, ...rest} = values;
+	return rest;
+}
+
 export function useLocalTasks(
 	projects: ProjectInfo[],
 	activity: ActivityState,
@@ -17,6 +33,9 @@ export function useLocalTasks(
 	const [notes, setNotes] = useState<
 		Record<string, {root: string; text: string}>
 	>({});
+	const [drafts, setDrafts] = useState<Record<string, PlanDraft>>({});
+	const setDraft = (id: string, draft?: PlanDraft) =>
+		setDrafts(prev => (draft ? {...prev, [id]: draft} : keepRoot(prev, id)));
 	const [unread, setUnread] = useState(false);
 	const active = useRef(new Set<string>());
 	useEffect(
@@ -27,17 +46,15 @@ export function useLocalTasks(
 					setTasks(list =>
 						list.filter(t => t.projectId !== id || t.root === canonicalRoot),
 					);
-					setNotes(prev => {
-						if (!prev[id] || prev[id].root === canonicalRoot) return prev;
-						const {[id]: _old, ...rest} = prev;
-						return rest;
-					});
+					setNotes(prev => keepRoot(prev, id, canonicalRoot));
+					setDrafts(prev => keepRoot(prev, id, canonicalRoot));
 				}
 				if (event.type === 'project-removed') {
 					const removed = event.projectId;
 					setTasks(list => list.filter(t => t.projectId !== removed));
 					setInbox(list => list.filter(e => e.projectId !== removed));
-					setNotes(({[removed]: _removed, ...rest}) => rest);
+					setNotes(prev => keepRoot(prev, removed));
+					setDrafts(prev => keepRoot(prev, removed));
 				}
 				if (event.type !== 'project-activity' || event.status === 'idle')
 					return;
@@ -107,5 +124,15 @@ export function useLocalTasks(
 			void run(task);
 		}
 	}, [tasks]);
-	return {tasks, setTasks, notes, setNotes, inbox, unread, setUnread};
+	return {
+		tasks,
+		setTasks,
+		notes,
+		setNotes,
+		drafts,
+		setDraft,
+		inbox,
+		unread,
+		setUnread,
+	};
 }

@@ -23,6 +23,8 @@ const TRUST_REASONS = {
 };
 // Reports HTTP client MCP servers like Nanocoder 1.32.0, beside any mode.
 const mcpHttp = existsSync('.fake-mcp-http');
+let proposalServer;
+let proposalSession;
 // A test-owned absolute path outside the project, so a session secret never lands in a project folder.
 const mcpRecord = process.env.NANOCODER_TEST_MCP_RECORD;
 let nextSession = 0;
@@ -153,12 +155,17 @@ const results = {
 					meta: params._meta ?? null,
 				}),
 			);
+		const sessionId = scopedSessions
+			? `${sessionPrefix}-${randomUUID()}`
+			: ['multiple-sessions', 'resume-fails', 'propose-schedule'].includes(mode)
+				? `fake-session-${++nextSession}`
+				: 'fake-session';
+		if (mode === 'propose-schedule' && !proposalSession) {
+			proposalServer = params.mcpServers[0];
+			proposalSession = sessionId;
+		}
 		return {
-			sessionId: scopedSessions
-				? `${sessionPrefix}-${randomUUID()}`
-				: ['multiple-sessions', 'resume-fails'].includes(mode)
-					? `fake-session-${++nextSession}`
-					: 'fake-session',
+			sessionId,
 			modes: modeState(),
 			...(mode === 'replay-gates' && {configOptions: replayConfig()}),
 			...(mode === 'usage-history' && {configOptions: usageConfig()}),
@@ -806,7 +813,10 @@ async function runTurn(id, params) {
 	}
 	if (mode === 'files' || mode === 'files-timeline')
 		return filesFixture(id, params);
-	if (mode === 'echo-text') {
+	if (
+		mode === 'echo-text' ||
+		(mode === 'propose-schedule' && sessionId !== proposalSession)
+	) {
 		say(sessionId, params.prompt[0].text);
 		send({id, result: {stopReason: 'end_turn'}});
 		return;
@@ -989,11 +999,13 @@ async function runTurn(id, params) {
 	}
 	const calls = mode === 'two-tools' ? ['call_1', 'call_2'] : ['call_1'];
 	const title = toolCallId =>
-		mode === 'ask-user'
-			? 'Which fixture option?'
-			: calls.length > 1
-				? `execute_bash: echo ${toolCallId}`
-				: 'execute_bash: echo hi';
+		mode === 'propose-schedule'
+			? 'desktop_propose_schedule: Change summary'
+			: mode === 'ask-user'
+				? 'Which fixture option?'
+				: calls.length > 1
+					? `execute_bash: echo ${toolCallId}`
+					: 'execute_bash: echo hi';
 	for (const toolCallId of calls) {
 		// Nanocoder's ask_user reports kind 'other' and its own arguments as rawInput.
 		notify('session/update', {
@@ -1048,6 +1060,39 @@ async function runTurn(id, params) {
 				: {}),
 		}),
 	);
+	if (mode === 'propose-schedule' && allowed[0]) {
+		const response = await fetch(proposalServer.url, {
+			method: 'POST',
+			headers: {
+				'content-type': 'application/json',
+				...Object.fromEntries(
+					proposalServer.headers.map(({name, value}) => [name, value]),
+				),
+			},
+			body: JSON.stringify({
+				id,
+				jsonrpc: '2.0',
+				method: 'tools/call',
+				params: {
+					name: 'desktop_propose_schedule',
+					arguments: {
+						name: 'Change summary',
+						instructions: 'Summarise recent changes.',
+						repeat: 'daily',
+						start: '2099-01-01T08:00',
+					},
+				},
+			}),
+		});
+		const result = (await response.json()).result;
+		say(sessionId, result.content[0].text);
+		if (result.content[0].text.includes('approved')) {
+			await new Promise(resolve => cancellations.set(sessionId, resolve));
+			cancellations.delete(sessionId);
+			send({id, result: {stopReason: 'cancelled'}});
+		} else send({id, result: {stopReason: 'end_turn'}});
+		return;
+	}
 	say(
 		sessionId,
 		calls.length > 1

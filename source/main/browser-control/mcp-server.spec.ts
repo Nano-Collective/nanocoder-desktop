@@ -6,6 +6,7 @@ import {
 	createBrowserMcpServer,
 	MCP_BODY_LIMIT,
 } from '@/main/browser-control/mcp-server';
+import {scheduleTool} from '@/main/nanocoder/schedule-tool';
 
 interface Reply {
 	status: number;
@@ -102,6 +103,117 @@ function post(
 		body,
 	});
 }
+
+test.serial(
+	'DEC-58 a proposal cannot supply authority, an invalid plan or a session before binding',
+	async t => {
+		const asked: string[] = [];
+		const harness = await started([
+			scheduleTool(async (projectId, sessionId) => {
+				asked.push(`${projectId}:${sessionId}`);
+				return null;
+			}),
+		]);
+		t.teardown(() => harness.server.close());
+		const {url, auth, bind} = lease(harness);
+		const args = {instructions: 'Check recent changes.'};
+		const call = (fields: object) =>
+			post(
+				url,
+				auth,
+				rpc('tools/call', {
+					name: 'desktop_propose_schedule',
+					arguments: {...args, ...fields},
+				}),
+			).then(reply => JSON.parse(reply.body));
+		t.true((await call({})).result.isError);
+		bind('first');
+		for (const fields of [
+			{instructions: ' '},
+			{instructions: 'x'.repeat(8001)},
+			{name: 'n'.repeat(81)},
+			{projectId: 'other'},
+			{root: '/other'},
+			{approved: true},
+			{repeat: 'secondly'},
+			{start: '2099-02-31T09:00'},
+			{start: '09:00'},
+			{start: '2099-01-01T09:00Z'},
+		])
+			t.is((await call(fields)).error.code, -32602);
+		t.deepEqual(asked, []);
+		t.true((await call({repeat: 'daily'})).result.isError);
+		t.deepEqual(asked, ['project-a:first']);
+	},
+);
+
+test.serial(
+	'DEC-58 only the requesting session can withdraw a waiting schedule; release withdraws too',
+	async t => {
+		let entered!: (signal: AbortSignal) => void;
+		const nextCall = () =>
+			new Promise<AbortSignal>(resolve => {
+				entered = resolve;
+			});
+		const harness = await started([
+			scheduleTool(async (_p, _s, _q, signal) => {
+				if (!signal) throw new Error('Missing signal');
+				entered(signal);
+				await new Promise(resolve =>
+					signal.addEventListener('abort', resolve, {once: true}),
+				);
+				return null;
+			}),
+		]);
+		t.teardown(() => harness.server.close());
+		const other = lease(harness);
+		const {url, auth, bind, release} = lease(harness);
+		bind('first');
+		const call = () =>
+			post(
+				url,
+				auth,
+				rpc('tools/call', {
+					name: 'desktop_propose_schedule',
+					arguments: {instructions: 'Check changes.'},
+				}),
+			);
+		const cancel = rpc('notifications/cancelled', {requestId: 1}, null);
+		const first = nextCall();
+		const pending = call();
+		const signal = await first;
+		await post(url, other.auth, cancel);
+		t.false(signal.aborted);
+		await post(url, auth, cancel);
+		t.true(signal.aborted);
+		t.true(JSON.parse((await pending).body).result.isError);
+		const disconnect = new AbortController();
+		const opened = nextCall();
+		const interrupted = fetch(url, {
+			method: 'POST',
+			headers: {authorization: auth, 'content-type': 'application/json'},
+			body: rpc('tools/call', {
+				name: 'desktop_propose_schedule',
+				arguments: {instructions: 'Check changes.'},
+			}),
+			signal: disconnect.signal,
+		});
+		const disconnected = await opened;
+		const withdrawn = new Promise(resolve =>
+			disconnected.addEventListener('abort', resolve, {once: true}),
+		);
+		disconnect.abort();
+		await t.throwsAsync(interrupted, {name: 'AbortError'});
+		await withdrawn;
+		t.true(disconnected.aborted);
+		const second = nextCall();
+		const again = call();
+		const next = await second;
+		release();
+		t.true(next.aborted);
+		t.is((await again).status, 401);
+	},
+);
 
 test.serial(
 	'a lease names one loopback HTTP server with a fresh bearer secret in its headers (DEC-47 ACP-22)',

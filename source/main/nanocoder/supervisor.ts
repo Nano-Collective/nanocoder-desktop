@@ -38,6 +38,7 @@ import type {
 	ProjectControls,
 	ProjectEvent,
 	ProjectInfo,
+	ScheduleProposal,
 	SupervisorState,
 	ThreadInfo,
 	ThreadUndoOffer,
@@ -863,6 +864,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		sessionId: string,
 		question: {
 			title: string;
+			schedule?: ScheduleProposal;
 			options: ReadonlyArray<{
 				id: string;
 				name: string;
@@ -881,11 +883,18 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			entry.abort.signal.aborted
 		)
 			return null;
+		const {project} = entry;
+		if (
+			question.schedule &&
+			(project.scope !== 'project' ||
+				this.sessionMode(projectId, sessionId) === 'plan')
+		)
+			return null;
 		const response = await this.brokerFor(entry, sessionId).request(
 			{
 				sessionId,
 				toolCall: {
-					toolCallId: `desktop-browser-${++this.permissionCounter}`,
+					toolCallId: `desktop-${++this.permissionCounter}`,
 					title: question.title,
 				},
 				options: question.options.map(option => ({
@@ -896,6 +905,11 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			},
 			false,
 			signal,
+			question.schedule && {
+				...question.schedule,
+				projectId,
+				root: project.canonicalRoot,
+			},
 		);
 		return response.outcome.outcome === 'selected'
 			? response.outcome.optionId
