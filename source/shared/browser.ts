@@ -25,6 +25,9 @@ export const BROWSER_CHANNELS = {
 export const BROWSER_BOUNDS_LIMIT = 16_384;
 export const BROWSER_FIND_QUERY_LIMIT = 256;
 export const BROWSER_FIND_MATCH_LIMIT = 100_000;
+// The longest address the app accepts. The address bar refuses longer input
+// with its own message, and the IPC schemas keep the same hard bound.
+export const BROWSER_URL_LIMIT = 2_048;
 
 export interface BrowserBounds {
 	x: number;

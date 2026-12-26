@@ -4,11 +4,12 @@ import {
 	type BrowserState,
 } from '@/renderer/browser-controller';
 import {defaultWorkspaceSettings} from '@/renderer/settings-controller';
-import type {
-	BrowserApi,
+import {
+	BROWSER_URL_LIMIT,
+	type BrowserApi,
 	BrowserBounds,
 	BrowserEvent,
-	BrowserFindRequest,
+	type BrowserFindRequest,
 	BrowserProfileList,
 	BrowserSnapshot,
 } from '@/shared/browser';
@@ -243,5 +244,18 @@ test('BRW-14 agent controls do nothing without a project', async t => {
 	t.false(await f.controller.setAgentPaused(true));
 	t.false(await f.controller.interruptAgent());
 	t.false(await f.controller.forgetSite('https://docs.example.com'));
+	t.deepEqual(f.calls, []);
+});
+
+test('BRW-02 an address over the URL limit shows a clear message', async t => {
+	const f = fixture();
+	await f.controller.select('one');
+	// BROWSER_URL_LIMIT is 2_048
+	const longUrl = 'http://localhost:3000/' + 'a'.repeat(BROWSER_URL_LIMIT);
+	t.false(await f.controller.open(longUrl));
+	t.is(
+		f.controller.getState().error,
+		`The address is too long. Use up to ${BROWSER_URL_LIMIT} characters.`,
+	);
 	t.deepEqual(f.calls, []);
 });

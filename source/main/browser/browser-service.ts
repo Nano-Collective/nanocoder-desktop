@@ -19,6 +19,7 @@ import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	BROWSER_BOUNDS_LIMIT,
 	BROWSER_FIND_MATCH_LIMIT,
+	BROWSER_URL_LIMIT,
 	type BrowserAgentActivity,
 	type BrowserBlockReason,
 	type BrowserBounds,
@@ -31,7 +32,6 @@ import {
 } from '@/shared/browser';
 
 const TITLE_LIMIT = 200;
-const URL_LIMIT = 2_048;
 const DOWNLOAD_LIMIT = 5;
 const FILE_NAME_LIMIT = 120;
 
@@ -563,7 +563,7 @@ export class BrowserService {
 		this.state = {
 			...this.state,
 			blocked: {
-				url: bounded(url, URL_LIMIT),
+				url: bounded(url, BROWSER_URL_LIMIT),
 				reason,
 				id: ++this.blockedCount,
 			},
@@ -872,7 +872,7 @@ export class BrowserService {
 			},
 			navigated: (page, kind) => {
 				if (!live()) return;
-				const url = bounded(page.url, URL_LIMIT);
+				const url = bounded(page.url, BROWSER_URL_LIMIT);
 				const awaitingCommit =
 					this.opening && this.committedOpen !== this.openSeq;
 				const openedInPage =

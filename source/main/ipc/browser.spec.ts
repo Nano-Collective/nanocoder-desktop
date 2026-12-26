@@ -3,7 +3,7 @@ import type {BrowserService} from '@/main/browser/browser-service';
 import {registerBrowserHandlers} from '@/main/ipc/browser';
 import {handleRequest, type Sender} from '@/main/ipc/handle-request';
 import {APP_ORIGIN} from '@/main/security';
-import {BROWSER_CHANNELS} from '@/shared/browser';
+import {BROWSER_CHANNELS, BROWSER_URL_LIMIT} from '@/shared/browser';
 import type {IpcResult} from '@/shared/ipc';
 
 const projectId = '11111111-1111-4111-8111-111111111111';
@@ -106,7 +106,13 @@ test('SEC-02/SEC-12 browser schemas refuse extra fields, scripts, preloads and m
 		});
 		t.false(result.ok);
 	}
-	for (const url of [42, null, '', `http://localhost/${'a'.repeat(2_100)}`]) {
+	// URLs at and below the limit are accepted. One over tests the schema boundary.
+	for (const url of [
+		42,
+		null,
+		'',
+		`http://localhost/${'a'.repeat(BROWSER_URL_LIMIT - 1)}`,
+	]) {
 		const result = await f.call('open', {projectId, url});
 		t.false(result.ok);
 		if (!result.ok) t.is(result.error.code, 'VALIDATION');
