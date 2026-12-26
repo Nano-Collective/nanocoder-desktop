@@ -73,7 +73,10 @@ export default defineConfig({
 		plugins: [recordModules('preload')],
 		build: {
 			rolldownOptions: {
-				input: {index: fromRoot('source/preload/index.ts')},
+				input: {
+					index: fromRoot('source/preload/index.ts'),
+					'folder-trust': fromRoot('source/preload/folder-trust.ts'),
+				},
 				// Sandboxed preloads must be CommonJS.
 				output: {format: 'cjs', entryFileNames: '[name].cjs'},
 			},

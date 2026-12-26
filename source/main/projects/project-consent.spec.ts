@@ -109,3 +109,58 @@ test("with Nanocoder's own report the prompt shows its summary and the grant re-
 	});
 	t.true(result);
 });
+
+test('CHAT-02 the review gets display text only, never the grant, and cancellation is final', async t => {
+	const options = fixture(t);
+	const reviewed = {
+		status: 'changed' as const,
+		summary: 'This folder contains: 1 MCP server.',
+		fingerprint: 'private',
+	};
+	let shown = false;
+	const accepted = await confirmProjectTrust({
+		...options,
+		root: '/projects/one\u202etwo\nthree',
+		refusal: {...options.refusal, reason: 'changed', reviewed},
+		review: async details => {
+			shown = true;
+			t.deepEqual(details, {
+				root: '/projects/one\\u202etwo\\u000athree',
+				reason: 'changed',
+				summary: reviewed.summary,
+			});
+			return false;
+		},
+		ask: async () => t.fail('must not ask again'),
+	});
+	t.true(shown);
+	t.false(accepted);
+});
+
+test('SEC-17 only an unavailable review falls back to native consent, and never after detach', async t => {
+	for (const detached of [false, true]) {
+		const options = fixture(t);
+		const reviewed = {
+			status: 'not-trusted' as const,
+			summary: null,
+			fingerprint: 'current',
+		};
+		let asked = false;
+		const answer = confirmProjectTrust({
+			...options,
+			refusal: {...options.refusal, reviewed},
+			review: async details => {
+				t.is(details.summary, null);
+				if (detached) options.abort.abort();
+				return undefined;
+			},
+			ask: async () => {
+				asked = true;
+				return 1;
+			},
+		});
+		if (detached) await t.throwsAsync(answer, {name: 'AbortError'});
+		else t.false(await answer);
+		t.is(asked, !detached);
+	}
+});

@@ -13,9 +13,8 @@ Phase 1.2 implements `CHAT-01`, `CHAT-02` and the current `DEC-30` proposal.
 - A canonical folder has one stored project ID and one supervisor process.
   Selecting it again reuses the project. A successful opening updates recency and
   the active project. Merely selecting it does not grant trust.
-- The renderer sends project IDs, never paths or a trusted flag. The existing
-  strict IPC schemas reject extra fields. A native, cancel-by-default dialog
-  remains the only way to accept a Nanocoder trust refusal.
+- The workspace sends project IDs, never paths or a trusted flag. The existing
+  strict IPC schemas reject extra fields. Only main asks for consent.
 - A missing or replaced canonical root cannot open. Locate asks for another
   native selection, refuses another project's root, stops the former process
   before saving the new root, and clears trust. Existing thread history and its
@@ -24,9 +23,28 @@ Phase 1.2 implements `CHAT-01`, `CHAT-02` and the current `DEC-30` proposal.
 - A trust refusal clears the desktop trust flag, including when it comes from a
   direct supervisor start. A refusal does not trigger an automatic restart.
 
+## Folder review
+
+After a refusal, main asks a compatible Nanocoder for `trust --status --json`.
+The modal child shows the resolved root, refusal reason and summary as text.
+It receives no fingerprint. Its separate in-memory session serves only bundled
+HTML and styles at `app://folder-trust`. The page has no scripts, workspace
+bridge, browser tools or network access. A sandboxed preload handles trusted
+button activation. Main accepts an answer only from that window's main frame
+and requires a visible, focused window for approval. Cancel has initial focus.
+Escape, closing the window, reload, a crash or ending the launch cannot grant
+trust. This isolates consent from the workspace, not from a compromised OS or
+a compromise of the isolated preload itself.
+
+If the window cannot be presented, main uses the native message box instead.
+Dismissal is final. Main revalidates the root and runtime before asking
+Nanocoder to save the reviewed fingerprint with `trust --grant`. A failed
+grant never falls back to another trust method. Tool approvals are separate.
+
 ## Read-only execution summary
 
-The native dialog names the canonical root and counts these project declarations:
+Without a usable status, the legacy native dialog names the canonical root and
+counts these project declarations:
 
 - `.nanocoder/plugins/*.mjs`, hooks, MCP servers, formatters and LSP servers;
 - custom tools, subscribed skills, agents and commands;
@@ -66,8 +84,7 @@ The desktop summary is a conservative local inspection, not Nanocoder's own
 versioned fingerprint. The second inspection narrows the consent window but
 cannot make Nanocoder's later grant atomic with the displayed snapshot.
 Nanocoder's short trust launch can initialise project MCP before stdin closes.
-The status command, fingerprint-bound grant and fingerprint versioning remain
-blocked on [nanocoder#1899](https://github.com/Nano-Collective/nanocoder/issues/1899).
+Nanocoder 1.32.0 provides the status command and fingerprint-bound grant.
 See [the trust integration notes](acp-integration.md#directory-trust).
 
 On Windows, a project folder cannot be moved while Nanocoder is running in it; stop it or quit first.
@@ -143,6 +160,6 @@ removal events also refresh recents, as does a supervisor trust refusal.
 
 ## Approved workspace presentation (DEC-40)
 
-The first-launch canvas centres the local logo, an open-folder action and known recent-project metadata. Opening and locating call the existing project-id callbacks; unavailable folders offer locate, never an unsafe open. Native trust consent and its cancel default stay in main. Trust refusals remain visible in the canvas. Declining the trust prompt is a neutral not trusted state for that project, with **review trust again** (the native prompt again) and **choose another folder**; error and retry language is kept for genuine start failures. While Nanocoder cannot be found, one setup step replaces the open-folder action: **set up Nanocoder** in a development build, **repair bundled runtime** in a packaged one. It opens the runtime details with local instructions, and the rail, the projects dialog, the command palette and the recovery card name the same step. A refusal that installing cannot fix, such as an unavailable project root, shows its reason with **review runtime** and keeps the add-folder route.
+The first-launch canvas centres the local logo, an open-folder action and known recent-project metadata. Opening and locating call the existing project-id callbacks; unavailable folders offer locate, never an unsafe open. Trust refusals remain visible in the canvas. Declining the trust prompt is a neutral not trusted state for that project, with **review trust again** and **choose another folder**; error and retry language is kept for genuine start failures. While Nanocoder cannot be found, one setup step replaces the open-folder action: **set up Nanocoder** in a development build, **repair bundled runtime** in a packaged one. It opens the runtime details with local instructions, and the rail, the projects dialog, the command palette and the recovery card name the same step. A refusal that installing cannot fix, such as an unavailable project root, shows its reason with **review runtime** and keeps the add-folder route.
 
 Runtime paths and connected-agent/capability details live in a keyboard-native disclosure instead of preceding every conversation. Setup errors open that disclosure; version warnings stay visible outside it. For start failures, the compact ready/recovery area retains explicit retry and captured-diagnostics review/export; diagnostics are also in the runtime details. View-only notices show metadata, the missing-history reason and desktop-only removal scope with no composer. Saved-session offers stay in their independently scoped, metadata-only list, with native import focus return unchanged.
