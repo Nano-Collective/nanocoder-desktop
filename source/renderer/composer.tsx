@@ -33,6 +33,7 @@ import {
 	syncPromptHistoryOnDraft,
 } from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
+import type {ProviderTarget} from '@/renderer/start-models';
 import {SlashSuggestions} from '@/renderer/stream-commands';
 import type {Transcript} from '@/renderer/transcript';
 import {Button} from '@/renderer/ui';
@@ -85,7 +86,7 @@ export interface ComposerProps {
 	onProviderAdded?(
 		preset: string,
 		model?: string,
-		target?: {projectId?: string; adopt?: boolean},
+		target?: ProviderTarget,
 	): Promise<string | null>;
 	onPrepareModels?(): Promise<void>;
 	modelsLoading?: boolean;

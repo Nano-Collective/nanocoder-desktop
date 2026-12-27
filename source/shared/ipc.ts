@@ -608,6 +608,10 @@ export interface ThreadRequest extends ProjectRequest {
 	threadId: string;
 }
 
+export interface ModelRequest extends ProjectRequest {
+	threadId?: string;
+}
+
 export type ThreadUndoOffer = ThreadRequest & {
 	token: string;
 	expiresAt: number;
@@ -628,15 +632,14 @@ export interface WorkspaceRequests {
 	locateProject: ProjectRequest;
 	removeProject: ProjectRequest;
 	setProjectDefaultMode: ProjectRequest & {mode: DefaultMode};
-	getProjectControls: ProjectRequest & {threadId?: string};
-	setProjectConfigOption: ProjectRequest & {
-		threadId?: string;
+	getProjectControls: ModelRequest;
+	setProjectConfigOption: ModelRequest & {
 		revision: string;
 		configId: ProjectConfigSelect['id'];
 		value: string;
 	};
-	providerSetup: ProjectRequest & {request: ProviderSetupRequest};
-	addProvider: ProjectRequest & {
+	providerSetup: ModelRequest & {request: ProviderSetupRequest};
+	addProvider: ModelRequest & {
 		preset:
 			| 'Google'
 			| 'Anthropic'
@@ -646,7 +649,7 @@ export interface WorkspaceRequests {
 			| 'OpenRouter';
 		model: string;
 	};
-	listStartModels: ProjectRequest & {provider?: string};
+	listStartModels: ModelRequest & {provider?: string};
 	getSupervisorState: ProjectRequest;
 	startProject: ProjectRequest;
 	stopProject: ProjectRequest;

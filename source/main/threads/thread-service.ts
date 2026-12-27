@@ -143,6 +143,7 @@ type AsyncThreadService = {
 	) => Promise<Awaited<ReturnType<ThreadService[K]>>>;
 };
 type ThreadRuntimeService = AsyncThreadService & {
+	ensureModelProcess(request: ThreadRequest): Promise<void>;
 	getControlConnection(
 		projectId: string,
 		threadId?: string,
@@ -767,6 +768,14 @@ export function createThreadService(
 			options.onThreadSelected?.(projectId, threadId),
 	});
 	return {
+		ensureModelProcess: request =>
+			operation(request.projectId, async signal => {
+				const owner = await validateProject(getThread(request));
+				signal.throwIfAborted();
+				await options.supervisor.ensureProcess(owner, request.threadId);
+				signal.throwIfAborted();
+				await validateProject(getThread(request));
+			}),
 		getControlConnection: (projectId, threadId) => {
 			if (disposed) return undefined;
 			const active = projectOperations.activeLease(projectId, threadId);

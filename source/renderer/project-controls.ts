@@ -251,6 +251,7 @@ export function controlsForThread(
 	if (controls.threadId === threadId) return controls;
 	return {
 		...controls,
+		threadId,
 		configOptions: [],
 		modelGate: {
 			enabled: false,

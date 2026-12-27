@@ -34,6 +34,7 @@ const choice = z
 	.max(512)
 	.regex(/^[^\u0000-\u001f\u007f]+$/u);
 const thread = {...project, threadId: id};
+const modelRequest = {...project, threadId: id.optional()};
 const pendingRequest = {...thread, requestId: z.string().min(1).max(200)};
 const empty = z.strictObject({});
 const projectRequest = z.strictObject(project);
@@ -95,17 +96,19 @@ const workspaceSchemas: {
 	locateProject: projectRequest,
 	removeProject: projectRequest,
 	setProjectDefaultMode: z.strictObject({...project, mode: defaultMode}),
-	getProjectControls: z.strictObject({...project, threadId: id.optional()}),
+	getProjectControls: z.strictObject(modelRequest),
 	setProjectConfigOption: z.strictObject({
-		threadId: id.optional(),
-		...project,
+		...modelRequest,
 		revision: id,
 		configId: z.enum(['provider', 'model', 'reasoning_effort']),
 		value: choice,
 	}),
-	providerSetup: z.strictObject({...project, request: providerSetupRequest}),
+	providerSetup: z.strictObject({
+		...modelRequest,
+		request: providerSetupRequest,
+	}),
 	addProvider: z.strictObject({
-		...project,
+		...modelRequest,
 		preset: z.enum([
 			'Google',
 			'Anthropic',
@@ -116,7 +119,10 @@ const workspaceSchemas: {
 		]),
 		model: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,199}$/),
 	}),
-	listStartModels: z.strictObject({...project, provider: choice.optional()}),
+	listStartModels: z.strictObject({
+		...modelRequest,
+		provider: choice.optional(),
+	}),
 	getSupervisorState: projectRequest,
 	startProject: projectRequest,
 	stopProject: projectRequest,

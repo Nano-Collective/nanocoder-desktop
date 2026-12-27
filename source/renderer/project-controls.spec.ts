@@ -1,5 +1,8 @@
 import test from 'ava';
-import {createProjectControlsController} from '@/renderer/project-controls';
+import {
+	controlsForThread,
+	createProjectControlsController,
+} from '@/renderer/project-controls';
 import {CONFIG_UNCERTAINTY_REASON} from '@/shared/control-reasons';
 import type {IpcResult, ProjectControls, ProjectEvent} from '@/shared/ipc';
 
@@ -32,6 +35,12 @@ const failure = {
 const ok = (value: ProjectControls): IpcResult<ProjectControls> => ({
 	ok: true,
 	value,
+});
+
+test('CHAT-10 a newly selected chat never targets the previous provider setup owner', t => {
+	const next = controlsForThread(offers, 'main');
+	t.is(next?.threadId, 'main');
+	t.deepEqual(next?.configOptions, []);
 });
 
 test('ACP-14 a thread invalidation during a failed model change refreshes only its own offers before unlocking', async t => {

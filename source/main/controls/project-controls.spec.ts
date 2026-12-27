@@ -140,6 +140,7 @@ function fixture(
 	let canonicalise = async (path: string) => path;
 	const controls = createProjectControls({
 		confirmProvider,
+		ensureModelProcess: async () => {},
 		operations,
 		runProjectOperation: (projectId, kind, work, scope) => {
 			admissions.push(kind);
@@ -240,6 +241,60 @@ test('CHAT-17 a provider write owns the project until the confirmed RPC settles'
 		}),
 	);
 	t.false(f.operations.isBusy(projectId));
+});
+
+test('CHAT-10 temporary provider requests need the same live owner before and after confirmation', async t => {
+	let confirmations = 0;
+	let calls = 0;
+	const f = fixture(false, async () => {
+		confirmations++;
+		f.connections.set(f.thread.id, {...f.connection});
+		return true;
+	});
+	f.connection.providerSetup = async () => {
+		calls++;
+		return {models: []};
+	};
+	const input = {
+		projectId: f.project.id,
+		request: {
+			action: 'discover',
+			scope: 'session',
+			template: 'custom',
+			answers: {},
+		},
+	} as const;
+	for (const threadId of [undefined, 'unknown'])
+		await t.throwsAsync(f.controls.providerSetup({...input, threadId}), {
+			code: 'DENIED',
+		});
+	t.is(confirmations, 0);
+	await t.throwsAsync(
+		f.controls.providerSetup({...input, threadId: f.thread.id}),
+		{code: 'DENIED'},
+	);
+	t.is(confirmations, 1);
+	t.is(calls, 0);
+});
+
+test('CHAT-10 rejected key verification leaves shared model discovery available', async t => {
+	const f = fixture(false, async () => true);
+	const projectId = f.project.id;
+	f.connection.providerSetup = async () => ({verificationError: 'credentials'});
+	await f.controls.providerSetup({
+		projectId,
+		threadId: f.thread.id,
+		request: {
+			action: 'save',
+			scope: 'session',
+			template: 'custom',
+			answers: {},
+		},
+	});
+	t.deepEqual((await f.controls.listStartModels({projectId})).providers, [
+		'a',
+		'b',
+	]);
 });
 
 test('CHAT-17 a background chat config notification refreshes its offers while the main selection stays put', async t => {

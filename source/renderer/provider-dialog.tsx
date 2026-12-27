@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {Dropdown} from '@/renderer/dropdown';
 import {ProviderWizard} from '@/renderer/provider-wizard';
+import type {ProviderTarget} from '@/renderer/start-models';
 import {Button} from '@/renderer/ui';
 import type {ProjectControls, WorkspaceRequests} from '@/shared/ipc';
 
@@ -21,7 +22,7 @@ interface Props {
 	onAdded?(
 		preset: string,
 		model?: string,
-		target?: {projectId?: string; adopt?: boolean},
+		target?: ProviderTarget,
 	): Promise<string | null>;
 }
 export function ProviderDialog(props: Props) {
@@ -60,6 +61,7 @@ function PresetDialog({controls, onClose, onAdded}: Props) {
 		try {
 			const result = await window.desktop.addProvider({
 				projectId: controls.projectId,
+				...(controls.threadId ? {threadId: controls.threadId} : {}),
 				preset,
 				model: model.trim(),
 			});

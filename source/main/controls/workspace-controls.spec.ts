@@ -95,6 +95,7 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 		},
 		publishThread: thread => supervisor.publishThread(thread),
 		publishProject: owner => supervisor.announceProject(owner),
+		confirmProvider: async () => true,
 		confirmYolo: async () => {
 			confirmations++;
 			return confirm();
@@ -134,6 +135,61 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 		},
 	};
 }
+
+test('CHAT-10 temporary providers stay with the process that will send the first message', async t => {
+	const f = await fixture(t, 'wizard');
+	const projectId = f.project.id;
+	const controls = f.controls.controls;
+	await f.threads.promptThread({...f.request, text: 'first'});
+	const peer = await f.threads.createThread({projectId});
+	const second = {projectId, threadId: peer.id};
+	await controls.listStartModels(second);
+	t.is(f.launches(), 1);
+	const save = (threadId: string, providerName: string) =>
+		controls.providerSetup({
+			projectId,
+			threadId,
+			request: {
+				action: 'save',
+				template: 'custom',
+				scope: 'session',
+				answers: {
+					providerName,
+					model: 'demo',
+					baseUrl: 'http://localhost:1234',
+				},
+			},
+		});
+	await save(peer.id, 'Temporary');
+	t.is(f.launches(), 2);
+	const choice = await controls.listStartModels({
+		...second,
+		provider: 'Temporary',
+	});
+	t.is(choice.model, 'demo');
+	t.false(
+		(await controls.listStartModels(f.request)).providers.includes('Temporary'),
+	);
+	await f.threads.promptThread({
+		...second,
+		start: {
+			provider: choice.provider,
+			model: choice.model,
+			requireConfirmation: true,
+		},
+		text: 'second',
+	});
+	t.is(f.launches(), 2);
+	await save(f.thread.id, 'Private');
+	await t.throwsAsync(controls.listStartModels({projectId}), {
+		code: 'UNAVAILABLE',
+	});
+	const draft = await f.threads.createThread({projectId});
+	t.deepEqual(
+		(await controls.listStartModels({projectId, threadId: draft.id})).providers,
+		['a', 'b'],
+	);
+});
 
 test('CHAT-17 legacy process-wide models and modes stay with the owning chat while another runs', async t => {
 	const f = await fixture(t);

@@ -107,8 +107,9 @@ export function SideChat({
 	const draftKey = React.useId();
 	const start = useStartModels(
 		projectId,
-		draftKey,
+		id,
 		settings.start && !thread?.nanocoderSessionId,
+		draftKey,
 	);
 	const live = useProjectControls(
 		id ? projectId : null,

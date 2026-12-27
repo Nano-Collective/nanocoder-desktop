@@ -11,12 +11,14 @@ import type {
 } from '@/main/threads/project-operations';
 import {CONFIG_UNCERTAINTY_REASON} from '@/shared/control-reasons';
 import type {
+	ModelRequest,
 	ModelScope,
 	ProjectControls,
 	ProjectInfo,
 	SessionInfo,
 	StartModels,
 	ThreadInfo,
+	ThreadRequest,
 	WorkspaceRequests,
 } from '@/shared/ipc';
 
@@ -40,6 +42,7 @@ interface ProjectControlOptions {
 	>['runProjectOperation'];
 	getProject(projectId: string): ProjectInfo | undefined;
 	getThread(projectId: string, threadId: string): ThreadInfo | undefined;
+	ensureModelProcess(request: ThreadRequest): Promise<void>;
 	getConnection(
 		projectId: string,
 		threadId?: string,
@@ -73,6 +76,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 		{projectId: string; unsubscribe(): void}
 	>();
 	const uncertainConnections = new WeakSet<object>();
+	const privateConnections = new WeakSet<NanocoderConnection>();
 	const operations = options.operations;
 	let disposed = false;
 	const project = (projectId: string) => {
@@ -181,30 +185,68 @@ export function createProjectControls(options: ProjectControlOptions) {
 		}
 		return state;
 	};
-	const readyForSetup = (
-		projectId: string,
-		connection: NanocoderConnection | undefined,
+	const modelConnection = (
+		{projectId, threadId}: ModelRequest,
+		listing = false,
 	) => {
 		const owner = project(projectId);
-		return (
-			!disposed &&
-			owner.trusted &&
-			owner.availability === 'available' &&
-			owner.canonicalRoot === owner.sessionCwd &&
-			connection?.agent.root === owner.canonicalRoot &&
-			options.getConnection(projectId) === connection &&
-			!operations.isBusy(projectId)
-		);
+		if (
+			!owner.trusted ||
+			owner.availability !== 'available' ||
+			owner.canonicalRoot !== owner.sessionCwd
+		)
+			throw new IpcFailure('UNAVAILABLE', 'Nanocoder is not ready');
+		if (threadId) {
+			const row = options.getThread(projectId, threadId);
+			if (
+				row?.projectId !== projectId ||
+				row.id !== threadId ||
+				row.sessionCwd !== owner.canonicalRoot ||
+				row.archiveState !== 'active' ||
+				row.runState === 'view-only'
+			)
+				throw changed();
+		}
+		let connection = threadId
+			? options.getConnection(projectId, threadId)
+			: undefined;
+		if (!connection && (!threadId || listing)) {
+			const shared = options.getConnection(projectId);
+			if (shared && !privateConnections.has(shared)) connection = shared;
+		}
+		if (connection && connection.agent.root !== owner.canonicalRoot)
+			throw changed();
+		return connection;
 	};
+	const resolveConnection = async (scope: ModelRequest, listing = false) => {
+		const {projectId, threadId} = scope;
+		if (!listing && operations.isBusy(projectId)) return;
+		const connection = modelConnection(scope, listing);
+		if (connection || !threadId || !options.getConnection(projectId))
+			return connection;
+		await options.ensureModelProcess({projectId, threadId});
+		return modelConnection(scope);
+	};
+	const readyForSetup = (
+		scope: ModelRequest,
+		connection: NanocoderConnection,
+	) =>
+		!operations.isBusy(scope.projectId) &&
+		modelConnection(scope) === connection;
 	const setupOperation = <T>(
-		projectId: string,
+		{projectId, threadId}: ModelRequest,
 		connection: NanocoderConnection,
 		work: () => Promise<T>,
 	) =>
-		options.runProjectOperation(projectId, 'provider-setup', async lease => {
-			operations.bindConnection(lease, connection);
-			return operations.runOwnedStep(lease, work);
-		});
+		options.runProjectOperation(
+			projectId,
+			'provider-setup',
+			async lease => {
+				operations.bindConnection(lease, connection);
+				return operations.runOwnedStep(lease, work);
+			},
+			{threadId},
+		);
 
 	const snapshot = (
 		projectId: string,
@@ -212,18 +254,17 @@ export function createProjectControls(options: ProjectControlOptions) {
 		threadId?: string,
 	): ProjectControls => {
 		const state = refresh(projectId, false, threadId);
+		const connection =
+			options.getConnection(projectId, threadId) ??
+			options.getConnection(projectId);
 		const reason =
 			!ignoreBusy && operations.isBusy(projectId, threadId)
 				? 'stop the running turn first'
 				: state.reason;
 		return {
 			projectId,
-			...(options.getConnection(projectId)?.providerSetup
-				? {providerSetup: true}
-				: {}),
-			...(options.getConnection(projectId)?.addProvider
-				? {canAddProvider: true}
-				: {}),
+			...(connection?.providerSetup ? {providerSetup: true} : {}),
+			...(connection?.addProvider ? {canAddProvider: true} : {}),
 			revision: state.revision,
 			configOptions: structuredClone(state.configOptions),
 			modelScope: state.modelScope,
@@ -368,8 +409,17 @@ export function createProjectControls(options: ProjectControlOptions) {
 					'DENIED',
 					'Standalone threads cannot save project-scoped providers.',
 				);
-			const connection = options.getConnection(projectId);
-			if (!connection?.providerSetup || !readyForSetup(projectId, connection))
+			if (
+				request.action !== 'templates' &&
+				request.scope === 'session' &&
+				!input.threadId
+			)
+				throw new IpcFailure(
+					'DENIED',
+					'Start a main chat or choose a mode in this side chat before adding a temporary provider.',
+				);
+			const connection = await resolveConnection(input);
+			if (!connection?.providerSetup || !readyForSetup(input, connection))
 				throw new IpcFailure(
 					'UNAVAILABLE',
 					'Provider setup needs an idle, trusted project and a compatible Nanocoder version.',
@@ -377,31 +427,42 @@ export function createProjectControls(options: ProjectControlOptions) {
 			if (request.action !== 'templates') {
 				if (!options.confirmProvider || !(await options.confirmProvider(input)))
 					return null;
-				if (!readyForSetup(projectId, connection)) throw changed();
+				if (!readyForSetup(input, connection)) throw changed();
 			}
 			const setup = connection.providerSetup.bind(connection);
-			return setupOperation(projectId, connection, () =>
-				setup(request).catch(() => {
+			return setupOperation(input, connection, async () => {
+				const markPrivate =
+					request.action === 'save' &&
+					request.scope === 'session' &&
+					!privateConnections.has(connection);
+				if (markPrivate) privateConnections.add(connection);
+				const result = await setup(request).catch(() => {
 					throw new IpcFailure(
 						'AGENT_UNAVAILABLE',
 						'Check the provider name, address and credentials. Choose a unique name for each provider.',
 					);
-				}),
-			);
+				});
+				if (markPrivate && 'verificationError' in result)
+					privateConnections.delete(connection);
+				return result;
+			});
 		},
 		async addProvider(request: WorkspaceRequests['addProvider']) {
-			const {projectId, preset, model} = request;
-			const connection = options.getConnection(projectId);
-			const ready = () => readyForSetup(projectId, connection);
-			if (!connection?.addProvider || !ready() || !options.confirmProvider)
+			const {preset, model} = request;
+			const connection = await resolveConnection(request);
+			if (
+				!connection?.addProvider ||
+				!readyForSetup(request, connection) ||
+				!options.confirmProvider
+			)
 				throw new IpcFailure(
 					'UNAVAILABLE',
 					'Provider setup requires an idle, trusted project and a compatible Nanocoder version.',
 				);
 			if (!(await options.confirmProvider(request))) return false;
-			if (!ready()) throw changed();
+			if (!readyForSetup(request, connection)) throw changed();
 			const add = connection.addProvider.bind(connection);
-			await setupOperation(projectId, connection, () =>
+			await setupOperation(request, connection, () =>
 				add(preset, model).catch(() => {
 					throw new IpcFailure(
 						'AGENT_UNAVAILABLE',
@@ -411,20 +472,18 @@ export function createProjectControls(options: ProjectControlOptions) {
 			);
 			return true;
 		},
-		async listStartModels({
-			projectId,
-			provider,
-		}: WorkspaceRequests['listStartModels']): Promise<StartModels> {
-			const owner = project(projectId);
-			const connection = options.getConnection(projectId);
-			if (
-				!owner.trusted ||
-				owner.availability !== 'available' ||
-				owner.canonicalRoot !== owner.sessionCwd ||
-				!connection ||
-				connection.agent.root !== owner.canonicalRoot
-			)
-				throw new IpcFailure('UNAVAILABLE', 'Nanocoder is not ready');
+		async listStartModels(
+			request: WorkspaceRequests['listStartModels'],
+		): Promise<StartModels> {
+			const {projectId, provider} = request;
+			const connection = await resolveConnection(request, true);
+			if (!connection)
+				throw new IpcFailure(
+					'UNAVAILABLE',
+					!request.threadId && options.getConnection(projectId)
+						? 'Choose a mode in this side chat before listing its models.'
+						: 'Nanocoder is not ready',
+				);
 			if (!connection.agent.capabilities.startModels || !connection.listModels)
 				throw new IpcFailure(
 					'UNSUPPORTED',
@@ -443,13 +502,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 						: 'Nanocoder could not list its models',
 				);
 			}
-			const current = options.getProject(projectId);
-			if (
-				disposed ||
-				current?.canonicalRoot !== owner.canonicalRoot ||
-				options.getConnection(projectId) !== connection
-			)
-				throw changed();
+			if (modelConnection(request, true) !== connection) throw changed();
 			return {
 				projectId,
 				...list,

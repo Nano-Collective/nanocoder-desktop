@@ -29,7 +29,7 @@ export function createWorkspaceControls(options: {
 	store: DesktopStore;
 	threads: Pick<
 		ReturnType<typeof createThreadService>,
-		'projectOperations' | 'runProjectOperation'
+		'projectOperations' | 'runProjectOperation' | 'ensureModelProcess'
 	>;
 	getConnection(
 		projectId: string,
@@ -53,6 +53,7 @@ export function createWorkspaceControls(options: {
 	};
 	const controls = createProjectControls({
 		...shared,
+		ensureModelProcess: options.threads.ensureModelProcess,
 		confirmProvider: options.confirmProvider,
 		publishControls: options.publishControls,
 	});
