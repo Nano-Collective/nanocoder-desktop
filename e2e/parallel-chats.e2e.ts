@@ -12,7 +12,7 @@ for (const side of [false, true]) {
 		try {
 			const project = capture.project('Harbour', 'held-new');
 			writeFileSync(path.join(project, 'traffic.csv'), 'pier,visits');
-			await capture.openProject(project);
+			await capture.openChatProject(project);
 			if (side) {
 				await workbenchToggle(page).click();
 				await page.locator('.launch-actions').getByText('Side chat').click();
@@ -61,7 +61,7 @@ test('CHAT-18 a side approval never intercepts a number typed in the main answer
 	const message = page.getByRole('textbox', {name: 'message', exact: true});
 	const answer = page.getByRole('textbox', {name: 'Your answer for Arrivals'});
 	try {
-		await capture.openProject(capture.project('Harbour', 'questions'));
+		await capture.openChatProject(capture.project('Harbour', 'questions'));
 		await message.fill('Export arrivals');
 		await message.press('Enter');
 		await answer.fill('Pier ');
@@ -93,7 +93,7 @@ test('CHAT-21 both views of one pending question share edits and review', async 
 	const {page} = capture;
 	const message = page.getByRole('textbox', {name: 'message', exact: true});
 	try {
-		await capture.openProject(capture.project('Harbour', 'questions'));
+		await capture.openChatProject(capture.project('Harbour', 'questions'));
 		await message.fill('Main draft');
 		await workbenchToggle(page).click();
 		await page.locator('.launch-actions').getByText('Side chat').click();
@@ -134,7 +134,7 @@ test('CHAT-21 a folded question leaves conversation Find available', async () =>
 	const capture = await launchCapture();
 	const {page} = capture;
 	try {
-		await capture.openProject(capture.project('Harbour', 'questions'));
+		await capture.openChatProject(capture.project('Harbour', 'questions'));
 		const message = page.getByRole('textbox', {name: 'message', exact: true});
 		await message.fill('Find this export');
 		await message.press('Enter');
@@ -160,7 +160,9 @@ test('CHAT-17 a second thread and a side chat finish before the first thread is 
 	const message = page.getByRole('textbox', {name: 'message', exact: true});
 	const running = page.getByRole('button', {name: /^List arrivals .*running$/});
 	try {
-		await capture.openProject(capture.project('Harbour', 'wait-for-cancel'));
+		await capture.openChatProject(
+			capture.project('Harbour', 'wait-for-cancel'),
+		);
 		await message.fill('List arrivals');
 		await message.press('Enter');
 		await expect(page.getByText('Working on it.', {exact: true})).toBeVisible();
@@ -202,7 +204,7 @@ test('CHAT-21 cancelling a second question does not clear or submit another thre
 	const panel = page.getByRole('alertdialog', {name: 'Nanocoder questions'});
 	const answer = panel.getByRole('textbox');
 	try {
-		await capture.openProject(capture.project('Harbour', 'questions'));
+		await capture.openChatProject(capture.project('Harbour', 'questions'));
 		await message.fill('North pier export');
 		await message.press('Enter');
 		await answer.fill('Only last Friday.');

@@ -268,6 +268,27 @@ test('a clean launch lands on a standalone empty thread with an empty Workspaces
 	}
 });
 
+test('CHAT-03 opening a folder pauses the standalone draft until the picker is cancelled', async () => {
+	await message().fill('draft kept in standalone');
+	await app.evaluate(({dialog}) => {
+		const state = globalThis as {cancelPicker?: () => void};
+		dialog.showOpenDialog = () =>
+			new Promise(resolve => {
+				state.cancelPicker = () => resolve({canceled: true, filePaths: []});
+			});
+	});
+	await openProjectFolderButton(page).click();
+	await expect
+		.poll(() => app.evaluate(() => 'cancelPicker' in globalThis))
+		.toBe(true);
+	await expect(message()).toBeDisabled();
+	await app.evaluate(() => {
+		(globalThis as {cancelPicker?: () => void}).cancelPicker?.();
+	});
+	await expect(message()).toBeEditable();
+	await expect(message()).toHaveValue('draft kept in standalone');
+});
+
 test('switching between standalone and a folder preserves unsent drafts in each workspace', async () => {
 	await message().fill('draft kept in standalone');
 	await openProjectFolder(page, path.join(work, 'project'));

@@ -186,6 +186,28 @@ test('CHAT-17 a side workspace creates its own thread without selecting it in th
 	t.is(model.getState().workspace.activeThreadId, 'new-1');
 });
 
+test('CHAT-03 a late history check cannot replace a new chat chosen while opening a project', async t => {
+	const {model, bridge} = fixture();
+	const started = deferred<void>();
+	const release = deferred<void>();
+	const read = bridge.getThreadSnapshot;
+	bridge.getThreadSnapshot = async request => {
+		if (request.threadId === 'a') {
+			started.resolve();
+			await release.promise;
+		}
+		return read(request);
+	};
+	const opening = model.selectProject('project-a');
+	await started.promise;
+	t.true(await model.create());
+	model.setDraft('keep this draft');
+	release.resolve();
+	await opening;
+	t.is(model.getState().workspace.activeThreadId, 'new-1');
+	t.is(model.getDraft(), 'keep this draft');
+});
+
 test('CHAT-17 switching chats permits an independent send and keeps both drafts and results scoped', async t => {
 	const {model, bridge} = fixture();
 	const first = deferred<IpcResult<TurnResult>>();

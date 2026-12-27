@@ -167,7 +167,8 @@ export function createThreadWorkspace(options: {
 			if (
 				disposed ||
 				current !== selection ||
-				workspace.projectId !== projectId
+				workspace.projectId !== projectId ||
+				workspace.activeThreadId
 			)
 				return;
 			const rows = workspace.threads;
@@ -182,22 +183,19 @@ export function createThreadWorkspace(options: {
 						: 1
 					: b.lastActivityAt.localeCompare(a.lastActivityAt),
 			);
-			const id = workspace.activeThreadId ?? preferred?.id ?? ordered[0]?.id;
+			const id = preferred?.id ?? ordered[0]?.id;
 			if (!id) return;
-			if (await historyNotLoaded(projectId, id)) {
-				if (!disposed && current === selection) await create();
-				return;
-			}
-			if (!disposed && current === selection) {
-				const selected = rows.find(row => row.id === id);
-				if (
-					selected?.runState === 'new' &&
-					!selected.nanocoderSessionId &&
-					preferred?.id !== id
-				)
-					await controller.open(id);
-				else await controller.read(id);
-			}
+			const unloaded = await historyNotLoaded(projectId, id);
+			if (disposed || current !== selection || workspace.activeThreadId) return;
+			const selected = rows.find(row => row.id === id);
+			if (unloaded) await create();
+			else if (
+				selected?.runState === 'new' &&
+				!selected.nanocoderSessionId &&
+				preferred?.id !== id
+			)
+				await controller.open(id);
+			else await controller.read(id);
 		},
 		ensureThread: async () => {
 			if (

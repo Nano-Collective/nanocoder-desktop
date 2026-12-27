@@ -10,7 +10,7 @@ test('CHAT-16 a changed project image must be reviewed again before dispatch', a
 	try {
 		const file = path.join(project, 'picture.png');
 		copyFileSync('source/renderer/assets/nano-collective-avatar.png', file);
-		await capture.openProject(project);
+		await capture.openChatProject(project);
 		const input = page.getByRole('textbox', {name: 'message', exact: true});
 		await input.pressSequentially('Review @picture');
 		await page.getByRole('option', {name: /picture\.png/}).click();

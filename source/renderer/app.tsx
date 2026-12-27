@@ -292,6 +292,10 @@ export function App() {
 	const importOpen =
 		sessionImports.ready && importFor !== null && importFor === projectId;
 	const [archiveFor, setArchiveFor] = useState<string | null>(null);
+	const [destination, setDestination] = useState<{
+		projectId: string;
+		action: string;
+	} | null>(null);
 	const archivesOpen = projectId !== null && archiveFor === projectId;
 	const readingChat = !importOpen && !archivesOpen;
 	const archiveOpener = useRef<HTMLElement | null>(null);
@@ -362,7 +366,8 @@ export function App() {
 		setExpandedDraftThread(undefined);
 	const showSavedDraft =
 		!!approvalThread && expandedDraftThread === approvalThread;
-	const editable = composerState.editable;
+	const editable =
+		composerState.editable && !projectControls.pending && !destination;
 	const centredComposer =
 		!loadingConversation &&
 		composerState.visible &&
@@ -1472,13 +1477,15 @@ export function App() {
 			followUp.loaded &&
 			followUp.stashes.length === 0 &&
 			transcript.empty;
+		const request = {};
+		paletteFocus.current = request;
 		if (
 			reuse &&
 			thread.nanocoderSessionId &&
 			thread.title === 'new thread' &&
 			thread.mode === activeDefaultMode
 		) {
-			composerInput.current?.focus();
+			setSettledPaletteFocus({request, projectId, threadId: thread.id});
 			return;
 		}
 		const reuseId = reuse
@@ -1494,18 +1501,12 @@ export function App() {
 						) &&
 						!controls.readDraft(projectId, row.id).text,
 				)?.id;
-		const request = {};
-		paletteFocus.current = request;
 		void controls.create(reuseId).then(id => {
 			if (paletteFocus.current !== request) return;
 			if (!id) paletteFocus.current = null;
 			else setSettledPaletteFocus({request, projectId, threadId: id});
 		});
 	};
-	const [destination, setDestination] = useState<{
-		projectId: string;
-		action: string;
-	} | null>(null);
 	const [allProjectThreads, setAllProjectThreads] = useState<ThreadInfo[]>([]);
 	const [scopeProjectId, setScopeProjectId] = useState('');
 	const {view: sidebarView} = useSidebarPreferences();

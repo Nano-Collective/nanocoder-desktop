@@ -11,7 +11,7 @@ test('CHAT-16 @ attaches without sending, and pasted and dropped images open mar
 		mkdirSync(path.join(project, 'data'));
 		for (const name of ['traffic.csv', 'traffic-summary.csv'])
 			writeFileSync(path.join(project, 'data', name), 'pier,visits');
-		await capture.openProject(project);
+		await capture.openChatProject(project);
 		const input = page.getByRole('textbox', {name: 'message', exact: true});
 		await expect(input).toBeEnabled();
 		await input.pressSequentially('Check @tr');

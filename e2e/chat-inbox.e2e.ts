@@ -11,7 +11,7 @@ test('CHAT-06 moving through a question and reopening it does not answer', async
 	});
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	try {
-		await capture.openProject(capture.project('Harbour', 'ask-user'));
+		await capture.openChatProject(capture.project('Harbour', 'ask-user'));
 		await input.fill('Which arrivals should I export?');
 		await input.press('Enter');
 		await expect(question).toBeVisible();
@@ -48,7 +48,7 @@ test('CHAT-22 Threads keeps pending approvals reachable without Inbox or Activit
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	const request = page.getByRole('region', {name: 'Permission request'});
 	try {
-		await capture.openProject(capture.project('Harbour', 'ok'));
+		await capture.openChatProject(capture.project('Harbour', 'ok'));
 		await expect(input).toBeEditable();
 		await input.fill('Run echo hi as a test.');
 		await input.press('Enter');
@@ -110,11 +110,11 @@ test('the compact sidebar opens a waiting chat in another project without answer
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	const request = page.getByRole('region', {name: 'Permission request'});
 	try {
-		await capture.openProject(capture.project('Harbour', 'ok'));
+		await capture.openChatProject(capture.project('Harbour', 'ok'));
 		await input.fill('Check the north pier.');
 		await input.press('Enter');
 		await expect(request).toContainText('execute_bash: echo hi');
-		await capture.openProject(capture.project('Ledger', 'ok'));
+		await capture.openChatProject(capture.project('Ledger', 'ok'));
 		await expect(request).toHaveCount(0);
 		await input.fill('Leave this draft alone');
 		await setWidth(page, 840);

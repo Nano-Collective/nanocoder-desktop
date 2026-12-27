@@ -7,7 +7,7 @@ test('CHAT-16 assistant text and code can be cited in an existing draft or a fre
 	const {page} = capture;
 	const project = capture.project('cite', 'echo-text');
 	try {
-		await capture.openProject(project);
+		await capture.openChatProject(project);
 		const input = page.getByRole('textbox', {name: 'message', exact: true});
 		await expect(input).toBeEnabled();
 		const answer = 'North pier handled 42 of 60 visits.';
