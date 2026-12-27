@@ -418,7 +418,7 @@ export function OverlayProvider({
 				if (
 					typeof request === 'object' &&
 					request.kind === 'thread-menu' &&
-					opener?.matches('.thread-open')
+					opener?.matches('.thread-open, .thread-more')
 				) {
 					menuAnchor.current = opener;
 					opener.dataset.menuAnchor = 'true';
@@ -759,6 +759,14 @@ export function OverlayProvider({
 			<dialog
 				ref={dialog}
 				className="overlay-dialog"
+				style={
+					current &&
+					typeof current === 'object' &&
+					current.kind === 'thread-menu' &&
+					current.offset
+						? {marginInlineStart: current.offset}
+						: undefined
+				}
 				aria-label={current ? dialogLabel(current) : 'command palette'}
 				onClose={() => {
 					if (dialog.current?.open) return;

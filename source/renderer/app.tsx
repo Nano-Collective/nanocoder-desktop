@@ -2018,6 +2018,7 @@ export function App() {
 	// Built only when a dialog is open, not on every render.
 	const threadDialogData = (): ThreadDialogData => ({
 		threads: workspace.threads,
+		sidebar,
 		projectName: currentProject?.displayName ?? 'selected project',
 		pending,
 		projectBusy: rootBusy,
@@ -2796,12 +2797,11 @@ export function App() {
 													: sidebar.names.get(owner ?? '') + ' threads'
 										}
 										parents={flat ? undefined : branches.parents}
-										onActions={(threadId, opener) => {
-											if (
-												sidebar.byId.get(threadId)?.thread.projectId ===
-												projectId
-											)
-												openOverlay({kind: 'thread-menu', threadId}, opener);
+										onActions={(threadId, opener, offset) => {
+											openOverlay(
+												{kind: 'thread-menu', threadId, offset},
+												opener,
+											);
 										}}
 										projectId={owner}
 										threads={items.map(row => row.thread)}
@@ -3076,6 +3076,7 @@ export function App() {
 									sendReason === notReadyReason ? reconnect : undefined
 								}
 								controlReason={composerControlReason}
+								project={currentProject}
 								projectName={currentProject?.displayName ?? 'selected project'}
 								projectControls={composerControls}
 								mode={thread.mode}

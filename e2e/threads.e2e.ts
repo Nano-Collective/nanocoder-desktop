@@ -191,6 +191,33 @@ async function openUndoFixture() {
 	return page.locator(`.thread-row[data-thread-id="${id}"]`);
 }
 
+test('CHAT-03 the row menu manages the clicked thread without switching chats', async () => {
+	const first = await openUndoFixture();
+	await page.getByRole('button', {name: 'new thread', exact: true}).click();
+	await expect(first).toHaveAttribute('data-selected', 'false');
+	const second = await showDraftInRail(page, 'second draft');
+	await expect(page.locator('.shell-identity .shell-menu-button')).toBeHidden();
+	const menu = page.getByRole('dialog', {name: 'thread actions', exact: true});
+	const actions = first.locator('.thread-more');
+	await first.hover();
+	await actions.click();
+	await expect(menu.getByText('Pin thread', {exact: true})).toBeVisible();
+	await expect(menu.getByText('rename…', {exact: true})).toBeVisible();
+	const labels = await menu.getByRole('button').allTextContents();
+	await page.keyboard.press('Escape');
+	await expect(actions).toBeFocused();
+	await first.locator('.thread-open').click({button: 'right'});
+	await expect(menu.getByRole('button')).toHaveText(labels);
+	await menu.getByText('rename…', {exact: true}).click();
+	const title = page.getByRole('textbox', {name: 'thread title'});
+	await expect(title).toHaveValue('draft fixture');
+	await title.fill('renamed in place');
+	await page.getByRole('button', {name: 'save title'}).click();
+	await expect(first.locator('.thread-title')).toHaveText('renamed in place');
+	await expect(second.locator('.thread-title')).toHaveText('second draft');
+	await expect(first.locator('.thread-open')).toBeFocused();
+});
+
 test('CHAT-03 the Sessions rule previews without moving, then settles on return with Undo', async () => {
 	writeFileSync(
 		path.join(work, 'project', '.fake-nanocoder'),

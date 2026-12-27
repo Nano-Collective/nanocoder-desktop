@@ -25,6 +25,7 @@ import {Icon} from '@/renderer/icons';
 import {modelControls, needsProviderSetup} from '@/renderer/model-controls';
 
 import {keyHint} from '@/renderer/overlay-model';
+import {ProjectIcon} from '@/renderer/project-icons';
 import {
 	idlePromptHistoryWalk,
 	type PromptHistoryWalk,
@@ -45,6 +46,7 @@ import {
 	type NanocoderMode,
 	type ProjectConfigSelect,
 	type ProjectControls,
+	type ProjectInfo,
 	type PromptImage,
 	type StreamCommand,
 } from '@/shared/ipc';
@@ -90,6 +92,7 @@ export interface ComposerProps {
 
 	controlReason: string | null;
 	projectName: string;
+	project?: ProjectInfo | null;
 	projectControls: ProjectControls | null;
 	mode: NanocoderMode;
 	defaultMode: DefaultMode;
@@ -1168,19 +1171,10 @@ export function Composer(props: ComposerProps) {
 			)}
 			{!props.sideChat && !props.emptyThread && !props.waitingForDecision && (
 				<div className="composer-thread-meta">
+					{props.project && <ProjectIcon project={props.project} />}
 					<span title={props.standalone ? 'Standalone' : props.projectName}>
-						<Icon name={props.standalone ? 'thread' : 'folderOpen'} size={14} />
 						{props.standalone ? 'Standalone' : props.projectName}
 					</span>
-					{props.editable && !blockedReason && (
-						<span aria-hidden="true">
-							{keyHint(
-								props.running
-									? '↵ Queue follow-up · ⇧↵ New line'
-									: '↵ Send · ⇧↵ New line',
-							)}
-						</span>
-					)}
 				</div>
 			)}
 			<div className="composer-options">

@@ -171,11 +171,10 @@
 	padding-bottom: 4px;
 }
 
-.thread-open[data-menu-anchor] {
+:is(.thread-open, .thread-more)[data-menu-anchor] {
 	anchor-name: --rail-actions;
 }
-body:has(.thread-open[data-menu-anchor])
-	.overlay-dialog:has(.dialog-shell--thread-menu) {
+body:has([data-menu-anchor]) .overlay-dialog:has(.dialog-shell--thread-menu) {
 	position-anchor: --rail-actions;
 	position-area: bottom span-right;
 	justify-self: start;
@@ -227,7 +226,14 @@ body:has(.thread-open[data-menu-anchor])
 	background: var(--components-palette-row-selected-background-color);
 }
 
-.thread-menu-row:last-of-type {
+.thread-menu-item.ui-button > span::first-letter {
+	text-transform: uppercase;
+}
+
+.thread-menu-organisation + .thread-menu-row,
+.thread-menu-row:has(.thread-menu-item--danger) {
+	margin-top: 4px;
+	padding-top: 4px;
 	border-top: 1px solid var(--colors-stroke-soft);
 }
 

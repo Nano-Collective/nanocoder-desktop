@@ -38,7 +38,7 @@ interface PaletteGroup {
 }
 
 export type ThreadDialog =
-	| {kind: 'thread-menu'; threadId: string}
+	| {kind: 'thread-menu'; threadId: string; offset?: number}
 	| {kind: 'rename'; threadId: string}
 	| {kind: 'archive'; threadId: string}
 	| {kind: 'remove'; threadId: string};

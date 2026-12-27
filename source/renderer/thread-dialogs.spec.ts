@@ -2,6 +2,7 @@ import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import type {DialogApi, ThreadDialog} from '@/renderer/overlay-model';
+import {organiseThread} from '@/renderer/sidebar-organisation';
 import {projectTurnReason} from '@/renderer/thread-actions';
 import {
 	type ThreadDialogActions,
@@ -56,6 +57,29 @@ function render(
 function count(html: string, text: string) {
 	return html.split(text).length - 1;
 }
+
+test('CHAT-03 other projects offer organisation only and approvals cannot be put away', t => {
+	const request = {kind: 'thread-menu', threadId: thread.id} as const;
+	const sidebar = {
+		byId: new Map([
+			[thread.id, organiseThread(thread, {}, 0, false, false, false)],
+		]),
+		reopen() {},
+		move() {},
+		update() {},
+	};
+	const other = render(request, {sidebar}, []);
+	t.true(other.includes('Pin thread'));
+	t.false(other.includes('rename…'));
+	t.false(other.includes('delete Nanocoder history…'));
+	t.is(render({kind: 'remove', threadId: thread.id}, {sidebar}, []), '');
+	const waiting = render(request, {sidebar}, [
+		{...thread, runState: 'waiting-approval'},
+	]);
+	t.false(waiting.includes('Pin thread'));
+	t.true(waiting.includes('wait for this thread to finish'));
+	t.is(count(waiting, 'disabled=""'), 4);
+});
 
 test('thread menu busy state shows the refusal once and disables every action (E-35)', t => {
 	const html = render(

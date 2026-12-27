@@ -753,10 +753,13 @@
 .workspace-list [data-parent="true"] > .thread-more {
 	top: 16px;
 }
-.thread-row:is(:hover, :focus-within) > .thread-more {
+.thread-row:is(:hover, :focus-within, :has(> [data-menu-anchor]))
+	> .thread-more {
 	opacity: 1;
 }
-.thread-row:is(:hover, :focus-within):has(> .thread-more)
+.thread-row:is(:hover, :focus-within, :has(> [data-menu-anchor])):has(
+		> .thread-more
+	)
 	> .thread-open
 	.thread-age {
 	visibility: hidden;
@@ -1176,6 +1179,13 @@
 [data-sidebar] .shell-identity {
 	gap: 8px;
 }
+.app-shell[data-rail-hidden="false"]:has(
+		.thread-row[data-selected="true"] > .thread-more
+	)
+	.shell-identity
+	.shell-menu-button {
+	display: none;
+}
 [data-sidebar] .shell-identity h2 {
 	font-weight: 500;
 	font-size: 16px;
@@ -1407,22 +1417,25 @@
 .composer-thread-meta {
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: 12px;
+	gap: 6px;
 	margin: 7px 14px 0;
 	line-height: 18px;
 	color: var(--colors-on-surface-muted);
 	font-size: 12px;
 }
-.composer-thread-meta span {
+.composer-thread-meta [title] {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
-.composer-thread-meta .ui-icon {
-	display: inline-block;
-	vertical-align: middle;
-	margin-right: 6px;
+.composer-thread-meta .project-icon {
+	width: 20px;
+	height: 20px;
+	font-size: 10px;
+}
+.composer-thread-meta .project-icon svg {
+	width: 14px;
+	height: 14px;
 }
 [data-sidebar] .shell-composer:has(.composer-thread-meta) {
 	max-width: 734px;
