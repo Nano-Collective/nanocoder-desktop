@@ -1,4 +1,8 @@
-import {isPicture, rememberPicture} from '@/renderer/attachment-previews';
+import {
+	isPicture,
+	rememberPicture,
+	withReviewedImage,
+} from '@/renderer/attachment-previews';
 import type {StreamBatchClock} from '@/renderer/stream-batcher';
 import {
 	createThreadController,
@@ -253,7 +257,7 @@ export function createThreadWorkspace(options: {
 			const result = await controller.prompt(
 				threadId,
 				ticket.text,
-				attachments,
+				attachments?.map(withReviewedImage),
 				followUpClaim,
 				start,
 				() => {

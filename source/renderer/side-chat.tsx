@@ -1,16 +1,19 @@
 import * as React from 'react';
 import {ApprovalRequests} from '@/renderer/approval-requests';
+import {isPicture} from '@/renderer/attachment-previews';
 import {
 	type AttachmentStore,
 	addAttachment,
 	chips,
 	clearSentAttachments,
+	imageLimitReached,
 	MAX_ATTACHMENTS,
 	type PendingAttachment,
 	promptAttachments,
 	removeAttachment,
 	replaceImage,
 } from '@/renderer/attachments';
+import {focusedInAnotherChat} from '@/renderer/chat-focus';
 import {type Citation, citationText} from '@/renderer/citations';
 import {Composer} from '@/renderer/composer';
 import {ConversationStream} from '@/renderer/conversation-stream';
@@ -23,6 +26,7 @@ import {followWorkDisclosure} from '@/renderer/transcript-follow';
 import {useProjectControls} from '@/renderer/use-project-controls';
 import {useStartModels} from '@/renderer/use-start-models';
 import {reportDraftPresence, useThreads} from '@/renderer/use-threads';
+import {CONFIG_UNCERTAINTY_REASON} from '@/shared/control-reasons';
 import type {DefaultMode, NanocoderMode} from '@/shared/ipc';
 export interface ChatSettings {
 	sideCitation?: {tab: string; citation: Citation};
@@ -108,11 +112,13 @@ export function SideChat({
 	);
 	const live = useProjectControls(
 		id ? projectId : null,
-		settings.locked ? 'Project busy' : null,
+		settings.locked || running || stopping ? 'Controls are busy' : null,
 		!settings.locked,
 		id ?? undefined,
 	);
 	const offers = start.controls ?? live.controls;
+	const configUncertain =
+		live.controls?.modelGate.reason === CONFIG_UNCERTAINTY_REASON;
 
 	const locked =
 		running ||
@@ -152,8 +158,12 @@ export function SideChat({
 		input.current?.focus();
 	};
 	const attach = (item: PendingAttachment) => {
+		if (isPicture(item) && imageLimitReached(attached)) {
+			setError('Attach up to four images per message.');
+			return false;
+		}
+		setError('');
 		setAttachments(store => addAttachment(store, draftKey, item));
-		finish();
 	};
 	const ensureChild = async () => {
 		if (id) return id;
@@ -187,7 +197,8 @@ export function SideChat({
 		if (id) await controls.cancel(id);
 	};
 	const send = async () => {
-		if (!draft.trim() || locked || picking || picture) return;
+		if (!draft.trim() || locked || configUncertain || picking || picture)
+			return;
 		following.current = true;
 		setSending(true);
 		setError('');
@@ -209,20 +220,22 @@ export function SideChat({
 					start.controls ? start.startFor(draftKey) : undefined,
 				)
 				.catch(() => null);
-			if (result?.ok) {
+			if (result?.ok && !result.value.preDispatch) {
 				start.forget(draftKey);
 				if (sent.length)
 					setAttachments(store => clearSentAttachments(store, draftKey, sent));
 			} else {
 				setDraft(current => current || draft);
-				setError(result?.error.message ?? 'Could not send the message.');
+				if (!result?.ok)
+					setError(result?.error.message ?? 'Could not send the message.');
 			}
 		} finally {
 			setSending(false);
 		}
 	};
 	React.useEffect(() => {
-		if (active && !waitingForDecision) input.current?.focus();
+		if (active && !waitingForDecision && !focusedInAnotherChat(input.current))
+			input.current?.focus();
 	}, [active, waitingForDecision]);
 	React.useLayoutEffect(() => {
 		const node = stream.current;
@@ -292,7 +305,10 @@ export function SideChat({
 						inputRef={search}
 						onBlur={() => setPicking(false)}
 						onEscape={finish}
-						onSelect={path => attach({kind: 'file', path})}
+						onSelect={path => {
+							attach({kind: 'file', path});
+							finish();
+						}}
 					>
 						{null}
 					</FileSearch>
@@ -304,10 +320,11 @@ export function SideChat({
 					projectId={projectId}
 					onCancel={finish}
 					onConfirm={(item, original) => {
-						if (!original) return attach(item);
-						setAttachments(store =>
-							replaceImage(store, draftKey, original, item),
-						);
+						if (!original) attach(item);
+						else
+							setAttachments(store =>
+								replaceImage(store, draftKey, original, item),
+							);
 						finish();
 					}}
 				/>
@@ -324,7 +341,13 @@ export function SideChat({
 				draft={draft}
 				onDraft={setDraft}
 				editable={!workspace.loading}
-				sendReason={!running && locked ? 'Waiting for Nanocoder…' : null}
+				sendReason={
+					configUncertain
+						? CONFIG_UNCERTAINTY_REASON
+						: !running && locked
+							? 'Waiting for Nanocoder…'
+							: null
+				}
 				mode={thread?.mode ?? settings.defaultMode}
 				modePending={preparing}
 				defaultMode={settings.defaultMode}

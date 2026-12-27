@@ -34,7 +34,10 @@ import {
 	type ComposerStateService,
 	createComposerStateService,
 } from '@/main/composer/composer-state';
-import {createWorkspaceControls} from '@/main/controls/workspace-controls';
+import {
+	createWorkspaceControls,
+	projectUnavailable,
+} from '@/main/controls/workspace-controls';
 import {confirmYolo} from '@/main/controls/yolo-consent';
 import {resolveAttachments} from '@/main/files/attachments';
 import {checkpointFiles, resolveCheckpoint} from '@/main/files/checkpoints';
@@ -81,6 +84,7 @@ import {TerminalService} from '@/main/terminal/terminal-service';
 import {createUtilityPtyHost} from '@/main/terminal/utility-host';
 import {deleteHistoryDialog} from '@/main/threads/delete-history-consent';
 import {ProjectActivityTracker} from '@/main/threads/project-activity';
+import {selectedRestartThread} from '@/main/threads/thread-resume';
 import {createThreadService} from '@/main/threads/thread-service';
 import {APP_NAME} from '@/shared/app-info';
 import {BROWSER_CHANNELS, type BrowserEvent} from '@/shared/browser';
@@ -600,8 +604,9 @@ export function registerIpcHandlers(
 			services.restartProject ??
 			(supervisor
 				? async projectId => {
-						const chosen = workspaceServices.store?.projects.get(projectId);
-						if (!chosen || !supervisor)
+						const store = workspaceServices.store;
+						const chosen = store?.projects.get(projectId);
+						if (!store || !chosen || !supervisor)
 							throw new IpcFailure('NOT_FOUND', 'Project not found');
 						if (connecting)
 							throw new IpcFailure(
@@ -619,7 +624,7 @@ export function registerIpcHandlers(
 						controlRuntime?.invalidate(projectId);
 						const {signal} = rendererAttachment;
 						const state = await untilAborted(
-							supervisor.restart(chosen),
+							supervisor.restart(chosen, selectedRestartThread(store, chosen)),
 							signal,
 						);
 						if (
@@ -936,7 +941,8 @@ export function registerIpcHandlers(
 				let preDispatch = false;
 				try {
 					const result = await owned.promptThread(request);
-					succeeded = true;
+					preDispatch = result.preDispatch === true;
+					succeeded = !preDispatch;
 					return result;
 				} catch (error) {
 					preDispatch = error instanceof IpcFailure && error.preDispatch;
@@ -1139,20 +1145,9 @@ export function registerIpcHandlers(
 			composerState?.clearProject(event.projectId);
 		else if (event.type === 'thread-removed')
 			composerState?.clearThread(event.projectId, event.threadId);
-		else if (
-			(event.type === 'supervisor' &&
-				event.state.status !== 'ready' &&
-				event.state.status !== 'starting') ||
-			(event.type === 'project' && !event.project.trusted)
-		)
+		else if (projectUnavailable(event))
 			composerState?.holdProject(event.projectId);
-		if (
-			(event.type === 'supervisor' &&
-				event.state.status !== 'ready' &&
-				event.state.status !== 'starting') ||
-			event.type === 'project-removed' ||
-			(event.type === 'project' && !event.project.trusted)
-		)
+		if (event.type === 'project-removed' || projectUnavailable(event))
 			controlRuntime?.invalidate(event.projectId);
 		else if (event.type === 'thread-removed')
 			controlRuntime?.invalidateThread(event.projectId, event.threadId);

@@ -8,8 +8,21 @@ import {
 
 type ImageData = {data: string; mimeType: string};
 const files = new WeakMap<EditableImage, Promise<ImageData | null>>();
+const reviewed = new WeakMap<EditableImage, string>();
 const sent = new Map<string, string>();
 const listeners = new Set<() => void>();
+
+async function imageDigest(data: string) {
+	const bytes = new TextEncoder().encode(data);
+	const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+	return Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export function withReviewedImage(item: PromptAttachment): PromptAttachment {
+	if (item.kind !== 'file') return item;
+	const expectedImageDigest = reviewed.get(item);
+	return expectedImageDigest ? {...item, expectedImageDigest} : item;
+}
 
 export function isPicture(item: PromptAttachment): item is EditableImage {
 	return (
@@ -25,13 +38,17 @@ export function draftPicture(image: EditableImage, projectId: string) {
 	if (!pending) {
 		pending = window.desktop.files
 			.preview({projectId, path: image.path})
-			.then(result =>
-				result.ok &&
-				result.value.kind === 'image' &&
-				result.value.data.length <= MAX_IMAGE_DATA
-					? {data: result.value.data, mimeType: result.value.mime}
-					: null,
-			)
+			.then(async result => {
+				if (
+					!result.ok ||
+					result.value.kind !== 'image' ||
+					result.value.data.length > MAX_IMAGE_DATA
+				)
+					return null;
+				const {data, mime} = result.value;
+				reviewed.set(image, await imageDigest(data));
+				return {data, mimeType: mime};
+			})
 			.catch(() => null);
 		files.set(image, pending);
 	}
@@ -41,9 +58,7 @@ export function draftPicture(image: EditableImage, projectId: string) {
 export async function rememberPicture(image: EditableImage, projectId: string) {
 	const picture = await draftPicture(image, projectId);
 	if (!picture || picture.data.length > MAX_IMAGE_DATA) return;
-	const bytes = new TextEncoder().encode(picture.data);
-	const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-	const id = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+	const id = reviewed.get(image) ?? (await imageDigest(picture.data));
 	sent.delete(id);
 	sent.set(id, `data:${picture.mimeType};base64,${picture.data}`);
 	if (sent.size > 2 * MAX_PROMPT_IMAGES) {

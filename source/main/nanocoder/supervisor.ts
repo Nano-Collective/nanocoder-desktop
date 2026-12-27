@@ -376,6 +376,9 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		this.emit({
 			type: 'supervisor',
 			projectId: entry.project.id,
+			...(entry.threadId && !this.stoppingProjects.has(entry.project.id)
+				? {threadId: entry.threadId}
+				: {}),
 			sequence: this.sequence(entry.project.id),
 			state:
 				entry.state.status === 'untrusted'
@@ -751,7 +754,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 							}),
 						);
 				},
-				onQuestion: request => {
+				onQuestion: (request, requestSignal) => {
 					if (
 						signal.aborted ||
 						!entry.activeTurn ||
@@ -762,9 +765,10 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 						return Promise.resolve({action: 'cancel'});
 					return this.brokerFor(entry, entry.activeTurn.sessionId).elicit(
 						request,
+						requestSignal,
 					);
 				},
-				onPermission: request => {
+				onPermission: (request, requestSignal) => {
 					if (
 						signal.aborted ||
 						!entry.activeTurn ||
@@ -775,6 +779,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					return this.brokerFor(entry, request.sessionId).request(
 						request,
 						entry.activeTurn.questions.matches(request),
+						requestSignal,
 					);
 				},
 			});
@@ -1115,6 +1120,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		entry.cancelIdle?.();
 		entry.cancelIdle = undefined;
 		entry.state.restart.nextAttemptAt = null;
+		for (const broker of entry.permissions.values()) broker.cancelAll();
 		entry.state = {...entry.state, status: 'stopping', reason: null};
 		entry.stopping = Promise.resolve()
 			.then(async () => {
@@ -1144,7 +1150,6 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				if (this.projectEntries(projectId).length > 1)
 					this.entries.delete(entry);
 			});
-		for (const broker of entry.permissions.values()) broker.cancelAll();
 		entry.abort.abort(
 			new NanocoderFailure('AGENT_UNAVAILABLE', 'The project is stopping'),
 		);
@@ -1152,7 +1157,10 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		return entry.stopping;
 	}
 
-	async restart(project: ProjectInfo): Promise<SupervisorState> {
+	async restart(
+		project: ProjectInfo,
+		threadId?: string,
+	): Promise<SupervisorState> {
 		const entry = this.entryFor(project.id);
 		if (
 			!entry ||
@@ -1162,12 +1170,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			throw new IpcFailure('NOT_FOUND', 'The project process is not available');
 		}
 		await this.stop(project.id);
-		entry.state.restart = {attempt: 0, limit: 0, nextAttemptAt: null};
-		return this.start(entry.project, true, undefined, entry.threadId);
+		const retained = this.entryFor(project.id);
+		if (retained?.state.status === 'stopped') {
+			retained.threadId = undefined;
+			retained.state.restart = {attempt: 0, limit: 0, nextAttemptAt: null};
+		}
+		return this.start(project, threadId !== undefined, undefined, threadId);
 	}
 
 	getDiagnostics(projectId: string): DiagnosticsSnapshot {
-		const entry = this.entryFor(projectId);
+		const entry =
+			this.projectEntries(projectId).find(
+				child => child.state.status === 'failed',
+			) ?? this.entryFor(projectId);
 		if (!entry) throw new IpcFailure('NOT_FOUND', 'Project not found');
 		const ring = new StderrRing({homeDir: this.options.homeDir});
 		for (const line of [

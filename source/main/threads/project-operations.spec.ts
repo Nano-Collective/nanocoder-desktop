@@ -97,6 +97,39 @@ test('binding refuses unknown, foreign and replaced thread ownership', async t =
 		.catch(error => t.true(error instanceof IpcFailure));
 });
 
+test('ACP-09 cancellation accepts a launching prompt’s first bound connection only', async t => {
+	const {operations, connections} = fixture();
+	connections.delete('project');
+	await operations.runProjectOperation(
+		'project',
+		'prompt',
+		async lease => {
+			const connection = {};
+			await rejectsCode(
+				t,
+				operations.runCancellationStep(lease, async () => {
+					connections.set('project', connection);
+				}),
+				'AGENT_UNAVAILABLE',
+			);
+			connections.delete('project');
+			await operations.runCancellationStep(lease, async () => {
+				connections.set('project', connection);
+				operations.bindConnection(lease, connection);
+			});
+			await rejectsCode(
+				t,
+				operations.runCancellationStep(lease, async () => {
+					connections.set('project', {});
+				}),
+				'AGENT_UNAVAILABLE',
+			);
+			connections.set('project', connection);
+		},
+		{threadId: 'thread'},
+	);
+});
+
 test('CHAT-17 independent thread leases keep mutations exclusive and invalidate only their owner', async t => {
 	const {operations, threads} = fixture();
 	threads.set('project/peer', {

@@ -24,6 +24,7 @@ type Pending =
 	| {
 			questions: UserQuestion[];
 			resolve(response: CreateElicitationResponse): void;
+			release(): void;
 	  };
 
 const CANCELLED: RequestPermissionResponse = {outcome: {outcome: 'cancelled'}};
@@ -37,6 +38,22 @@ export class PermissionBroker {
 		private readonly emit: (event: TurnEvent) => void,
 		private readonly nextId = () => `permission-${++this.counter}`,
 	) {}
+
+	private onWithdrawal(id: string, signal?: AbortSignal) {
+		const withdraw = () => this.cancel(id);
+		signal?.addEventListener('abort', withdraw, {once: true});
+		return () => signal?.removeEventListener('abort', withdraw);
+	}
+
+	private cancel(id: string) {
+		const entry = this.pending.get(id);
+		if (!entry) return;
+		this.pending.delete(id);
+		entry.release();
+		if ('questions' in entry) entry.resolve({action: 'cancel'});
+		else entry.resolve(CANCELLED);
+		this.emit({type: 'permission-closed', id});
+	}
 
 	request(
 		params: RequestPermissionRequest,
@@ -68,30 +85,29 @@ export class PermissionBroker {
 			...(schedule && {schedule}),
 		};
 		return new Promise(resolve => {
-			// A desktop question the user interrupted is withdrawn, never answered for them.
-			const withdraw = () => {
-				if (!this.pending.delete(id)) return;
-				resolve(CANCELLED);
-				this.emit({type: 'permission-closed', id});
-			};
 			this.pending.set(id, {
 				optionIds,
 				resolve,
-				release: () => signal?.removeEventListener('abort', withdraw),
+				release: this.onWithdrawal(id, signal),
 			});
 			this.emit({type: 'permission', request: info});
-			signal?.addEventListener('abort', withdraw, {once: true});
 		});
 	}
 
 	elicit(
 		request: CreateElicitationRequest,
+		signal?: AbortSignal,
 	): Promise<CreateElicitationResponse> {
+		if (signal?.aborted) return Promise.resolve({action: 'cancel'});
 		const questions = readQuestions(request);
 		if (!questions) return Promise.resolve({action: 'cancel'});
 		const id = this.nextId();
 		return new Promise(resolve => {
-			this.pending.set(id, {questions, resolve});
+			this.pending.set(id, {
+				questions,
+				resolve,
+				release: this.onWithdrawal(id, signal),
+			});
 			this.emit({
 				type: 'permission',
 				request: {
@@ -113,6 +129,7 @@ export class PermissionBroker {
 			const content = answerQuestions(entry.questions, answer);
 			if (!content) return false;
 			this.pending.delete(id);
+			entry.release();
 			entry.resolve({action: 'accept', content});
 			this.emit({type: 'permission-closed', id});
 			this.emit({
@@ -139,14 +156,6 @@ export class PermissionBroker {
 	}
 
 	cancelAll(): void {
-		for (const [id, entry] of this.pending) {
-			if ('questions' in entry) entry.resolve({action: 'cancel'});
-			else {
-				entry.release();
-				entry.resolve(CANCELLED);
-			}
-			this.emit({type: 'permission-closed', id});
-		}
-		this.pending.clear();
+		for (const id of this.pending.keys()) this.cancel(id);
 	}
 }

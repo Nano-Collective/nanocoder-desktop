@@ -130,6 +130,21 @@ const markers = (f: ReturnType<typeof resumeFixture>) =>
 		event.type === 'turn' && event.replay ? [event.replay.phase] : [],
 	);
 
+test('ACP-17 recovery skips a chat archived since its last session was prepared', async t => {
+	const f = resumeFixture(t);
+	const thread = f.save({...f.stored(), runState: 'ready'});
+	f.coordinator.remember(thread, f.connection);
+	f.save({...thread, archiveState: 'archived'});
+	await f.coordinator.restore(
+		f.project,
+		f.connection,
+		new AbortController().signal,
+		thread.id,
+	);
+	t.deepEqual(f.calls, [`attach ${f.project.id}`]);
+	t.deepEqual(markers(f), []);
+});
+
 test('ACP-06 ACP-07 resuming a saved thread replays its history, hands the session over and marks it ready', async t => {
 	const f = resumeFixture(t);
 	await f.coordinator.resume(
@@ -141,6 +156,7 @@ test('ACP-06 ACP-07 resuming a saved thread replays its history, hands the sessi
 		'normal',
 	);
 	t.deepEqual(markers(f), ['begin', 'complete']);
+	t.false(Object.hasOwn(f.coordinator.replay(f.stored().id) ?? {}, 'lease'));
 	t.is(f.stored().runState, 'ready');
 	t.is(f.stored().mode, 'auto-accept');
 	t.is(f.recorder.log(f.stored().id)?.events.length, 1);

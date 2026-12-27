@@ -215,10 +215,12 @@ export interface ConnectOptions {
 	onTitleChanged?: (change: SessionTitleChange) => void;
 	onQuestion?: (
 		request: CreateElicitationRequest,
+		signal?: AbortSignal,
 	) => Promise<CreateElicitationResponse>;
 	// Without it, every permission request is answered as cancelled: nothing is allowed by default.
 	onPermission?: (
 		request: RequestPermissionRequest,
+		signal?: AbortSignal,
 	) => Promise<RequestPermissionResponse>;
 }
 
@@ -345,12 +347,14 @@ export async function connectNanocoder(
 	);
 
 	const connection = client({name: options.clientInfo.name})
-		.onRequest(methods.client.elicitation.create, ({params}) =>
-			options.onQuestion ? options.onQuestion(params) : {action: 'cancel'},
+		.onRequest(methods.client.elicitation.create, ({params, signal}) =>
+			options.onQuestion
+				? options.onQuestion(params, signal)
+				: {action: 'cancel'},
 		)
-		.onRequest(methods.client.session.requestPermission, ({params}) =>
+		.onRequest(methods.client.session.requestPermission, ({params, signal}) =>
 			options.onPermission
-				? options.onPermission(params)
+				? options.onPermission(params, signal)
 				: {outcome: {outcome: 'cancelled'}},
 		)
 		.onRequest(methods.client.fs.readTextFile, ({params}) =>

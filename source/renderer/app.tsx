@@ -13,6 +13,7 @@ import {ApprovalRequests} from '@/renderer/approval-requests';
 import {ArchivedThreads} from '@/renderer/archives-dialog';
 import {ArrivalHeading, ArrivalStage} from '@/renderer/arrival-stage';
 import logoUrl from '@/renderer/assets/nano-collective-avatar.png';
+import {isPicture} from '@/renderer/attachment-previews';
 import {
 	type AttachmentStore,
 	addAttachment,
@@ -21,6 +22,7 @@ import {
 	clearAttachments,
 	clearSentAttachments,
 	forgetProjectAttachments,
+	imageLimitReached,
 	labelFor,
 	MAX_ATTACHMENTS,
 	type PendingAttachment,
@@ -190,7 +192,6 @@ import type {
 	ProjectFileLocation,
 	ThreadInfo,
 } from '@/shared/ipc';
-import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 import {
 	ariaKeyboardChord,
 	formatKeyboardChord,
@@ -576,9 +577,7 @@ export function App() {
 	}, [attachKey, picture]);
 	const reviewPicture = (source: string) => {
 		if (!attachKey || attachReason) return;
-		if (
-			attached.filter(item => item.kind === 'image').length >= MAX_PROMPT_IMAGES
-		) {
+		if (imageLimitReached(attached)) {
 			overlays.current?.notify(
 				'Attach up to four images per message.',
 				attachKey,
@@ -1159,9 +1158,10 @@ export function App() {
 						: undefined,
 				)
 				.then(result => {
-					if (result?.ok && workspace.activeThreadId)
+					if (!result?.ok || result.value.preDispatch) return;
+					if (workspace.activeThreadId)
 						startModels.forget(workspace.activeThreadId);
-					if (result?.ok && key && sent.length)
+					if (key && sent.length)
 						setAttachments(current => clearSentAttachments(current, key, sent));
 				})
 				.finally(() => {
@@ -1174,6 +1174,10 @@ export function App() {
 	};
 	const attach = (item: PendingAttachment) => {
 		if (!attachKey || attachReason) return;
+		if (isPicture(item) && imageLimitReached(attached)) {
+			overlays.current?.notify('Attach up to four images per message.');
+			return false;
+		}
 		setAttachments(current => addAttachment(current, attachKey, item));
 		if (item.kind === 'review-comment' && chatCovered) {
 			setReviewComment(item);

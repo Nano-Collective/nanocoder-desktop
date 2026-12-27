@@ -342,6 +342,7 @@ export interface TurnTiming {
 export interface TurnResult {
 	timing?: TurnTiming;
 	stopReason: StopReason;
+	preDispatch?: true;
 }
 
 export type DefaultMode = Exclude<NanocoderMode, 'yolo'>;
@@ -586,7 +587,7 @@ export interface PromptImage {
 }
 export type PromptAttachment =
 	| PromptImage
-	| {kind: 'file'; path: string}
+	| {kind: 'file'; path: string; expectedImageDigest?: string}
 	// Main reads the real address and title; this only names the page that was shown.
 	| {kind: 'browser-page'; url: string; expectedTitle?: string}
 	| {
@@ -754,6 +755,7 @@ export type ProjectEvent =
 	| {
 			type: 'supervisor';
 			projectId: string;
+			threadId?: string;
 			sequence: number;
 			state: SupervisorState;
 	  }

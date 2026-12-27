@@ -27,7 +27,6 @@ type ProjectOperations = ReturnType<typeof createProjectOperations>;
 type Replay = ThreadReplay & {
 	threadId: string;
 	sessionId: string;
-	lease: ProjectOperationLease;
 };
 type SessionSource = 'new' | 'resume';
 type ThreadChanges = Partial<
@@ -44,6 +43,25 @@ type ThreadChanges = Partial<
 
 export const startingMode = (thread: ThreadInfo, project: ProjectInfo) =>
 	thread.mode === 'yolo' ? project.defaultMode : thread.mode;
+
+const recoverable = (thread: ThreadInfo) =>
+	thread.archiveState === 'active' && thread.runState !== 'view-only';
+
+export function selectedRestartThread(
+	store: Pick<DesktopStore, 'getUiState' | 'threads'>,
+	project: ProjectInfo,
+) {
+	const {activeProjectId, activeThreadId} = store.getUiState();
+	if (!project.trusted || activeProjectId !== project.id || !activeThreadId)
+		return;
+	const thread = store.threads.get(project.id, activeThreadId);
+	if (
+		thread?.nanocoderSessionId &&
+		thread.sessionCwd === project.sessionCwd &&
+		recoverable(thread)
+	)
+		return thread.id;
+}
 
 function assertResumedIdentity(expected: string, session: SessionInfo): void {
 	const id = validate(nanocoderSessionIdSchema, session.id);
@@ -132,7 +150,6 @@ export function createResumeCoordinator(options: ResumeOptions) {
 			phase: 'begin',
 			threadId: thread.id,
 			sessionId: thread.nanocoderSessionId,
-			lease,
 		};
 		replays.set(thread.id, replay);
 		recorder.append(thread, [], undefined, false, undefined, {
@@ -144,13 +161,14 @@ export function createResumeCoordinator(options: ResumeOptions) {
 	const finishReplay = (
 		thread: ThreadInfo,
 		replay: Replay,
+		lease: ProjectOperationLease,
 		phase: 'complete' | 'failed',
 	) => {
 		if (replays.get(thread.id) !== replay) return;
 		replay.phase = phase;
 		if (phase === 'failed') forgetPrepared(thread.id);
 		try {
-			operations.assertCurrent(replay.lease);
+			operations.assertCurrent(lease);
 		} catch (error) {
 			if (phase === 'complete') throw error;
 			return;
@@ -210,14 +228,14 @@ export function createResumeCoordinator(options: ResumeOptions) {
 				replay.epoch,
 				() => forgetPrepared(current.id),
 			);
-			finishReplay(current, replay, 'complete');
+			finishReplay(current, replay, lease, 'complete');
 			const ready = options.updateThread(current, () => ({
 				runState: 'ready',
 				viewOnlyReason: null,
 			}));
 			remember(ready, connection);
 		} catch (error) {
-			finishReplay(input.failedThread, replay, 'failed');
+			finishReplay(input.failedThread, replay, lease, 'failed');
 			throw error;
 		}
 	};
@@ -315,6 +333,7 @@ export function createResumeCoordinator(options: ResumeOptions) {
 		)
 			return;
 		const request = {projectId: project.id, threadId: cached.thread.id};
+		if (!recoverable(options.getThread(request))) return;
 		const active = options.activeLease(project.id, threadId);
 		if (active && active.threadId !== cached.thread.id) return;
 		if (restoring.has(threadId))

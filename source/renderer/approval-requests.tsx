@@ -1,4 +1,5 @@
 import * as React from 'react';
+import {focusedInAnotherChat} from '@/renderer/chat-focus';
 import {Icon} from '@/renderer/icons';
 import type {LocalTask} from '@/renderer/local-tasks';
 import {QuestionPanel} from '@/renderer/question-panel';
@@ -119,6 +120,10 @@ function useApprovalFocus(
 					document.activeElement === document.body
 				) {
 					const dialog = dialogs.current.get(firstId);
+					if (dialog && focusedInAnotherChat(dialog)) {
+						previous.current = firstId;
+						return;
+					}
 					dialog?.focus({preventScroll: true});
 					dialog
 						?.closest('.ui-card--approval')
@@ -130,7 +135,7 @@ function useApprovalFocus(
 					: origin.current;
 				if (canFocus(target)) {
 					origin.current = undefined;
-					target.focus();
+					if (!focusedInAnotherChat(target)) target.focus();
 				} else if (!busy) {
 					origin.current = undefined;
 				}

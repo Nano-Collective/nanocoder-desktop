@@ -8,7 +8,22 @@ import type {
 	OwnedSessionContext,
 	ThreadPrepareReason,
 } from '@/main/threads/thread-service';
-import type {ProjectControls, ProjectInfo, ThreadInfo} from '@/shared/ipc';
+import type {
+	ProjectControls,
+	ProjectEvent,
+	ProjectInfo,
+	ThreadInfo,
+} from '@/shared/ipc';
+
+export function projectUnavailable(event: ProjectEvent) {
+	if (event.type === 'project') return !event.project.trusted;
+	if (event.type !== 'supervisor') return false;
+	const {status} = event.state;
+	return (
+		status === 'untrusted' ||
+		(!event.threadId && status !== 'ready' && status !== 'starting')
+	);
+}
 
 export function createWorkspaceControls(options: {
 	store: DesktopStore;

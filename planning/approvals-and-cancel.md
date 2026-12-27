@@ -27,6 +27,8 @@ Options retain their labels and success/reject variants. Keys 1 to 9 select only
 
 One origin is retained across the request queue. Focus moves to the oldest remaining request, then returns to the original control once it is available. If that control has disappeared or remains disabled, it falls back to the composer. A busy composer is not focused until it becomes enabled. Changing project unmounts the old queue without moving focus back into it.
 
+Neither taking nor returning focus interrupts work in the other chat. For example, typing `1` in a main-chat answer cannot select a newly arrived side-chat permission. If both panes show the same question, both use the same live draft. Withdrawing a request closes only that request, without sending an answer or showing a receipt.
+
 Taking focus scrolls the whole card into view, not just its inner dialog. A token-based scroll margin keeps the border and pulse clear of the stream edge, including after earlier turns have filled the stream.
 
 Focus recovery also runs after an answer settles and after any request-array change, including same-size queue replacement. A refused answer leaves the request pending, re-enables its options and recovers focus if disabling the selected button left it on the body.
@@ -45,7 +47,9 @@ The existing display hint is still a shape check, not proof of the tool's identi
 
 ## Cancel
 
-The `cancelThread()` bridge sends only desktop project/thread IDs on `threads:cancel`. Main resolves the saved Nanocoder session and cancels only that active owner. Renderer-supplied session IDs, extra fields and malformed scopes are rejected before the service runs. An unknown thread is refused; a known sessionless or idle thread is a local no-op. The strict schemas and service-invocation refusal tests live in `source/main/ipc/workspace.ts` and its adjacent spec.
+The `cancelThread()` bridge sends only desktop project/thread IDs on `threads:cancel`. Main cancels only that thread's preparation or active turn. Renderer-supplied session IDs, extra fields and malformed scopes are rejected before the service runs. An unknown thread is refused; an idle thread is a local no-op. The strict schemas and service-invocation refusal tests live in `source/main/ipc/workspace.ts` and its adjacent spec.
+
+If Stop arrives before dispatch, the result includes `preDispatch: true`. The composer keeps unsent attachments and the model choice, and restores the text unless the user has started a new draft. A turn already sent to Nanocoder does not put its attachments back into the draft.
 
 Cancellation reuses `ProjectSupervisor.cancel`, which cancels pending permissions and waits for the turn to settle. A cancelled turn is shown as interrupted, not successful or failed. If Nanocoder has not ended the turn 10 seconds after the cancel, the supervisor ends it as cancelled itself, stops only that thread's process (which may still be acting on the turn) and shows why in the recovery notice; the next start is an ordinary one. The cancel control remains available during approval, and the composer becomes usable again afterwards.
 

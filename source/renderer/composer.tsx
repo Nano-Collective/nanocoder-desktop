@@ -74,7 +74,7 @@ export interface ComposerProps {
 	onOpenFolderForFiles?(): void;
 	openFolderReason?: string;
 	terminalProviderSetup?: boolean;
-	onAttachFile?(path: string): void;
+	onAttachFile?(path: string): false | void;
 	onPicture?(image: PromptImage): void;
 	onEditImage?(source: EditableImage): void;
 	filesDisabledReason?: string;

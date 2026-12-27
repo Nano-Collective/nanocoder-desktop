@@ -29,6 +29,10 @@ export type PendingAttachment =
 
 export type AttachmentStore = Record<string, PendingAttachment[]>;
 
+export function imageLimitReached(items: readonly PendingAttachment[]) {
+	return items.filter(isPicture).length >= MAX_PROMPT_IMAGES;
+}
+
 // Rebuild the strict page request. Main resolves the title from the live page.
 export function promptAttachments(
 	items: readonly PendingAttachment[],
@@ -96,11 +100,7 @@ export function addAttachment(
 			: {...store, [key]: [...others, item]};
 	}
 	if (current.length >= MAX_ATTACHMENTS) return store;
-	if (
-		item.kind === 'image' &&
-		current.filter(a => a.kind === 'image').length >= MAX_PROMPT_IMAGES
-	)
-		return store;
+	if (isPicture(item) && imageLimitReached(current)) return store;
 	if (
 		item.kind === 'file' &&
 		current.some(other => other.kind === 'file' && other.path === item.path)

@@ -368,7 +368,8 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 			const check = () => {
 				current(lease, {cancelling: true});
 				const latest = options.getConnection(lease.projectId, state.thread?.id);
-				if (latest !== undefined && latest !== connection) throw unavailable();
+				if (latest !== undefined && latest !== (connection ?? state.connection))
+					throw unavailable();
 			};
 			const pending = work();
 			state.settlements.add(observe(pending));
@@ -451,9 +452,9 @@ export function createProjectOperations(options: ProjectOperationOptions) {
 		) => {
 			const project = slots.get(projectId);
 			const state = project?.get(threadId) ?? project?.get(undefined);
-			if (state?.thread?.id !== threadId || state.removedThreadId) return;
+			if (state?.thread?.id !== threadId) return;
 			if (settlement) state.settlements.add(observe(settlement));
-			state.abort.abort(unavailable());
+			if (!state.removedThreadId) state.abort.abort(unavailable());
 		},
 		dispose: () => {
 			disposed = true;

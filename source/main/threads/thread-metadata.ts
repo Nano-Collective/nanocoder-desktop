@@ -17,7 +17,10 @@ type TitlePatch = Parameters<DesktopStore['threads']['setTitle']>[0];
 
 interface MetadataOptions {
 	store: Pick<DesktopStore, 'threads' | 'getUiState' | 'updateUiState'>;
-	supervisor: Pick<ProjectSupervisor, 'getState' | 'publishThreadRemoved'>;
+	supervisor: Pick<
+		ProjectSupervisor,
+		'getState' | 'publishThreadRemoved' | 'stop'
+	>;
 	operations: Pick<
 		ProjectOperations,
 		'removeOwnedThread' | 'invalidateThread' | 'assertMetadataCurrent'
@@ -87,7 +90,11 @@ export function createThreadMetadata(options: MetadataOptions) {
 				);
 		});
 		undo.forget(request.threadId);
-		operations.invalidateThread(request.projectId, request.threadId);
+		operations.invalidateThread(
+			request.projectId,
+			request.threadId,
+			options.supervisor.stop(request.projectId, request.threadId),
+		);
 		options.resume.forget(request);
 		options.recorder.forget(request.threadId);
 		options.onThreadRemoved?.(request.threadId);

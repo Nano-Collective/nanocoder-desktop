@@ -41,7 +41,14 @@ const threadRequest = z.strictObject(thread);
 
 const relativePath = z.string().min(1).max(4096);
 const attachmentSchema = z.discriminatedUnion('kind', [
-	z.strictObject({kind: z.literal('file'), path: relativePath}),
+	z.strictObject({
+		kind: z.literal('file'),
+		path: relativePath,
+		expectedImageDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
+	}),
 	z.strictObject({
 		kind: z.literal('image'),
 		mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),

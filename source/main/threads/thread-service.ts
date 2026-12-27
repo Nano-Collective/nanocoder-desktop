@@ -758,7 +758,10 @@ export function createThreadService(
 		publishThread,
 		attachProject,
 		isPreparing: thread => preparationAborts.has(thread.id),
-		onThreadRemoved: threadId => composerTurns.delete(threadId),
+		onThreadRemoved: threadId => {
+			composerTurns.delete(threadId);
+			modelDrafts.delete(threadId);
+		},
 		onUndoOffered: offer => options.onUndoOffered?.(offer),
 		onThreadSelected: (projectId, threadId) =>
 			options.onThreadSelected?.(projectId, threadId),
@@ -788,7 +791,9 @@ export function createThreadService(
 				null,
 			openSessions:
 				attached.has(projectId) &&
-				(!threadId || options.store.getUiState().activeThreadId === threadId)
+				(!threadId ||
+					options.store.getUiState().activeThreadId === threadId ||
+					modelDrafts.get(threadId) === projectId)
 					? 1
 					: 0,
 			preparing: projectOperations.isBusy(projectId, threadId),
@@ -1030,7 +1035,6 @@ export function createThreadService(
 										'DENIED',
 										'This thread cannot start a session',
 									);
-								modelDrafts.set(current.id, project.id);
 								const prepared = await startSession(
 									lease,
 									current,
@@ -1038,6 +1042,7 @@ export function createThreadService(
 									connection,
 									ownedSignal,
 								);
+								modelDrafts.set(current.id, project.id);
 								await handoffSession(
 									lease,
 									prepared.thread,
@@ -1334,7 +1339,15 @@ export function createThreadService(
 						}
 						const project = await validateProject(thread);
 						checkpoint();
-						await options.supervisor.ensureProcess(project, thread.id);
+						const state = await options.supervisor.ensureProcess(
+							project,
+							thread.id,
+						);
+						if (state.status === 'ready')
+							projectOperations.bindConnection(
+								lease,
+								options.supervisor.getConnection(project.id, thread.id),
+							);
 						checkpoint();
 						await validateProject(getThread(request));
 						checkpoint();
@@ -1621,8 +1634,8 @@ export function createThreadService(
 								runState: 'interrupted',
 								lastActivityAt: now(),
 							}));
-							completed = {stopReason: 'cancelled'};
-							return {stopReason: 'cancelled' as const};
+							completed = {stopReason: 'cancelled', preDispatch: true};
+							return completed;
 						}
 						if (started && !disposed) {
 							const current = options.store.threads.get(

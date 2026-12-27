@@ -106,6 +106,16 @@ export async function resolveAttachments(
 				projectId: project.id,
 				path: item.path,
 			});
+			if (
+				item.expectedImageDigest &&
+				(preview.kind !== 'image' ||
+					createHash('sha256').update(preview.data).digest('hex') !==
+						item.expectedImageDigest)
+			)
+				throw refuse(
+					item.path,
+					'the image changed. Remove and reattach it to review the new version',
+				);
 			if (preview.kind === 'image') {
 				addImage(preview.data, preview.mime, {
 					label: preview.path,

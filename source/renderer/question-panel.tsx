@@ -10,6 +10,7 @@ import {
 	Square,
 } from 'lucide-react';
 import * as React from 'react';
+import {focusedInAnotherChat} from '@/renderer/chat-focus';
 import {
 	MAX_ANSWER_LENGTH,
 	type PermissionRequestInfo,
@@ -26,6 +27,15 @@ interface Draft {
 }
 
 const drafts = new Map<string, Draft>();
+const emptyDraft: Draft = {answers: [], index: 0, stage: 'step'};
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+	listeners.add(listener);
+	return () => {
+		listeners.delete(listener);
+	};
+}
 
 export function forgetQuestion(id: string) {
 	drafts.delete(id);
@@ -64,12 +74,14 @@ export function QuestionPanel({
 			freeform: false,
 		},
 	];
-	const [draft, update] = React.useState<Draft>(
-		() => drafts.get(request.id) ?? {answers: [], index: 0, stage: 'step'},
+	const draft = React.useSyncExternalStore(
+		subscribe,
+		() => drafts.get(request.id) ?? emptyDraft,
+		() => emptyDraft,
 	);
 	const setDraft = (next: Draft) => {
 		drafts.set(request.id, next);
-		update(next);
+		for (const listener of listeners) listener();
 	};
 	const {answers, index, stage, editing} = draft;
 	const question = questions[index];
@@ -88,7 +100,11 @@ export function QuestionPanel({
 		if (sheet.current) sheet.current.scrollTop = 0;
 	}, []);
 	React.useLayoutEffect(() => {
-		if (!document.querySelector('dialog:modal')) focusHeader();
+		if (
+			!document.querySelector('dialog:modal') &&
+			!focusedInAnotherChat(header.current)
+		)
+			focusHeader();
 	}, [focusHeader]);
 	const move = (next: Draft) => {
 		setInvalid(false);

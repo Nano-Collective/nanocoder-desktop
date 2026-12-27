@@ -13,6 +13,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {setTimeout} from 'node:timers/promises';
 import test, {type ExecutionContext} from 'ava';
+import {projectUnavailable} from '@/main/controls/workspace-controls';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ConnectOptions,
@@ -476,9 +477,11 @@ function seed(
 async function waitingThread(t: ExecutionContext, two = false) {
 	const waiting = deferred<PermissionRequestInfo[]>();
 	const requests: PermissionRequestInfo[] = [];
+	const withdrawn: string[] = [];
 	const context = await fixture(t, true, event => {
 		if (event.type !== 'turn') return;
 		for (const item of event.events) {
+			if (item.type === 'permission-closed') withdrawn.push(item.id);
 			if (item.type !== 'permission') continue;
 			requests.push(item.request);
 			if (requests.length === (two ? 2 : 1)) waiting.resolve(requests);
@@ -514,6 +517,7 @@ async function waitingThread(t: ExecutionContext, two = false) {
 		target,
 		turn,
 		requests: await waiting.promise,
+		withdrawn,
 		connection: context.supervisor.getConnection(context.project.id),
 		metadata,
 	};
@@ -641,6 +645,9 @@ test('CHAT-17 a late rejection after a child exits records only its own failure 
 	);
 	await supervisor.ensureProcess(project, peer.id);
 	const dying = supervisor.getConnection(projectId, peer.id);
+	const failedPid = fakeEvents(dying.stderr.lines()).find(
+		event => event.started,
+	)?.pid;
 	const prompt = dying.prompt.bind(dying);
 	dying.prompt = async (...args) => {
 		try {
@@ -652,11 +659,98 @@ test('CHAT-17 a late rejection after a child exits records only its own failure 
 	await t.throwsAsync(service.promptThread({...second, text: 'fail'}));
 	t.is((await service.getThreadSnapshot(second)).thread.runState, 'failed');
 	t.is(supervisor.getConnection(projectId, scope.threadId), idle);
+	t.truthy(failedPid);
+	t.true(
+		fakeEvents(supervisor.getDiagnostics(projectId).lines).some(
+			event => event.pid === failedPid,
+		),
+	);
 	t.not(supervisor.getState(projectId, peer.id).restart.nextAttemptAt, null);
 	await service.detach([project]);
 	t.is(supervisor.getState(projectId, peer.id).restart.nextAttemptAt, null);
 	clock.advance(1000);
 	t.is(connections.length, 2);
+});
+
+test('CHAT-17 a child exit does not cancel a sibling still reading its attachments', async t => {
+	const entered = deferred<void>();
+	const finish = deferred<void>();
+	t.teardown(() => finish.resolve());
+	const {project, service, supervisor} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+		{
+			resolveAttachments: async () => {
+				entered.resolve();
+				await finish.promise;
+				return {blocks: [], summary: []};
+			},
+		},
+	);
+	const projectId = project.id;
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'echo-text',
+	);
+	const main = await service.createThread({projectId});
+	await supervisor.ensureProcess(project, main.id);
+	const first = supervisor.getConnection(projectId, main.id);
+	const side = await service.createThread({projectId, sideChat: true});
+	const unsubscribe = supervisor.subscribe(event => {
+		if (projectUnavailable(event))
+			service.projectOperations.invalidate(event.projectId);
+	});
+	t.teardown(unsubscribe);
+	const turn = service.promptThread({
+		projectId,
+		threadId: side.id,
+		text: 'still preparing',
+		attachments: [{kind: 'file', path: 'a.txt'}],
+	});
+	await entered.promise;
+	const failed = nextFailure(supervisor);
+	await first.close();
+	await failed;
+	finish.resolve();
+	t.is((await turn).stopReason, 'end_turn');
+});
+
+test('CHAT-17 cancellation waits for the same child to finish launching without sending', async t => {
+	const entered = deferred<void>();
+	const release = deferred<void>();
+	t.teardown(() => release.resolve());
+	let launches = 0;
+	const {project, supervisor, service} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+		{
+			connect: async options => {
+				if (++launches === 2) {
+					entered.resolve();
+					await release.promise;
+				}
+				return connectProject(options);
+			},
+		},
+	);
+	const projectId = project.id;
+	const main = await service.createThread({projectId});
+	await supervisor.ensureProcess(project, main.id);
+	const first = supervisor.getConnection(projectId, main.id);
+	const side = await service.createThread({projectId, sideChat: true});
+	const target = {projectId, threadId: side.id};
+	const turn = service.promptThread({...target, text: 'never sent'});
+	await entered.promise;
+	const cancellation = service.cancelThread(target);
+	release.resolve();
+	t.is(await cancellation, null);
+	t.deepEqual(await turn, {stopReason: 'cancelled', preDispatch: true});
+	t.deepEqual((await service.getThreadSnapshot(target)).events, []);
+	t.is(supervisor.getConnection(projectId, main.id), first);
 });
 
 test('CHAT-17 cancelling during attachment resolution cannot launch a delayed turn', async t => {
@@ -685,7 +779,7 @@ test('CHAT-17 cancelling during attachment resolution cannot launch a delayed tu
 	const cancellation = service.cancelThread(target);
 	finish.resolve();
 	await cancellation;
-	t.deepEqual(await turn, {stopReason: 'cancelled'});
+	t.deepEqual(await turn, {stopReason: 'cancelled', preDispatch: true});
 	t.deepEqual(calls, []);
 });
 
@@ -752,6 +846,31 @@ test('thread cancellation waits for the exact owning supervisor settlement befor
 	release.resolve();
 	t.is(await cancellation, null);
 	t.deepEqual(await turn, {stopReason: 'cancelled'});
+});
+
+test('CHAT-17 a sibling trust refusal withdraws a pending approval from the retained transcript', async t => {
+	const {project, service, supervisor, target, requests, withdrawn, turn} =
+		await waitingThread(t);
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'untrusted',
+	);
+	const sibling = await service.createThread({projectId: project.id});
+	t.is(
+		(await supervisor.ensureProcess(project, sibling.id)).status,
+		'untrusted',
+	);
+	await turn.catch(() => undefined);
+	const {events} = await service.getThreadSnapshot(target);
+	t.deepEqual(withdrawn, [requests[0].id]);
+	t.false(events.some(event => event.type === 'permission'));
+	await t.throwsAsync(
+		service.answerThreadPermission({
+			...target,
+			requestId: requests[0].id,
+			optionId: 'allow',
+		}),
+	);
 });
 
 test('signal exit settles the thread activity and revokes its pending approval (ACP-13, ACP-10)', async t => {
@@ -993,7 +1112,8 @@ for (const action of ['cancel', 'detach'] as const) {
 			release.resolve();
 			await stopped;
 			if (rejected) await rejected;
-			else t.deepEqual(await turn, {stopReason: 'cancelled'});
+			else
+				t.deepEqual(await turn, {stopReason: 'cancelled', preDispatch: true});
 			const snapshot = await service.getThreadSnapshot(request);
 			t.is(snapshot.thread.nanocoderSessionId, resume ? 'fake-session' : null);
 			// A cancel lets the resume in flight finish, so its saved history is shown.
@@ -1721,6 +1841,33 @@ test('CHAT-23 opening a saved thread pins its session and remembers that it did 
 	t.is(p.unpinned(), 0);
 	await p.open();
 	t.is(p.pins.length, 1, 'a pinned session is not pinned again');
+});
+
+test('CHAT-17 idle shutdown keeps the selected model of an unsent side chat', async t => {
+	const {service, project, supervisor, clock, calls} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+	);
+	const projectId = project.id;
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'echo-text',
+	);
+	const main = await service.createThread({projectId});
+	await supervisor.ensureProcess(project, main.id);
+	const side = await service.createThread({projectId, sideChat: true});
+	const target = {projectId, threadId: side.id};
+	await service.openThread({...target, prepareModels: true});
+	const prepared = supervisor.getConnection(projectId, side.id);
+	clock.advance(300_000);
+	t.is(supervisor.getConnection(projectId, side.id), prepared);
+	t.is(
+		(await service.promptThread({...target, text: 'first send'})).stopReason,
+		'end_turn',
+	);
+	t.is(calls.filter(call => call === 'launch').length, 2);
 });
 
 test('CHAT-02 closing the app drops an abandoned model selection', async t => {

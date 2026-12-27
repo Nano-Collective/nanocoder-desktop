@@ -813,6 +813,15 @@ async function runTurn(id, params) {
 	}
 	if (mode === 'files' || mode === 'files-timeline')
 		return filesFixture(id, params);
+	if (mode === 'held-new') {
+		const attached = params.prompt.some(block =>
+			(block.resource?.uri ?? block.uri)?.endsWith('/traffic.csv'),
+		);
+		appendFileSync('.fake-prompts', attached ? 'file\n' : 'missing\n');
+		say(sessionId, 'Received the message.');
+		send({id, result: {stopReason: 'end_turn'}});
+		return;
+	}
 	if (
 		mode === 'echo-text' ||
 		(mode === 'propose-schedule' && sessionId !== proposalSession)
@@ -986,6 +995,10 @@ async function runTurn(id, params) {
 			message: 'Export settings',
 			requestedSchema: {type: 'object', properties, required: []},
 		});
+		if (result.action === 'cancel') {
+			send({id, result: {stopReason: 'cancelled'}});
+			return;
+		}
 		const ok =
 			result.action === 'accept' &&
 			result.content.q1_other === 'Only last Friday.' &&
@@ -1337,6 +1350,17 @@ function serve() {
 			}
 			if (method === 'session/set_mode' && mode === 'slow-mode') {
 				say(params.sessionId, 'mode waiting');
+				return;
+			}
+			if (method === 'session/new' && mode === 'held-new') {
+				const ready = () => {
+					if (!existsSync('.fake-release')) return;
+					watcher.close();
+					send({id, result: results[method](params)});
+				};
+				const watcher = watch('.', {persistent: false}, ready);
+				writeFileSync('.fake-preparing', '');
+				ready();
 				return;
 			}
 			if (

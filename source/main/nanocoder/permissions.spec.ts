@@ -43,6 +43,27 @@ const form: CreateElicitationRequest = {
 	requestedSchema: {type: 'object', properties, required: ['q2']},
 };
 
+test('CHAT-21 withdrawing one request leaves its sibling active and emits no receipt', async t => {
+	const {events, broker: b} = broker();
+	const formAbort = new AbortController();
+	const toolAbort = new AbortController();
+	const response = b.elicit(form, formAbort.signal);
+	const ordinary = b.request(request, false, toolAbort.signal);
+	formAbort.abort();
+	t.false(b.answer('permission-1', [{choice: 0}, {choice: 1}]));
+	t.deepEqual(await response, {action: 'cancel'});
+	t.true(b.answer('permission-2', 'deny'));
+	t.deepEqual(await ordinary, {
+		outcome: {outcome: 'selected', optionId: 'deny'},
+	});
+	toolAbort.abort();
+	t.deepEqual(await b.elicit(form, formAbort.signal), {action: 'cancel'});
+	t.deepEqual(events.slice(2), [
+		{type: 'permission-closed', id: 'permission-1'},
+		{type: 'permission-closed', id: 'permission-2'},
+	]);
+});
+
 test('CHAT-21 a complete reviewed form is answered once, separately from permission choices', async t => {
 	const {events, broker: b} = broker();
 	const result = b.elicit(form);

@@ -38,7 +38,7 @@ export function useComposerFiles(
 	scope: string | undefined,
 	draft: string,
 	onDraft: (value: string) => void,
-	onAttach: ((path: string) => void) | undefined,
+	onAttach: ((path: string) => false | void) | undefined,
 ) {
 	const id = React.useId();
 	const popup = React.useRef<HTMLDivElement>(null);
@@ -113,9 +113,9 @@ export function useComposerFiles(
 	const choose = (path: string) => {
 		if (!token || !onAttach || !open) return;
 		close();
+		if (onAttach(path) === false) return;
 		caret.current = token.start;
 		onDraft(draft.slice(0, token.start) + draft.slice(token.end));
-		onAttach(path);
 		input.current?.focus();
 	};
 	const keyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
