@@ -116,6 +116,42 @@ test('multiline composer keeps drafts, ignores IME Enter and changes mode/defaul
 	).toBeEnabled();
 });
 
+test('CHAT-11: keyboard navigation crosses both mode groups without applying a choice', async () => {
+	const mode = page.getByRole('combobox', {
+		name: 'mode for this thread',
+		exact: true,
+	});
+	await mode.press('ArrowDown');
+	const permissions = page.getByRole('group', {name: 'Permissions'});
+	const review = page.getByRole('group', {name: 'Review modes'});
+	await expect(permissions.getByRole('option')).toHaveCount(3);
+	await expect(review.getByRole('option')).toHaveCount(2);
+	await page.keyboard.press('y');
+	await expect(permissions.getByRole('option', {name: /^Yolo/})).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(review.getByRole('option', {name: /^Plan/})).toBeFocused();
+	await page.keyboard.press('End');
+	await expect(review.getByRole('option', {name: /^Architect/})).toBeFocused();
+	await page.keyboard.press('Escape');
+	await expect(mode).toBeFocused();
+	await expectValue(mode, 'normal');
+});
+
+test('CHAT-04: thread details rows and fields do not drag the native window', async () => {
+	const trigger = page.getByRole('button', {name: 'Thread details'});
+	await trigger.click();
+	const dialog = page.getByRole('dialog', {name: 'Thread details'});
+	const notes = dialog.getByText('Project notes');
+	await notes.click();
+	const editor = dialog.getByRole('textbox', {name: 'Project notes'});
+	await expect(editor).toBeVisible();
+	for (const element of [notes, editor]) {
+		await expect(element).toHaveCSS('app-region', 'no-drag');
+	}
+	await page.keyboard.press('Escape');
+	await expect(trigger).toBeFocused();
+});
+
 test('model controls use the confirmed provider response without applying it to a new draft-only thread (CHAT-10 ACP-14)', async () => {
 	const input = page.getByRole('textbox', {name: 'message', exact: true});
 	await input.fill('fixture request');

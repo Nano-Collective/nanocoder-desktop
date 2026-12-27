@@ -304,43 +304,59 @@
 	border-color: var(--colors-stroke);
 }
 .task-sections {
-	background: var(--colors-surface-panel);
-	border-radius: var(--rounded-xl);
-	padding: 3px;
-	margin-top: 10px;
+	padding-top: 10px;
+}
+.task-sections + .task-sections {
+	margin-top: 7px;
+	border-top: 1px solid var(--colors-stroke-soft);
+}
+.task-sections > h4 {
+	margin: 0 10px 4px;
+	color: var(--colors-on-surface-muted);
+	font-size: 11.5px;
+	font-weight: 525;
 }
 .task-section > summary {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 10px;
+	min-height: 37px;
+	padding: 5px 10px;
 	cursor: pointer;
-	border-radius: 8px;
+	border-radius: 9px;
 	list-style: none;
-	font-weight: 500;
+	scroll-margin-block: 12px;
+}
+.task-section > summary > span:first-of-type {
+	flex: 1;
+}
+.task-section > summary:focus-visible {
+	outline: 2px solid var(--focus-ring);
+	outline-offset: -2px;
 }
 .task-section > summary:hover,
 .task-section[open] > summary {
 	background: var(--colors-stroke-soft);
 }
-.task-section summary svg:first-child {
-	color: var(--colors-primary);
+.task-section[open] > summary {
+	color: var(--icon-ink);
 }
-.task-section:nth-last-child(2) summary svg:first-child {
-	color: var(--colors-warning);
+.task-section > summary > svg {
+	color: light-dark(#4b576d, #b3b3bc);
+	stroke-width: 1.75;
 }
-.task-section:last-child summary svg:first-child {
-	color: var(--colors-success);
-}
-.task-section summary svg:last-child {
-	margin-left: auto;
+.task-section > summary > svg:last-child {
 	color: var(--colors-on-surface-muted);
 }
-.task-section[open] summary svg:last-child {
+.task-section[open] > summary > svg:last-child {
 	transform: rotate(90deg);
 }
+.task-section .turn-context {
+	display: flex;
+}
 .task-content {
-	padding: 12px;
+	padding: 7px 11px 10px 36px;
+	font-size: 12px;
 }
 .task-content textarea {
 	background: var(--colors-surface);

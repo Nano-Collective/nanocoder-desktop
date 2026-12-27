@@ -2,6 +2,7 @@ import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {
+	changedFiles,
 	previousAgentRuns,
 	ThreadDetails,
 	ThreadDetailsBody,
@@ -9,6 +10,33 @@ import {
 import {useLocalTasks} from '@/renderer/use-local-tasks';
 import type {TranscriptStore} from '@/renderer/use-threads';
 import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
+import type {ReviewEntry} from '@/shared/review';
+
+test('GIT-03: the details total counts net changes once and hides incomplete totals', t => {
+	const staged: ReviewEntry = {
+		path: 'staged.ts',
+		oldPath: null,
+		touched: false,
+		conflicted: false,
+		untracked: false,
+		staged: 'modified',
+		unstaged: 'none',
+		stagedCounts: {added: 7, removed: 2},
+	};
+	const mixed: ReviewEntry = {
+		...staged,
+		path: 'both.ts',
+		unstaged: 'modified',
+		unstagedCounts: {added: 3, removed: 6},
+		netCounts: {added: 2, removed: 1},
+	};
+	t.deepEqual(changedFiles([staged, mixed], 0).total, {added: 9, removed: 3});
+	t.is(changedFiles([{...mixed, netCounts: undefined}], 0).total, null);
+	t.is(changedFiles([staged, {...mixed, conflicted: true}], 0).total, null);
+	t.is(changedFiles([{...staged, untracked: true}], 0).total, null);
+	t.is(changedFiles([staged], 1).total, null);
+	t.is(changedFiles([], 0).total, null);
+});
 
 test('an empty transcript has no previous agents', t => {
 	t.deepEqual(previousAgentRuns({permissions: [], items: []}), []);

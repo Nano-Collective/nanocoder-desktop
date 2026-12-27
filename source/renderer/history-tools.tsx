@@ -1,6 +1,7 @@
-import {GitBranch, History, Search} from 'lucide-react';
+import {GitFork, History, Search} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
+import {TaskSection} from '@/renderer/task-section';
 import {branchDraft, searchMessages} from '@/renderer/thread-history';
 import {applyEvents, emptyTranscript} from '@/renderer/transcript';
 import {Button} from '@/renderer/ui';
@@ -9,7 +10,8 @@ import type {CheckpointFile, CheckpointResult} from '@/shared/checkpoints';
 import type {ThreadInfo} from '@/shared/ipc';
 
 function Checkpoints({thread}: {thread: ThreadInfo}) {
-	const [files, setFiles] = React.useState<CheckpointFile[]>([]);
+	const [listing, setListing] =
+		React.useState<Extract<CheckpointResult, {kind: 'list'}>>();
 	const [note, setNote] = React.useState('');
 	const [busy, setBusy] = React.useState(false);
 	const [preview, setPreview] = React.useState<
@@ -45,7 +47,7 @@ function Checkpoints({thread}: {thread: ThreadInfo}) {
 			}
 			const value = result.value;
 			if (value.kind === 'list') {
-				setFiles(value.files);
+				setListing(value);
 				setNote(
 					!value.files.length
 						? 'No earlier file versions available.'
@@ -66,17 +68,14 @@ function Checkpoints({thread}: {thread: ThreadInfo}) {
 		}
 	};
 	return (
-		<details
-			className="thread-details-agents"
-			onToggle={event => {
-				if (event.currentTarget.open && !busy) void load();
+		<TaskSection
+			title="File checkpoints"
+			icon={History}
+			value={listing && `${listing.files.length}${listing.limited ? '+' : ''}`}
+			onToggle={open => {
+				if (open && !busy) void load();
 			}}
 		>
-			<summary>
-				<History size={16} aria-hidden="true" />
-				File checkpoints
-				<Icon name="expand" size={14} />
-			</summary>
 			<p className="thread-details-muted">
 				Preview and restore one existing text file. Chat history stays
 				unchanged.
@@ -105,7 +104,7 @@ function Checkpoints({thread}: {thread: ThreadInfo}) {
 					</div>
 				</div>
 			) : (
-				files.map((file, index) => (
+				listing?.files.map((file, index) => (
 					<button
 						className="history-choice"
 						key={file.checkpointId + ':' + index}
@@ -117,11 +116,11 @@ function Checkpoints({thread}: {thread: ThreadInfo}) {
 					</button>
 				))
 			)}
-		</details>
+		</TaskSection>
 	);
 }
 
-function HistorySearch({
+export function HistorySearch({
 	projectId,
 	standalone,
 	onOpen,
@@ -186,12 +185,7 @@ function HistorySearch({
 		}
 	};
 	return (
-		<details className="thread-details-agents">
-			<summary>
-				<Search size={16} aria-hidden="true" />
-				Search loaded conversations
-				<Icon name="expand" size={14} />
-			</summary>
+		<TaskSection title="Search conversations" icon={Search}>
 			<p className="thread-details-muted">
 				Messages in the latest 100 active{' '}
 				{standalone ? 'standalone' : 'project'} threads opened this session.
@@ -232,22 +226,20 @@ function HistorySearch({
 					{lines.join(' … ')}
 				</button>
 			))}
-		</details>
+		</TaskSection>
 	);
 }
 
-export function HistoryTools({
+export function ThreadHistory({
 	thread,
 	transcripts,
 	standalone,
 	onBranch,
-	onOpen,
 }: {
 	thread: ThreadInfo;
 	transcripts: TranscriptStore;
 	standalone?: boolean;
 	onBranch: (text: string) => void;
-	onOpen: (id: string) => void;
 }) {
 	const [items] = React.useState(() => transcripts.getTranscript().items);
 	const prompts = items.flatMap((row, index) =>
@@ -255,13 +247,11 @@ export function HistoryTools({
 	);
 	return (
 		<div className="history-tools">
+			{!standalone && thread.nanocoderSessionId && (
+				<Checkpoints thread={thread} />
+			)}
 			{prompts.length > 0 && (
-				<details className="thread-details-agents">
-					<summary>
-						<GitBranch size={16} aria-hidden="true" />
-						Branch from a prompt
-						<Icon name="expand" size={14} />
-					</summary>
+				<TaskSection title="Branch from a prompt" icon={GitFork}>
 					<p className="thread-details-muted">
 						Start an editable draft with earlier messages and this prompt. Older
 						messages may be omitted to fit. Files and tools are excluded.
@@ -276,16 +266,8 @@ export function HistoryTools({
 							<span>{i + 1}.</span> {text.slice(0, 120)}
 						</button>
 					))}
-				</details>
+				</TaskSection>
 			)}
-			{!standalone && thread.nanocoderSessionId && (
-				<Checkpoints thread={thread} />
-			)}
-			<HistorySearch
-				projectId={thread.projectId}
-				standalone={standalone}
-				onOpen={onOpen}
-			/>
 		</div>
 	);
 }

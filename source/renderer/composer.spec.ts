@@ -26,6 +26,40 @@ const props: ComposerProps = {
 const render = (patch: Partial<ComposerProps> = {}) =>
 	renderToStaticMarkup(createElement(Composer, {...props, ...patch}));
 
+test('CHAT-10 uses the configured provider mark, never the model family', t => {
+	const withProvider = (name: string) =>
+		render({
+			projectControls: {
+				projectId: 'project',
+				threadId: 'thread',
+				revision: '1',
+				modelScope: 'thread',
+				modelGate: {enabled: true, reason: null},
+				configOptions: [
+					{
+						id: 'provider',
+						name: 'Provider',
+						currentValue: 'source',
+						options: [{name, value: 'source'}],
+					},
+					{
+						id: 'model',
+						name: 'Model',
+						currentValue: 'gpt',
+						options: [{name: 'GPT-5.4', value: 'gpt'}],
+					},
+				],
+			},
+		});
+	t.regex(withProvider('OpenAI'), /openai\.svg.*GPT-5\.4/);
+	t.regex(withProvider('OpenCode'), /provider-opencode.*GPT-5\.4/);
+	t.regex(withProvider('OpenCode Zen'), /provider-opencode.*GPT-5\.4/);
+	t.regex(withProvider('LM Studio'), /lmstudio\.svg.*GPT-5\.4/);
+	t.regex(withProvider('Google'), /gemini-color\.svg.*GPT-5\.4/);
+	t.regex(withProvider('Local proxy'), /provider-custom.*GPT-5\.4/);
+	t.notRegex(withProvider('Local proxy'), /openai\.svg/);
+});
+
 test('CHAT-06 a pending Side chat draft offers no queue shortcut or second stop', t => {
 	const html = render({
 		sideChat: true,

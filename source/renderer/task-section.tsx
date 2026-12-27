@@ -3,11 +3,13 @@ import * as React from 'react';
 
 export function TaskSection({
 	title,
+	value,
 	icon: Icon,
 	children,
 	onToggle,
 }: {
-	title: string;
+	title: React.ReactNode;
+	value?: React.ReactNode;
 	icon: LucideIcon;
 	children: React.ReactNode;
 	onToggle?: (open: boolean) => void;
@@ -15,11 +17,17 @@ export function TaskSection({
 	return (
 		<details
 			className="task-section"
-			onToggle={e => onToggle?.(e.currentTarget.open)}
+			name="thread-detail"
+			onToggle={event => {
+				const section = event.currentTarget;
+				onToggle?.(section.open);
+				if (section.open) section.scrollIntoView({block: 'nearest'});
+			}}
 		>
 			<summary>
 				<Icon size={16} aria-hidden="true" />
-				{title}
+				<span>{title}</span>
+				{value != null && <span className="thread-details-count">{value}</span>}
 				<ChevronRight size={14} aria-hidden="true" />
 			</summary>
 			<div className="task-content">{children}</div>

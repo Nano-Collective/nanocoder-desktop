@@ -1,4 +1,4 @@
-import {Check, MessageCircle, Search, Settings2, Star, X} from 'lucide-react';
+import {Check, Search, Settings2, Star, X} from 'lucide-react';
 import * as React from 'react';
 import {Dropdown, nextIndex, typeAheadIndex} from '@/renderer/dropdown';
 import type {ModelControl} from '@/renderer/model-controls';
@@ -15,48 +15,57 @@ import type {
 } from '@/shared/ipc';
 
 const modes = {
-	normal: [
-		'Normal',
-		'Ask before making changes.',
-		'M12 2.4 20 5.5v6.1c0 4.6-3.6 8-8 10-4.4-2-8-5.4-8-10V5.5Z M8.4 11.8l2.4 2.4 4.9-5.1',
-	],
+	normal: ['Normal', 'Ask before making changes.', 1],
 	'auto-accept': [
 		'Auto-accept',
 		'Allow routine edits. Ask before risky actions.',
-		'M3 16 14.5 4.5l4 4L7 20l-5 1Z M12 7l4 4 M18.5 13v7 M15 16.5h7 M3 3v5 M.5 5.5h5',
+		2,
 	],
-	plan: [
-		'Plan',
-		'Explore and propose changes before editing.',
-		'M5 8v8 M9 5h11 M10 12h7 M9 19h11 M7.6 5a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 1 1 5.2 0 M7.6 19a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 1 1 5.2 0',
-	],
-	architect: [
-		'Architect',
-		'May edit files before you review the result.',
-		'M14.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0 M12 1.5v2 M10.5 8 5 21 M13.5 8 19 21 M3 12c3 4.5 13 6 18-1 M12 13.7v4',
-	],
-	yolo: [
-		'Yolo',
-		'Skip every tool prompt, including shell commands.',
-		'M13 2 4 14h7l-1 8 10-13h-8Z M3.5 4v3 M2 5.5h3 M19.5 17v4 M17.5 19h4',
-	],
-} satisfies Record<NanocoderMode, string[]>;
-const modeOrder = Object.keys(modes) as NanocoderMode[];
+	yolo: ['Yolo', 'Skip every tool prompt, including shell commands.', 3],
+	plan: ['Plan', 'Explore and propose changes before editing.', 0],
+	architect: ['Architect', 'May edit files before you review the result.', 2],
+} satisfies Record<NanocoderMode, [string, string, number]>;
 
-function ModeIcon({mode, size}: {mode: NanocoderMode; size: number}) {
+const modeGroups: {label: string; values: NanocoderMode[]}[] = [
+	{label: 'Permissions', values: ['normal', 'auto-accept', 'yolo']},
+	{label: 'Review modes', values: ['plan', 'architect']},
+];
+const modeOrder = modeGroups.flatMap(group => group.values);
+
+function ModeIcon({mode}: {mode: NanocoderMode}) {
+	const level = modes[mode][2];
 	return (
 		<svg
-			width={size}
-			height={size}
-			viewBox="0 0 24 24"
+			className="mode-bars"
+			data-mode={mode}
+			width={17}
+			height={17}
+			viewBox="0 0 17 17"
 			aria-hidden="true"
-			stroke="currentColor"
-			strokeWidth="1.7"
-			fill="none"
-			strokeLinecap="round"
-			strokeLinejoin="round"
 		>
-			<path d={modes[mode][2]} />
+			{[0, 1, 2].map(index => {
+				const outline =
+					mode === 'plan' || (mode === 'architect' && index === 2);
+				return (
+					<rect
+						key={index}
+						x={1 + index * 5.5}
+						y="1.5"
+						width="3.5"
+						height="14"
+						rx=".72"
+						fill={
+							outline
+								? 'none'
+								: index < level
+									? 'currentColor'
+									: 'var(--bar-dim)'
+						}
+						stroke={outline ? 'currentColor' : 'none'}
+						strokeWidth="1.05"
+					/>
+				);
+			})}
 		</svg>
 	);
 }
@@ -176,7 +185,7 @@ export function ModePicker(
 			value={mode}
 			trigger={
 				<>
-					<ModeIcon mode={mode} size={17} />
+					<ModeIcon mode={mode} />
 					<span className="dropdown-value">{modes[mode][0]}</span>
 				</>
 			}
@@ -184,45 +193,52 @@ export function ModePicker(
 			{close => (
 				<>
 					<div role="listbox" aria-label={props.label}>
-						{modeOrder.map((value, index) => (
-							<button
-								type="button"
-								key={value}
-								role="option"
-								data-value={value}
-								data-initial={value === mode || undefined}
-								aria-selected={value === mode}
-								tabIndex={value === mode ? 0 : -1}
-								onKeyDown={event => {
-									const target =
-										event.key.length === 1 &&
-										!event.ctrlKey &&
-										!event.metaKey &&
-										!event.altKey
-											? typeAheadIndex(modeOrder, index, event.key)
-											: nextIndex(index, event.key, modeOrder.length);
-									if (target === null) return;
-									event.preventDefault();
-									event.currentTarget.parentElement
-										?.querySelectorAll('button')
-										[target]?.focus();
-								}}
-								onClick={() => {
-									close();
-									if (value !== 'yolo' || mode !== 'yolo') props.onMode(value);
-								}}
-							>
-								<ModeIcon mode={value} size={20} />
-								<span>
-									{modes[value][0]}
-									<small>{modes[value][1]}</small>
-								</span>
-								{mode === value && <Check size={16} />}
-							</button>
+						{modeGroups.map(({label, values}) => (
+							<div key={label} role="group" aria-label={label}>
+								<div className="mode-heading" aria-hidden="true">
+									{label}
+								</div>
+								{values.map(value => (
+									<button
+										type="button"
+										key={value}
+										role="option"
+										data-value={value}
+										data-initial={value === mode || undefined}
+										aria-selected={value === mode}
+										tabIndex={value === mode ? 0 : -1}
+										onKeyDown={event => {
+											const index = modeOrder.indexOf(value);
+											const target =
+												event.key.length === 1 &&
+												!event.ctrlKey &&
+												!event.metaKey &&
+												!event.altKey
+													? typeAheadIndex(modeOrder, index, event.key)
+													: nextIndex(index, event.key, modeOrder.length);
+											if (target === null) return;
+											event.preventDefault();
+											event.currentTarget
+												.closest('[role="listbox"]')
+												?.querySelectorAll<HTMLButtonElement>('[role="option"]')
+												[target]?.focus();
+										}}
+										onClick={() => {
+											close();
+											if (value !== 'yolo' || mode !== 'yolo')
+												props.onMode(value);
+										}}
+									>
+										<ModeIcon mode={value} />
+										<span>
+											{modes[value][0]}
+											<small>{modes[value][1]}</small>
+										</span>
+										{mode === value && <Check size={16} />}
+									</button>
+								))}
+							</div>
 						))}
-					</div>
-					<div className="mode-picker-note">
-						Pre-approved tools run without asking.
 					</div>
 					{onDefault && (
 						<div className="mode-picker-default">
@@ -240,15 +256,13 @@ export function ModePicker(
 							)}
 						</div>
 					)}
+					<div className="mode-picker-note">
+						Pre-approved tools run without asking.
+					</div>
 				</>
 			)}
 		</Picker>
 	);
-}
-
-function logoId(label: string) {
-	const id = label.trim().toLowerCase().replaceAll(' ', '-');
-	return id === 'google' ? 'gemini' : id;
 }
 
 function current(control: ModelControl) {
@@ -315,7 +329,6 @@ function ModelPanel({
 	);
 	const providerKey = provider?.value ?? '';
 	const providerName = provider ? current(provider) : 'Models';
-	const logo = logoId(providerName);
 	const results = filterModels(
 		model.options,
 		providerKey,
@@ -340,43 +353,20 @@ function ModelPanel({
 		<>
 			<div className="model-picker-body">
 				<div className="model-providers">
-					<button
-						type="button"
-						title="Favourites"
-						aria-label="Favourites"
-						aria-pressed={starred}
-						onClick={() => browse(!starred)}
-					>
-						<Star size={20} />
-					</button>
 					{providers.map(o => (
 						<button
 							type="button"
 							key={o.value}
 							title={o.label}
 							aria-label={o.label}
-							data-monogram={Array.from(o.label.trim())[0]?.toUpperCase()}
 							aria-pressed={
 								!starred && o.value === (other?.value ?? providerKey)
 							}
 							onClick={() => browse(false, o.value)}
 						>
-							<ProviderLogo id={logoId(o.label)} />
+							<ProviderLogo id={o.label} />
 						</button>
 					))}
-					{onSetup && (
-						<button
-							type="button"
-							title="Provider settings"
-							aria-label="Provider settings"
-							onClick={() => {
-								close();
-								onSetup();
-							}}
-						>
-							<Settings2 size={18} />
-						</button>
-					)}
 				</div>
 				<div className="model-results">
 					{other ? (
@@ -399,7 +389,7 @@ function ModelPanel({
 								<input
 									data-initial
 									ref={input}
-									placeholder="Search models…"
+									placeholder="Search models"
 									aria-label="Search models"
 									role="combobox"
 									aria-expanded="true"
@@ -441,6 +431,15 @@ function ModelPanel({
 										<X size={14} />
 									</button>
 								)}
+								<button
+									type="button"
+									title="Favourites"
+									aria-label="Favourites"
+									aria-pressed={starred}
+									onClick={() => browse(!starred)}
+								>
+									<Star size={15} fill={starred ? 'currentColor' : 'none'} />
+								</button>
 							</div>
 							<div
 								role="listbox"
@@ -468,11 +467,14 @@ function ModelPanel({
 												id={`${listId}-${i}`}
 												ref={index === i ? reveal : undefined}
 												data-value={o.value}
+												aria-keyshortcuts={
+													i < 5 ? `Control+${i + 1}` : undefined
+												}
 												aria-selected={model.value === o.value}
 												title={o.label}
 												onClick={() => choose(i)}
 											>
-												<ProviderLogo id={logo} />
+												<ProviderLogo id={providerName} />
 												<span className="dropdown-value">{o.label}</span>
 												{model.value === o.value && <Check size={15} />}
 											</button>
@@ -492,7 +494,7 @@ function ModelPanel({
 													fill={checked ? 'currentColor' : 'none'}
 												/>
 											</button>
-											{i < 5 && <kbd>Ctrl+{i + 1}</kbd>}
+											{query && i < 5 && <kbd>Ctrl+{i + 1}</kbd>}
 										</div>
 									);
 								})}
@@ -542,9 +544,21 @@ function ModelPanel({
 				</div>
 			</div>
 			<div className="model-picker-foot">
-				<ProviderLogo id={other ? logoId(other.label) : logo} />
+				<ProviderLogo id={other?.label ?? providerName} />
 				<span className="dropdown-value">{other?.label ?? providerName}</span>
-				<MessageCircle size={14} />
+				{onSetup && (
+					<button
+						type="button"
+						title="Provider settings"
+						aria-label="Provider settings"
+						onClick={() => {
+							close();
+							onSetup();
+						}}
+					>
+						<Settings2 size={14} />
+					</button>
+				)}
 				<span className="dropdown-value" title={scope}>
 					{scope}
 				</span>
@@ -570,7 +584,7 @@ export function ProviderPicker(
 			align="end"
 			aria-label={props.label}
 			aria-describedby={props.noteId}
-			prefix={<ProviderLogo id={logoId(label)} />}
+			prefix={<ProviderLogo id={label} />}
 			valueTitle={label}
 			valueLabel={props.compact ? '' : label}
 			value={props.control.value}
