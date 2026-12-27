@@ -4,6 +4,7 @@ import {
 	citationText,
 	editCitationDraft,
 	insertCitation,
+	updateCitations,
 } from '@/renderer/citations';
 
 const quote = {
@@ -40,6 +41,27 @@ test('CHAT-16 duplicate labels keep their own quote and partial deletions never 
 		citationText(second),
 	);
 	t.is(editCitationDraft(draft, ''), '');
+});
+
+test('CHAT-16 identical citations keep their original rows across insert, edit and removal', t => {
+	const other = {...quote, source: {...quote.source, row: 'earlier'}};
+	const text = citationText(quote);
+	const entry = citationDraft(text, [quote]);
+	const saved = updateCitations(entry, 0, 0, other);
+	const view = citationDraft(`${text} ${text}`, saved);
+	t.deepEqual(
+		view.spans.map(item => item.citation.source.row),
+		['earlier', 'reply'],
+	);
+	const first = view.spans[0];
+	const remaining = updateCitations(view, first.start, first.end);
+	t.is(citationDraft(text, remaining).spans[0].citation, quote);
+	const edited = {...other, comment: 'Compare'};
+	t.deepEqual(updateCitations(view, first.start, first.end, edited), [
+		edited,
+		quote,
+	]);
+	t.deepEqual(citationDraft(text, saved), {value: text, spans: []});
 });
 
 test('CHAT-16 long multiline labels stay compact without splitting a Unicode character', t => {

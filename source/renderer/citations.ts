@@ -33,10 +33,16 @@ export function citationDraft(
 ): CitationDraft {
 	const spans: CitationSpan[] = [];
 	if (!text.includes('“') || !saved.length) return {value: text, spans};
-	const known = new Map(saved.map(item => [citationText(item), item]));
+	const known = new Map<string, Citation[]>();
+	for (const item of saved) {
+		const key = citationText(item);
+		const group = known.get(key) ?? [];
+		group.push(item);
+		known.set(key, group);
+	}
 	const keys = [...known.keys()].sort((a, b) => b.length - a.length);
-	let value = '';
-	let last = 0;
+	const occurrences = new Map<string, number>();
+	const matches: {key: string; offset: number; index: number}[] = [];
 	for (
 		let offset = text.indexOf('“');
 		offset >= 0;
@@ -44,16 +50,37 @@ export function citationDraft(
 	) {
 		const key = keys.find(part => text.startsWith(part, offset));
 		if (!key) continue;
-		const citation = known.get(key);
-		if (!citation) continue;
+		const index = occurrences.get(key) ?? 0;
+		occurrences.set(key, index + 1);
+		matches.push({key, offset, index});
+		offset += key.length - 1;
+	}
+	let value = '';
+	let last = 0;
+	for (const {key, offset, index} of matches) {
+		const group = known.get(key);
+		if (!group || group.length !== occurrences.get(key)) continue;
+		const citation = group[index];
 		value += text.slice(last, offset);
 		const start = value.length;
 		value += label(citation);
 		spans.push({start, end: value.length, citation});
 		last = offset + key.length;
-		offset = last - 1;
 	}
 	return {value: value + text.slice(last), spans};
+}
+
+export function updateCitations(
+	view: CitationDraft,
+	from: number,
+	to: number,
+	replacement?: Citation,
+) {
+	return [
+		...view.spans.filter(span => span.end <= from).map(span => span.citation),
+		...(replacement ? [replacement] : []),
+		...view.spans.filter(span => span.start >= to).map(span => span.citation),
+	].slice(-64);
 }
 
 export function citationSlice(

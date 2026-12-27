@@ -1,4 +1,6 @@
+import {useCallback, useState} from 'react';
 import {findPreparedTextRanges, prepareFindQuery} from '@/renderer/find-model';
+import type {TranscriptItem} from '@/renderer/transcript';
 
 interface TextSegment<N> {
 	node: N | null;
@@ -79,7 +81,7 @@ const fieldSelector = '[data-find-id]';
 const chromeSelector =
 	'.stream-copy, .stream-code-copy, .html-actions, .html-expanded';
 const blockSelector =
-	'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, tr, td, th';
+	'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, tr, td, th, dt, dd, summary, .html-fragment div';
 const matchName = 'find-match';
 const activeName = 'find-active';
 const viewportOverscanPx = 300;
@@ -144,6 +146,39 @@ function textSegments(field: HTMLElement): TextSegment<Text>[] {
 		segments.push({node: node as Text, text, block});
 	}
 	return segments;
+}
+
+export function useHtmlFindText() {
+	const [displayed, setDisplayed] = useState(
+		() => new Map<TranscriptItem, string>(),
+	);
+	const observeHtml = useCallback(
+		(item: TranscriptItem, field: HTMLElement) => {
+			const read = () => {
+				const text = textSegments(field)
+					.map(segment => segment.text)
+					.join('');
+				setDisplayed(previous => new Map(previous).set(item, text));
+			};
+			read();
+			const observer = new MutationObserver(read);
+			observer.observe(field, {
+				subtree: true,
+				childList: true,
+				characterData: true,
+			});
+			return () => {
+				observer.disconnect();
+				setDisplayed(previous => {
+					const next = new Map(previous);
+					next.delete(item);
+					return next;
+				});
+			};
+		},
+		[],
+	);
+	return {displayed, observeHtml};
 }
 
 function highlightOf(ranges: Range[]): Highlight {

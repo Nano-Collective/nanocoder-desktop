@@ -66,6 +66,8 @@ One persistent node moves between the normal stream host and the open native dia
 
 For HTML in replies (`CHAT-05`, `CHAT-18`), a local syntax tree transform recognises inline formatting and blocks before `skipHtml` discards any remaining raw markup. Fragments appear in the reply. HTML documents start in Preview; `html` and `htm` fences start in Code. Both views can copy the source and expand a preview in a native dialogue. Escape closes it and restores focus.
 
+Find searches the current view. Switching between Code and Preview refreshes the count and highlights for the existing query. An unmatched inline `<script>` or `<style>` in prose stays literal rather than hiding the rest of the explanation.
+
 `html-preview.tsx` uses the bundled Lezer HTML parser, not a browser document. The app creates only selected text and structural elements such as headings, tables and disclosures. It never applies supplied attributes, styles, links, scripts, forms or resource URLs (`SEC-15`). A block with no visible content gets a notice. The parser accepts at most 131,072 characters and 1,024 opening angle brackets. Preview traversal stops at 32 levels or 4,096 visited nodes. Over-limit blocks show escaped source instead of a partial preview (`SEC-04`). The four direct dependencies added for parsing, types and entity decoding were already locked. Upstream licence texts are in `THIRD-PARTY-NOTICES.txt`.
 
 Slash suggestions come only from `available_commands_update`. Selecting one inserts a draft and focuses the message input; it never submits. There is no fabricated desktop `/help`. Running disables sending, not drafting, as specified in [chats and sessions](features/chats-and-sessions.md#composer-by-thread-state). Drafts stay in renderer memory only (`DATA-10`).

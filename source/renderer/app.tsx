@@ -132,6 +132,7 @@ import {
 	findTranscriptMatches,
 	type TranscriptFindTarget,
 } from '@/renderer/transcript-find';
+import {useHtmlFindText} from '@/renderer/transcript-highlights';
 import {TrustFeedback} from '@/renderer/trust-feedback';
 import {TurnRail} from '@/renderer/turn-rail';
 import {Button, Card, StatusBadge} from '@/renderer/ui';
@@ -660,10 +661,13 @@ export function App() {
 	}
 	const findShown = transcriptFind.open && thread !== null && readingChat;
 	const findItems = useTranscriptView(controls, findShown ? itemsOf : noItems);
+	const {displayed, observeHtml} = useHtmlFindText();
 	const transcriptMatches = useMemo(
 		() =>
-			findShown ? findTranscriptMatches(findItems, transcriptFind.query) : [],
-		[findShown, findItems, transcriptFind.query],
+			findShown
+				? findTranscriptMatches(findItems, transcriptFind.query, displayed)
+				: [],
+		[findShown, findItems, transcriptFind.query, displayed],
 	);
 	const liveFind = useMemo(
 		() => reconcileFindMatches(transcriptFind, transcriptMatches),
@@ -3208,6 +3212,7 @@ export function App() {
 										activeId: liveFind.activeId,
 										activeTarget: activeFindMatch?.target ?? null,
 										revision: findReveal,
+										observeHtml,
 									}
 								: undefined
 						}

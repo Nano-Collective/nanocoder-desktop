@@ -250,7 +250,12 @@ const itemFieldsCache = new WeakMap<
 	readonly SearchableField[]
 >();
 
-function fieldsOf(item: TranscriptItem): readonly SearchableField[] {
+function fieldsOf(
+	item: TranscriptItem,
+	displayed?: string,
+): readonly SearchableField[] {
+	if (item.kind === 'agent' && displayed !== undefined)
+		return [{field: 'agent', text: displayed, folded: false}];
 	const cached = itemFieldsCache.get(item);
 	if (cached) return cached;
 	let fields: readonly SearchableField[];
@@ -279,14 +284,15 @@ function fieldsOf(item: TranscriptItem): readonly SearchableField[] {
 export function findTranscriptMatches(
 	items: readonly TranscriptItem[],
 	query: string,
-	rowKeys: readonly string[] = transcriptRowKeys(items),
+	displayed?: ReadonlyMap<TranscriptItem, string>,
 ): TranscriptMatch[] {
 	const matches: TranscriptMatch[] = [];
 	const needle = prepareFindQuery(query);
 	if (needle === '') return matches;
+	const rowKeys = transcriptRowKeys(items);
 	for (const [itemIndex, item] of items.entries()) {
 		const rowKey = rowKeys[itemIndex];
-		for (const field of fieldsOf(item)) {
+		for (const field of fieldsOf(item, displayed?.get(item))) {
 			const ranges = findPreparedTextRanges(field.text, needle);
 			for (const [occurrence, range] of ranges.entries()) {
 				matches.push({

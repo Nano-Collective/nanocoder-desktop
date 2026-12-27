@@ -92,6 +92,29 @@ test('SEC-15 inline active content is omitted without hiding its neighbours', t 
 	t.true(render('Use a <form> to submit.').includes('to submit.'));
 });
 
+test('CHAT-05 SEC-15 unmatched inline tags stay literal without swallowing prose', t => {
+	for (const tag of ['script', 'style']) {
+		const html = render(`Use <${tag}> for **this** example.`);
+		t.true(
+			html.includes(`Use &lt;${tag}&gt; for <strong>this</strong> example.`),
+		);
+	}
+});
+
+test('SEC-15 inline script and style closing tags allow case and whitespace', t => {
+	const html = render(
+		'Before <script title="1 > 0">notVisible()</SCRIPT  > middle <style>hidden</Style\t> after.',
+	);
+	t.notRegex(html, /notVisible|hidden|<script|<style/i);
+	t.true(html.includes('Before  middle  after.'));
+	const list = render(
+		'- Use <script> here.\n- Before <style>hidden</style > after.',
+	);
+	t.true(list.includes('Use &lt;script&gt; here.'));
+	t.true(list.includes('Before  after.'));
+	t.notRegex(list, /hidden|No displayable HTML/);
+});
+
 test('SEC-15 HTML anchors never gain the local opener from GFM autolinks', t => {
 	const html = renderToStaticMarkup(
 		createElement(

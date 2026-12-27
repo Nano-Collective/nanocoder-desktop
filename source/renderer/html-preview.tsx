@@ -37,6 +37,18 @@ const hide = new Set(
 	),
 );
 
+function closingTag(parent: Root | Element, start: number, name: string) {
+	for (let i = start + 1; i < parent.children.length; i++) {
+		const node = parent.children[i];
+		if (
+			node.type === 'raw' &&
+			/^<\/(script|style)\s*>$/i.exec(node.value)?.[1].toLowerCase() === name
+		)
+			return i;
+	}
+	return -1;
+}
+
 export function htmlInMarkdown() {
 	function visit(parent: Root | Element, inert: boolean) {
 		const nodes: ElementContent[] = [];
@@ -45,18 +57,10 @@ export function htmlInMarkdown() {
 			parent.type === 'root' ||
 			parent.tagName === 'blockquote' ||
 			parent.tagName === 'li';
-		let hidden: string | undefined;
+		const unmatched = new Set<string>();
 		let anchor = false;
 		for (let i = 0; i < parent.children.length; i++) {
 			const child = parent.children[i];
-			if (hidden) {
-				if (
-					child.type === 'raw' &&
-					child.value.toLowerCase() === `</${hidden}>`
-				)
-					hidden = undefined;
-				continue;
-			}
 			if (child.type === 'doctype') continue;
 			const out = stack.at(-1)?.children ?? nodes;
 			if (child.type !== 'raw') {
@@ -70,11 +74,24 @@ export function htmlInMarkdown() {
 				out.push(child);
 				continue;
 			}
-			const tag = /^<(\/?)([a-z][a-z0-9-]*)(?:\s[^>]*)?\/?>$/i.exec(
-				child.value.trim(),
-			);
+			const tag =
+				/^<(\/?)([a-z][a-z0-9-]*)(?:\s(?:[^>"']|"[^"]*"|'[^']*')*)?\/?>$/i.exec(
+					child.value.trim(),
+				);
 			const name = tag?.[2].toLowerCase();
-			if (name === 'a') {
+			if (
+				(name === 'script' || name === 'style') &&
+				parent.type === 'element' &&
+				!tag?.[1] &&
+				!child.value.endsWith('/>')
+			) {
+				const close = unmatched.has(name) ? -1 : closingTag(parent, i, name);
+				if (close >= 0) i = close;
+				else {
+					unmatched.add(name);
+					out.push({type: 'text', value: child.value});
+				}
+			} else if (name === 'a') {
 				anchor = !tag?.[1] && !child.value.endsWith('/>');
 			} else if (name === 'br' || (name === 'hr' && block)) {
 				if (tag?.[1]) continue;
@@ -127,12 +144,6 @@ export function htmlInMarkdown() {
 					properties: {},
 					children: [{type: 'text', value: parts.join('\n\n')}],
 				});
-			} else if (
-				(name === 'script' || name === 'style') &&
-				!tag?.[1] &&
-				!child.value.endsWith('/>')
-			) {
-				hidden = name;
 			}
 		}
 		parent.children = nodes;

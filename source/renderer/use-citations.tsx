@@ -14,6 +14,7 @@ import {
 	citationText,
 	editCitationDraft,
 	insertCitation,
+	updateCitations,
 } from '@/renderer/citations';
 import {MAX_PROMPT_LENGTH} from '@/shared/ipc';
 
@@ -186,6 +187,11 @@ export function useCitations(
 		window.getSelection()?.removeAllRanges();
 		input.current?.focus({preventScroll: true});
 	};
+	const rememberCitations = (entries: Citation[]) => {
+		book.delete(scope);
+		book.set(scope, entries);
+		if (book.size > 64) book.delete(book.keys().next().value ?? '');
+	};
 	const save = (comment: string, send: boolean) => {
 		if (!editor || !enabled || editor.draft !== draft) return;
 		const citation = {...editor.citation, comment};
@@ -195,14 +201,14 @@ export function useCitations(
 		const next = span
 			? before + citationText(citation) + after
 			: insertCitation(before + after, before.length, citation);
-		const entries = [...(saved ?? []), citation].slice(-64);
-		book.delete(scope);
-		book.set(scope, entries);
-		if (book.size > 64) book.delete(book.keys().next().value ?? '');
-		const prefix = next.slice(0, next.length - after.length);
+		const entries = updateCitations(view, at, span?.end ?? at, citation);
+		rememberCitations(entries);
+		const inserted = citationDraft(next, entries).spans.find(
+			item => item.citation === citation,
+		);
 		pending.current = {
 			draft: next,
-			at: citationDraft(prefix, entries).value.length,
+			at: inserted?.end ?? next.length - after.length,
 			send,
 		};
 		setEditor(null);
@@ -253,6 +259,7 @@ export function useCitations(
 				citationSlice(view, 0, span.start) +
 				citationSlice(view, span.end, view.value.length);
 			pending.current = {draft: next, at: span.start, send: false};
+			rememberCitations(updateCitations(view, span.start, span.end));
 			onDraft(next);
 		}
 		return true;
@@ -306,6 +313,7 @@ export function useCitations(
 					citationSlice(view, 0, selectionStart) +
 					citationSlice(view, selectionEnd, view.value.length);
 				pending.current = {draft: next, at: selectionStart, send: false};
+				rememberCitations(updateCitations(view, selectionStart, selectionEnd));
 				onDraft(next);
 			}
 		},

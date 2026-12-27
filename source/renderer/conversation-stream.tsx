@@ -303,6 +303,7 @@ const StreamRow = React.memo(function StreamRow({
 	outcome,
 	notice,
 	findOpen,
+	observeHtml,
 }: {
 	rowKey: string;
 	item: TranscriptItem;
@@ -318,9 +319,15 @@ const StreamRow = React.memo(function StreamRow({
 	outcome?: 'completed' | 'failed' | 'cancelled';
 	notice?: React.ReactNode;
 	findOpen: boolean;
+	observeHtml?: StreamFind['observeHtml'];
 }) {
 	const openFile = React.useContext(ProjectFileContext);
 	const copy = React.useContext(CopyContext);
+	const htmlField = React.useCallback(
+		(field: HTMLDivElement | null) =>
+			field ? observeHtml?.(item, field) : undefined,
+		[item, observeHtml],
+	);
 	let content: React.ReactNode;
 	switch (item.kind) {
 		case 'user': {
@@ -354,6 +361,7 @@ const StreamRow = React.memo(function StreamRow({
 					<ReportedMetadata metadata={item.metadata} />
 					<div
 						className={streaming ? 'stream-cursor' : undefined}
+						ref={observeHtml && htmlField}
 						data-find-id={transcriptFieldId(rowKey, 'agent')}
 					>
 						<CopyContext.Provider value={active ? undefined : copy}>
@@ -652,6 +660,7 @@ interface StreamFind {
 	activeId: string | null;
 	activeTarget: TranscriptFindTarget | null;
 	revision: number;
+	observeHtml?: (item: TranscriptItem, field: HTMLElement) => () => void;
 }
 
 export function ConversationStream({
@@ -854,6 +863,7 @@ export function ConversationStream({
 		};
 	}, [
 		transcript.items,
+		find?.activeTarget,
 		findQuery,
 		findActiveId,
 		findRevision,
@@ -882,6 +892,13 @@ export function ConversationStream({
 				key={key}
 				rowKey={key}
 				findOpen={findOpenRow === key}
+				observeHtml={
+					find &&
+					item.kind === 'agent' &&
+					/<|(?:`{3}|~{3})[ \t]*html?(?:\s|$)/i.test(item.text)
+						? find.observeHtml
+						: undefined
+				}
 				item={item}
 				inWork={inWork}
 				answerText={answerText}
