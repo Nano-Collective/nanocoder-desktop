@@ -398,6 +398,12 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 test('Chat and Changes open and close the project review without losing a follow-up', async () => {
 	await message().fill('review this project');
 	await message().press('Enter');
+	await expect(page.locator('.shell-identity')).toHaveText(
+		'review this project',
+	);
+	await expect(
+		page.getByRole('combobox', {name: 'mode for this thread'}),
+	).toBeVisible();
 	await expect(
 		page.getByRole('button', {name: 'Thread details'}),
 	).toBeVisible();

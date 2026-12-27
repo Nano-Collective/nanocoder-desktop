@@ -25,7 +25,6 @@ export function AppShell({
 	threadTitle,
 	threadScope,
 	sidebarShortcut,
-	conversationMode,
 	statusBadges,
 	projectRail,
 	threadRail,
@@ -53,7 +52,6 @@ export function AppShell({
 	// Subtle scope suffix shown beside the thread title when set (e.g. standalone).
 	threadScope?: string;
 	sidebarShortcut?: boolean;
-	conversationMode?: string;
 	// Header turn status slot.
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
@@ -258,12 +256,6 @@ export function AppShell({
 								<span className="shell-breadcrumb">
 									<Icon name="thread" size={14} />
 									{threadScope}
-								</span>
-							)}
-							{conversationMode && (
-								<span className="shell-mode">
-									<Icon name="mode" size={15} />
-									<span>{conversationMode} mode</span>
 								</span>
 							)}
 							{inThread && onOpenThreadMenu && (

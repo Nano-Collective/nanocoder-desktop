@@ -1210,29 +1210,17 @@
 	:is(
 		.shell-identity h2,
 		.shell-breadcrumb,
-		.shell-mode span,
 		.footer-profile-name
 	)::first-letter {
 	text-transform: uppercase;
 }
-[data-sidebar] :is(.shell-breadcrumb, .shell-mode) {
+[data-sidebar] .shell-breadcrumb {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	white-space: nowrap;
 	margin-left: 6px;
 	font-size: 13px;
-}
-.shell-mode {
-	flex: none;
-}
-.shell-main-area[data-split="true"] .shell-mode {
-	display: none;
-}
-@media (max-width: 900px) {
-	.shell-mode {
-		display: none;
-	}
 }
 /* Keep the turn summary above the composer even while reading earlier messages. */
 .workspace-activity {

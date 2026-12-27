@@ -2392,9 +2392,6 @@ export function App() {
 		>
 			<AppShell
 				sidebarShortcut={sidebarShortcutAvailable(keyboardBindings, mac)}
-				conversationMode={
-					readingChat && thread && !showArrival ? thread.mode : undefined
-				}
 				loadingConversation={loadingConversation}
 				onTakeoverChange={setTakeover}
 				logoSrc={logoUrl}
