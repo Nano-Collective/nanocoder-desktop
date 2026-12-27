@@ -160,7 +160,7 @@ import {useEffectiveTheme} from '@/renderer/use-theme';
 import {useThreadBranches} from '@/renderer/use-thread-branches';
 import {useThreads, useTranscriptView} from '@/renderer/use-threads';
 import {WelcomePage} from '@/renderer/welcome-page';
-import {Workbench} from '@/renderer/workbench';
+import {describeTab, Workbench} from '@/renderer/workbench';
 import {
 	closeTab,
 	isBrowserTab,
@@ -674,8 +674,8 @@ export function App() {
 			? liveFind.matches[liveFind.activeIndex]
 			: undefined;
 	const reviewTextDiff = useReviewTextDiff(reviewPanel.controller);
-	const reviewDiffOpen =
-		inspectorOpen && inspector === 'review' && reviewTextDiff;
+	const reviewOpen = inspectorOpen && inspector === 'review';
+	const reviewDiffOpen = reviewOpen && reviewTextDiff;
 	useLayoutEffect(() => {
 		if (!findFocus) return;
 		findInput.current?.focus();
@@ -2295,14 +2295,14 @@ export function App() {
 					id: `panel-${tab}`,
 					label:
 						inspectorOpen && inspector === tab
-							? `hide ${tab === 'files' ? 'project files' : 'review of changes'}`
-							: `show ${tab === 'files' ? 'project files' : 'review of changes'}`,
+							? `hide ${tab === 'files' ? 'project files' : 'changes'}`
+							: `show ${tab === 'files' ? 'project files' : 'changes'}`,
 					icon: tab,
 					shortcut: formatKeyboardChord(keyboardBindings[tab], mac),
 					keywords:
 						tab === 'files'
 							? 'browse tree folder preview'
-							: 'git diff changes staged unstaged comment',
+							: 'git diff review changes staged unstaged comment',
 					disabledReason: isStandalone
 						? tab === 'files'
 							? 'open a project folder to browse files'
@@ -2346,7 +2346,7 @@ export function App() {
 					keywords: 'search review changes text git',
 					disabledReason: reviewDiffOpen
 						? undefined
-						: 'open a text diff in review first',
+						: 'open a text diff in Changes first',
 					run: () => {
 						paletteFind.current = 'diff';
 					},
@@ -2394,18 +2394,6 @@ export function App() {
 				sidebarShortcut={sidebarShortcutAvailable(keyboardBindings, mac)}
 				conversationMode={
 					readingChat && thread && !showArrival ? thread.mode : undefined
-				}
-				changes={
-					readingChat && thread && folderProjectId && !showArrival
-						? {
-								active: inspectorOpen && inspector === 'review',
-								open: () => showPanel('review'),
-								close: () => {
-									if (inspectorOpen && inspector === 'review') hidePanel();
-									else showChat();
-								},
-							}
-						: undefined
 				}
 				loadingConversation={loadingConversation}
 				onTakeoverChange={setTakeover}
@@ -2512,8 +2500,10 @@ export function App() {
 												}
 									}
 									transcripts={controls}
-									onOpenReview={() => {
-										showPanel('review');
+									reviewOpen={reviewOpen}
+									onToggleReview={() => {
+										if (reviewOpen) return hidePanel();
+										if (!showPanel('review')) return;
 										requestAnimationFrame(() =>
 											document.getElementById('workbench-tab-review')?.focus(),
 										);
@@ -2530,7 +2520,7 @@ export function App() {
 											? 'Close workspace panel'
 											: 'Open workspace panel'
 										: workbenchShortcut
-											? `Toggle ${workbenchToggleTab} (${workbenchShortcut})`
+											? `Toggle ${describeTab(workbenchToggleTab).label} (${workbenchShortcut})`
 											: 'Toggle workbench'
 								}
 								keyHint={workbenchShortcut}
@@ -2567,7 +2557,7 @@ export function App() {
 										? 'terminal'
 										: isBrowserTab(inspector)
 											? 'browser'
-											: 'files and review',
+											: 'files and changes',
 								terminal: terminalOpen,
 								onClose: hidePanel,
 								expanded: reviewPanel.expanded || panelFull,

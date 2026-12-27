@@ -10,8 +10,11 @@
 	--rail-logo-size: 29px;
 	--rail-brand-gap: 8px;
 }
-.app-shell {
+.app-shell,
+.dialog-shell--thread-menu {
 	--menu-depth: 0 10px 30px #00000059, 0 2px 6px #00000038;
+}
+.app-shell {
 	--rail-surface: color-mix(
 		in srgb,
 		var(--colors-surface-panel) 97%,
@@ -44,8 +47,10 @@
 		var(--colors-primary)
 	);
 }
-:root[data-theme="light"] .app-shell {
+:root[data-theme="light"] :is(.app-shell, .dialog-shell--thread-menu) {
 	--menu-depth: 0 10px 30px #1f396727, 0 2px 6px #1f396716;
+}
+:root[data-theme="light"] .app-shell {
 	--rail-surface: #edf5ff;
 	--rail-glass:
 		radial-gradient(ellipse 116% 54% at 0% -8%, #ffffffad, transparent 77%),
@@ -91,7 +96,8 @@
 .workspace-window-controls:empty {
 	height: var(--rail-top);
 }
-.app-shell[data-sidebar] .shell-project-rail {
+.app-shell[data-sidebar] .shell-project-rail,
+.dialog-shell--thread-menu {
 	--rail-main: #f1f3f7;
 	--rail-ink: #d7dae1;
 	--rail-muted: #a7acb8;
@@ -104,6 +110,9 @@
 	--rail-rule: #ffffff20;
 	--rail-pop:
 		linear-gradient(140deg, #adccff19, #b5d5ff05 43%, #93e1ec0b), #20232bda;
+	letter-spacing: -0.08px;
+}
+.app-shell[data-sidebar] .shell-project-rail {
 	--rail-input: linear-gradient(150deg, #ffffff14, #ffffff09);
 	--rail-run: #60a7ff;
 	--rail-done: #54da94;
@@ -146,11 +155,11 @@
 		0 0 0 100vmax var(--colors-surface);
 	color: var(--rail-ink);
 	font-size: 13.5px;
-	letter-spacing: -0.08px;
 	gap: 0;
 	overflow: hidden;
 }
-:root[data-theme="light"] .app-shell[data-sidebar] .shell-project-rail {
+:root[data-theme="light"] .app-shell[data-sidebar] .shell-project-rail,
+:root[data-theme="light"] .dialog-shell--thread-menu {
 	--rail-main: #20252e;
 	--rail-ink: #394353;
 	--rail-muted: #55627a;
@@ -163,6 +172,8 @@
 	--rail-rule: #36558137;
 	--rail-pop:
 		linear-gradient(140deg, #fff9, #f4f7fc50 50%, #d8f0ff50), #eef4ffbf;
+}
+:root[data-theme="light"] .app-shell[data-sidebar] .shell-project-rail {
 	--rail-input: linear-gradient(150deg, #ffffffeb, #ffffff6e);
 	--rail-run: #1779ec;
 	--rail-done: #0a9e58;
@@ -275,8 +286,7 @@
 .sidebar-attention,
 .thread-more,
 .sidebar-undo button,
-.profile-popover button,
-.conversation-views button {
+.profile-popover button {
 	display: flex;
 	align-items: center;
 	gap: 8px;
@@ -385,7 +395,8 @@
 	box-shadow: inset 0 0 0 1px
 		color-mix(in srgb, var(--icon-ink) 12%, transparent);
 }
-.project-navigation button:disabled {
+.project-navigation button:disabled,
+.thread-menu-item:disabled {
 	opacity: 0.55;
 	cursor: default;
 }
@@ -395,14 +406,18 @@
 .compact-project:hover,
 .thread-shelf > button:hover,
 .sidebar-undo button:hover,
-.profile-popover button:not(:disabled):hover,
-.conversation-views button:hover {
+.profile-popover button:not(:disabled):hover {
 	background: var(--rail-hover, var(--colors-stroke-soft));
 }
 .sidebar-popover,
 .profile-popover,
 .project-group .project-menu {
 	margin: 4px;
+}
+.sidebar-popover,
+.profile-popover,
+.project-group .project-menu,
+.dialog-shell--thread-menu {
 	padding: 7px;
 	max-height: calc(100dvh - 32px);
 	overflow: auto;
@@ -420,7 +435,8 @@
 @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
 	.sidebar-popover,
 	.profile-popover,
-	.project-group .project-menu {
+	.project-group .project-menu,
+	.dialog-shell--thread-menu {
 		background: var(--rail-pop);
 		backdrop-filter: blur(28px) saturate(1.35);
 	}
@@ -1210,28 +1226,6 @@
 .shell-mode {
 	flex: none;
 }
-.conversation-views {
-	grid-area: views;
-	display: flex;
-	gap: 28px;
-	padding-left: 28px;
-	border-bottom: 1px solid var(--rail-line);
-}
-.conversation-views button {
-	padding: 0 0 10px;
-	border-radius: 0;
-	border-bottom: 2px solid transparent;
-	color: var(--colors-on-surface-muted);
-	font-size: 14px;
-	margin-bottom: -1px;
-}
-.conversation-views button:hover {
-	color: var(--colors-on-surface);
-}
-.conversation-views button[aria-pressed="true"] {
-	color: var(--colors-primary);
-	border-color: currentColor;
-}
 .shell-main-area[data-split="true"] .shell-mode {
 	display: none;
 }
@@ -1418,15 +1412,23 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	margin: 7px 14px 0;
+	padding-inline: 14px;
 	line-height: 18px;
 	color: var(--colors-on-surface-muted);
 	font-size: 12px;
+}
+.shell-composer .composer-thread-meta {
+	margin-top: 7px;
 }
 .composer-thread-meta [title] {
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+.composer-context {
+	margin-inline-start: auto;
+	flex: none;
+	font-variant-numeric: tabular-nums;
 }
 .composer-thread-meta .project-icon {
 	width: 20px;
@@ -1442,7 +1444,7 @@
 	padding-bottom: 10px;
 }
 @media (max-height: 600px) {
-	.composer-thread-meta {
+	.composer-thread-meta:not(:has(.composer-context)) {
 		display: none;
 	}
 }

@@ -500,6 +500,9 @@ export function Composer(props: ComposerProps) {
 	const percentage = context
 		? Math.min(100, Math.round((context.used / context.size) * 100))
 		: 0;
+	const showProject =
+		!props.sideChat && !props.emptyThread && !props.waitingForDecision;
+	const projectLabel = props.standalone ? 'Standalone' : props.projectName;
 	return (
 		<>
 			{projectControls && setup === projectControls.projectId && (
@@ -1056,20 +1059,6 @@ export function Composer(props: ComposerProps) {
 								</div>
 							</>
 						)}
-						{context && (
-							<span
-								className="composer-pill composer-context"
-								role="progressbar"
-								aria-label="reported context use"
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={percentage}
-								aria-valuetext={contextDescription}
-								title={contextDescription}
-							>
-								Context {percentage}%
-							</span>
-						)}
 						<div className="composer-turn-actions">
 							{voice.buttons}
 							{props.running && !props.waitingForDecision && (
@@ -1169,12 +1158,28 @@ export function Composer(props: ComposerProps) {
 					)}
 				</div>
 			)}
-			{!props.sideChat && !props.emptyThread && !props.waitingForDecision && (
+			{(showProject || context) && (
 				<div className="composer-thread-meta">
-					{props.project && <ProjectIcon project={props.project} />}
-					<span title={props.standalone ? 'Standalone' : props.projectName}>
-						{props.standalone ? 'Standalone' : props.projectName}
-					</span>
+					{showProject && (
+						<>
+							{props.project && <ProjectIcon project={props.project} />}
+							<span title={projectLabel}>{projectLabel}</span>
+						</>
+					)}
+					{context && (
+						<span
+							className="composer-context"
+							role="progressbar"
+							aria-label="reported context use"
+							aria-valuemin={0}
+							aria-valuemax={100}
+							aria-valuenow={percentage}
+							aria-valuetext={contextDescription}
+							title={contextDescription}
+						>
+							Context {percentage}%
+						</span>
+					)}
 				</div>
 			)}
 			<div className="composer-options">

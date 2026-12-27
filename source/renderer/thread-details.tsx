@@ -97,11 +97,13 @@ function Delta({counts}: {counts: LineCounts}) {
 
 function FileChanges({
 	review,
-	onOpenReview,
+	reviewOpen,
+	onToggleReview,
 	onExpand,
 }: {
 	review: ReviewStatus & {available: true};
-	onOpenReview(): void;
+	reviewOpen: boolean;
+	onToggleReview(): void;
 	onExpand(): void;
 }) {
 	const countId = React.useId();
@@ -118,21 +120,21 @@ function FileChanges({
 			<div>
 				<button
 					type="button"
-					aria-label="Open review of changes"
 					aria-describedby={countId}
-					onClick={onOpenReview}
+					onClick={onToggleReview}
 				>
 					<FileDiff size={16} aria-hidden="true" />
-					<span id={countId}>
-						{count} {count === 1 ? 'file' : 'files'} changed
-					</span>
-					{total && <Delta counts={total} />}
+					{reviewOpen ? 'Hide changes' : 'Show changes'}
 				</button>
-				{count > 0 && (
+				{count > 0 ? (
 					<button
 						type="button"
 						aria-label="Changed files"
-						title="Show changed files and line counts"
+						title={
+							expanded
+								? 'Hide changed files'
+								: 'Show changed files and line counts'
+						}
 						aria-expanded={expanded}
 						aria-controls={filesId}
 						onClick={() => {
@@ -140,8 +142,16 @@ function FileChanges({
 							setExpanded(!expanded);
 						}}
 					>
+						<span className="thread-details-count" id={countId}>
+							{count} {count === 1 ? 'file' : 'files'}
+						</span>
+						{total && <Delta counts={total} />}
 						<ChevronRight size={14} aria-hidden="true" />
 					</button>
+				) : (
+					<span className="thread-details-count" id={countId}>
+						No changes
+					</span>
 				)}
 			</div>
 			<ul id={filesId} hidden={!expanded}>
@@ -152,7 +162,9 @@ function FileChanges({
 						{counts && <Delta counts={counts} />}
 					</li>
 				))}
-				{count > shown.length && <li>{count - shown.length} more in Review</li>}
+				{count > shown.length && (
+					<li>{count - shown.length} more in Changes</li>
+				)}
 			</ul>
 		</div>
 	);
@@ -161,12 +173,14 @@ function FileChanges({
 function ThreadHeader({
 	project,
 	thread,
-	onOpenReview,
+	reviewOpen,
+	onToggleReview,
 	onClose,
 }: {
 	project: ProjectInfo;
 	thread: ThreadInfo;
-	onOpenReview(): void;
+	reviewOpen: boolean;
+	onToggleReview(): void;
 	onClose?: () => void;
 }) {
 	const standalone = project.scope === 'standalone';
@@ -260,7 +274,8 @@ function ThreadHeader({
 				) : review.available ? (
 					<FileChanges
 						review={review}
-						onOpenReview={onOpenReview}
+						reviewOpen={reviewOpen}
+						onToggleReview={onToggleReview}
 						onExpand={() => setIncludeLineCounts(true)}
 					/>
 				) : (
@@ -286,7 +301,8 @@ export function ThreadDetailsBody({
 	openRevision,
 	onBranch,
 	onHistoryOpen,
-	onOpenReview,
+	reviewOpen,
+	onToggleReview,
 }: {
 	project: ProjectInfo;
 	thread: ThreadInfo;
@@ -299,7 +315,8 @@ export function ThreadDetailsBody({
 	openRevision: number;
 	onBranch?: (text: string) => void;
 	onHistoryOpen?: (id: string) => void;
-	onOpenReview(): void;
+	reviewOpen: boolean;
+	onToggleReview(): void;
 }) {
 	const standalone = project.scope === 'standalone';
 	const available = project.trusted && project.availability === 'available';
@@ -322,7 +339,8 @@ export function ThreadDetailsBody({
 					project={project}
 					thread={thread}
 					onClose={onClose}
-					onOpenReview={onOpenReview}
+					reviewOpen={reviewOpen}
+					onToggleReview={onToggleReview}
 				/>
 			)}
 			{automations}
@@ -371,7 +389,8 @@ export function ThreadDetails({
 	transcripts,
 	onBranch,
 	onHistoryOpen,
-	onOpenReview,
+	reviewOpen,
+	onToggleReview,
 }: {
 	project: ProjectInfo;
 	thread: ThreadInfo;
@@ -382,7 +401,8 @@ export function ThreadDetails({
 	transcripts: TranscriptStore;
 	onBranch?: (text: string) => void;
 	onHistoryOpen?: (id: string) => void;
-	onOpenReview(): void;
+	reviewOpen: boolean;
+	onToggleReview(): void;
 }) {
 	const dialog = React.useRef<HTMLDialogElement>(null);
 	const id = React.useId();
@@ -497,9 +517,10 @@ export function ThreadDetails({
 								}
 							: undefined
 					}
-					onOpenReview={() => {
+					reviewOpen={reviewOpen}
+					onToggleReview={() => {
 						dialog.current?.close();
-						onOpenReview();
+						onToggleReview();
 					}}
 				/>
 			</dialog>

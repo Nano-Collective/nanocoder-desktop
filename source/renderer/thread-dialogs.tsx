@@ -87,7 +87,7 @@ function OrganiseThread({
 						disabled={!canSettle}
 						onClick={action(() => sidebar.move([item], tomorrow()))}
 					>
-						<AlarmClock size={15} aria-hidden />
+						<AlarmClock size={16} aria-hidden />
 						Snooze until tomorrow
 					</Button>
 					<Button
@@ -95,7 +95,7 @@ function OrganiseThread({
 						disabled={!canSettle}
 						onClick={action(() => sidebar.move([item]))}
 					>
-						<CircleCheck size={15} aria-hidden />
+						<CircleCheck size={16} aria-hidden />
 						Settle
 					</Button>
 					<Button

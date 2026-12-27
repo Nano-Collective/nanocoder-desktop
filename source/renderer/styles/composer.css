@@ -471,10 +471,6 @@
 	color: var(--colors-primary);
 }
 
-.composer .composer-context {
-	border-radius: 6px;
-}
-
 .composer .composer-send {
 	box-sizing: border-box;
 	justify-content: center;

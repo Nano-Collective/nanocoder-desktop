@@ -434,7 +434,8 @@
 }
 
 .project-actions,
-.project-menu button {
+.project-menu button,
+.thread-menu-item.ui-button {
 	border: none;
 	background: transparent;
 	color: inherit;
@@ -468,23 +469,34 @@
 	color: var(--colors-on-surface);
 }
 
-.project-menu button {
+.project-menu button,
+.thread-menu-item.ui-button {
 	display: flex;
 	align-items: center;
+	justify-content: flex-start;
 	gap: 8px;
 	width: 100%;
+	min-height: 0;
 	padding: 7px 8px;
 	border-radius: var(--rounded-md);
 	text-align: left;
 	font-size: 13px;
 }
 
-.project-menu button.project-remove {
+.project-menu button.project-remove,
+.thread-menu-item--danger.ui-button {
 	color: var(--colors-error);
+}
+
+.project-menu button.project-remove,
+.thread-menu-organisation + .thread-menu-row,
+.thread-menu-row:has(.thread-menu-item--danger) {
 	position: relative;
 	margin-top: 9px;
 }
-.project-menu button.project-remove::before {
+.project-menu button.project-remove::before,
+.thread-menu-organisation + .thread-menu-row::before,
+.thread-menu-row:has(.thread-menu-item--danger)::before {
 	content: "";
 	position: absolute;
 	inset: -5px 5px auto;
@@ -492,16 +504,20 @@
 	background: var(--colors-stroke);
 }
 
-.project-menu button:disabled {
+.project-menu button:disabled,
+.thread-menu-item:disabled {
 	color: var(--colors-on-surface-muted);
 }
 
 .project-menu button:hover:not(:disabled),
-.project-menu button:focus-visible {
+.project-menu button:focus-visible,
+.thread-menu-item:hover:not(:disabled),
+.thread-menu-item:focus-visible {
 	background: color-mix(in srgb, var(--colors-on-surface) 8%, transparent);
 }
 
-.project-menu button.project-remove:is(:hover, :focus-visible):enabled {
+.project-menu button.project-remove:is(:hover, :focus-visible):enabled,
+.thread-menu-item--danger.ui-button:is(:hover, :focus-visible):enabled {
 	background: color-mix(in srgb, var(--colors-error) 10%, transparent);
 }
 

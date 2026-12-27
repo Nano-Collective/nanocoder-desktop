@@ -385,6 +385,7 @@ pre,
 		.file-preview-actions .ui-button,
 		.composer-options-toggle,
 		.project-menu button,
+		.thread-menu-item,
 		.settings-tab
 	) {
 		transition: background-color 160ms ease-out;

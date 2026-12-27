@@ -26,7 +26,6 @@ export function AppShell({
 	threadScope,
 	sidebarShortcut,
 	conversationMode,
-	changes,
 	statusBadges,
 	projectRail,
 	threadRail,
@@ -55,7 +54,6 @@ export function AppShell({
 	threadScope?: string;
 	sidebarShortcut?: boolean;
 	conversationMode?: string;
-	changes?: {active: boolean; open(): void; close(): void};
 	// Header turn status slot.
 	statusBadges?: React.ReactNode;
 	projectRail?: React.ReactNode;
@@ -289,24 +287,6 @@ export function AppShell({
 					</header>
 				)}
 
-				{changes && !(workbenchVisible && expanded) && (
-					<nav aria-label="Conversation views" className="conversation-views">
-						<button
-							type="button"
-							aria-pressed={!changes.active}
-							onClick={changes.close}
-						>
-							Chat
-						</button>
-						<button
-							type="button"
-							aria-pressed={changes.active}
-							onClick={changes.open}
-						>
-							Changes
-						</button>
-					</nav>
-				)}
 				<WorkspaceNotifications />
 				<div
 					className="shell-canvas"

@@ -170,7 +170,7 @@ const areas: Array<{
 		name: 'review',
 		open: async () => {
 			await openWorkbenchTab(page, 'review');
-			await expect(page.getByRole('tab', {name: 'review'})).toHaveAttribute(
+			await expect(page.getByRole('tab', {name: 'Changes'})).toHaveAttribute(
 				'aria-selected',
 				'true',
 			);

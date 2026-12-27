@@ -87,7 +87,8 @@ test('DEC-58: Thread details exposes notes only for the matching project folder'
 				comparison: 'Compare worktrees',
 				contextPanel: () => 'Chat context',
 				onManageTasks() {},
-				onOpenReview() {},
+				reviewOpen: false,
+				onToggleReview() {},
 			});
 		}
 		return renderToStaticMarkup(createElement(Details));
@@ -128,7 +129,8 @@ test('folder project thread details keep the root path, Git status and file chec
 			openRevision: 1,
 			onBranch() {},
 			onHistoryOpen() {},
-			onOpenReview() {},
+			reviewOpen: false,
+			onToggleReview() {},
 		}),
 	);
 	t.false(html.includes('No project folder attached'));

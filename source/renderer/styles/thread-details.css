@@ -176,7 +176,12 @@
 
 .thread-details-changes button:first-child {
 	flex: 1;
-	padding-right: 3px;
+	padding-right: 6px;
+	text-align: start;
+}
+
+.thread-details-changes > div > .thread-details-count {
+	margin-right: 12px;
 }
 
 .thread-details-changes svg {

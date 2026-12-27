@@ -110,6 +110,9 @@ test('composer shows reported context as one labelled percentage with exact toke
 	t.true(actual.includes('aria-valuenow="32"'));
 	t.true(actual.includes('aria-valuetext="32 of 100 reported context tokens"'));
 	t.true(actual.includes('title="32 of 100 reported context tokens"'));
+	t.regex(actual, /<\/form>.*composer-thread-meta.*fixture.*composer-context/);
+	const side = render({sideChat: true, context: {used: 32, size: 100}});
+	t.regex(side, /<\/form>.*composer-thread-meta.*Context 32%/);
 });
 
 test('one stashed draft is named in the singular (#73)', t => {

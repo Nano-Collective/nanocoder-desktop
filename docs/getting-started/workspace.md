@@ -48,11 +48,13 @@ In the latest run's chat, **Thread details > Automations** shows the plan. **Man
 
 Keep the window open. Reloading or quitting clears plans and project notes. Open **Thread details** in a project chat to check **Chat context and tools** or edit **Project notes**. Use **Add notes to plan** in the plan editor to include your notes.
 
-To compare two approaches, create a worktree under **Review > Git actions**. Open and trust both project folders. In **Thread details > Compare worktrees**, choose **Find worktrees**, review the two paths and model choices, then send one prompt to both. Both runs can use provider credits and change files. Each has its own working directory and approvals. The checkouts share Git history.
+To compare two approaches, create a worktree under **Changes > Git actions**. Open and trust both project folders. In **Thread details > Compare worktrees**, choose **Find worktrees**, review the two paths and model choices, then send one prompt to both. Both runs can use provider credits and change files. Each has its own working directory and approvals. The checkouts share Git history.
 
 ## Stage part of a file
 
-Open a changed text file in **Review**. If you see **Agent changes**, choose **Every change** to see your own edits too. Select a changed line and use Shift with the arrow keys or Shift-click to extend the selection within one block of changes. For a replacement, include both the removed and added lines.
+Choose **Changes** in the workbench on the right or **Details > Show changes** in a project chat. **Details > Hide changes** returns to chat without clearing your draft. To see just a list of changed files, select the file count in **Details**.
+
+Open a changed text file in **Changes**. If you see **Agent changes**, choose **Every change** to see your own edits too. Select a changed line and use Shift with the arrow keys or Shift-click to extend the selection within one block of changes. For a replacement, include both the removed and added lines.
 
 Choose **Stage selected lines** and check the confirmation. To undo the staging, select those lines in **Staged** and choose **Unstage selected lines**. Both actions keep your edits on disk. If the diff changes while you review it, refresh and select the lines again.
 

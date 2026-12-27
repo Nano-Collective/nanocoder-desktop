@@ -14,7 +14,7 @@ export const keyboardActionLabels: Readonly<Record<KeyboardAction, string>> = {
 	palette: 'command palette',
 	newThread: 'new thread',
 	files: 'toggle files',
-	review: 'toggle review',
+	review: 'toggle changes',
 	browser: 'toggle browser',
 	terminal: 'toggle terminal',
 };

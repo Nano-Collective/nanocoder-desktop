@@ -25,7 +25,7 @@ const surfaces = [
 	['browser', 'Browser', Globe],
 	['terminal', 'Terminal', SquareTerminal],
 	['files', 'Files', Folder],
-	['review', 'Diff', FileDiff],
+	['review', 'Changes', FileDiff],
 	['pulls', 'Pull requests', GitPullRequest],
 	['subagents', 'Subagents', Bot],
 	['chat', 'Side chat', MessageSquarePlus],

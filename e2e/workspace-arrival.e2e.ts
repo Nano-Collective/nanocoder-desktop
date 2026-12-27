@@ -19,6 +19,7 @@ import {qaEnvironment} from './qa/environment';
 import {openProjectFolder, openProjectFolderButton} from './qa/open-folder';
 import {openRuntimeSettings} from './qa/runtime-settings';
 import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
 let work: string;
 let app: ElectronApplication;
@@ -118,7 +119,7 @@ test('standalone workbench reuses the launcher, keeps side chats and gates folde
 		'Browser',
 		'Terminal',
 		'Files',
-		'Diff',
+		'Changes',
 		'Pull requests',
 		'Subagents',
 		'Side chat',
@@ -127,7 +128,7 @@ test('standalone workbench reuses the launcher, keeps side chats and gates folde
 		'Browser',
 		'Terminal',
 		'Files',
-		'Diff',
+		'Changes',
 		'Pull requests',
 	]) {
 		await expect(
@@ -397,15 +398,22 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 test('Chat and Changes open and close the project review without losing a follow-up', async () => {
 	await message().fill('review this project');
 	await message().press('Enter');
-	const views = page.getByRole('navigation', {name: 'Conversation views'});
-	await expect(views).toBeVisible();
+	await expect(
+		page.getByRole('button', {name: 'Thread details'}),
+	).toBeVisible();
+	await expect(
+		page.getByRole('navigation', {
+			name: 'Conversation views',
+			includeHidden: true,
+		}),
+	).toHaveCount(0);
 	await message().fill('keep this draft');
-	await views.getByRole('button', {name: 'Changes'}).click();
+	await openWorkbenchTab(page, 'review');
 	await expect(page.locator('#workbench-tab-review')).toHaveAttribute(
 		'aria-selected',
 		'true',
 	);
-	await views.getByRole('button', {name: 'Chat'}).click();
+	await workbenchToggle(page).click();
 	await expect(page.locator('#workbench-tab-review')).toBeHidden();
 	await expect(message()).toHaveValue('keep this draft');
 });
