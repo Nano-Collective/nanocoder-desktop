@@ -37,6 +37,7 @@ export function createProjectControlsController(options: {
 		error: null,
 	};
 	let disposed = false;
+	let reloadRequested = false;
 	let generation = 0;
 	let readVersion = 0;
 	let offersVersion = 0;
@@ -46,13 +47,13 @@ export function createProjectControlsController(options: {
 		options.onChange(structuredClone(state));
 	};
 	const current = (scope: number) => !disposed && scope === generation;
-	const reload = async () => {
+	const read = async (error: string | null = null) => {
 		const projectId = state.projectId;
-		if (disposed || !projectId || state.pending) return;
+		if (disposed || !projectId) return;
 		const scope = generation;
 		const ticket = ++readVersion;
 		const offers = offersVersion;
-		update({loading: true, error: null});
+		update({loading: true, error});
 		try {
 			const result = await options.bridge.getProjectControls({
 				projectId,
@@ -64,22 +65,39 @@ export function createProjectControlsController(options: {
 				update({controls: structuredClone(result.value)});
 			else
 				update({
-					error: result.ok
-						? 'project controls are unavailable'
-						: result.error.message,
+					error:
+						error ??
+						(result.ok
+							? 'project controls are unavailable'
+							: result.error.message),
 				});
 		} catch {
 			if (current(scope) && ticket === readVersion && offers === offersVersion)
-				update({error: 'project controls are unavailable'});
+				update({error: error ?? 'project controls are unavailable'});
 		} finally {
 			if (current(scope) && ticket === readVersion && offers === offersVersion)
 				update({loading: false});
 		}
 	};
+	const reload = async () => {
+		if (state.pending) {
+			reloadRequested = true;
+			return;
+		}
+		await read();
+	};
+	const finishChange = async (scope: number) => {
+		while (current(scope) && reloadRequested) {
+			reloadRequested = false;
+			await read(state.error);
+		}
+		if (current(scope)) update({pending: false});
+	};
 	const selectProject = async (projectId: string | null) => {
 		if (disposed || projectId === state.projectId) return;
 		generation++;
 		offersVersion++;
+		reloadRequested = false;
 		update({
 			projectId,
 			controls: null,
@@ -117,6 +135,9 @@ export function createProjectControlsController(options: {
 		getState: () => structuredClone(state),
 		selectProject,
 		reload,
+		onIdle() {
+			if (state.loading || !state.controls?.modelGate.enabled) return reload();
+		},
 		setDefault: async (mode: DefaultMode): Promise<ProjectInfo | null> => {
 			const projectId = state.projectId;
 			if (disposed || !projectId || state.loading || state.pending) return null;
@@ -150,7 +171,7 @@ export function createProjectControlsController(options: {
 					update({error: 'the project default could not change'});
 				return null;
 			} finally {
-				if (current(scope)) update({pending: false});
+				await finishChange(scope);
 			}
 		},
 		setConfig: async (id: ProjectConfigSelect['id'], value: string) => {
@@ -201,7 +222,7 @@ export function createProjectControlsController(options: {
 					update({error: 'the model change could not finish'});
 				return false;
 			} finally {
-				if (current(scope)) update({pending: false});
+				await finishChange(scope);
 			}
 		},
 		dispose() {

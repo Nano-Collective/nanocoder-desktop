@@ -115,11 +115,19 @@ export function createProjectControls(options: ProjectControlOptions) {
 		);
 	};
 	const scopedOffers = new WeakMap<PreparedSession, OfferState>();
+	const removeSession = (state: OfferState, source: PreparedSession) => {
+		state.sessions.delete(source.thread.id);
+		const {connection} = source;
+		for (const other of state.sessions.values())
+			if (other.connection === connection) return;
+		subscriptions.get(connection)?.unsubscribe();
+		subscriptions.delete(connection);
+	};
 	const refresh = (projectId: string, force = false, threadId?: string) => {
 		const owner = project(projectId);
 		let state = stateFor(projectId);
-		for (const [id, source] of state.sessions) {
-			if (!eligible(owner, source)) state.sessions.delete(id);
+		for (const source of state.sessions.values()) {
+			if (!eligible(owner, source)) removeSession(state, source);
 		}
 		if (threadId) {
 			const session = state.sessions.get(threadId);
@@ -331,6 +339,9 @@ export function createProjectControls(options: ProjectControlOptions) {
 			bind(lease, prepared);
 			if (!eligible(project(lease.projectId), prepared)) throw changed();
 			const state = stateFor(lease.projectId);
+			const previous = state.sessions.get(thread.id);
+			if (previous && previous.connection !== connection)
+				removeSession(state, previous);
 			state.sessions.set(thread.id, prepared);
 			observeConnection(lease.projectId, connection);
 			state.activeThreadId = thread.id;
@@ -522,9 +533,7 @@ export function createProjectControls(options: ProjectControlOptions) {
 			const state = states.get(projectId);
 			const source = state?.sessions.get(threadId);
 			if (!state || !source) return;
-			state.sessions.delete(threadId);
-			subscriptions.get(source.connection)?.unsubscribe();
-			subscriptions.delete(source.connection);
+			removeSession(state, source);
 			state.fingerprint = '';
 			state.revision = randomUUID();
 			if (!disposed && options.getProject(projectId)) publish(projectId);
