@@ -72,20 +72,17 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 			.filter(Boolean)
 			.join(' · ');
 		const selected = thread.id === props.activeThreadId;
-		const actions =
-			thread.runState !== 'waiting-approval' ||
-			thread.projectId === props.activeProjectId
-				? props.onActions
-				: undefined;
+		const waiting = thread.runState === 'waiting-approval';
 		const contextMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
-			if (!actions || props.pending) return;
+			if (!props.onActions || props.pending) return;
+			if (waiting && thread.projectId !== props.activeProjectId) return;
 			event.preventDefault();
 			const opener = event.currentTarget;
 			const offset = Math.max(
 				0,
 				event.clientX - opener.getBoundingClientRect().left,
 			);
-			actions(thread.id, opener, offset);
+			props.onActions(thread.id, opener, offset);
 		};
 		const risk = props.retention?.byThread.get(thread.id);
 		const riskLabel = risk ? retentionLabel(risk) : null;
@@ -162,7 +159,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 					)}
 					{age}
 				</button>
-				{actions && (
+				{props.onActions && !waiting && (
 					<button
 						type="button"
 						className="thread-more"
@@ -174,7 +171,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 						aria-haspopup="dialog"
 						disabled={props.pending}
 						onContextMenu={contextMenu}
-						onClick={event => actions(thread.id, event.currentTarget)}
+						onClick={event => props.onActions?.(thread.id, event.currentTarget)}
 					>
 						<Icon name="more" size={16} />
 					</button>
