@@ -95,6 +95,7 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 		},
 		publishThread: thread => supervisor.publishThread(thread),
 		publishProject: owner => supervisor.announceProject(owner),
+		confirmProvider: async () => true,
 		confirmYolo: async () => {
 			confirmations++;
 			return confirm();
@@ -134,6 +135,115 @@ async function fixture(t: ExecutionContext, scenario?: string) {
 		},
 	};
 }
+
+test('CHAT-10 temporary providers stay with the process that will send the first message', async t => {
+	const f = await fixture(t, 'wizard');
+	const projectId = f.project.id;
+	const controls = f.controls.controls;
+	await f.threads.promptThread({...f.request, text: 'first'});
+	const peer = await f.threads.createThread({projectId});
+	const second = {projectId, threadId: peer.id};
+	await controls.listStartModels(second);
+	t.is(f.launches(), 1);
+	const save = (threadId: string, providerName: string) =>
+		controls.providerSetup({
+			projectId,
+			threadId,
+			request: {
+				action: 'save',
+				template: 'custom',
+				scope: 'session',
+				answers: {
+					providerName,
+					model: 'demo',
+					baseUrl: 'http://localhost:1234',
+				},
+			},
+		});
+	await save(peer.id, 'Temporary');
+	t.is(f.launches(), 2);
+	const choice = await controls.listStartModels({
+		...second,
+		provider: 'Temporary',
+	});
+	t.is(choice.model, 'demo');
+	t.false(
+		(await controls.listStartModels(f.request)).providers.includes('Temporary'),
+	);
+	await f.threads.promptThread({
+		...second,
+		start: {
+			provider: choice.provider,
+			model: choice.model,
+			requireConfirmation: true,
+		},
+		text: 'second',
+	});
+	t.is(f.launches(), 2);
+	await save(f.thread.id, 'Private');
+	await t.throwsAsync(controls.listStartModels({projectId}), {
+		code: 'UNAVAILABLE',
+	});
+	const draft = await f.threads.createThread({projectId});
+	t.deepEqual(
+		(await controls.listStartModels({projectId, threadId: draft.id})).providers,
+		['a', 'b'],
+	);
+});
+
+test('CHAT-17 legacy process-wide models and modes stay with the owning chat while another runs', async t => {
+	const f = await fixture(t);
+	const projectId = f.project.id;
+	await f.supervisor.ensureProcess(f.project);
+	const signal = () => {
+		let resolve!: () => void;
+		const promise = new Promise<void>(done => {
+			resolve = done;
+		});
+		return {resolve, promise};
+	};
+	const started = signal();
+	const release = signal();
+	t.teardown(() => release.resolve());
+	f.supervisor.getConnection(projectId).prompt = async () => {
+		started.resolve();
+		await release.promise;
+		return {stopReason: 'end_turn'};
+	};
+	const first = f.threads.promptThread({...f.request, text: 'stay active'});
+	await started.promise;
+	const peer = await f.threads.createThread({projectId});
+	const second = {projectId, threadId: peer.id};
+	const get = (threadId: string) =>
+		f.controls.controls.getProjectControls({projectId, threadId});
+	t.is(get(f.thread.id).modelScope, 'thread');
+	t.false(get(f.thread.id).modelGate.enabled);
+	t.deepEqual(get(peer.id).configOptions, []);
+	await f.controls.setThreadMode({...second, mode: 'plan'});
+	await f.threads.openThread({...second, prepareModels: true});
+	const peerOffers = get(peer.id);
+	t.true(peerOffers.modelGate.enabled);
+	await f.controls.controls.setProjectConfigOption({
+		...second,
+		revision: peerOffers.revision,
+		configId: 'provider',
+		value: 'b',
+	});
+	await f.threads.promptThread({...second, text: 'finish now'});
+	const provider = (threadId: string) =>
+		get(threadId).configOptions.find(option => option.id === 'provider')
+			?.currentValue;
+	t.is(provider(peer.id), 'b');
+	t.is(provider(f.thread.id), 'a');
+	t.is((await f.threads.getThreadSnapshot(second)).thread.mode, 'plan');
+	t.is(
+		(await f.threads.getThreadSnapshot(f.request)).thread.runState,
+		'running',
+	);
+	release.resolve();
+	t.deepEqual(await first, {stopReason: 'end_turn'});
+	t.is(f.launches(), 2);
+});
 
 test('composed first send keeps pending yolo memory-only and orders safe acknowledgement, identity, yolo and prompt (CHAT-04 DEC-31)', async t => {
 	const f = await fixture(t);

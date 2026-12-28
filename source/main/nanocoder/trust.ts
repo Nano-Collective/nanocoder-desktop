@@ -1,10 +1,11 @@
 import {launchNanocoder, waitForExit} from '@/main/nanocoder/launch';
+import type {FolderReview} from '@/shared/folder-trust';
 import type {NanocoderRuntime} from '@/shared/ipc';
 
 const TRUST_TIMEOUT_MS = 60_000;
 const MAX_STATUS_BYTES = 64 * 1024;
 
-export type TrustReason = 'not-trusted' | 'changed' | 'needs-re-approval';
+export type TrustReason = FolderReview['reason'];
 
 // What `nanocoder trust --status --json` reported: the summary and fingerprint the user is shown.
 export interface ReviewedTrust {

@@ -105,6 +105,10 @@ test('settings opens from the sidebar footer and palette, traps focus and return
 	await appearanceTab.focus();
 	await page.keyboard.press('ArrowDown');
 	await expect(
+		dialog.getByRole('tab', {name: 'projects', exact: true}),
+	).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(
 		dialog.getByRole('tab', {name: 'browser', exact: true}),
 	).toBeFocused();
 	await page.keyboard.press('End');

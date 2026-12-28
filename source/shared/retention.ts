@@ -1,6 +1,10 @@
 // Nanocoder's defaults, used until it reports its own limits (DEC-45).
 export const DEFAULT_RETENTION = {days: 30, maxSessions: 100} as const;
 
+export function warningWindow(retentionDays: number) {
+	return Math.min(7, Math.floor(retentionDays / 2));
+}
+
 export interface RetentionWarning {
 	projectId: string;
 	threadId: string;

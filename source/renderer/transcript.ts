@@ -34,11 +34,17 @@ export type TranscriptItem = (
 			messageId?: string;
 			rowId?: string;
 			composerTurnToken?: string;
+			selection?: Extract<TurnEvent, {type: 'user'}>['selection'];
 			excludeFromHistory?: true;
 	  } & UserMessagePresentation &
 			MessageTiming)
 	| {kind: 'thought'; text: string; messageId?: string; rowId?: string}
 	| {kind: 'turn-metadata'}
+	| {
+			kind: 'question-receipt';
+			id: string;
+			answers: Extract<TurnEvent, {type: 'question-receipt'}>['answers'];
+	  }
 	| {
 			kind: 'failure';
 			text: string;
@@ -448,6 +454,9 @@ function applyContent(
 				: {
 						kind,
 						text: event.text,
+						...(event.type === 'user' && event.selection
+							? {selection: event.selection}
+							: {}),
 						...(event.type === 'user' && event.composerTurnToken
 							? {composerTurnToken: event.composerTurnToken}
 							: {}),
@@ -653,6 +662,13 @@ function applyContent(
 					};
 				},
 			);
+			return;
+		case 'question-receipt':
+			mutableItems().push({
+				kind: 'question-receipt',
+				id: event.id,
+				answers: event.answers,
+			});
 			return;
 		case 'permission':
 			draft.permissions = [

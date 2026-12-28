@@ -13,8 +13,10 @@ import {
 } from '@/main/store/validation';
 import {
 	CHANNELS,
+	MAX_ANSWER_LENGTH,
 	MAX_IMAGE_DATA,
 	MAX_PROMPT_LENGTH,
+	MAX_QUESTIONS,
 	MAX_REVIEW_EXCERPT,
 	MAX_REVIEW_LINE_SPAN,
 	type WorkspaceMethod,
@@ -32,13 +34,22 @@ const choice = z
 	.max(512)
 	.regex(/^[^\u0000-\u001f\u007f]+$/u);
 const thread = {...project, threadId: id};
+const modelRequest = {...project, threadId: id.optional()};
+const pendingRequest = {...thread, requestId: z.string().min(1).max(200)};
 const empty = z.strictObject({});
 const projectRequest = z.strictObject(project);
 const threadRequest = z.strictObject(thread);
 
 const relativePath = z.string().min(1).max(4096);
 const attachmentSchema = z.discriminatedUnion('kind', [
-	z.strictObject({kind: z.literal('file'), path: relativePath}),
+	z.strictObject({
+		kind: z.literal('file'),
+		path: relativePath,
+		expectedImageDigest: z
+			.string()
+			.regex(/^[a-f0-9]{64}$/)
+			.optional(),
+	}),
 	z.strictObject({
 		kind: z.literal('image'),
 		mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
@@ -71,6 +82,10 @@ const workspaceSchemas: {
 	[K in WorkspaceMethod]: z.ZodType<WorkspaceRequests[K]>;
 } = {
 	getSettings: empty,
+	getUsageHistory: empty,
+	changeUsageHistory: z.strictObject({
+		action: z.enum(['enable', 'pause', 'clear']),
+	}),
 	updateSettings: z.strictObject({patch: settingsPatch}),
 	getUiState: empty,
 	updateUiState: z.strictObject({patch: uiPatch}),
@@ -81,17 +96,19 @@ const workspaceSchemas: {
 	locateProject: projectRequest,
 	removeProject: projectRequest,
 	setProjectDefaultMode: z.strictObject({...project, mode: defaultMode}),
-	getProjectControls: z.strictObject({...project, threadId: id.optional()}),
+	getProjectControls: z.strictObject(modelRequest),
 	setProjectConfigOption: z.strictObject({
-		threadId: id.optional(),
-		...project,
+		...modelRequest,
 		revision: id,
 		configId: z.enum(['provider', 'model', 'reasoning_effort']),
 		value: choice,
 	}),
-	providerSetup: z.strictObject({...project, request: providerSetupRequest}),
+	providerSetup: z.strictObject({
+		...modelRequest,
+		request: providerSetupRequest,
+	}),
 	addProvider: z.strictObject({
-		...project,
+		...modelRequest,
 		preset: z.enum([
 			'Google',
 			'Anthropic',
@@ -102,7 +119,10 @@ const workspaceSchemas: {
 		]),
 		model: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:+/-]{0,199}$/),
 	}),
-	listStartModels: z.strictObject({...project, provider: choice.optional()}),
+	listStartModels: z.strictObject({
+		...modelRequest,
+		provider: choice.optional(),
+	}),
 	getSupervisorState: projectRequest,
 	startProject: projectRequest,
 	stopProject: projectRequest,
@@ -117,6 +137,7 @@ const workspaceSchemas: {
 	getRetentionWarnings: empty,
 	createThread: z.strictObject({
 		...project,
+		sideChat: z.literal(true).optional(),
 		reuseDraftId: id.optional(),
 		backgroundRoot: z.string().min(1).max(4096).optional(),
 	}),
@@ -153,11 +174,24 @@ const workspaceSchemas: {
 	}),
 	cancelThread: threadRequest,
 	setThreadMode: z.strictObject({...thread, mode}),
-	answerThreadPermission: z.strictObject({
-		...thread,
-		requestId: z.string().min(1).max(200),
-		optionId: z.string().min(1).max(MAX_PERMISSION_OPTION_ID),
-	}),
+	answerThreadPermission: z.union([
+		z.strictObject({
+			...pendingRequest,
+			optionId: z.string().min(1).max(MAX_PERMISSION_OPTION_ID),
+		}),
+		z.strictObject({
+			...pendingRequest,
+			answers: z
+				.array(
+					z.union([
+						z.strictObject({choice: z.number().int().min(0).max(5)}),
+						z.strictObject({text: z.string().min(1).max(MAX_ANSWER_LENGTH)}),
+					]),
+				)
+				.min(1)
+				.max(MAX_QUESTIONS),
+		}),
+	]),
 	discoverSessions: projectRequest,
 	importSession: z.strictObject({
 		...project,
@@ -191,6 +225,9 @@ export function registerWorkspaceHandlers(
 		) => WorkspaceValues[K] | Promise<WorkspaceValues[K]>;
 	} = {
 		getSettings: () => available(services.store).getSettings(),
+		getUsageHistory: () => available(services.store).usageHistory.read(),
+		changeUsageHistory: ({action}) =>
+			available(services.store).usageHistory.change(action),
 		updateSettings: ({patch}) => {
 			const saved = available(services.store).updateSettings(patch);
 			if (patch.theme) services.onThemeChanged?.(saved.theme);

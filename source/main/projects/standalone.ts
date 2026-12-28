@@ -3,6 +3,7 @@ import {constants, lstatSync, mkdirSync, type Stats} from 'node:fs';
 import {type FileHandle, lstat, mkdir, open, readdir} from 'node:fs/promises';
 import path from 'node:path';
 import {IpcFailure} from '@/main/ipc/handle-request';
+import type {RuntimeRoot} from '@/main/nanocoder/runtime';
 import type {ProjectLaunchPolicy} from '@/main/nanocoder/supervisor';
 import {canonicalPath, canonicalPathSync, isInside} from '@/main/paths';
 import type {DesktopStore} from '@/main/store/contracts';
@@ -132,13 +133,12 @@ export const insideStandalone = (
 			project.scope === 'standalone' && isInside(root, [project.canonicalRoot]),
 	);
 
-// The runtime lookup refuses every root it cannot resolve (#212), so a deleted
-// standalone folder is recreated first, and only at the expected path.
+// The standalone folder is required even during global runtime discovery.
 export function runtimeLookupRoots(
 	projects: readonly ProjectInfo[],
 	userData: string,
 	fs?: Partial<StandaloneFs>,
-): string[] {
+): RuntimeRoot[] {
 	const fsOps: StandaloneFs = {...defaultFs, ...fs};
 	const resolved = expectedRootsSync(userData, fsOps);
 	if (
@@ -161,7 +161,11 @@ export function runtimeLookupRoots(
 			// Already there, or the lookup reports the folder as unavailable.
 		}
 	}
-	return projects.map(project => project.canonicalRoot);
+	return projects.map(project =>
+		project.scope === 'project'
+			? {recentProject: project.canonicalRoot}
+			: project.canonicalRoot,
+	);
 }
 
 export interface StandaloneWorkspace {
@@ -172,7 +176,7 @@ export interface StandaloneWorkspace {
 	// Relocates an existing standalone row when userData moved; lookupRoots awaits the same move.
 	relocate(): Promise<void>;
 	// Awaits any relocation before returning untrusted roots for runtime discovery.
-	lookupRoots(): Promise<string[]>;
+	lookupRoots(): Promise<RuntimeRoot[]>;
 	// The app's folder and anything inside it, whether or not its project exists yet.
 	reserves(root: string): boolean;
 }

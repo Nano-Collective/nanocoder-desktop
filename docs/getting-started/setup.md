@@ -12,7 +12,9 @@ Nanocoder owns its models and provider keys. Configure them in Nanocoder's own c
 
 ## Open a project
 
-Choose a project folder in the app. Nanocoder asks whether you trust the folder before it works there, and the desktop only records that trust after you confirm it. Each project keeps its own chats, and you can close the app and continue the same chat later.
+Choose a project folder in the system picker. Picking a folder does not grant trust. Check the full path and the settings Nanocoder reports. **View details** explains what can run. Choose **Trust and open** only if you trust the source. **Cancel** leaves the folder closed. You can review it again or choose another folder.
+
+Nanocoder remembers the folder and its trust settings. When Nanocoder reports changed settings or needs approval after an upgrade, review the folder again. Normal source edits do not reset trust. Tool permissions still apply. Each project keeps its own chats, and you can close the app and continue the same chat later.
 
 ## A Nanocoder inside the project
 

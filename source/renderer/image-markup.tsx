@@ -19,6 +19,7 @@ import {
 	type Edits,
 	exportImage,
 	type ImageSource,
+	imageName,
 	loadImage,
 	paint,
 	type Stroke,
@@ -171,7 +172,13 @@ function Editor({
 			: '';
 	function save() {
 		if (!canvas.current || drawing.current || invalid) return;
-		const image = exportImage(canvas.current, file, edits, note);
+		const image = exportImage(
+			canvas.current,
+			file,
+			edits,
+			note,
+			original && imageName(original),
+		);
 		if (!image) setError('This image exceeds 3 MiB. Resize it and try again.');
 		else onConfirm(image, original);
 	}

@@ -34,7 +34,10 @@ import {
 	type ComposerStateService,
 	createComposerStateService,
 } from '@/main/composer/composer-state';
-import {createWorkspaceControls} from '@/main/controls/workspace-controls';
+import {
+	createWorkspaceControls,
+	projectUnavailable,
+} from '@/main/controls/workspace-controls';
 import {confirmYolo} from '@/main/controls/yolo-consent';
 import {resolveAttachments} from '@/main/files/attachments';
 import {checkpointFiles, resolveCheckpoint} from '@/main/files/checkpoints';
@@ -59,10 +62,12 @@ import {NanocoderFailure} from '@/main/nanocoder/acp-client';
 import {DiagnosticsExporter} from '@/main/nanocoder/diagnostics';
 import {bundledRuntimePaths, resolveNanocoder} from '@/main/nanocoder/runtime';
 import {createLookup} from '@/main/nanocoder/runtime-lookup';
+import {scheduleTool} from '@/main/nanocoder/schedule-tool';
 import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import type {TrustRefusal} from '@/main/nanocoder/trust';
 import {nativeAvatarCodec, pickAvatarImage} from '@/main/profile/native-avatar';
 import {createProfileService} from '@/main/profile/profile-service';
+import {showFolderReview} from '@/main/projects/folder-review';
 import {confirmProjectTrust} from '@/main/projects/project-consent';
 import {
 	createProjectService,
@@ -80,6 +85,7 @@ import {TerminalService} from '@/main/terminal/terminal-service';
 import {createUtilityPtyHost} from '@/main/terminal/utility-host';
 import {deleteHistoryDialog} from '@/main/threads/delete-history-consent';
 import {ProjectActivityTracker} from '@/main/threads/project-activity';
+import {selectedRestartThread} from '@/main/threads/thread-resume';
 import {createThreadService} from '@/main/threads/thread-service';
 import {APP_NAME} from '@/shared/app-info';
 import {BROWSER_CHANNELS, type BrowserEvent} from '@/shared/browser';
@@ -235,20 +241,30 @@ async function chooseProjectRoot(): Promise<string | undefined> {
 	return picked.canceled || !folder ? undefined : folder;
 }
 
-// A native dialog in main, so the renderer can never grant trust on the user's behalf.
 async function confirmTrust(
 	refusal: TrustRefusal,
 	root: string,
+	launch: AbortSignal,
 ): Promise<boolean> {
+	const window = appWindow();
+	if (!window) return false;
+	const signal = AbortSignal.any([rendererAttachment.signal, launch]);
 	return confirmProjectTrust({
 		root,
 		refusal,
-		signal: rendererAttachment.signal,
+		signal,
+		review: details =>
+			showFolderReview(
+				window,
+				details,
+				workspaceServices.store?.getSettings().theme ?? 'dark',
+				signal,
+			),
 		ask: async options => {
-			const window = BrowserWindow.getFocusedWindow();
-			const {response} = window
-				? await dialog.showMessageBox(window, options)
-				: await dialog.showMessageBox(options);
+			const {response} = await dialog.showMessageBox(window, {
+				...options,
+				signal,
+			});
 			return response;
 		},
 	});
@@ -494,6 +510,12 @@ export function registerIpcHandlers(
 			tools: [
 				browserStatusTool(projectId => pages.pageFor(projectId)),
 				...browserBrokerTools(pages),
+				scheduleTool(async (projectId, ...args) => {
+					const project = folderProject(store.projects.get(projectId));
+					if (!project?.trusted || project.availability !== 'available')
+						return null;
+					return supervisor?.askDesktop(projectId, ...args) ?? null;
+				}),
 			],
 		});
 		// Until it listens, sessions get no server and the gate says why (BRW-17).
@@ -527,15 +549,19 @@ export function registerIpcHandlers(
 					services.store?.getSettings().nanocoderBrowserEnabled === true
 						? []
 						: ['browser'],
-				activity: projectId =>
-					threads?.activity(projectId) ?? {
+				activity: (projectId, threadId) =>
+					threads?.activity(projectId, threadId) ?? {
 						runningTurn: false,
 						openSessions: 0,
 						preparing: false,
 						lastActivityAt: 0,
 					},
-				recover: async (project, connection, signal) => {
-					await threads?.restore(project, connection, signal);
+				threadOffline: (projectId, threadId) => {
+					threads?.threadOffline(threadId);
+					controlRuntime?.invalidateThread(projectId, threadId);
+				},
+				recover: async (project, connection, signal, threadId) => {
+					await threads?.restore(project, connection, signal, threadId);
 				},
 			});
 	const ownedSupervisor = supervisor;
@@ -589,8 +615,9 @@ export function registerIpcHandlers(
 			services.restartProject ??
 			(supervisor
 				? async projectId => {
-						const chosen = workspaceServices.store?.projects.get(projectId);
-						if (!chosen || !supervisor)
+						const store = workspaceServices.store;
+						const chosen = store?.projects.get(projectId);
+						if (!store || !chosen || !supervisor)
 							throw new IpcFailure('NOT_FOUND', 'Project not found');
 						if (connecting)
 							throw new IpcFailure(
@@ -608,7 +635,7 @@ export function registerIpcHandlers(
 						controlRuntime?.invalidate(projectId);
 						const {signal} = rendererAttachment;
 						const state = await untilAborted(
-							supervisor.restart(chosen),
+							supervisor.restart(chosen, selectedRestartThread(store, chosen)),
 							signal,
 						);
 						if (
@@ -756,8 +783,10 @@ export function registerIpcHandlers(
 								)?.nanocoderSessionId;
 								if (!sessionId) return undefined;
 								try {
-									const connection =
-										snapshotSupervisor.getConnection(projectId);
+									const connection = snapshotSupervisor.getConnection(
+										projectId,
+										threadId,
+									);
 									return {
 										list: () => connection.listTimeline(sessionId),
 										read: (checkpointId, path) =>
@@ -923,24 +952,17 @@ export function registerIpcHandlers(
 				let preDispatch = false;
 				try {
 					const result = await owned.promptThread(request);
-					succeeded = true;
+					preDispatch = result.preDispatch === true;
+					succeeded = !preDispatch;
 					return result;
 				} catch (error) {
 					preDispatch = error instanceof IpcFailure && error.preDispatch;
 					throw error;
 				} finally {
-					void tracking
-						?.then(started =>
-							started
-								? tracker?.end(
-										request.projectId,
-										request.threadId,
-										succeeded,
-										preDispatch,
-									)
-								: undefined,
-						)
-						.catch(() => undefined);
+					if (tracking)
+						void tracker
+							?.end(request.projectId, request.threadId, succeeded, preDispatch)
+							.catch(() => undefined);
 				}
 			},
 		};
@@ -1007,7 +1029,10 @@ export function registerIpcHandlers(
 				projectId,
 				'checkpoint',
 				async lease => {
-					const connection = snapshotSupervisor.getConnection(projectId);
+					const connection = snapshotSupervisor.getConnection(
+						projectId,
+						threadId,
+					);
 					operations.bindConnection(lease, connection);
 					const entries = await operations.runOwnedStep(lease, () =>
 						connection.listTimeline(sessionId),
@@ -1131,20 +1156,9 @@ export function registerIpcHandlers(
 			composerState?.clearProject(event.projectId);
 		else if (event.type === 'thread-removed')
 			composerState?.clearThread(event.projectId, event.threadId);
-		else if (
-			(event.type === 'supervisor' &&
-				event.state.status !== 'ready' &&
-				event.state.status !== 'starting') ||
-			(event.type === 'project' && !event.project.trusted)
-		)
+		else if (projectUnavailable(event))
 			composerState?.holdProject(event.projectId);
-		if (
-			(event.type === 'supervisor' &&
-				event.state.status !== 'ready' &&
-				event.state.status !== 'starting') ||
-			event.type === 'project-removed' ||
-			(event.type === 'project' && !event.project.trusted)
-		)
+		if (event.type === 'project-removed' || projectUnavailable(event))
 			controlRuntime?.invalidate(event.projectId);
 		else if (event.type === 'thread-removed')
 			controlRuntime?.invalidateThread(event.projectId, event.threadId);

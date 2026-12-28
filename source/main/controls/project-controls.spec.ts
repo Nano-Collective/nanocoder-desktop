@@ -7,6 +7,7 @@ import type {
 } from '@/main/nanocoder/acp-client';
 import {createSessionControls} from '@/main/nanocoder/session-controls';
 import {createProjectOperations} from '@/main/threads/project-operations';
+import {CONFIG_UNCERTAINTY_REASON} from '@/shared/control-reasons';
 import type {ProjectControls, ProjectInfo, ThreadInfo} from '@/shared/ipc';
 
 function fixture(
@@ -123,22 +124,23 @@ function fixture(
 			return mutate();
 		},
 	} as unknown as NanocoderConnection;
-	const connections = new Map<string, NanocoderConnection>([
-		[project.id, connection],
-	]);
+	const connections = new Map([[thread.id, connection]]);
+	const getConnection = (id: string, threadId?: string) =>
+		id === project.id ? connections.get(threadId ?? thread.id) : undefined;
 	const operations = createProjectOperations({
 		getProject: id => projects.get(id),
 		getThread: (projectId, id) => {
 			const row = threads.get(id);
 			return row?.projectId === projectId ? row : undefined;
 		},
-		getConnection: id => connections.get(id),
+		getConnection,
 	});
 	const published: ProjectControls[] = [];
 	const admissions: string[] = [];
 	let canonicalise = async (path: string) => path;
 	const controls = createProjectControls({
 		confirmProvider,
+		ensureModelProcess: async () => {},
 		operations,
 		runProjectOperation: (projectId, kind, work, scope) => {
 			admissions.push(kind);
@@ -149,13 +151,14 @@ function fixture(
 			const row = threads.get(id);
 			return row?.projectId === projectId ? row : undefined;
 		},
-		getConnection: id => connections.get(id),
+		getConnection,
 		publishControls: snapshot => published.push(snapshot),
 		canonicalise: path => canonicalise(path),
 	});
-	const observe = (row = thread) =>
+	const observe = (row = thread, child = connection) =>
 		operations.runProjectOperation(project.id, 'prepare', async lease => {
 			await operations.runOwnedStep(lease, async () => {
+				connections.set(row.id, child);
 				ready.add(row.nanocoderSessionId ?? '');
 				notifications.remember(
 					row.nanocoderSessionId ?? '',
@@ -165,7 +168,7 @@ function fixture(
 				controls.onSessionPrepared({
 					lease,
 					thread: row,
-					connection,
+					connection: child,
 					session: {id: row.nanocoderSessionId ?? '', mode: 'normal'},
 					source: 'new',
 				});
@@ -217,6 +220,151 @@ test('config changes enter through ThreadService tracked operation admission (CH
 	await f.observe();
 	await f.controls.setProjectConfigOption(f.request());
 	t.deepEqual(f.admissions, ['config']);
+});
+
+test('CHAT-17 a provider write owns the project until the confirmed RPC settles', async t => {
+	const f = fixture(false, async () => true);
+	const projectId = f.project.id;
+	f.connection.addProvider = async () => {
+		await t.throwsAsync(
+			f.operations.runProjectOperation(projectId, 'prompt', async () => {}, {
+				threadId: f.thread.id,
+			}),
+			{code: 'BUSY'},
+		);
+	};
+	t.true(
+		await f.controls.addProvider({
+			projectId,
+			preset: 'Google',
+			model: 'example',
+		}),
+	);
+	t.false(f.operations.isBusy(projectId));
+});
+
+test('CHAT-10 temporary provider requests need the same live owner before and after confirmation', async t => {
+	let confirmations = 0;
+	let calls = 0;
+	const f = fixture(false, async () => {
+		confirmations++;
+		f.connections.set(f.thread.id, {...f.connection});
+		return true;
+	});
+	f.connection.providerSetup = async () => {
+		calls++;
+		return {models: []};
+	};
+	const input = {
+		projectId: f.project.id,
+		request: {
+			action: 'discover',
+			scope: 'session',
+			template: 'custom',
+			answers: {},
+		},
+	} as const;
+	for (const threadId of [undefined, 'unknown'])
+		await t.throwsAsync(f.controls.providerSetup({...input, threadId}), {
+			code: 'DENIED',
+		});
+	t.is(confirmations, 0);
+	await t.throwsAsync(
+		f.controls.providerSetup({...input, threadId: f.thread.id}),
+		{code: 'DENIED'},
+	);
+	t.is(confirmations, 1);
+	t.is(calls, 0);
+});
+
+test('CHAT-10 rejected key verification leaves shared model discovery available', async t => {
+	const f = fixture(false, async () => true);
+	const projectId = f.project.id;
+	f.connection.providerSetup = async () => ({verificationError: 'credentials'});
+	await f.controls.providerSetup({
+		projectId,
+		threadId: f.thread.id,
+		request: {
+			action: 'save',
+			scope: 'session',
+			template: 'custom',
+			answers: {},
+		},
+	});
+	t.deepEqual((await f.controls.listStartModels({projectId})).providers, [
+		'a',
+		'b',
+	]);
+});
+
+test('CHAT-17 a background chat config notification refreshes its offers while the main selection stays put', async t => {
+	const f = fixture();
+	await f.observe();
+	const projectId = f.project.id;
+	const peer = {...f.thread, id: 'peer', nanocoderSessionId: 'other'};
+	f.threads.set(peer.id, peer);
+	await f.observe(peer);
+	f.controls.selectThread(projectId, f.thread.id);
+	const get = (threadId: string) =>
+		f.controls.getProjectControls({projectId, threadId});
+	const before = get(peer.id);
+	f.sessionOffers('session', {
+		offeredModes: ['normal', 'plan', 'yolo'],
+		configOptions: get(f.thread.id).configOptions,
+	});
+	const published = f.published.length;
+	f.notify('other');
+	t.not(get(peer.id).revision, before.revision);
+	t.true(f.published.length > published);
+	t.is(f.controls.getProjectControls({projectId}).threadId, f.thread.id);
+});
+
+test('ACP-14 an unconfirmed change locks only the affected child', async t => {
+	const f = fixture();
+	await f.observe();
+	const peer = {...f.thread, id: 'peer', nanocoderSessionId: 'other'};
+	f.threads.set(peer.id, peer);
+	await f.observe(peer, {...f.connection});
+	const projectId = f.project.id;
+	const get = (threadId: string) =>
+		f.controls.getProjectControls({projectId, threadId});
+	const before = get(peer.id);
+	f.mutate(async () => {
+		throw new Error('lost confirmation');
+	});
+	await t.throwsAsync(
+		f.controls.setProjectConfigOption({
+			projectId,
+			threadId: f.thread.id,
+			revision: get(f.thread.id).revision,
+			configId: 'provider',
+			value: 'b',
+		}),
+		{code: 'AGENT_UNAVAILABLE'},
+	);
+	t.is(get(f.thread.id).modelGate.reason, CONFIG_UNCERTAINTY_REASON);
+	t.deepEqual(get(f.thread.id).configOptions, []);
+	t.true(before.modelGate.enabled);
+	t.deepEqual(get(peer.id), before);
+});
+
+test('CHAT-17 stopping two children together releases both config subscriptions', async t => {
+	const f = fixture();
+	await f.observe();
+	const stopped: string[] = [];
+	for (const id of ['one', 'two']) {
+		const row = {...f.thread, id, nanocoderSessionId: id};
+		f.threads.set(id, row);
+		await f.observe(row, {
+			...f.connection,
+			observeConfigOptions: () => () => stopped.push(id),
+		});
+	}
+	f.connections.delete('one');
+	f.connections.delete('two');
+	f.controls.invalidateThread(f.project.id, 'one');
+	f.controls.invalidateThread(f.project.id, 'two');
+	t.deepEqual(stopped, ['one', 'two']);
 });
 
 test('a root check that fails refuses with a fixed message before any config RPC (ACP-14 SEC-07)', async t => {

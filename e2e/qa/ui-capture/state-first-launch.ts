@@ -156,6 +156,7 @@ export const states: CaptureState[] = [
 			await openReady(capture, capture.project('atlas-notes'), 'atlas-notes');
 			rmSync(fieldGuide, {recursive: true, force: true});
 			await readyConversation(capture);
+			await capture.page.getByRole('button', {name: 'Project options'}).click();
 			await capture.page
 				.getByRole('button', {name: 'Manage projects', exact: true})
 				.click();

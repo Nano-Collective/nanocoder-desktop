@@ -15,8 +15,9 @@ export function registerHandler<Request, Value>(
 	schema: z.ZodType<Request>,
 	handler: (request: Request) => Value | Promise<Value>,
 	allowedOrigins: readonly string[],
+	scope = ipcMain,
 ): void {
-	ipcMain.handle(channel, (event, payload: unknown) =>
+	scope.handle(channel, (event, payload: unknown) =>
 		handleRequest({
 			sender: senderOf(event),
 			payload,

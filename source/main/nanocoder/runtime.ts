@@ -53,10 +53,12 @@ export function bundledRuntimePaths(
 	};
 }
 
+export type RuntimeRoot = string | {recentProject: string};
+
 export interface ResolveOptions {
 	env: NodeJS.ProcessEnv;
 	platform: NodeJS.Platform;
-	untrustedRoots: readonly string[];
+	untrustedRoots: readonly RuntimeRoot[];
 	// Set for a packaged build: the bundle is the default and PATH is never searched (REL-02).
 	bundled?: BundledRuntime;
 	signal?: AbortSignal;
@@ -170,13 +172,24 @@ export async function resolveNanocoder(
 ): Promise<Resolution> {
 	options.signal?.throwIfAborted();
 	const {env, platform} = options;
-	let untrustedRoots: string[];
-	try {
-		untrustedRoots = options.untrustedRoots.map(root => {
-			if (!path.isAbsolute(root)) throw new Error('Project root is relative');
-			return canonicalPathSync(root);
-		});
-	} catch {
+	const untrustedRoots: string[] = [];
+	for (const entry of options.untrustedRoots) {
+		const root = typeof entry === 'string' ? entry : entry.recentProject;
+		if (path.isAbsolute(root)) {
+			try {
+				untrustedRoots.push(canonicalPathSync(root));
+				continue;
+			} catch (error) {
+				if (
+					typeof entry !== 'string' &&
+					(error as NodeJS.ErrnoException).code === 'ENOENT'
+				) {
+					// Keep the stored canonical path excluded if the folder reappears.
+					untrustedRoots.push(root);
+					continue;
+				}
+			}
+		}
 		return {
 			ok: false,
 			code: 'DENIED',

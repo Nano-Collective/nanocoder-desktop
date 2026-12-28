@@ -1,9 +1,42 @@
 import test from 'ava';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {previousAgentRuns, ThreadDetailsBody} from '@/renderer/thread-details';
+import {
+	changedFiles,
+	previousAgentRuns,
+	ThreadDetails,
+	ThreadDetailsBody,
+} from '@/renderer/thread-details';
+import {useLocalTasks} from '@/renderer/use-local-tasks';
 import type {TranscriptStore} from '@/renderer/use-threads';
 import type {ProjectInfo, ThreadInfo} from '@/shared/ipc';
+import type {ReviewEntry} from '@/shared/review';
+
+test('GIT-03: the details total counts net changes once and hides incomplete totals', t => {
+	const staged: ReviewEntry = {
+		path: 'staged.ts',
+		oldPath: null,
+		touched: false,
+		conflicted: false,
+		untracked: false,
+		staged: 'modified',
+		unstaged: 'none',
+		stagedCounts: {added: 7, removed: 2},
+	};
+	const mixed: ReviewEntry = {
+		...staged,
+		path: 'both.ts',
+		unstaged: 'modified',
+		unstagedCounts: {added: 3, removed: 6},
+		netCounts: {added: 2, removed: 1},
+	};
+	t.deepEqual(changedFiles([staged, mixed], 0).total, {added: 9, removed: 3});
+	t.is(changedFiles([{...mixed, netCounts: undefined}], 0).total, null);
+	t.is(changedFiles([staged, {...mixed, conflicted: true}], 0).total, null);
+	t.is(changedFiles([{...staged, untracked: true}], 0).total, null);
+	t.is(changedFiles([staged], 1).total, null);
+	t.is(changedFiles([], 0).total, null);
+});
 
 test('an empty transcript has no previous agents', t => {
 	t.deepEqual(previousAgentRuns({permissions: [], items: []}), []);
@@ -39,6 +72,46 @@ const baseProject: ProjectInfo = {
 	scope: 'standalone',
 };
 
+test('DEC-58: Thread details exposes notes only for the matching project folder', t => {
+	const render = (project: ProjectInfo) => {
+		function Details() {
+			const tasks = useLocalTasks([project], {});
+			return createElement(ThreadDetails, {
+				project,
+				thread: baseThread,
+				transcripts: emptyStore,
+				tasks: {
+					...tasks,
+					notes: {[project.id]: {root: '/workspace/demo', text: 'Local note'}},
+				},
+				comparison: 'Compare worktrees',
+				contextPanel: () => 'Chat context',
+				onManageTasks() {},
+				reviewOpen: false,
+				onToggleReview() {},
+			});
+		}
+		return renderToStaticMarkup(createElement(Details));
+	};
+	const folder = {
+		...baseProject,
+		scope: 'project' as const,
+		canonicalRoot: '/workspace/demo',
+	};
+	const html = render(folder);
+	t.regex(html, /aria-label="Project notes"/);
+	t.true(html.includes('Local note'));
+	t.true(html.includes('Compare worktrees'));
+	t.true(html.includes('Chat context'));
+	t.notRegex(html, /Activity history|Activity inbox|Chat inbox/);
+	t.false(render({...folder, canonicalRoot: '/moved'}).includes('Local note'));
+	t.false(render({...folder, trusted: false}).includes('Chat context'));
+	t.notRegex(
+		render(baseProject),
+		/Project notes|Chat context|Compare worktrees/,
+	);
+});
+
 test('folder project thread details keep the root path, Git status and file checkpoints', t => {
 	const folder: ProjectInfo = {
 		...baseProject,
@@ -56,7 +129,8 @@ test('folder project thread details keep the root path, Git status and file chec
 			openRevision: 1,
 			onBranch() {},
 			onHistoryOpen() {},
-			onOpenReview() {},
+			reviewOpen: false,
+			onToggleReview() {},
 		}),
 	);
 	t.false(html.includes('No project folder attached'));

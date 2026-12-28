@@ -56,6 +56,7 @@ export function groupTurnWork(
 				}
 			} else if (
 				item.kind === 'failure' ||
+				item.kind === 'question-receipt' ||
 				item.kind === 'notice' ||
 				item.kind === 'session-message'
 			) {

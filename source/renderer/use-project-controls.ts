@@ -32,19 +32,12 @@ export function useProjectControls(
 			if (model.current === current) model.current = null;
 		};
 	}, [threadId, projectId]);
+	const idle = ready && !controlReason;
+	const wasIdle = useRef(idle);
 	useEffect(() => {
-		const current = model.current;
-		if (!current) return;
-		const snapshot = current.getState();
-		if (
-			ready &&
-			!controlReason &&
-			snapshot.projectId === projectId &&
-			!snapshot.loading &&
-			!snapshot.controls?.modelGate.enabled
-		)
-			void current.reload();
-	}, [projectId, controlReason, ready]);
+		if (idle && !wasIdle.current) void model.current?.onIdle();
+		wasIdle.current = idle;
+	}, [idle]);
 	const scoped = state?.projectId === projectId ? state : null;
 	return {
 		reload: () => model.current?.reload(),

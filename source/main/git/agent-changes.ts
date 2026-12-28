@@ -88,6 +88,7 @@ export class AgentChangesService {
 			return fallback(
 				'Nanocoder no longer has this chat open, so it has no snapshots to read.',
 			);
+		const captured = this.options.tracker.snapshot(projectId, path);
 		let entries: TimelineEntry[];
 		try {
 			entries = await snapshots.list();
@@ -113,7 +114,7 @@ export class AgentChangesService {
 				);
 			before = read.kind === 'text' ? read.content : null;
 		}
-		const after = await this.options.tracker.snapshot(projectId, path);
+		const after = await captured;
 		const hasAuthoritativeAfter =
 			after?.kind === 'text' || after?.kind === 'missing';
 

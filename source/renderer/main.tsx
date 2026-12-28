@@ -2,6 +2,7 @@ import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {App} from '@/renderer/app';
 import {FirstRun} from '@/renderer/onboarding';
+import {ProjectIconProvider} from '@/renderer/project-icons';
 import {PanelSizesProvider} from '@/renderer/resize-handle';
 import {SidebarProvider} from '@/renderer/sidebar-preferences';
 import '@/renderer/styles/recovery-tools.css';
@@ -15,6 +16,7 @@ import '@/renderer/styles/provider-wizard.css';
 import '@/renderer/styles/conversation-stream.css';
 import '@/renderer/styles/find-bar.css';
 import '@/renderer/styles/overlays.css';
+import '@/renderer/styles/usage.css';
 import '@/renderer/styles/settings.css';
 import '@/renderer/styles/profile.css';
 import '@/renderer/styles/projects.css';
@@ -33,6 +35,8 @@ import '@/renderer/styles/halftone.css';
 import '@/renderer/styles/arrival.css';
 import '@/renderer/styles/onboarding.css';
 import '@/renderer/styles/workspace.css';
+import '@/renderer/styles/project-icons.css';
+import '@/renderer/styles/archived-chats.css';
 import {ZoomWatcher} from '@/renderer/zoom-indicator';
 
 const root = document.getElementById('root');
@@ -74,7 +78,9 @@ createRoot(root).render(
 		<FirstRun>
 			<PanelSizesProvider>
 				<SidebarProvider>
-					<App />
+					<ProjectIconProvider>
+						<App />
+					</ProjectIconProvider>
 				</SidebarProvider>
 			</PanelSizesProvider>
 		</FirstRun>

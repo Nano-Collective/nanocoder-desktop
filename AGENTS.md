@@ -29,7 +29,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/main/paths.ts` | The one realpath canonicalisation and containment check every path goes through |
 | `source/main/ipc/` | `handle-request.ts` is the sender check, `zod` validation and result shape for every handler; one file per area registers its handlers; `clipboard.ts` is write-only |
 | `source/main/store/` | `userData/desktop.sqlite` through a replaceable driver (`DEC-04`): integrity check and quarantine, numbered transactional `migrations/` with a backup first, metadata-only repositories and validated settings |
-| `source/main/projects/` | Project selection and relocation, read-only trust summaries and native consent; `standalone.ts` owns the app's empty folder behind standalone threads (`DEC-62`) |
+| `source/main/projects/` | Project selection and relocation, read-only trust summaries, the isolated folder review and native fallback; `standalone.ts` owns the app's empty folder behind standalone threads (`DEC-62`) |
 | `source/main/nanocoder/` | Finding, launching and supervising `nanocoder --acp`: runtime lookup, launch, ACP client, capabilities and version policy, trust, permissions, stream normalisation, stderr ring and diagnostics |
 | `source/main/nanocoder/runtime.ts` | Finds Nanocoder and Node.js by absolute path: the bundled ones when packaged, the override variables first, `PATH` only in development; refuses either inside the project |
 | `source/main/nanocoder/protocol-stream.ts` | Reads stdout as ACP only; any other line ends the connection |
@@ -49,10 +49,14 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/main/browser-control/` | The browser tool server for Nanocoder sessions on `127.0.0.1` with a per-session secret (`DEC-47`), and the broker that runs fixed page scripts and real input |
 | `source/main/exit-guard.ts`, `exit-prompt.ts`, `activity-notifier.ts` | The question before quitting with an unfinished turn, and the generic operating system notification |
 | `source/preload/index.ts` | The `window.desktop` bridge |
+| `source/preload/folder-trust.ts`, `source/renderer/folder-trust.html` | The folder review only. No page scripts or bridge. Main scopes the response handler to this modal's main frame. |
 | `source/shared/` | IPC channels, error codes, result and data types, and the few strict schemas both sides share |
 | `source/renderer/` | The React UI: `app.tsx` and `app-shell.tsx` compose it; `*-controller.ts` and `use-*.ts` hold scoped state with stale-result guards; components take plain props |
 | `source/renderer/workbench.tsx`, `workbench-tabs.ts` | Project tools, editor and side chat tabs, with a shared new tab launcher and a bounded tab list |
-| `source/renderer/use-local-tasks.ts`, `task-centre.tsx` | Session-only plan scheduling, notes and project activity inbox (`DEC-58`) |
+| `source/main/nanocoder/schedule-tool.ts`, `source/renderer/use-local-tasks.ts`, `scheduled-tasks.tsx`, `thread-details.tsx` | Session-only plans proposed by a tool in chat, managed in Settings and Thread details, and project notes (`DEC-58`) |
+| `source/renderer/recent-projects.tsx`, `use-sidebar-threads.ts`, `sidebar-organisation.ts` | Projects and Threads views, metadata-only sidebar organisation and the opt-in Auto-settle rule in Settings → Sessions (`CHAT-03`, `CHAT-22`, `CHAT-23`) |
+| `source/renderer/sidebar-footer.tsx`, `profile-activity.tsx`, `use-usage-history.ts` | The profile popover and Usage dialog share the same opt-in local activity history (`CHAT-19`) |
+| `source/renderer/compact-projects.tsx`, `project-icons.tsx`, `archived-chats.tsx` | Compact project navigation, local per-project marks and cross-project archive search and restore (`CHAT-03`, `CHAT-13`) |
 | `source/renderer/turn-rail.tsx`, `turn-activity.tsx`, `tool-activity.tsx`, `turn-work.ts` | Prompt navigation, session bookmarks, live progress, grouped tool calls and completed work summaries |
 | `source/renderer/onboarding.tsx`, `halftone.ts` | First-run steps shown in place of the workspace until finished or skipped (`onboardingCompleted`), over a dithered canvas of the NC mark |
 | `source/renderer/compare-runs.tsx` | Explicit normal-mode runs across two trusted worktrees |

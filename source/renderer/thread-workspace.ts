@@ -1,3 +1,8 @@
+import {
+	isPicture,
+	rememberPicture,
+	withReviewedImage,
+} from '@/renderer/attachment-previews';
 import type {StreamBatchClock} from '@/renderer/stream-batcher';
 import {
 	createThreadController,
@@ -9,7 +14,13 @@ import {
 } from '@/renderer/thread-conversations';
 import {emptyTranscript} from '@/renderer/transcript';
 import type {DesktopApi} from '@/shared/desktop-api';
-import type {IpcResult, PromptAttachment, StartSelection} from '@/shared/ipc';
+import {
+	type IpcResult,
+	MAX_PROMPT_IMAGES,
+	type PromptAttachment,
+	type RequestAnswer,
+	type StartSelection,
+} from '@/shared/ipc';
 
 export interface ThreadWorkspaceState {
 	workspace: ThreadControllerState;
@@ -22,7 +33,7 @@ const emptyWorkspace = (projectId: string | null): ThreadControllerState => ({
 	activeThreadId: null,
 	loading: projectId !== null,
 	pending: false,
-	promptingThreadId: null,
+	promptingThreadIds: [],
 	cancellingThreadIds: [],
 	error: null,
 });
@@ -105,11 +116,8 @@ export function createThreadWorkspace(options: {
 				)
 					conversations.flush(thread.id);
 			}
-			if (
-				previous.promptingThreadId &&
-				previous.promptingThreadId !== next.promptingThreadId
-			)
-				conversations.flush(previous.promptingThreadId);
+			for (const id of previous.promptingThreadIds)
+				if (!next.promptingThreadIds.includes(id)) conversations.flush(id);
 			conversations.selectThread(next.activeThreadId);
 			emit();
 		},
@@ -121,9 +129,10 @@ export function createThreadWorkspace(options: {
 		onVisible: threadId => conversations.restore(threadId),
 	});
 	workspace = controller.getState();
+	let sideChat = false;
 	const create = async (reuseDraftId?: string) => {
 		conversations.flush();
-		if (!(await controller.create(reuseDraftId))) return false;
+		if (!(await controller.create(reuseDraftId, sideChat))) return false;
 		const id = workspace.activeThreadId;
 		return id ? controller.read(id) : false;
 	};
@@ -147,6 +156,7 @@ export function createThreadWorkspace(options: {
 		getState,
 		selectProject: async (projectId: string | null, side = false) => {
 			if (disposed) return;
+			sideChat = side;
 			const current = ++selection;
 			const selecting = controller.selectProject(projectId);
 			if (!projectId || side) return selecting;
@@ -157,7 +167,8 @@ export function createThreadWorkspace(options: {
 			if (
 				disposed ||
 				current !== selection ||
-				workspace.projectId !== projectId
+				workspace.projectId !== projectId ||
+				workspace.activeThreadId
 			)
 				return;
 			const rows = workspace.threads;
@@ -172,22 +183,19 @@ export function createThreadWorkspace(options: {
 						: 1
 					: b.lastActivityAt.localeCompare(a.lastActivityAt),
 			);
-			const id = workspace.activeThreadId ?? preferred?.id ?? ordered[0]?.id;
+			const id = preferred?.id ?? ordered[0]?.id;
 			if (!id) return;
-			if (await historyNotLoaded(projectId, id)) {
-				if (!disposed && current === selection) await create();
-				return;
-			}
-			if (!disposed && current === selection) {
-				const selected = rows.find(row => row.id === id);
-				if (
-					selected?.runState === 'new' &&
-					!selected.nanocoderSessionId &&
-					preferred?.id !== id
-				)
-					await controller.open(id);
-				else await controller.read(id);
-			}
+			const unloaded = await historyNotLoaded(projectId, id);
+			if (disposed || current !== selection || workspace.activeThreadId) return;
+			const selected = rows.find(row => row.id === id);
+			if (unloaded) await create();
+			else if (
+				selected?.runState === 'new' &&
+				!selected.nanocoderSessionId &&
+				preferred?.id !== id
+			)
+				await controller.open(id);
+			else await controller.read(id);
 		},
 		ensureThread: async () => {
 			if (
@@ -232,17 +240,22 @@ export function createThreadWorkspace(options: {
 				!threadId ||
 				workspace.pending ||
 				workspace.loading ||
-				workspace.promptingThreadId ||
+				workspace.promptingThreadIds.includes(threadId) ||
+				workspace.cancellingThreadIds.includes(threadId) ||
 				workspace.replay?.[threadId] !== undefined
 			)
 				return null;
 			const ticket = conversations.beginTurn(threadId, text);
 			if (!ticket) return null;
+			for (const item of attachments
+				?.filter(isPicture)
+				.slice(0, MAX_PROMPT_IMAGES) ?? [])
+				void rememberPicture(item, ticket.projectId).catch(() => {});
 			const {revision} = conversations.readDraft(ticket.projectId, threadId);
 			const result = await controller.prompt(
 				threadId,
 				ticket.text,
-				attachments,
+				attachments?.map(withReviewedImage),
 				followUpClaim,
 				start,
 				() => {
@@ -269,10 +282,10 @@ export function createThreadWorkspace(options: {
 		answer: async (
 			threadId: string,
 			requestId: string,
-			optionId: string,
+			answer: RequestAnswer,
 		): Promise<IpcResult<null>> => {
 			conversations.flush(threadId);
-			const result = await controller.answer(threadId, requestId, optionId);
+			const result = await controller.answer(threadId, requestId, answer);
 			conversations.flush(threadId);
 			return (
 				result ?? {

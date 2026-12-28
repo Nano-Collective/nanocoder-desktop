@@ -1,56 +1,53 @@
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
-import {claimDue, type LocalTask, settleTask} from '@/renderer/local-tasks';
+import {
+	claimDue,
+	type LocalTask,
+	type PlanDraft,
+	settleTask,
+} from '@/renderer/local-tasks';
 import type {ActivityState} from '@/renderer/project-activity';
-import type {ProjectActivityStatus, ProjectInfo} from '@/shared/ipc';
+import type {ProjectInfo} from '@/shared/ipc';
 
-interface Entry {
-	projectId: string;
-	time: number;
-	status: ProjectActivityStatus;
+function keepRoot<T extends {root: string}>(
+	values: Record<string, T>,
+	id: string,
+	root?: string,
+) {
+	if (!values[id] || values[id].root === root) return values;
+	const {[id]: _old, ...rest} = values;
+	return rest;
 }
+
 export function useLocalTasks(
 	projects: ProjectInfo[],
 	activity: ActivityState,
 ) {
 	const [tasks, setTasks] = useState<LocalTask[]>([]);
-	const [inbox, setInbox] = useState<Entry[]>([]);
 	const [notes, setNotes] = useState<
 		Record<string, {root: string; text: string}>
 	>({});
-	const [unread, setUnread] = useState(false);
+	const [drafts, setDrafts] = useState<Record<string, PlanDraft>>({});
+	const setDraft = (id: string, draft?: PlanDraft) =>
+		setDrafts(prev => (draft ? {...prev, [id]: draft} : keepRoot(prev, id)));
 	const active = useRef(new Set<string>());
-	useEffect(
-		() =>
-			window.desktop.onProjectEvent(event => {
-				if (event.type === 'project') {
-					const {id, canonicalRoot} = event.project;
-					setTasks(list =>
-						list.filter(t => t.projectId !== id || t.root === canonicalRoot),
-					);
-					setNotes(prev => {
-						if (!prev[id] || prev[id].root === canonicalRoot) return prev;
-						const {[id]: _old, ...rest} = prev;
-						return rest;
-					});
-				}
-				if (event.type === 'project-removed') {
-					const removed = event.projectId;
-					setTasks(list => list.filter(t => t.projectId !== removed));
-					setInbox(list => list.filter(e => e.projectId !== removed));
-					setNotes(({[removed]: _removed, ...rest}) => rest);
-				}
-				if (event.type !== 'project-activity' || event.status === 'idle')
-					return;
-				const entry = {
-					projectId: event.projectId,
-					time: Date.now(),
-					status: event.status,
-				};
-				setInbox(list => [entry, ...list].slice(0, 50));
-				if (event.status !== 'running') setUnread(true);
-			}),
-		[],
-	);
+	useEffect(() => {
+		return window.desktop.onProjectEvent(event => {
+			if (event.type === 'project') {
+				const {id, canonicalRoot} = event.project;
+				setTasks(list =>
+					list.filter(t => t.projectId !== id || t.root === canonicalRoot),
+				);
+				setNotes(prev => keepRoot(prev, id, canonicalRoot));
+				setDrafts(prev => keepRoot(prev, id, canonicalRoot));
+			}
+			if (event.type === 'project-removed') {
+				const removed = event.projectId;
+				setTasks(list => list.filter(t => t.projectId !== removed));
+				setNotes(prev => keepRoot(prev, removed));
+				setDrafts(prev => keepRoot(prev, removed));
+			}
+		});
+	}, []);
 	const tick = useEffectEvent(() => {
 		const now = Date.now();
 		setTasks(list => claimDue(list, projects, activity, now));
@@ -62,7 +59,6 @@ export function useLocalTasks(
 		const complete = (success: boolean, detail: string) => {
 			const now = Date.now();
 			update(item => ({...settleTask(item, success, now), detail}));
-			setUnread(true);
 		};
 		try {
 			const created = await window.desktop.createThread({
@@ -107,5 +103,12 @@ export function useLocalTasks(
 			void run(task);
 		}
 	}, [tasks]);
-	return {tasks, setTasks, notes, setNotes, inbox, unread, setUnread};
+	return {
+		tasks,
+		setTasks,
+		notes,
+		setNotes,
+		drafts,
+		setDraft,
+	};
 }

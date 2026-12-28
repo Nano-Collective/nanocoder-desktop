@@ -87,7 +87,7 @@ function BrowserTab({
 		</>
 	);
 }
-function describeTab(id: WorkbenchTab) {
+export function describeTab(id: WorkbenchTab) {
 	const tool = TABS.find(item => item.id === id);
 	if (tool) return tool;
 	if (isBrowserTab(id)) return {id, label: 'browser', icon: Globe};
@@ -145,7 +145,7 @@ function TabOverflow({
 const TABS: Array<{id: WorkbenchTab; label: string; icon: LucideIcon}> = [
 	{id: 'subagents', label: 'Subagents', icon: Bot},
 	{id: 'files', label: 'files', icon: Folder},
-	{id: 'review', label: 'review', icon: FileDiff},
+	{id: 'review', label: 'Changes', icon: FileDiff},
 	{id: 'browser', label: 'browser', icon: Globe},
 	{id: 'terminal', label: 'terminal', icon: SquareTerminal},
 ];

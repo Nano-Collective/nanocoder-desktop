@@ -343,3 +343,54 @@ test('SEC-05 a bundled runtime inside the project folder is refused like any oth
 	t.false(old.ok);
 	if (!old.ok) t.is(old.code, 'UNSUPPORTED');
 });
+
+test('REL-01 SEC-05 a missing recent folder does not hide an existing runtime or remove other exclusions', async t => {
+	const {resources, bundled} = makeBundle();
+	const missing = {recentProject: path.join(tempDir(), 'moved')};
+	const lookup = (recentProject: string) =>
+		resolveNanocoder({
+			env: {},
+			platform: process.platform,
+			untrustedRoots: [missing, {recentProject}],
+			bundled,
+			readNodeVersion: v22,
+		});
+	t.true((await lookup(tempDir())).ok);
+	const inside = await lookup(resources);
+	t.false(inside.ok);
+	if (!inside.ok) t.is(inside.code, 'DENIED');
+});
+
+test('SEC-05 invalid recent paths still block runtime discovery', async t => {
+	const {bundled} = makeBundle();
+	for (const recentProject of [
+		'relative',
+		path.join(tempDir(), 'invalid\0path'),
+	]) {
+		const result = await resolveNanocoder({
+			env: {},
+			platform: process.platform,
+			untrustedRoots: [{recentProject}],
+			bundled,
+			readNodeVersion: v22,
+		});
+		t.false(result.ok);
+		if (!result.ok) t.is(result.code, 'DENIED');
+	}
+});
+
+test('SEC-05 a missing launch root denies discovery before probing Node', async t => {
+	const {bundled} = makeBundle();
+	const result = await resolveNanocoder({
+		env: {},
+		platform: process.platform,
+		untrustedRoots: [path.join(tempDir(), 'missing')],
+		bundled,
+		readNodeVersion: async () => {
+			t.fail('must not probe Node');
+			return v22();
+		},
+	});
+	t.false(result.ok);
+	if (!result.ok) t.is(result.code, 'DENIED');
+});
