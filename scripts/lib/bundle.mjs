@@ -1,4 +1,10 @@
-import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
+import {
+	appendFileSync,
+	existsSync,
+	readdirSync,
+	readFileSync,
+	statSync,
+} from 'node:fs';
 import path from 'node:path';
 
 const REGISTRY = 'https://registry.npmjs.org/';
@@ -110,4 +116,18 @@ export function youngPackages(lock, times, now, minDays, exempt) {
 		if (days < minDays) young.push({name, version, days});
 	}
 	return {young, unknown};
+}
+
+// cheerio-select 2 and css-select 5 still use the re-export removed in domutils 4.
+export function restoreDomutilsIsTag(root) {
+	const dir = path.join(root, 'node_modules', 'domutils');
+	const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
+	if (pkg.name !== 'domutils' || pkg.version !== '4.1.2')
+		throw new Error(
+			'Review the domutils isTag compatibility export before changing versions',
+		);
+	appendFileSync(
+		path.join(dir, 'dist', 'index.js'),
+		'\nexport {isTag} from "domhandler";\n',
+	);
 }
