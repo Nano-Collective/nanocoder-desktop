@@ -303,7 +303,16 @@ test('locating a moved project preserves its id and requires fresh trust (CHAT-0
 	mkdirSync(root);
 	const project = await add(root);
 	const moved = path.join(work, 'moved');
+	await app.close();
 	renameSync(root, moved);
+	await launch();
+	expect(
+		await page.evaluate(() =>
+			(
+				window as unknown as {desktop: DesktopApi}
+			).desktop.getNanocoderRuntime(),
+		),
+	).toMatchObject({ok: true, value: {version: '9.9.9'}});
 	expect(await call('listProjects', {})).toMatchObject({
 		ok: true,
 		value: [{availability: 'missing'}],
