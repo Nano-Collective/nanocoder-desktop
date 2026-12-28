@@ -100,11 +100,14 @@ Every result returned to Nanocoder is wrapped so the model and the reader can te
 
 ### Origin policy
 
-1. `localhost` and loopback addresses are always allowed.
-2. Any other `http:` or `https:` origin is allowed only when public browsing is on in settings (`BRW-03`) and, for agent actions, only when the session is in `normal` mode (`BRW-16`).
-3. Every other scheme is refused, and `file:` is never loaded.
-4. A redirect is checked against the same rules before it is followed.
-5. The user's own navigation follows rules 1 to 4 except the mode check.
+1. Exact `localhost`, IPv4 loopback (`127.0.0.0/8`) and `[::1]` are always allowed.
+2. Refuse private, shared, link-local and unspecified IP addresses, private or loopback IPv4 addresses mapped into IPv6, and names ending in `.local`, `.internal` or `.localhost`. The trailing dot form `localhost.` is also refused. This applies even with public browsing on, before any agent approval question.
+3. Any other `http:` or `https:` origin is allowed only when public browsing is on in settings (`BRW-03`) and, for agent actions, only when the session is in `normal` mode (`BRW-16`).
+4. Every other scheme is refused, and `file:` is never loaded.
+5. A redirect is checked against the same rules before it is followed.
+6. The user's own navigation follows rules 1 to 5 except the mode check.
+
+The policy checks the address of a navigation or frame. It does not resolve DNS names or filter ordinary page resources. A public hostname can still resolve to a private address.
 
 ### Phase 3.4 behaviour
 

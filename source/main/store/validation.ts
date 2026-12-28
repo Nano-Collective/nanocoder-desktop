@@ -37,13 +37,16 @@ const absolutePath = z
 const browserDefaultUrl = z
 	.string()
 	.max(2_048)
-	.refine(
-		value =>
+	.refine(value => {
+		// A saved private address stays loadable; opening it is refused by the origin policy.
+		const check = checkPage(value, {publicSites: true});
+		return (
 			value === value.trim() &&
 			/^https?:\/\//i.test(value) &&
 			!/[\u0000-\u001f\u007f]/.test(value) &&
-			checkPage(value, {publicSites: true}).allowed,
-	)
+			(check.allowed || check.reason === 'private')
+		);
+	})
 	.nullable();
 
 const keyboardBindingsSchema = z
