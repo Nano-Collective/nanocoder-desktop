@@ -526,7 +526,7 @@ export function createThreadConversations(options: {
 				!allowed(threadId) ||
 				!projectId ||
 				activeThreadId !== threadId ||
-				tickets.size ||
+				tickets.has(key(threadId)) ||
 				!raw.trim()
 			)
 				return null;

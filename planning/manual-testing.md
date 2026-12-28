@@ -255,7 +255,7 @@ The shortest path that proves the app is alive. Run on every build.
 
 - [ ] Stop cancels a streaming turn and returns the thread to Interrupted or Ready.
 - [ ] Stop during a pending approval cancels the turn and withdraws the card.
-- [ ] A second prompt while one runs in the same project is refused with BUSY (one root turn per project).
+- [ ] While A runs, start B and a side chat in the same project. Both can finish while A continues. Cancel one without stopping a sibling. Only a simultaneous prompt on that same thread is refused with BUSY.
 - [ ] Two different projects can run turns at the same time.
 - [ ] Stop reasons (cancelled, max tokens, refusal) show distinct wording.
 

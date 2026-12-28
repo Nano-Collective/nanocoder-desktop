@@ -8,12 +8,12 @@ import {
 	useState,
 	useSyncExternalStore,
 } from 'react';
-import {ActivityInbox} from '@/renderer/activity-inbox';
 import {AppShell} from '@/renderer/app-shell';
 import {ApprovalRequests} from '@/renderer/approval-requests';
 import {ArchivedThreads} from '@/renderer/archives-dialog';
 import {ArrivalHeading, ArrivalStage} from '@/renderer/arrival-stage';
 import logoUrl from '@/renderer/assets/nano-collective-avatar.png';
+import {isPicture} from '@/renderer/attachment-previews';
 import {
 	type AttachmentStore,
 	addAttachment,
@@ -22,6 +22,7 @@ import {
 	clearAttachments,
 	clearSentAttachments,
 	forgetProjectAttachments,
+	imageLimitReached,
 	labelFor,
 	MAX_ATTACHMENTS,
 	type PendingAttachment,
@@ -30,6 +31,7 @@ import {
 	replaceImage,
 } from '@/renderer/attachments';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
+import type {Citation} from '@/renderer/citations';
 import {CompareRuns, useComparison} from '@/renderer/compare-runs';
 import {ConnectedComposer} from '@/renderer/composer';
 import {ConnectedConversationStream} from '@/renderer/conversation-stream';
@@ -85,6 +87,7 @@ import {
 } from '@/renderer/project-refresh';
 import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
+import {forgetQuestion} from '@/renderer/question-panel';
 import {shortRoot} from '@/renderer/recency';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
@@ -131,6 +134,7 @@ import {
 	findTranscriptMatches,
 	type TranscriptFindTarget,
 } from '@/renderer/transcript-find';
+import {useHtmlFindText} from '@/renderer/transcript-highlights';
 import {TrustFeedback} from '@/renderer/trust-feedback';
 import {TurnRail} from '@/renderer/turn-rail';
 import {Button, Card, StatusBadge} from '@/renderer/ui';
@@ -159,7 +163,7 @@ import {useEffectiveTheme} from '@/renderer/use-theme';
 import {useThreadBranches} from '@/renderer/use-thread-branches';
 import {useThreads, useTranscriptView} from '@/renderer/use-threads';
 import {WelcomePage} from '@/renderer/welcome-page';
-import {Workbench} from '@/renderer/workbench';
+import {describeTab, Workbench} from '@/renderer/workbench';
 import {
 	closeTab,
 	isBrowserTab,
@@ -188,7 +192,6 @@ import type {
 	ProjectFileLocation,
 	ThreadInfo,
 } from '@/shared/ipc';
-import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 import {
 	ariaKeyboardChord,
 	formatKeyboardChord,
@@ -289,6 +292,10 @@ export function App() {
 	const importOpen =
 		sessionImports.ready && importFor !== null && importFor === projectId;
 	const [archiveFor, setArchiveFor] = useState<string | null>(null);
+	const [destination, setDestination] = useState<{
+		projectId: string;
+		action: string;
+	} | null>(null);
 	const archivesOpen = projectId !== null && archiveFor === projectId;
 	const readingChat = !importOpen && !archivesOpen;
 	const archiveOpener = useRef<HTMLElement | null>(null);
@@ -322,21 +329,21 @@ export function App() {
 		!connecting &&
 		!projectControls.pending;
 	const rootBusy =
-		workspace.promptingThreadId !== null ||
+		workspace.promptingThreadIds.length > 0 ||
 		workspace.cancellingThreadIds.length > 0 ||
 		(processState?.activeThreadId ?? null) !== null;
 	const sending =
 		thread !== null &&
-		(workspace.promptingThreadId === thread.id ||
-			(thread.nanocoderSessionId !== null &&
-				thread.nanocoderSessionId === processState?.activeThreadId));
+		(workspace.promptingThreadIds.includes(thread.id) ||
+			thread.runState === 'running' ||
+			thread.runState === 'waiting-approval');
 	const stopping =
 		thread !== null && workspace.cancellingThreadIds.includes(thread.id);
 	const activeReplay = workspace.replay?.[thread?.id ?? ''];
 	const replayReason =
 		activeReplay === 'failed'
 			? (thread?.viewOnlyReason ?? REPLAY_FAILURE_REASON)
-			: Object.values(workspace.replay ?? {}).includes('replaying')
+			: activeReplay === 'replaying'
 				? processState?.status === 'failed'
 					? REPLAY_FAILURE_REASON
 					: REPLAY_REASON
@@ -359,7 +366,8 @@ export function App() {
 		setExpandedDraftThread(undefined);
 	const showSavedDraft =
 		!!approvalThread && expandedDraftThread === approvalThread;
-	const editable = composerState.editable;
+	const editable =
+		composerState.editable && !projectControls.pending && !destination;
 	const centredComposer =
 		!loadingConversation &&
 		composerState.visible &&
@@ -381,8 +389,8 @@ export function App() {
 	);
 	const rootControlReason =
 		replayReason ??
-		(rootBusy
-			? 'model + mode locked until the project turn stops'
+		(sending || stopping
+			? 'model + mode locked until this turn stops'
 			: !accepting
 				? 'Nanocoder is not ready'
 				: workspace.loading || workspace.pending
@@ -414,6 +422,15 @@ export function App() {
 	const configUncertain =
 		modelControls.controls?.modelGate.reason === CONFIG_UNCERTAINTY_REASON;
 	const [tabs, setTabs] = useState<TabState>({tabs: [], active: null});
+	const [citationBook] = useState(() => new Map<string, Citation[]>());
+	const [sideCitation, setSideCitation] = useState<{
+		tab: `chat:${number}`;
+		citation: Citation;
+	}>();
+	useEffect(() => {
+		if (sideCitation && !tabs.tabs.includes(sideCitation.tab))
+			setSideCitation(undefined);
+	}, [tabs, sideCitation]);
 	const inspector = tabs.active;
 	const currentTabs = useRef(tabs);
 	currentTabs.current = tabs;
@@ -527,6 +544,7 @@ export function App() {
 	const modalOpen = useModalOpen();
 	const onRegionFocus = useRegionFocus({projectId, modalOpen});
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
+	const [submitted, setSubmitted] = useState<PendingAttachment[]>([]);
 	const attachKey =
 		projectId && thread ? attachmentKey(projectId, thread.id) : null;
 	const attached: PendingAttachment[] = attachKey
@@ -562,11 +580,9 @@ export function App() {
 	useEffect(() => {
 		if (picture && picture.key !== attachKey) setPicture(null);
 	}, [attachKey, picture]);
-	const reviewPicture = (source: File | string) => {
+	const reviewPicture = (source: string) => {
 		if (!attachKey || attachReason) return;
-		if (
-			attached.filter(item => item.kind === 'image').length >= MAX_PROMPT_IMAGES
-		) {
+		if (imageLimitReached(attached)) {
 			overlays.current?.notify(
 				'Attach up to four images per message.',
 				attachKey,
@@ -580,7 +596,9 @@ export function App() {
 		(turn !== null && !turn.ok && thread?.runState !== 'ready');
 	const processBadge = acpBadge(supervisors, selected?.root ?? '');
 	const turnStatus = transcript.permissions.length
-		? 'approval'
+		? transcript.permissions.every(request => request.question)
+			? 'question'
+			: 'approval'
 		: sending
 			? 'running'
 			: failed || (opened && !opened.ok)
@@ -647,10 +665,13 @@ export function App() {
 	}
 	const findShown = transcriptFind.open && thread !== null && readingChat;
 	const findItems = useTranscriptView(controls, findShown ? itemsOf : noItems);
+	const {displayed, observeHtml} = useHtmlFindText();
 	const transcriptMatches = useMemo(
 		() =>
-			findShown ? findTranscriptMatches(findItems, transcriptFind.query) : [],
-		[findShown, findItems, transcriptFind.query],
+			findShown
+				? findTranscriptMatches(findItems, transcriptFind.query, displayed)
+				: [],
+		[findShown, findItems, transcriptFind.query, displayed],
 	);
 	const liveFind = useMemo(
 		() => reconcileFindMatches(transcriptFind, transcriptMatches),
@@ -661,8 +682,8 @@ export function App() {
 			? liveFind.matches[liveFind.activeIndex]
 			: undefined;
 	const reviewTextDiff = useReviewTextDiff(reviewPanel.controller);
-	const reviewDiffOpen =
-		inspectorOpen && inspector === 'review' && reviewTextDiff;
+	const reviewOpen = inspectorOpen && inspector === 'review';
+	const reviewDiffOpen = reviewOpen && reviewTextDiff;
 	useLayoutEffect(() => {
 		if (!findFocus) return;
 		findInput.current?.focus();
@@ -962,6 +983,9 @@ export function App() {
 
 	useEffect(() => {
 		return window.desktop.onProjectEvent(event => {
+			if (event.type === 'turn')
+				for (const item of event.events)
+					if (item.type === 'permission-closed') forgetQuestion(item.id);
 			if (
 				(event.type === 'thread' && event.thread.nanocoderSessionId) ||
 				event.type === 'thread-removed' ||
@@ -1119,7 +1143,8 @@ export function App() {
 			accepting &&
 			editable &&
 			!replayReason &&
-			!rootBusy &&
+			!sending &&
+			!stopping &&
 			!modelControls.pending &&
 			!configUncertain &&
 			controls.getDraft().trim()
@@ -1127,6 +1152,7 @@ export function App() {
 			if (startModels.loading) return;
 			const key = attachKey;
 			const sent = attached;
+			if (sent.length) setSubmitted(current => [...current, ...sent]);
 			void controls
 				.send(
 					sent.length ? promptAttachments(sent) : undefined,
@@ -1137,15 +1163,26 @@ export function App() {
 						: undefined,
 				)
 				.then(result => {
-					if (result?.ok && workspace.activeThreadId)
+					if (!result?.ok || result.value.preDispatch) return;
+					if (workspace.activeThreadId)
 						startModels.forget(workspace.activeThreadId);
-					if (result?.ok && key && sent.length)
+					if (key && sent.length)
 						setAttachments(current => clearSentAttachments(current, key, sent));
+				})
+				.finally(() => {
+					if (sent.length)
+						setSubmitted(current =>
+							current.filter(item => !sent.includes(item)),
+						);
 				});
 		}
 	};
 	const attach = (item: PendingAttachment) => {
 		if (!attachKey || attachReason) return;
+		if (isPicture(item) && imageLimitReached(attached)) {
+			overlays.current?.notify('Attach up to four images per message.');
+			return false;
+		}
 		setAttachments(current => addAttachment(current, attachKey, item));
 		if (item.kind === 'review-comment' && chatCovered) {
 			setReviewComment(item);
@@ -1214,6 +1251,18 @@ export function App() {
 		[folderProjectId, isStandalone, setInspector],
 	);
 	const {open: openBrowserAddress} = browser;
+	const askInSideChat = (citation: Citation) => {
+		const number =
+			1 +
+			Math.max(
+				0,
+				...tabs.tabs
+					.filter(tab => tab.startsWith('chat:'))
+					.map(tab => Number(tab.slice(5))),
+			);
+		const tab = `chat:${number}` as const;
+		if (showPanel(tab)) setSideCitation({tab, citation});
+	};
 	const {openInProject: openReviewFile} = reviewPanel;
 	const {openInProject: openFilePreview} = files;
 	const openInBrowser = useCallback(
@@ -1395,24 +1444,9 @@ export function App() {
 	const cancel = async () => {
 		if (thread) await controls.cancel(thread.id);
 	};
-	const runningThreadId =
-		workspace.promptingThreadId ??
-		workspace.cancellingThreadIds[0] ??
-		workspace.threads.find(
-			row =>
-				row.nanocoderSessionId !== null &&
-				row.nanocoderSessionId === processState?.activeThreadId,
-		)?.id ??
-		null;
 	const newShortcut = formatKeyboardChord(keyboardBindings.newThread, mac);
 	const openThread = (id: string) => {
 		revealChat();
-		if (
-			runningThreadId &&
-			id !== runningThreadId &&
-			id !== workspace.activeThreadId
-		)
-			openOverlay({kind: 'other-thread', threadId: runningThreadId});
 		setArchiveFor(null);
 		setImportFor(null);
 		return controls.open(id);
@@ -1435,6 +1469,7 @@ export function App() {
 		if (!projectId || workspace.pending || workspace.loading) return;
 		revealChat();
 		const reuse =
+			!sending &&
 			thread?.runState === 'new' &&
 			thread.archiveState === 'active' &&
 			!controls.getDraft() &&
@@ -1442,13 +1477,15 @@ export function App() {
 			followUp.loaded &&
 			followUp.stashes.length === 0 &&
 			transcript.empty;
+		const request = {};
+		paletteFocus.current = request;
 		if (
 			reuse &&
 			thread.nanocoderSessionId &&
 			thread.title === 'new thread' &&
 			thread.mode === activeDefaultMode
 		) {
-			composerInput.current?.focus();
+			setSettledPaletteFocus({request, projectId, threadId: thread.id});
 			return;
 		}
 		const reuseId = reuse
@@ -1464,18 +1501,12 @@ export function App() {
 						) &&
 						!controls.readDraft(projectId, row.id).text,
 				)?.id;
-		const request = {};
-		paletteFocus.current = request;
 		void controls.create(reuseId).then(id => {
 			if (paletteFocus.current !== request) return;
 			if (!id) paletteFocus.current = null;
 			else setSettledPaletteFocus({request, projectId, threadId: id});
 		});
 	};
-	const [destination, setDestination] = useState<{
-		projectId: string;
-		action: string;
-	} | null>(null);
 	const [allProjectThreads, setAllProjectThreads] = useState<ThreadInfo[]>([]);
 	const [scopeProjectId, setScopeProjectId] = useState('');
 	const {view: sidebarView} = useSidebarPreferences();
@@ -1632,8 +1663,8 @@ export function App() {
 			? notReadyReason
 			: thread?.archiveState === 'archived'
 				? 'this thread is archived; unarchive it before sending'
-				: !sending && rootBusy
-					? 'another thread is running'
+				: stopping
+					? 'stopping this turn'
 					: modelControls.pending
 						? 'a project control change is pending'
 						: configUncertain
@@ -1829,7 +1860,7 @@ export function App() {
 		return true;
 	};
 	const sendFollowUp = () => {
-		if (sending || !editable || sendReason !== null || rootBusy) return;
+		if (sending || !editable || sendReason !== null) return;
 		const selected = followUpScopeRef.current;
 		void followUp.claimManual().then(claimed => {
 			if (claimed.status === 'claimed' && followUpScopeRef.current === selected)
@@ -1885,8 +1916,7 @@ export function App() {
 			turn.value.stopReason === 'end_turn' &&
 			followUp.followUp?.status === 'armed' &&
 			editable &&
-			sendReason === null &&
-			!rootBusy
+			sendReason === null
 		) {
 			releasingFollowUpRef.current = selected;
 			void followUp.claimAuto().then(claimed => {
@@ -1923,7 +1953,6 @@ export function App() {
 		followUp.pending,
 		followUp.refresh,
 		processState?.status,
-		rootBusy,
 		sendReason,
 		sending,
 		thread?.runState,
@@ -1998,13 +2027,13 @@ export function App() {
 	// Built only when a dialog is open, not on every render.
 	const threadDialogData = (): ThreadDialogData => ({
 		threads: workspace.threads,
+		sidebar,
 		projectName: currentProject?.displayName ?? 'selected project',
 		pending,
 		projectBusy: rootBusy,
 		renameDisabledReason,
 		deleteHistoryDisabledReason,
 		actions: {
-			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
 			remove: async id => {
@@ -2275,14 +2304,14 @@ export function App() {
 					id: `panel-${tab}`,
 					label:
 						inspectorOpen && inspector === tab
-							? `hide ${tab === 'files' ? 'project files' : 'review of changes'}`
-							: `show ${tab === 'files' ? 'project files' : 'review of changes'}`,
+							? `hide ${tab === 'files' ? 'project files' : 'changes'}`
+							: `show ${tab === 'files' ? 'project files' : 'changes'}`,
 					icon: tab,
 					shortcut: formatKeyboardChord(keyboardBindings[tab], mac),
 					keywords:
 						tab === 'files'
 							? 'browse tree folder preview'
-							: 'git diff changes staged unstaged comment',
+							: 'git diff review changes staged unstaged comment',
 					disabledReason: isStandalone
 						? tab === 'files'
 							? 'open a project folder to browse files'
@@ -2326,7 +2355,7 @@ export function App() {
 					keywords: 'search review changes text git',
 					disabledReason: reviewDiffOpen
 						? undefined
-						: 'open a text diff in review first',
+						: 'open a text diff in Changes first',
 					run: () => {
 						paletteFind.current = 'diff';
 					},
@@ -2372,21 +2401,6 @@ export function App() {
 		>
 			<AppShell
 				sidebarShortcut={sidebarShortcutAvailable(keyboardBindings, mac)}
-				conversationMode={
-					readingChat && thread && !showArrival ? thread.mode : undefined
-				}
-				changes={
-					readingChat && thread && folderProjectId && !showArrival
-						? {
-								active: inspectorOpen && inspector === 'review',
-								open: () => showPanel('review'),
-								close: () => {
-									if (inspectorOpen && inspector === 'review') hidePanel();
-									else showChat();
-								},
-							}
-						: undefined
-				}
 				loadingConversation={loadingConversation}
 				onTakeoverChange={setTakeover}
 				logoSrc={logoUrl}
@@ -2418,51 +2432,6 @@ export function App() {
 				}
 				palette={
 					<>
-						{folderProject && (
-							<ActivityInbox
-								key={folderProject.id + folderProject.canonicalRoot}
-								state={localTasks}
-								children={
-									<CompareRuns
-										project={folderProject}
-										projects={projectControls.projects}
-										state={comparison}
-									/>
-								}
-								contextPanel={close => (
-									<TaskContext
-										projectId={folderProject.id}
-										context={transcript.context}
-										attachments={chips(attached)}
-										commands={transcript.commands ?? []}
-										editable={editable && renderComposer && !sending}
-										empty={!controls.getDraft()}
-										onFile={path => {
-											close();
-											openFromFilePicker(path);
-										}}
-										onInsert={command => {
-											if (!controls.getDraft()) {
-												controls.setDraft(command);
-												close();
-												composerInput.current?.focus();
-											}
-										}}
-										onRemove={id => {
-											if (attachKey)
-												setAttachments(current =>
-													removeAttachment(current, attachKey, id),
-												);
-										}}
-									/>
-								)}
-								project={folderProject}
-								projects={projectControls.projects}
-								onProject={id => {
-									if (id !== folderProject.id) projectControls.onOpen(id);
-								}}
-							/>
-						)}
 						{readingChat &&
 							thread &&
 							currentProject &&
@@ -2472,6 +2441,40 @@ export function App() {
 									project={currentProject}
 									thread={thread}
 									tasks={localTasks}
+									comparison={
+										<CompareRuns
+											project={currentProject}
+											projects={projectControls.projects}
+											state={comparison}
+										/>
+									}
+									contextPanel={close => (
+										<TaskContext
+											projectId={currentProject.id}
+											context={transcript.context}
+											attachments={chips(attached)}
+											commands={transcript.commands ?? []}
+											editable={editable && renderComposer && !sending}
+											empty={!controls.getDraft()}
+											onFile={path => {
+												close();
+												openFromFilePicker(path);
+											}}
+											onInsert={command => {
+												if (!controls.getDraft()) {
+													controls.setDraft(command);
+													close();
+													composerInput.current?.focus();
+												}
+											}}
+											onRemove={id => {
+												if (attachKey)
+													setAttachments(current =>
+														removeAttachment(current, attachKey, id),
+													);
+											}}
+										/>
+									)}
 									onManageTasks={() => openDialog('scheduled tasks')}
 									onHistoryOpen={openPaletteThread}
 									onBranch={
@@ -2503,8 +2506,10 @@ export function App() {
 												}
 									}
 									transcripts={controls}
-									onOpenReview={() => {
-										showPanel('review');
+									reviewOpen={reviewOpen}
+									onToggleReview={() => {
+										if (reviewOpen) return hidePanel();
+										if (!showPanel('review')) return;
 										requestAnimationFrame(() =>
 											document.getElementById('workbench-tab-review')?.focus(),
 										);
@@ -2521,7 +2526,7 @@ export function App() {
 											? 'Close workspace panel'
 											: 'Open workspace panel'
 										: workbenchShortcut
-											? `Toggle ${workbenchToggleTab} (${workbenchShortcut})`
+											? `Toggle ${describeTab(workbenchToggleTab).label} (${workbenchShortcut})`
 											: 'Toggle workbench'
 								}
 								keyHint={workbenchShortcut}
@@ -2558,7 +2563,7 @@ export function App() {
 										? 'terminal'
 										: isBrowserTab(inspector)
 											? 'browser'
-											: 'files and review',
+											: 'files and changes',
 								terminal: terminalOpen,
 								onClose: hidePanel,
 								expanded: reviewPanel.expanded || panelFull,
@@ -2584,6 +2589,7 @@ export function App() {
 											<SubagentPanel transcripts={controls} running={sending} />
 										}
 										chatSettings={{
+											sideCitation,
 											registerSideChat: sidebar.registerSideChat,
 											scheduleScope,
 											projectName:
@@ -2594,8 +2600,7 @@ export function App() {
 												});
 											},
 											defaultMode: activeDefaultMode ?? 'normal',
-											locked: !!rootControlReason || projectControls.pending,
-											projectTurnRunning: rootBusy,
+											locked: !accepting,
 											start:
 												processState?.gates?.features.startModels.enabled ===
 												true,
@@ -2788,12 +2793,11 @@ export function App() {
 													: sidebar.names.get(owner ?? '') + ' threads'
 										}
 										parents={flat ? undefined : branches.parents}
-										onActions={(threadId, opener) => {
-											if (
-												sidebar.byId.get(threadId)?.thread.projectId ===
-												projectId
-											)
-												openOverlay({kind: 'thread-menu', threadId}, opener);
+										onActions={(threadId, opener, offset) => {
+											openOverlay(
+												{kind: 'thread-menu', threadId, offset},
+												opener,
+											);
 										}}
 										projectId={owner}
 										threads={items.map(row => row.thread)}
@@ -2954,6 +2958,14 @@ export function App() {
 									/>
 								)}
 							<ConnectedComposer
+								citations={{
+									book: citationBook,
+									onAskInSideChat:
+										currentProject?.trusted && composerShown
+											? askInSideChat
+											: undefined,
+								}}
+								projectId={projectId}
 								standalone={isStandalone}
 								startupStatus={startingAtInput ? recoveryTools : undefined}
 								loadingConversation={loadingConversation}
@@ -2962,9 +2974,12 @@ export function App() {
 										? source => setPicture({key: attachKey, source})
 										: undefined
 								}
-								onPicture={
-									!attachReason && !sending ? reviewPicture : undefined
+								onAttachFile={
+									folderProjectId && projectTrusted && !attachReason && !sending
+										? path => attach({kind: 'file', path})
+										: undefined
 								}
+								onPicture={!attachReason && !sending ? attach : undefined}
 								emptyThread={centredComposer}
 								scope={
 									centredComposer && currentProject
@@ -3057,6 +3072,7 @@ export function App() {
 									sendReason === notReadyReason ? reconnect : undefined
 								}
 								controlReason={composerControlReason}
+								project={currentProject}
 								projectName={currentProject?.displayName ?? 'selected project'}
 								projectControls={composerControls}
 								mode={thread.mode}
@@ -3076,7 +3092,9 @@ export function App() {
 								}
 								commands={transcript.commands ?? []}
 								context={transcript.context}
-								attachments={chips(attached)}
+								attachments={chips(attached).filter(
+									(_, index) => !submitted.includes(attached[index]),
+								)}
 								onRemoveAttachment={id => {
 									if (attachKey)
 										setAttachments(current =>
@@ -3199,6 +3217,7 @@ export function App() {
 										activeId: liveFind.activeId,
 										activeTarget: activeFindMatch?.target ?? null,
 										revision: findReveal,
+										observeHtml,
 									}
 								: undefined
 						}

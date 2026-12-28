@@ -115,7 +115,7 @@ const failure = id =>
 watch('.', {persistent: false}, (_event, name) => {
 	if (name !== '.fake-control-notification' || !nextSession) return;
 	model = 'confirmed';
-	notifyConfig(`session-${nextSession}`);
+	notifyConfig(`session-${process.pid}-${nextSession}`);
 });
 const requestLog = process.env.FAKE_CONTROL_REQUEST_LOG;
 createInterface({input: process.stdin}).on('line', line => {
@@ -235,7 +235,7 @@ createInterface({input: process.stdin}).on('line', line => {
 			},
 		});
 	} else if (method === 'session/new') {
-		const sessionId = `session-${++nextSession}`;
+		const sessionId = `session-${process.pid}-${++nextSession}`;
 		load(sessionId);
 		const start = params?._meta?.['nanocoder/startWith'];
 		if (startModels && start) {
@@ -326,7 +326,7 @@ createInterface({input: process.stdin}).on('line', line => {
 				scenario === 'config-notify-foreign'
 					? 'foreign-session'
 					: scenario === 'config-notify-old'
-						? 'session-1'
+						? `session-${process.pid}-1`
 						: params.sessionId,
 			);
 		}
@@ -337,7 +337,7 @@ createInterface({input: process.stdin}).on('line', line => {
 	) {
 		if (nextSession) {
 			model = 'confirmed';
-			notifyConfig(`session-${nextSession}`);
+			notifyConfig(`session-${process.pid}-${nextSession}`);
 		}
 		send({id, error: {code: -32601, message: 'fixture unsupported'}});
 	} else if (scenario === 'config-notify-close' && method === 'session/close') {

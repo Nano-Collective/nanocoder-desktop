@@ -1,16 +1,8 @@
-import {
-	AlarmClock,
-	ChevronRight,
-	CircleCheck,
-	CirclePause,
-	Pencil,
-} from 'lucide-react';
+import {ChevronRight, CirclePause, Pencil} from 'lucide-react';
 import * as React from 'react';
 import {Icon} from '@/renderer/icons';
 import {ProjectIcon} from '@/renderer/project-icons';
 import {retentionLabel} from '@/renderer/retention-notice';
-import {SidebarMenu} from '@/renderer/sidebar-menu';
-import type {SidebarRow} from '@/renderer/sidebar-organisation';
 import {compactAge, threadStateLabel} from '@/renderer/thread-rail-model';
 import type {SidebarThreads} from '@/renderer/use-sidebar-threads';
 import type {ThreadInfo} from '@/shared/ipc';
@@ -29,7 +21,7 @@ interface ThreadRailProps {
 	now: Date;
 
 	retention?: {hint: string; byThread: ReadonlyMap<string, RetentionWarning>};
-	onActions?(threadId: string, opener: HTMLElement): void;
+	onActions?(threadId: string, opener: HTMLElement, offset?: number): void;
 	onOpen(threadId: string): void;
 }
 
@@ -80,6 +72,18 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 			.filter(Boolean)
 			.join(' · ');
 		const selected = thread.id === props.activeThreadId;
+		const waiting = thread.runState === 'waiting-approval';
+		const contextMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
+			if (!props.onActions || props.pending) return;
+			if (waiting && thread.projectId !== props.activeProjectId) return;
+			event.preventDefault();
+			const opener = event.currentTarget;
+			const offset = Math.max(
+				0,
+				event.clientX - opener.getBoundingClientRect().left,
+			);
+			props.onActions(thread.id, opener, offset);
+		};
 		const risk = props.retention?.byThread.get(thread.id);
 		const riskLabel = risk ? retentionLabel(risk) : null;
 		const age = (
@@ -126,22 +130,7 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 							: `${thread.title} · ${item?.indicator === 'completed' ? 'completed' : status}`
 					}
 					disabled={props.pending}
-					onContextMenu={event => {
-						if (thread.projectId !== props.activeProjectId) {
-							const menu =
-								event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(
-									'.thread-more',
-								);
-							if (menu) {
-								event.preventDefault();
-								menu.click();
-							}
-							return;
-						}
-						if (!props.onActions) return;
-						event.preventDefault();
-						props.onActions(thread.id, event.currentTarget);
-					}}
+					onContextMenu={contextMenu}
 					onClick={() => props.onOpen(thread.id)}
 				>
 					{item?.indicator && (
@@ -170,16 +159,22 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 					)}
 					{age}
 				</button>
-				{item && props.sidebar && thread.runState !== 'waiting-approval' && (
-					<OrganiseMenu
-						item={item}
-						sidebar={props.sidebar}
-						onActions={
-							thread.projectId === props.activeProjectId
-								? props.onActions
-								: undefined
+				{props.onActions && !waiting && (
+					<button
+						type="button"
+						className="thread-more"
+						aria-label={
+							selected ? 'thread actions' : `Thread actions for ${thread.title}`
 						}
-					/>
+						aria-description={selected ? thread.title : undefined}
+						title={`Thread actions for ${thread.title}`}
+						aria-haspopup="dialog"
+						disabled={props.pending}
+						onContextMenu={contextMenu}
+						onClick={event => props.onActions?.(thread.id, event.currentTarget)}
+					>
+						<Icon name="more" size={16} />
+					</button>
 				)}
 				{sessions && open && (
 					<ol className="thread-list thread-branches">{sessions.map(row)}</ol>
@@ -197,83 +192,5 @@ export function ThreadRail(props: ThreadRailProps): React.ReactElement {
 				{visible.filter(thread => !nested.has(thread.id)).map(row)}
 			</ol>
 		</section>
-	);
-}
-
-function OrganiseMenu({
-	item,
-	sidebar,
-	onActions,
-}: {
-	item: SidebarRow;
-	sidebar: SidebarThreads;
-	onActions?: ThreadRailProps['onActions'];
-}) {
-	const {thread, mark, quiet, canSettle} = item;
-	const tomorrow = () => {
-		const date = new Date();
-		date.setDate(date.getDate() + 1);
-		return date.setHours(9, 0, 0, 0);
-	};
-	return (
-		<SidebarMenu
-			className="thread-more"
-			label={'Organise ' + thread.title}
-			trigger={<Icon name="more" size={16} />}
-		>
-			{quiet ? (
-				<button type="button" onClick={() => sidebar.reopen([item])}>
-					<Icon name="back" />
-					{quiet.until ? 'Wake now' : 'Reopen'}
-				</button>
-			) : (
-				<>
-					<button
-						type="button"
-						onClick={() => sidebar.update(thread.id, {pinned: !mark.pinned})}
-					>
-						<Icon name={mark.pinned ? 'unpin' : 'pin'} />
-						{mark.pinned ? 'Unpin thread' : 'Pin thread'}
-					</button>
-					<button
-						type="button"
-						disabled={!canSettle}
-						onClick={() => sidebar.move([item])}
-					>
-						<CircleCheck size={15} aria-hidden />
-						Settle
-					</button>
-					<button
-						type="button"
-						disabled={!canSettle}
-						onClick={() => sidebar.move([item], tomorrow())}
-					>
-						<AlarmClock size={15} aria-hidden />
-						Snooze until tomorrow
-					</button>
-					<button
-						type="button"
-						onClick={() => sidebar.update(thread.id, {never: !mark.never})}
-					>
-						<Icon name="mode" />
-						{mark.never ? 'Use Auto-settle rule' : 'Never auto-settle'}
-					</button>
-				</>
-			)}
-			{onActions && (
-				<button
-					type="button"
-					onClick={event => {
-						const opener = event.currentTarget
-							.closest('.thread-row')
-							?.querySelector<HTMLElement>('.thread-open');
-						if (opener) onActions(thread.id, opener);
-					}}
-				>
-					<Icon name="more" />
-					Thread actions…
-				</button>
-			)}
-		</SidebarMenu>
 	);
 }

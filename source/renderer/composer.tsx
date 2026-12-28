@@ -1,14 +1,23 @@
 import {
+	FileImage,
 	FilePlus,
 	ImagePlus,
 	ListPlus,
+	Paperclip,
 	Pencil,
 	Replace,
 	Square,
 } from 'lucide-react';
 import * as React from 'react';
+import {draftPicture} from '@/renderer/attachment-previews';
 import type {AttachmentChip, EditableImage} from '@/renderer/attachments';
+import {useComposerFiles} from '@/renderer/composer-files';
 import {composerEnter} from '@/renderer/composer-key';
+import {
+	ModelPicker,
+	ModePicker,
+	ProviderPicker,
+} from '@/renderer/composer-pickers';
 import {composerStatusCopy} from '@/renderer/composer-queue';
 import {stashCountLabel} from '@/renderer/draft-stash';
 import {Dropdown, type DropdownOption} from '@/renderer/dropdown';
@@ -16,6 +25,7 @@ import {Icon} from '@/renderer/icons';
 import {modelControls, needsProviderSetup} from '@/renderer/model-controls';
 
 import {keyHint} from '@/renderer/overlay-model';
+import {ProjectIcon} from '@/renderer/project-icons';
 import {
 	idlePromptHistoryWalk,
 	type PromptHistoryWalk,
@@ -23,10 +33,13 @@ import {
 	syncPromptHistoryOnDraft,
 } from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
+import type {ProviderTarget} from '@/renderer/start-models';
 import {SlashSuggestions} from '@/renderer/stream-commands';
 import type {Transcript} from '@/renderer/transcript';
 import {Button} from '@/renderer/ui';
+import {type CitationOptions, useCitations} from '@/renderer/use-citations';
 import {useDictation} from '@/renderer/use-dictation';
+import {usePictureInput} from '@/renderer/use-picture-input';
 import type {DraftStash, QueuedFollowUp} from '@/shared/composer';
 import {
 	type DefaultMode,
@@ -34,6 +47,8 @@ import {
 	type NanocoderMode,
 	type ProjectConfigSelect,
 	type ProjectControls,
+	type ProjectInfo,
+	type PromptImage,
 	type StreamCommand,
 } from '@/shared/ipc';
 
@@ -47,6 +62,8 @@ export interface ComposerScope {
 }
 
 export interface ComposerProps {
+	citations?: CitationOptions;
+	projectId?: string | null;
 	sideChat?: boolean;
 	standalone?: boolean;
 	loadingConversation?: boolean;
@@ -58,7 +75,8 @@ export interface ComposerProps {
 	onOpenFolderForFiles?(): void;
 	openFolderReason?: string;
 	terminalProviderSetup?: boolean;
-	onPicture?(file: File): void;
+	onAttachFile?(path: string): false | void;
+	onPicture?(image: PromptImage): void;
 	onEditImage?(source: EditableImage): void;
 	filesDisabledReason?: string;
 	draft: string;
@@ -68,13 +86,14 @@ export interface ComposerProps {
 	onProviderAdded?(
 		preset: string,
 		model?: string,
-		target?: {projectId?: string; adopt?: boolean},
+		target?: ProviderTarget,
 	): Promise<string | null>;
 	onPrepareModels?(): Promise<void>;
 	modelsLoading?: boolean;
 
 	controlReason: string | null;
 	projectName: string;
+	project?: ProjectInfo | null;
 	projectControls: ProjectControls | null;
 	mode: NanocoderMode;
 	defaultMode: DefaultMode;
@@ -107,13 +126,48 @@ export interface ComposerProps {
 	onConfig(id: ProjectConfigSelect['id'], value: string): void;
 }
 
-const modes: NanocoderMode[] = [
-	'normal',
-	'auto-accept',
-	'yolo',
-	'plan',
-	'architect',
-];
+function DraftImage({
+	image,
+	label,
+	projectId,
+}: {
+	image: EditableImage;
+	label: string;
+	projectId?: string | null;
+}) {
+	const [loaded, setLoaded] = React.useState<{
+		image: EditableImage;
+		src: string;
+	}>();
+	React.useEffect(() => {
+		if (image.kind !== 'file' || !projectId) return;
+		let active = true;
+		void draftPicture(image, projectId).then(picture => {
+			if (active && picture)
+				setLoaded({
+					image,
+					src: `data:${picture.mimeType};base64,${picture.data}`,
+				});
+		});
+		return () => {
+			active = false;
+		};
+	}, [image, projectId]);
+	const src =
+		image.kind === 'image'
+			? `data:${image.mimeType};base64,${image.data}`
+			: loaded?.image === image
+				? loaded.src
+				: undefined;
+	return src ? (
+		<img width="64" height="64" alt={label} src={src} />
+	) : (
+		<>
+			<Icon name="file" size={14} />
+			<span className="composer-chip-label">{label}</span>
+		</>
+	);
+}
 
 export function Composer(props: ComposerProps) {
 	const localInput = React.useRef<HTMLTextAreaElement>(null);
@@ -123,7 +177,7 @@ export function Composer(props: ComposerProps) {
 	const input = props.inputRef ?? localInput;
 	React.useLayoutEffect(() => {
 		const element = input.current;
-		if (props.sideChat || !element || element.value !== props.draft) return;
+		if (props.sideChat || !element) return;
 		if (!props.draft || props.waitingForDecision) {
 			element.style.height = '';
 			return;
@@ -272,7 +326,8 @@ export function Composer(props: ComposerProps) {
 			: options.length
 				? null
 				: missingOffers);
-	const modelPicker = controls.find(c => c.id === 'model') ?? provider;
+	const model = controls.find(c => c.id === 'model');
+	const modelPicker = model ?? provider;
 	const requested =
 		pickerRequest !== null &&
 		pickerRequest.scope === props.historyScope &&
@@ -330,14 +385,43 @@ export function Composer(props: ComposerProps) {
 			? 'Stop side chat'
 			: 'cancel turn';
 	const queueLabel = props.followUp ? 'replace follow-up' : 'queue follow-up';
+	const ready =
+		props.active !== false && props.editable && !props.waitingForDecision;
+	const pictures = usePictureInput(
+		props.historyScope,
+		props.attachments,
+		props.editable && props.active !== false && !props.filesDisabledReason
+			? props.onPicture
+			: undefined,
+	);
+	const cite = useCitations(
+		input,
+		props,
+		ready,
+		!props.running && !blockedReason && !pictures.pending,
+	);
 	const voice = useDictation(
 		input,
 		props.historyScope,
-		props.draft,
-		props.active !== false && props.editable && !props.waitingForDecision,
-		props.onDraft,
+		cite.value,
+		ready,
+		cite.change,
+	);
+	const available =
+		props.editable &&
+		!voice.active &&
+		props.active !== false &&
+		!props.filesDisabledReason;
+	const files = useComposerFiles(
+		input,
+		available && props.onAttachFile ? (props.projectId ?? null) : null,
+		props.historyScope,
+		cite.value,
+		cite.change,
+		props.onAttachFile,
 	);
 	const canQueue =
+		!pictures.pending &&
 		!voice.active &&
 		props.running &&
 		!blockedReason &&
@@ -345,7 +429,11 @@ export function Composer(props: ComposerProps) {
 		!props.followUpPending &&
 		props.onQueueFollowUp !== undefined;
 	const canSend =
-		!voice.active && !props.running && !blockedReason && !emptyDraft;
+		!pictures.pending &&
+		!voice.active &&
+		!props.running &&
+		!blockedReason &&
+		!emptyDraft;
 	const canManualSend =
 		!props.running &&
 		props.editable &&
@@ -413,6 +501,9 @@ export function Composer(props: ComposerProps) {
 	const percentage = context
 		? Math.min(100, Math.round((context.used / context.size) * 100))
 		: 0;
+	const showProject =
+		!props.sideChat && !props.emptyThread && !props.waitingForDecision;
+	const projectLabel = props.standalone ? 'Standalone' : props.projectName;
 	return (
 		<>
 			{projectControls && setup === projectControls.projectId && (
@@ -425,6 +516,12 @@ export function Composer(props: ComposerProps) {
 				/>
 			)}
 			{voice.notice}
+			{!voice.active && cite.tools}
+			{pictures.error && (
+				<p className="composer-alert" role="alert">
+					{pictures.error}
+				</p>
+			)}
 			{props.error && (
 				<p className="composer-alert" role="alert">
 					{props.error}
@@ -453,6 +550,7 @@ export function Composer(props: ComposerProps) {
 				</p>
 			)}
 			<form
+				{...pictures.events}
 				className={props.sideChat ? 'composer' : 'gate-composer composer'}
 				aria-label={props.sideChat ? 'Side chat composer' : 'composer'}
 				data-decision-draft={props.waitingForDecision || undefined}
@@ -462,6 +560,15 @@ export function Composer(props: ComposerProps) {
 					submit();
 				}}
 			>
+				{pictures.dragging && (
+					<div className="composer-drop">Drop to attach to this draft</div>
+				)}
+				{pictures.pending && (
+					<div role="status" className="dictation-status">
+						Attaching image…
+					</div>
+				)}
+				{files.popup}
 				{props.followUp && (
 					<section
 						className="composer-followup"
@@ -513,30 +620,27 @@ export function Composer(props: ComposerProps) {
 								className="composer-chip"
 								data-page={chip.page ? true : undefined}
 							>
-								{chip.image && props.onEditImage ? (
+								{chip.image ? (
 									<button
 										type="button"
 										className="composer-edit-image"
 										aria-label={`Edit image ${chip.label}`}
+										title={`Edit image ${chip.label}`}
+										disabled={!props.onEditImage}
 										onClick={() =>
 											chip.image && props.onEditImage?.(chip.image)
 										}
 									>
-										{chip.thumbnail ? (
-											<img width="24" height="24" alt="" src={chip.thumbnail} />
-										) : (
-											<Icon name="file" size={14} />
-										)}
-										<span className="composer-chip-label">{chip.label}</span>
+										<DraftImage
+											image={chip.image}
+											label={chip.label}
+											projectId={props.projectId}
+										/>
 										<Pencil size={13} aria-hidden="true" />
 									</button>
 								) : (
 									<>
-										{chip.thumbnail ? (
-											<img width="24" height="24" alt="" src={chip.thumbnail} />
-										) : (
-											<Icon name={chip.page ? 'browser' : 'file'} size={14} />
-										)}
+										<Icon name={chip.page ? 'browser' : 'file'} size={14} />
 										{chip.page ? (
 											<span className="composer-page-label">
 												<strong>{chip.page.title}</strong>
@@ -559,29 +663,31 @@ export function Composer(props: ComposerProps) {
 						))}
 					</ul>
 				)}
-				<label className="composer-message">
-					<span className="sr-only">
+				<div className="composer-message">
+					<label className="sr-only" htmlFor={`${id}-message`}>
 						{props.sideChat ? 'Side chat message' : 'message'}
-					</span>
+					</label>
 					<textarea
+						id={`${id}-message`}
+						data-citation-scope={props.historyScope}
+						{...files.attributes}
+						onSelect={event => {
+							files.attributes.onSelect(event);
+							cite.remember(event.currentTarget);
+						}}
+						onCopy={cite.clipboard}
+						onCut={cite.clipboard}
+						onScroll={cite.onScroll}
+						onBlur={files.close}
+						onCompositionStart={files.close}
+						onCompositionEnd={event => files.update(event.currentTarget)}
 						onPaste={event => {
-							const file = Array.from(event.clipboardData.files).find(file =>
-								file.type.startsWith('image/'),
+							const hasImage = Array.from(event.clipboardData.files).some(
+								file => file.type.startsWith('image/'),
 							);
-							if (file && props.onPicture) {
+							if (hasImage && props.onPicture) {
 								event.preventDefault();
-								props.onPicture(file);
-							}
-						}}
-						onDragOver={event => {
-							if (event.dataTransfer.types.includes('Files'))
-								event.preventDefault();
-						}}
-						onDrop={event => {
-							const file = event.dataTransfer.files[0];
-							if (file) {
-								event.preventDefault();
-								props.onPicture?.(file);
+								pictures.receive(event.clipboardData.files);
 							}
 						}}
 						readOnly={voice.active}
@@ -590,15 +696,22 @@ export function Composer(props: ComposerProps) {
 						ref={input}
 						value={voice.value}
 						onChange={event => {
+							cite.remember(event.currentTarget);
+							if (!(event.nativeEvent as InputEvent).isComposing)
+								files.update(event.currentTarget);
 							if (historyState.walk.index !== null)
 								setHistoryState({
 									scope: props.historyScope,
 									walk: idlePromptHistoryWalk,
 								});
-							props.onDraft(event.currentTarget.value);
+							cite.change(
+								event.currentTarget.value,
+								event.currentTarget.selectionStart,
+							);
 						}}
 						onKeyDown={event => {
-							if (voice.active) return;
+							if (voice.active || files.keyDown(event) || cite.keyDown(event))
+								return;
 							const keyEvent = {
 								key: event.key,
 								shiftKey: event.shiftKey,
@@ -650,7 +763,26 @@ export function Composer(props: ComposerProps) {
 						aria-describedby={`${descriptionId} ${helpId}`}
 						rows={props.sideChat || props.running ? 1 : 2}
 					/>
-				</label>
+					{!voice.active && cite.overlay}
+				</div>
+				{props.attachments?.some(chip => chip.image) && (
+					<div className="composer-image-names">
+						{props.attachments.map(
+							({id, image, label}) =>
+								image && (
+									<button
+										type="button"
+										key={id}
+										disabled={!props.onEditImage}
+										onClick={() => props.onEditImage?.(image)}
+									>
+										<FileImage size={13} aria-hidden="true" />
+										<span>{label}</span>
+									</button>
+								),
+						)}
+					</div>
+				)}
 				<SlashSuggestions
 					commands={props.commands}
 					draft={props.draft}
@@ -686,6 +818,17 @@ export function Composer(props: ComposerProps) {
 									popover="auto"
 									className="dropdown-list attachment-menu"
 								>
+									{available && props.onAttachFile && (
+										<Button
+											onClick={() => {
+												menu.current?.hidePopover();
+												files.start();
+											}}
+										>
+											<Paperclip size={16} aria-hidden="true" />
+											Project files <kbd>@</kbd>
+										</Button>
+									)}
 									{props.onOpenFiles && (
 										<Button
 											onClick={() => {
@@ -728,32 +871,23 @@ export function Composer(props: ComposerProps) {
 									accept="image/png,image/jpeg,image/gif,image/webp,image/bmp,image/avif,image/x-icon"
 									ref={picker}
 									onChange={event => {
-										const file = event.target.files?.[0];
+										if (event.target.files)
+											pictures.receive(event.target.files);
 										event.target.value = '';
-										if (file) props.onPicture?.(file);
+										input.current?.focus();
 									}}
 								/>
 							</>
 						)}
-						<Dropdown
-							prefix={<Icon name="mode" size={17} />}
-							className="composer-pill composer-mode"
-							placement="up"
-							aria-label={
-								props.sideChat ? 'Side chat mode' : 'mode for this thread'
-							}
-							aria-describedby={noteId}
-							value={props.mode}
+						<ModePicker
+							key={props.historyScope}
+							mode={props.mode}
+							defaultMode={props.defaultMode}
+							label={props.sideChat ? 'Side chat mode' : 'mode for this thread'}
+							noteId={noteId}
 							disabled={!!modeReason}
-							options={modes.map(mode => ({
-								value: mode,
-								label: mode,
-								select:
-									mode === props.mode && mode !== 'yolo'
-										? () => props.onMode(mode)
-										: undefined,
-							}))}
-							onChange={value => props.onMode(value as NanocoderMode)}
+							onMode={props.onMode}
+							onDefault={props.onDefault}
 						/>
 						{hasOptions && (
 							<button
@@ -814,49 +948,41 @@ export function Composer(props: ComposerProps) {
 								+ Add provider
 							</Button>
 						) : modelPicker ? (
-							controls
-								.filter(c => c.id !== 'reasoning_effort')
-								.map(control => (
-									<Dropdown
-										key={control.id}
-										open={
-											requested && control === modelPicker ? true : undefined
-										}
-										onOpenChange={open => {
-											if (!open && control === modelPicker)
-												setPickerRequest(null);
-										}}
-										prefix={
-											control.id === 'model' ? (
-												<Icon name="model" size={16} />
-											) : undefined
-										}
-										className={`composer-pill composer-${control.id === 'reasoning_effort' ? 'effort' : control.id}`}
-										placement="up"
-										align="end"
-										aria-label={`${control.name} for ${modelTarget}`}
-										aria-describedby={noteId}
-										valueTitle={
-											control.id === 'model' ? effort?.valueLabel : undefined
-										}
-										submenu={
-											control.id === 'model' && effort
-												? {
-														label: 'Effort',
-														value: effort.value,
-														options: effort.options,
-														onChange: value =>
-															props.onConfig('reasoning_effort', value),
-													}
+							<>
+								{provider && (
+									<ProviderPicker
+										key={'provider-' + props.historyScope}
+										control={provider}
+										compact={!!model}
+										label={`provider for ${modelTarget}`}
+										noteId={noteId}
+										disabled={!!modelReason}
+										requested={requested && !model}
+										onClose={() => setPickerRequest(null)}
+										onChange={value => props.onConfig('provider', value)}
+									/>
+								)}
+								{model && (
+									<ModelPicker
+										key={'model-' + props.historyScope}
+										model={model}
+										provider={provider}
+										effort={effort}
+										label={`model for ${modelTarget}`}
+										noteId={noteId}
+										disabled={!!modelReason}
+										scope={modelScopeCopy}
+										requested={requested}
+										onClose={() => setPickerRequest(null)}
+										onConfig={props.onConfig}
+										onSetup={
+											projectControls && (provider || canAddProviderInOptions)
+												? () => openSetup(projectControls.projectId)
 												: undefined
 										}
-										value={control.value}
-										valueLabel={control.valueLabel}
-										disabled={!!modelReason}
-										options={control.options}
-										onChange={value => props.onConfig(control.id, value)}
 									/>
-								))
+								)}
+							</>
 						) : (
 							<>
 								<Button
@@ -933,20 +1059,6 @@ export function Composer(props: ComposerProps) {
 									)}
 								</div>
 							</>
-						)}
-						{context && (
-							<span
-								className="composer-pill composer-context"
-								role="progressbar"
-								aria-label="reported context use"
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={percentage}
-								aria-valuetext={contextDescription}
-								title={contextDescription}
-							>
-								Context {percentage}%
-							</span>
 						)}
 						<div className="composer-turn-actions">
 							{voice.buttons}
@@ -1047,19 +1159,26 @@ export function Composer(props: ComposerProps) {
 					)}
 				</div>
 			)}
-			{!props.sideChat && !props.emptyThread && !props.waitingForDecision && (
+			{(showProject || context) && (
 				<div className="composer-thread-meta">
-					<span title={props.standalone ? 'Standalone' : props.projectName}>
-						<Icon name={props.standalone ? 'thread' : 'folderOpen'} size={14} />
-						{props.standalone ? 'Standalone' : props.projectName}
-					</span>
-					{props.editable && !blockedReason && (
-						<span aria-hidden="true">
-							{keyHint(
-								props.running
-									? '↵ Queue follow-up · ⇧↵ New line'
-									: '↵ Send · ⇧↵ New line',
-							)}
+					{showProject && (
+						<>
+							{props.project && <ProjectIcon project={props.project} />}
+							<span title={projectLabel}>{projectLabel}</span>
+						</>
+					)}
+					{context && (
+						<span
+							className="composer-context"
+							role="progressbar"
+							aria-label="reported context use"
+							aria-valuemin={0}
+							aria-valuemax={100}
+							aria-valuenow={percentage}
+							aria-valuetext={contextDescription}
+							title={contextDescription}
+						>
+							Context {percentage}%
 						</span>
 					)}
 				</div>

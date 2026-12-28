@@ -1,4 +1,4 @@
-import {FoldVertical, Lightbulb, ListChecks} from 'lucide-react';
+import {CircleCheck, FoldVertical, Lightbulb, ListChecks} from 'lucide-react';
 import * as React from 'react';
 import {AgentMarkdown, LocalUrlContext} from '@/renderer/agent-markdown';
 import {CopyButton, CopyContext, type CopyText} from '@/renderer/copy-button';
@@ -303,6 +303,7 @@ const StreamRow = React.memo(function StreamRow({
 	outcome,
 	notice,
 	findOpen,
+	observeHtml,
 }: {
 	rowKey: string;
 	item: TranscriptItem;
@@ -318,9 +319,15 @@ const StreamRow = React.memo(function StreamRow({
 	outcome?: 'completed' | 'failed' | 'cancelled';
 	notice?: React.ReactNode;
 	findOpen: boolean;
+	observeHtml?: StreamFind['observeHtml'];
 }) {
 	const openFile = React.useContext(ProjectFileContext);
 	const copy = React.useContext(CopyContext);
+	const htmlField = React.useCallback(
+		(field: HTMLDivElement | null) =>
+			field ? observeHtml?.(item, field) : undefined,
+		[item, observeHtml],
+	);
 	let content: React.ReactNode;
 	switch (item.kind) {
 		case 'user': {
@@ -354,10 +361,11 @@ const StreamRow = React.memo(function StreamRow({
 					<ReportedMetadata metadata={item.metadata} />
 					<div
 						className={streaming ? 'stream-cursor' : undefined}
+						ref={observeHtml && htmlField}
 						data-find-id={transcriptFieldId(rowKey, 'agent')}
 					>
 						<CopyContext.Provider value={active ? undefined : copy}>
-							<AgentMarkdown text={item.text} />
+							<AgentMarkdown text={item.text} streaming={streaming} />
 						</CopyContext.Provider>
 					</div>
 					{answerText !== undefined && (
@@ -384,6 +392,31 @@ const StreamRow = React.memo(function StreamRow({
 						<span className="stream-disclosure" aria-hidden="true" />
 					</summary>
 					<p>{item.text}</p>
+				</details>
+			);
+			break;
+		case 'question-receipt':
+			content = (
+				<details className="question-receipt" open>
+					<summary>
+						<CircleCheck size={16} aria-hidden />
+						{item.answers.length}{' '}
+						{item.answers.length === 1 ? 'answer' : 'answers'} submitted
+						<span className="stream-disclosure" aria-hidden />
+					</summary>
+					<ol className="question-answers">
+						{item.answers.map(({title, text}, index) => (
+							<li key={index}>
+								<span className="question-number" aria-hidden>
+									{index + 1}
+								</span>
+								<div>
+									<bdi>{title}</bdi>
+									<p dir="auto">{text}</p>
+								</div>
+							</li>
+						))}
+					</ol>
 				</details>
 			);
 			break;
@@ -627,6 +660,7 @@ interface StreamFind {
 	activeId: string | null;
 	activeTarget: TranscriptFindTarget | null;
 	revision: number;
+	observeHtml?: (item: TranscriptItem, field: HTMLElement) => () => void;
 }
 
 export function ConversationStream({
@@ -829,6 +863,7 @@ export function ConversationStream({
 		};
 	}, [
 		transcript.items,
+		find?.activeTarget,
 		findQuery,
 		findActiveId,
 		findRevision,
@@ -857,6 +892,13 @@ export function ConversationStream({
 				key={key}
 				rowKey={key}
 				findOpen={findOpenRow === key}
+				observeHtml={
+					find &&
+					item.kind === 'agent' &&
+					/<|(?:`{3}|~{3})[ \t]*html?(?:\s|$)/i.test(item.text)
+						? find.observeHtml
+						: undefined
+				}
 				item={item}
 				inWork={inWork}
 				answerText={answerText}

@@ -1,6 +1,8 @@
 import * as React from 'react';
+import {focusedInAnotherChat} from '@/renderer/chat-focus';
 import {Icon} from '@/renderer/icons';
 import type {LocalTask} from '@/renderer/local-tasks';
+import {QuestionPanel} from '@/renderer/question-panel';
 import {ScheduleQuestion, type ScheduleScope} from '@/renderer/scheduled-tasks';
 import {Button, Card} from '@/renderer/ui';
 import type {
@@ -8,10 +10,9 @@ import type {
 	NanocoderMode,
 	PermissionOptionInfo,
 	PermissionRequestInfo,
+	RequestAnswer,
 } from '@/shared/ipc';
 
-const QUESTION_TITLE = 'Nanocoder needs a choice';
-const QUESTION_META = 'Choose an option or press its number.';
 const APPROVAL_EFFECT =
 	'Approval lets Nanocoder try this action. It may still fail.';
 const POLICY_NOTE =
@@ -91,7 +92,6 @@ function useApprovalFocus(
 	const lastOutside = React.useRef<HTMLElement | null>(null);
 	const origin = React.useRef<HTMLElement | null | undefined>(undefined);
 	const previous = React.useRef<string | undefined>(undefined);
-	const collapsedFocus = React.useRef<string | undefined>(undefined);
 
 	React.useEffect(() => {
 		const remember = () => {
@@ -117,11 +117,13 @@ function useApprovalFocus(
 			if (firstId) {
 				if (
 					previous.current !== firstId ||
-					collapsedFocus.current === firstId ||
 					document.activeElement === document.body
 				) {
 					const dialog = dialogs.current.get(firstId);
-					if (dialog) collapsedFocus.current = undefined;
+					if (dialog && focusedInAnotherChat(dialog)) {
+						previous.current = firstId;
+						return;
+					}
 					dialog?.focus({preventScroll: true});
 					dialog
 						?.closest('.ui-card--approval')
@@ -133,7 +135,7 @@ function useApprovalFocus(
 					: origin.current;
 				if (canFocus(target)) {
 					origin.current = undefined;
-					target.focus();
+					if (!focusedInAnotherChat(target)) target.focus();
 				} else if (!busy) {
 					origin.current = undefined;
 				}
@@ -145,7 +147,7 @@ function useApprovalFocus(
 		return () => document.removeEventListener('close', focus, true);
 	}, [requests, answering, busy, questionId, fallback]);
 
-	return {container, dialogs, collapsedFocus};
+	return {container, dialogs};
 }
 
 function SourceLine({
@@ -190,10 +192,8 @@ function PermissionCard({
 	const id = React.useId();
 	const [selected, setSelected] = React.useState<string | null>(null);
 	const choice = request.options.find(option => option.id === selected);
-	const question = request.question === true;
-	const tool = question ? undefined : reportedToolName(request.title);
-	const policy =
-		!question && request.options.some(option => option.kind === 'allow_always');
+	const tool = reportedToolName(request.title);
+	const policy = request.options.some(option => option.kind === 'allow_always');
 	const describedBy = [
 		`${id}-meta`,
 		`${id}-command`,
@@ -254,34 +254,21 @@ function PermissionCard({
 			>
 				<div className="approval-body">
 					<div className="approval-head">
-						<h2 id={`${id}-title`}>
-							{question ? QUESTION_TITLE : 'approval required'}
-						</h2>
+						<h2 id={`${id}-title`}>approval required</h2>
 						<p id={`${id}-meta`} className="approval-meta">
-							{[question ? 'ask_user' : 'Nanocoder', tool, `${mode} mode`]
-								.filter(Boolean)
-								.join(' · ')}
+							{['Nanocoder', tool, `${mode} mode`].filter(Boolean).join(' · ')}
 						</p>
 					</div>
-					{question ? (
-						<p id={`${id}-command`} className="approval-question">
-							{request.title}
-						</p>
-					) : (
-						<p id={`${id}-command`} className="approval-command">
-							<code>{request.title}</code>
-						</p>
-					)}
+					<p id={`${id}-command`} className="approval-command">
+						<code>{request.title}</code>
+					</p>
 					<p id={`${id}-effect`} className="approval-effect">
-						{question
-							? 'Select an option to confirm, or press its number to answer.'
-							: APPROVAL_EFFECT}
+						{APPROVAL_EFFECT}
 					</p>
 					<SourceLine request={request} id={id} className="approval-effect" />
 					<div
 						className="approval-options"
 						data-stacked={
-							question ||
 							request.options.some(option => option.name.length > 26) ||
 							undefined
 						}
@@ -335,7 +322,7 @@ function focusables(dialog: HTMLDialogElement) {
 	].filter(canFocus);
 }
 
-function QuestionDialog({
+function ScheduleDialog({
 	request,
 	answering,
 	error,
@@ -375,23 +362,11 @@ function QuestionDialog({
 	return (
 		<dialog
 			ref={dialog}
-			className={
-				request.schedule
-					? 'question-dialog schedule-question'
-					: 'question-dialog'
-			}
+			className="question-dialog schedule-question"
 			role="alertdialog"
 			aria-modal="true"
 			aria-labelledby={`${id}-title`}
-			aria-describedby={
-				request.schedule
-					? `${id}-meta`
-					: [
-							`${id}-meta`,
-							`${id}-question`,
-							...(request.source?.kind === 'subagent' ? [`${id}-source`] : []),
-						].join(' ')
-			}
+			aria-describedby={`${id}-meta`}
 			onCancel={event => {
 				event.preventDefault();
 				dismiss();
@@ -420,29 +395,22 @@ function QuestionDialog({
 					}
 					return;
 				}
-				if (answering || request.schedule) return;
-				const option = shortcutOption(event, request.options);
-				if (!option) return;
-				event.preventDefault();
-				choose(request, option.id);
 			}}
 		>
 			<div data-stream-announcement-host="modal" />
 			<div className="question-dialog-head">
-				<h2 id={`${id}-title`}>
-					{request.schedule ? request.title : QUESTION_TITLE}
-				</h2>
+				<h2 id={`${id}-title`}>{request.title}</h2>
 				<Button
 					ref={close}
 					className="question-dialog-close"
-					aria-label={request.schedule ? 'Decline proposal' : 'close choice'}
+					aria-label="Decline proposal"
 					onClick={dismiss}
 				>
 					<Icon name="close" size={16} />
 				</Button>
 			</div>
 			<div className="question-dialog-body">
-				{request.schedule ? (
+				{request.schedule && (
 					<>
 						<fieldset disabled={answering || stopping}>
 							<ScheduleQuestion
@@ -461,35 +429,6 @@ function QuestionDialog({
 								</Button>
 							)}
 						</div>
-					</>
-				) : (
-					<>
-						<p id={`${id}-question`} className="question-dialog-prompt">
-							{request.title}
-						</p>
-						<SourceLine request={request} id={id} className="approval-effect" />
-						<div className="question-choices">
-							{request.options.map((option, index) => {
-								const shortcut = index < 9 ? String(index + 1) : undefined;
-								return (
-									<button
-										key={option.id}
-										type="button"
-										className="question-choice"
-										aria-keyshortcuts={shortcut}
-										disabled={answering}
-										onClick={() => choose(request, option.id)}
-									>
-										{option.name}
-										<span aria-hidden="true">{index + 1}</span>
-									</button>
-								);
-							})}
-						</div>
-						<p id={`${id}-meta`} className="question-dialog-meta">
-							<span>ask_user</span>
-							{request.options.length ? QUESTION_META : NO_OPTIONS}
-						</p>
 					</>
 				)}
 				{error && <p role="alert">{error}</p>}
@@ -519,7 +458,7 @@ export function ApprovalRequests({
 	onToggleDraft?(): void;
 	onCancel?(): void;
 	stopping?: boolean;
-	onAnswer(id: string, optionId: string): Promise<IpcResult<null>>;
+	onAnswer(id: string, answer: RequestAnswer): Promise<IpcResult<null>>;
 }) {
 	const pending = React.useRef(false);
 	const [answering, setAnswering] = React.useState(false);
@@ -538,7 +477,7 @@ export function ApprovalRequests({
 	React.useEffect(() => {
 		if (!active) setVisibleId(null);
 	}, [active]);
-	const {container, dialogs, collapsedFocus} = useApprovalFocus(
+	const {container, dialogs} = useApprovalFocus(
 		ordered,
 		answering,
 		busy,
@@ -554,7 +493,7 @@ export function ApprovalRequests({
 	} | null>(null);
 	const choose = async (
 		request: PermissionRequestInfo,
-		optionId: string,
+		optionId: RequestAnswer,
 		task?: LocalTask,
 	) => {
 		if (pending.current) return;
@@ -576,22 +515,40 @@ export function ApprovalRequests({
 			setAnswering(false);
 		}
 	};
-	const collapse = (id: string) => {
-		collapsedFocus.current = id;
+	const toggle = (id: string) => {
 		setCollapsed(current => {
-			if (current.has(id)) return current;
 			const live = new Set(requests.map(request => request.id));
-			return new Set([...current].filter(entry => live.has(entry)).concat(id));
+			const next = new Set([...current].filter(entry => live.has(entry)));
+			if (next.has(id)) next.delete(id);
+			else next.add(id);
+			return next;
 		});
 	};
+	const others = ordered.length > 1 && (
+		<details key={active.id}>
+			<summary>
+				{ordered.length - 1} more{' '}
+				{ordered.length === 2 ? 'request' : 'requests'}
+			</summary>
+			{ordered.slice(1).map(request => (
+				<Button
+					key={request.id}
+					disabled={answering}
+					onClick={() => setVisibleId(request.id)}
+				>
+					{request.title}
+				</Button>
+			))}
+		</details>
+	);
 	return active ? (
 		<div
 			className="approval-requests"
 			ref={container}
 			data-show-draft={showDraft}
 		>
-			{questionId ? (
-				<QuestionDialog
+			{active.schedule ? (
+				<ScheduleDialog
 					key={active.id}
 					request={active}
 					scheduleScope={scheduleScope}
@@ -600,12 +557,21 @@ export function ApprovalRequests({
 					answering={answering}
 					error={error?.id === active.id ? error.message : undefined}
 					choose={choose}
-					dismiss={() =>
-						active.schedule
-							? void choose(active, 'decline')
-							: collapse(active.id)
-					}
+					dismiss={() => void choose(active, 'decline')}
 				/>
+			) : active.question ? (
+				<QuestionPanel
+					key={active.id}
+					request={active}
+					busy={answering || !!stopping}
+					error={error?.id === active.id ? error.message : undefined}
+					expanded={!!questionId}
+					toggle={() => toggle(active.id)}
+					onCancel={onCancel}
+					submit={answer => void choose(active, answer)}
+				>
+					{others}
+				</QuestionPanel>
 			) : (
 				<PermissionCard
 					key={active.id}
@@ -621,23 +587,7 @@ export function ApprovalRequests({
 					error={error?.id === active.id ? error.message : undefined}
 					choose={choose}
 				>
-					{ordered.length > 1 && (
-						<details key={active.id}>
-							<summary>
-								{ordered.length - 1} more{' '}
-								{ordered.length === 2 ? 'request' : 'requests'}
-							</summary>
-							{ordered.slice(1).map(request => (
-								<Button
-									key={request.id}
-									disabled={answering}
-									onClick={() => setVisibleId(request.id)}
-								>
-									{request.title}
-								</Button>
-							))}
-						</details>
-					)}
+					{others}
 					{onToggleDraft && (
 						<Button
 							aria-expanded={showDraft}

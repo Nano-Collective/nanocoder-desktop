@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import test from 'ava';
+import test, {type ExecutionContext} from 'ava';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {type ConnectOptions} from '@/main/nanocoder/acp-client';
 import {FakeClock} from '@/main/nanocoder/fixtures/fake-clock';
@@ -25,7 +25,10 @@ import {ProjectSupervisor} from '@/main/nanocoder/supervisor';
 import {createStandaloneWorkspace} from '@/main/projects/standalone';
 import {desktopStoreFactory} from '@/main/store';
 import {createNodeSqliteDriver} from '@/main/store/node-sqlite';
-import type {ProjectEvent, ProjectInfo} from '@/shared/ipc';
+import {selectedRestartThread} from '@/main/threads/thread-resume';
+import {createThreadService} from '@/main/threads/thread-service';
+import {THREAD_UNDO_MS} from '@/main/threads/thread-undo';
+import type {ProjectEvent, ProjectInfo, ThreadUndoOffer} from '@/shared/ipc';
 
 const runtime = {
 	...fakeRuntime,
@@ -80,6 +83,238 @@ function nextEvent(
 }
 
 test.after.always(removeFakeProjects);
+
+async function liveChats(t: ExecutionContext) {
+	const chosen = {
+		...project(),
+		createdAt: '2026-10-29T12:00:00.000Z',
+		lastOpenedAt: '2026-10-29T12:00:00.000Z',
+	};
+	const projectId = chosen.id;
+	writeFileSync(path.join(chosen.canonicalRoot, '.fake-mcp-http'), '');
+	const store = await desktopStoreFactory.open({
+		databasePath: path.join(fakeProject(), 'desktop.sqlite'),
+		driver: createNodeSqliteDriver(),
+	});
+	store.projects.save(chosen);
+	const released: string[] = [];
+	const supervisor = make({
+		env: {...process.env, NANOCODER_TEST_SCOPED_SESSIONS: '1'},
+		threadOffline: (_projectId, threadId) => threads.threadOffline(threadId),
+		recover: (...args) => threads.restore(...args),
+		mcpServers: () => ({
+			ready: () => true,
+			lease: () => {
+				let session = '';
+				return {
+					server: {
+						type: 'http',
+						name: 'fixture',
+						url: 'http://127.0.0.1:1/mcp',
+						headers: [],
+					},
+					bind: id => {
+						session = id;
+					},
+					release: () => released.push(session),
+				};
+			},
+		}),
+	});
+	const offers: ThreadUndoOffer[] = [];
+	const recovered: string[] = [];
+	const undoClock = new FakeClock();
+	const threads = createThreadService({
+		store,
+		supervisor,
+		undoClock,
+		onUndoOffered: offer => offers.push(offer),
+		validateBeforePrepare: (_lease, thread, reason) => {
+			if (reason === 'restore') recovered.push(thread.id);
+		},
+	});
+	t.teardown(async () => {
+		await supervisor.close();
+		threads.dispose();
+		store.close();
+	});
+	const open = async () => {
+		const thread = await threads.createThread({projectId});
+		const request = {projectId, threadId: thread.id};
+		await threads.openThread({...request, prepareModels: true});
+		return request;
+	};
+	const first = await open();
+	const second = await open();
+	return {
+		chosen,
+		projectId,
+		store,
+		supervisor,
+		threads,
+		first,
+		second,
+		recovered,
+		released,
+		offers,
+		undoClock,
+	};
+}
+
+test('CHAT-14 removing a chat revokes only its child and preserves Undo and later import', async t => {
+	const f = await liveChats(t);
+	const {projectId, supervisor, threads, first, second} = f;
+	const sibling = supervisor.getConnection(projectId, second.threadId);
+	const {nanocoderSessionId: sessionId} = (
+		await threads.getThreadSnapshot(first)
+	).thread;
+	if (!sessionId) return t.fail('Missing saved session');
+	await threads.removeThread(first);
+	t.deepEqual(f.released, [sessionId]);
+	t.is(supervisor.getState(projectId, first.threadId).status, 'stopped');
+	t.is(supervisor.getConnection(projectId, second.threadId), sibling);
+	t.is(selectedRestartThread(f.store, f.chosen), second.threadId);
+	await t.throwsAsync(threads.importSession({projectId, sessionId}), {
+		code: 'BUSY',
+	});
+	const restored = await threads.undoThreadChange(f.offers[0]);
+	t.is(restored.thread.nanocoderSessionId, sessionId);
+	await threads.openThread(first);
+	const child = supervisor.getConnection(projectId, first.threadId);
+	const close = child.close.bind(child);
+	const release = deferred<void>();
+	child.close = async () => {
+		await release.promise;
+		await close();
+	};
+	const removing = threads.removeThread(first);
+	sibling.listSessions = async () => ({
+		sessions: [{sessionId, cwd: f.chosen.canonicalRoot}],
+	});
+	try {
+		f.undoClock.advance(THREAD_UNDO_MS);
+		t.is(selectedRestartThread(f.store, f.chosen), undefined);
+		await threads.discoverSessions({projectId});
+		await t.throwsAsync(threads.importSession({projectId, sessionId}), {
+			code: 'BUSY',
+		});
+	} finally {
+		release.resolve();
+		await removing;
+	}
+	const imported = await threads.importSession({projectId, sessionId});
+	t.not(imported.id, first.threadId);
+	await threads.openThread({projectId, threadId: imported.id});
+	t.is(supervisor.getState(projectId, first.threadId).status, 'stopped');
+	t.is(supervisor.getState(projectId, imported.id).status, 'ready');
+	t.deepEqual(f.released, [sessionId, sessionId]);
+});
+
+test('ACP-17 explicit restart recovers only the selected chat, never the first ready sibling', async t => {
+	const f = await liveChats(t);
+	const {projectId, supervisor, threads, first, second} = f;
+	const restart = () =>
+		supervisor.restart(f.chosen, selectedRestartThread(f.store, f.chosen));
+	await threads.archiveThread({...first, archived: true});
+	const previous = supervisor.getConnection(projectId, second.threadId);
+	t.is((await restart()).status, 'ready');
+	t.deepEqual(f.recovered, [second.threadId]);
+	t.not(supervisor.getConnection(projectId, second.threadId), previous);
+	t.is(supervisor.getState(projectId, first.threadId).status, 'stopped');
+	await threads.archiveThread({...second, archived: true});
+	t.is((await restart()).status, 'ready');
+	t.deepEqual(f.recovered, [second.threadId]);
+	t.is(supervisor.getState(projectId, second.threadId).status, 'stopped');
+});
+
+test('CHAT-17 trust refusal for a new child invalidates the existing project processes', async t => {
+	const supervisor = make();
+	t.teardown(() => supervisor.close());
+	const chosen = project();
+	await supervisor.ensureProcess(chosen, 'trusted');
+	writeFileSync(
+		path.join(chosen.canonicalRoot, '.fake-nanocoder'),
+		'untrusted',
+	);
+	t.is((await supervisor.ensureProcess(chosen, 'refused')).status, 'untrusted');
+	t.is(supervisor.getState(chosen.id).status, 'untrusted');
+	t.throws(() => supervisor.getConnection(chosen.id, 'trusted'), {
+		code: 'AGENT_UNAVAILABLE',
+	});
+});
+
+test('CHAT-17 idle shutdown only reaps unused siblings, leaving a running turn alone', async t => {
+	const clock = new FakeClock();
+	const offline = deferred<string>();
+	const supervisor = make({
+		clock,
+		idleTimeoutMs: 200,
+		activity: (_id, threadId) => ({
+			openSessions: threadId ? 0 : 1,
+			runningTurn: false,
+			lastActivityAt: 0,
+			preparing: false,
+		}),
+		threadOffline: (_id, threadId) => offline.resolve(threadId),
+	});
+	t.teardown(() => supervisor.close());
+	const chosen = project('wait-for-cancel');
+	await supervisor.ensureProcess(chosen, 'busy');
+	await supervisor.ensureProcess(chosen, 'idle');
+	const first = supervisor.getConnection(chosen.id, 'busy');
+	const {id} = await first.newSession('normal');
+	const turn = supervisor.prompt(chosen.id, id, 'wait', undefined, 'busy');
+	clock.advance(200);
+	t.is(await offline.promise, 'idle');
+	t.is(supervisor.getConnection(chosen.id, 'busy'), first);
+	await supervisor.cancel(chosen.id, id);
+	t.is((await turn).stopReason, 'cancelled');
+	clock.advance(1000);
+	t.is(supervisor.getConnection(chosen.id, 'busy'), first);
+});
+
+test('CHAT-17 forcing one stuck chat to stop does not block siblings, but stopping the whole project does', async t => {
+	const clock = new FakeClock();
+	const supervisor = make({
+		clock,
+		cancelGraceMs: 200,
+		connect: options => connectProject({...options, shutdownGraceMs: 30}),
+	});
+	const release = deferred<void>();
+	t.teardown(async () => {
+		release.resolve();
+		await supervisor.close();
+	});
+	const chosen = project('ignore-cancel');
+	await supervisor.ensureProcess(chosen, 'a');
+	const first = supervisor.getConnection(chosen.id, 'a');
+	const {id} = await first.newSession('normal');
+	const entered = deferred<void>();
+	const close = first.close.bind(first);
+	first.close = async () => {
+		entered.resolve();
+		await release.promise;
+		return close();
+	};
+	const turn = supervisor.prompt(chosen.id, id, 'stuck', undefined, 'a');
+	const cancel = supervisor.cancel(chosen.id, id);
+	clock.advance(200);
+	t.deepEqual(await turn, {stopReason: 'cancelled'});
+	await entered.promise;
+	t.is((await supervisor.ensureProcess(chosen, 'b')).status, 'ready');
+	release.resolve();
+	await cancel;
+	t.is(supervisor.getState(chosen.id, 'a').status, 'stopped');
+	t.is(supervisor.getState(chosen.id, 'b').status, 'ready');
+	const second = supervisor.getConnection(chosen.id, 'b');
+	t.is((await supervisor.ensureProcess(chosen, 'a')).status, 'ready');
+	t.not(supervisor.getConnection(chosen.id, 'a'), first);
+	t.is(supervisor.getConnection(chosen.id, 'b'), second);
+	const stop = supervisor.stop(chosen.id);
+	t.throws(() => supervisor.ensureProcess(chosen, 'c'), {code: 'BUSY'});
+	await stop;
+	t.is(supervisor.getState(chosen.id).status, 'stopped');
+});
 
 test('the native trust confirmer receives only the main-owned canonical project root (DEC-30)', async t => {
 	const chosen = {...project('untrusted'), trusted: false};

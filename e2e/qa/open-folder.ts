@@ -36,6 +36,13 @@ export async function openProjectFolder(
 	folder?: string,
 ): Promise<void> {
 	await openProjectFolderButton(page).click();
+	await waitForProjectFolder(page, folder);
+}
+
+export async function waitForProjectFolder(
+	page: Page,
+	folder?: string,
+): Promise<void> {
 	const switcher = page.locator('button.project-switch');
 	if (folder)
 		await expect(switcher).toHaveAccessibleDescription(

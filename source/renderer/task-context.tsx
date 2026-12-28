@@ -5,6 +5,7 @@ import {contextFiles, skillsPath} from '@/renderer/context-files';
 import {commandDraft} from '@/renderer/stream-commands';
 import {TaskSection} from '@/renderer/task-section';
 import type {Transcript} from '@/renderer/transcript';
+import {ContextUse} from '@/renderer/turn-activity';
 import {Button} from '@/renderer/ui';
 import type {StreamCommand} from '@/shared/ipc';
 
@@ -113,8 +114,13 @@ export function TaskContext({
 	const [open, setOpen] = useState(false);
 	return (
 		<TaskSection
-			title="Chat context and tools"
+			title={
+				<>
+					<span className="overlay-sr-only">Chat </span>Context and tools
+				</>
+			}
 			icon={Layers}
+			value={context && <ContextUse context={context} label="used" />}
 			onToggle={setOpen}
 		>
 			{open && (

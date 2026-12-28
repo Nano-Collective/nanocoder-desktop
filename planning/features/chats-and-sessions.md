@@ -3,7 +3,7 @@
 Projects, threads, durable resume, view-only threads, approvals, and model and mode controls.
 
 - Status: Draft
-- Last updated: 2026-12-20
+- Last updated: 2026-12-27
 - Drafted by: @akramcodez
 
 ## Purpose
@@ -23,18 +23,18 @@ Let the user add a project, start or resume durable Nanocoder chats, follow each
 | CHAT-07 | Cancel a running turn (`ACP-09`). | Decided ([whitepaper][wp-states]) |
 | CHAT-08 | After the app and Nanocoder restart, opening a thread resumes it with `session/resume` and the next prompt continues with the model context intact (`SP-06`). | Decided ([whitepaper][wp-resume]) |
 | CHAT-09 | A thread whose session is missing becomes view-only: it shows desktop metadata (title, last activity, touched files), says why, and offers "＋ new thread in {project}", "retry this same thread" and "remove from desktop". Retry re-runs the explicit same-thread resume with no new authority; if Nanocoder still cannot find the session, the thread stays view-only. | Decided ([whitepaper][wp-states]); actions decided in `DEC-42` |
-| CHAT-10 | Model, provider and reasoning effort controls use Nanocoder's config options (effort only when Nanocoder offers its `thought_level` option for the current model; the provider picker lists configured providers and the model picker includes effort when available), are disabled while any turn in the project runs, and are labelled for what a change reaches: this thread when Nanocoder advertises per-session model state, otherwise the whole project (`ACP-14`). | Decided that model state was process-global ([whitepaper][wp-risks]); the per-session label is `DEC-51`, Proposed (awaiting @will-lamerton); the guard is Suggestion (not discussed) |
+| CHAT-10 | Model, provider and reasoning effort controls use Nanocoder's config options (effort only when Nanocoder offers its `thought_level` option for the current model; the provider picker lists configured providers and the model picker includes effort when available), are scoped to the live thread and locked during its own turn. Project-wide setup remains exclusive (`ACP-14`). | December 2026 update to `DEC-51` |
 | CHAT-11 | A mode control offers Nanocoder's five modes, is set on every new or resumed session, and changes only between turns (`ACP-13`). New threads start in the project default: `normal`, unless the user chose another default mode in the first-run preferences before adding the project or later picked "Use as this project's default". `yolo` needs a confirmation and is never a default or restored ([Session mode](../acp-integration.md#session-mode)). | Proposed (awaiting @will-lamerton) (`DEC-31`) |
 | CHAT-12 | Titles come from `_nanocoder/sessionTitleChanged`; the user can rename through `renameSession` when available. | Suggestion (not discussed), based on [#122][pr122] |
 | CHAT-13 | Archive and unarchive are desktop metadata only. Archive asks for confirmation in the renderer first, with cancel holding initial focus and Escape cancelling. | Decided ([whitepaper][wp-states]); confirmation per `DEC-41` |
 | CHAT-14 | "Remove from desktop" removes desktop rows, after a renderer confirmation with cancel holding initial focus. "Delete chat history" also calls `session/delete`, after a separate native confirmation. | Suggestion (not discussed); confirmations per `DEC-41` |
 | CHAT-15 | Process failures, unsupported capabilities and version problems are shown in the thread and the project, with the redacted diagnostics available. | Decided ([whitepaper, Engineering requirements][wp-scope]) |
 | CHAT-16 | The composer sends text with up to four validated images (3 MiB each) and attached resources including files from the browser (`FILE-08`), review comments (`GIT-07`) and the browser URL and title (`BRW-10`). Both chats can reopen a pending image, annotate, remove connected background pixels, erase and resize a copy before sending. Attached context is transient: it goes into the prompt, not into desktop storage. | Decided ([whitepaper][wp-git-section]) |
-| CHAT-17 | Only one root turn runs per project process. While one thread runs, other threads in the project can be read but not prompted, and say why. Another project is not affected: its turn keeps running in its own process (`CHAT-22`). | Decided ([whitepaper, Process policy][wp-process]) |
+| CHAT-17 | Each live thread, including a side chat, owns its ACP process. Other threads can start and finish in the same project while it runs. Only one root turn may run in a given thread. Threads in a folder see the same files. | December 2026 update to the [process policy][wp-process] |
 | CHAT-18 | The conversation is fully keyboard operable; new content is announced to assistive technology at a polite rate; permission requests move focus to the request and are announced assertively. | Decided as a v1 goal ([whitepaper, Milestone 4][wp-next]); specifics are Suggestion (not discussed) |
 | CHAT-19 | Show per-turn usage and cost when Nanocoder provides it in `_meta`. Show a context-window gauge only when Nanocoder reports context use; at `8a5f4d4` it sends per-turn token counts but no context-window figure, so the gauge stays hidden. | Suggestion (not discussed) |
 | CHAT-20 | Offer Nanocoder's custom slash commands from `available_commands_update`. Do not present Nanocoder's built-in `/help` reply as desktop help, since it is written for the VS Code sidebar. | Suggestion (not discussed), based on [source][nc-slash] |
-| CHAT-21 | `ask_user` questions render as selectable options only, since ACP permission options have no text input. Main recognises them by shape and adds a display-only hint, and the desktop shows them in the question dialog. Closing the dialog does not answer. | Decided by Nanocoder's behaviour ([docs][nc-acp-limits]); hint per `DEC-41` |
+| CHAT-21 | `ask_user` shows one question at a time in the composer. Review and edit answers before explicit submission. Supported forms can offer custom text; [legacy requests][nc-acp-limits] offer only fixed choices. Collapsing never answers. | User decision, December 2026; updates `DEC-41` |
 | CHAT-22 | Switching project does not stop a running turn. The project keeps running it in the background and shows a marker in the rail, and a turn that waits for approval is never answered automatically. While the window is unfocused, an OS notification fires as an extra for both background projects and the selected project, with active-project attention cleared when the window regains focus. The marker and OS notification carry generic text with no command, file name or message text (`SEC-07`); unsigned macOS builds cannot deliver native notifications. Quitting, or closing a window, with an unfinished turn asks whether to wait or to cancel and leave; keeping the turn running is the default. Switching back never uses `session/resume` for a running thread. | Decided (`DEC-46`); built in phase 1.9, extended in #64 |
 | CHAT-23 | Pin the session behind each thread where Nanocoder offers `_nanocoder/pinSession`, so retention cannot delete it. For a session that is not pinned, warn before it expires under Nanocoder's retention, from the desktop's own last activity, for threads in every project, and say where Nanocoder's session settings are. The desktop never edits them. | Decided (`DEC-45`); built in phase 4.6. The desktop pins a session after a resume and after each finished turn, where a probe confirmed Nanocoder's `pinSession`, and remembers that it did. An unpinned thread idle for the last 7 days of Nanocoder's limit (fewer for very short limits) shows "deleted in N days" in the thread list with the limits and where to change them, and is announced once. Active threads in every project count; archived and view-only threads do not. The limit is the `retentionDays` Nanocoder reported, kept in the desktop's store, or the 30 day default until it reports one. The count limit cannot be predicted from the desktop's data, so the notice names it but nothing warns about it |
 
@@ -62,21 +62,33 @@ Settings → Sessions contains an optional Auto-settle rule, off by default. Cho
 
 Only ready, inactive threads in available, visible workspaces can move. Keep the selected thread, pins, drafts, attachments, stashes, queued work, unread results, retention warnings and threads needing attention out of the sweep. A thread can also opt out through **Never auto-settle**. The renderer stores local preferences, identifiers, flags and times only. Main reports the presence of unsent composer work, not its contents, in thread metadata.
 
-### Local plans and activity (DEC-58)
+### Local plans and project notes (DEC-58)
 
 In a trusted project chat, Nanocoder can call `desktop_propose_schedule` on the session's HTTP MCP server (DEC-47). The tool proposes instructions and optional timing, not a project or approval. Main binds it to the active turn and folder. The editable question is separate from the chat draft, attachments and any unfinished plan in Settings > Scheduled tasks. An ordinary tool permission cannot approve a plan. A declined or withdrawn request leaves no task.
 
 A plan needs review and approval before a one-off or recurring run. Each due run starts a separate normal-mode thread in the approved trusted folder. Busy projects wait, missed intervals do not accumulate and failed plans stop. Editing pauses a plan. Thread details > Automations shows the plan linked to its latest run, not every plan in the project. Run now brings the next run forward, not into the current chat. Run now and Resume both require review and approval.
 
-The workspace header opens the activity inbox, project notes, chat context and worktree comparison. Notes are only added to a plan on request. Reloading or quitting discards schedules, notes and inbox entries, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
+Thread details in a project chat includes project notes, chat context and worktree comparison. Notes are only added to a plan on request. Reloading or quitting discards schedules and notes, while sent prompts follow normal thread retention (CHAT-04, CHAT-06).
 
+
+### Choosing a model and adding context (CHAT-10, CHAT-16, CHAT-20)
+
+The mode menu describes each mode and distinguishes the current choice from the project default. The model picker filters the options supplied by Nanocoder. Favourites are local provider and model identifiers, never an additional source of options. Choosing another provider requires an explicit switch before its models are available. Reasoning effort is only selectable when offered.
+
+In a trusted project, type `@` at a word boundary, narrow the file list and press Enter to attach the selected file. Only the token at the caret is replaced. Escape keeps the text. The existing slash commands and draft shortcuts are separate. Paste or drop a raster image to add it directly to the draft. Selecting the thumbnail reopens the image editor. Image preparation blocks sending and is cancelled on a change of draft scope.
+
+### Inline citations (CHAT-16)
+
+Select up to 2,000 characters within an assistant reply, including code. Cite opens an optional comment field. Enter saves the reference at the last caret position, Shift+Enter inserts a line break, Escape cancels and Cmd/Ctrl+Enter sends the draft when sending is available. Use the pencil to edit the comment, follow the link to highlight the source or press Backspace immediately after the link to remove it. In a trusted main chat, Ask in side chat opens a separate unsent draft. It does not send the source or alter the main draft.
+
+The draft contains the actual quoted text and comment. Copy, history, stashes, follow-ups and sends use plain text, not the shortened label. Link metadata is bounded and local to the renderer. If the source is no longer on screen, the link can only jump to it when the matching reply is mounted. After a reload the text survives wherever it normally would, without a live source link.
 
 ### Composer by thread state
 
 | Thread state | Composer | Notes |
 |---|---|---|
 | New | Enabled | The first send creates the session (`CHAT-04`). |
-| Ready | Enabled, unless another thread in the project is running | Then disabled with "another thread is running" (`CHAT-17`). |
+| Ready | Enabled | Another thread running in this project does not block sending (`CHAT-17`). |
 | Running | Enter queues one text follow-up. Cancel remains available. | The chip shows what will run next. The user can replace or remove it. |
 | WaitingApproval | Disabled; focus on the permission request (`A11Y-02`) | |
 | Interrupted | Enabled | |
@@ -93,7 +105,7 @@ With focus in the message field, Cmd/Ctrl+S stashes the text and clears the fiel
 
 ### Permission requests
 
-Nanocoder sends the options; the desktop shows them as given. ACP defines four option kinds: `allow_once`, `allow_always`, `reject_once` and `reject_always` (SDK 1.4.0 schema). Each request shows the tool call it belongs to, its kind and the files or command it names. "Always" options change Nanocoder's policy, not the desktop's, so the request says so. A request that matches the `ask_user` shape opens the question dialog with the same offered options instead; see [approvals and cancel](../approvals-and-cancel.md#question-dialog).
+Nanocoder sends the options; the desktop shows them as given. ACP defines four option kinds: `allow_once`, `allow_always`, `reject_once` and `reject_always` (SDK 1.4.0 schema). Each request shows the tool call it belongs to, its kind and the files or command it names. "Always" options change Nanocoder's policy, not the desktop's, so the request says so. Questions use a [separate inline panel](../approvals-and-cancel.md#question-panel).
 
 ### Stop reasons
 
@@ -124,7 +136,7 @@ Indexing unloaded history, pinning, parallel root turns, forking a native sessio
 - **Missing session on resume.** Nanocoder deleted it (retention, `DEC-45`) or the user deleted it elsewhere. ViewOnly (`CHAT-09`), saying retention is the likely cause.
 - **Session saved by another client.** The same session can be open in the Nanocoder CLI or VS Code. Nanocoder now locks its session index across processes, but two clients writing the same session file is not prevented. Suggestion (not discussed): warn when the session's `lastAccessedAt` changes while the thread is open.
 - **Crash mid-turn.** Replay shows the last saved state, not the partial stream ([`architecture.md`](../architecture.md#crash-recovery)).
-- **Prompt while another thread runs.** Refused with `BUSY` (`CHAT-17`). Nanocoder alone would run both.
+- **Prompt while another thread runs.** Run in a separate supervised process (`CHAT-17`). Same-thread overlap is still refused. Use separate worktrees if changes to the same files need isolation.
 - **Provider setup (CHAT-10, DEC-51).** The provider picker includes Add provider. With `_nanocoder/providers/setup`, an unconfigured project offers Add provider directly in the composer. Presets use the CLI defaults and only ask for missing credentials. Custom endpoints and model changes support optional discovery, manual IDs and a review step. Discovery and saving require native confirmation and a fresh check of the idle, trusted connection. The confirmation warns that verifying a key against the first selected model may count towards usage. Nanocoder checks it before saving. A failed check leaves the form available for correction. Nanocoder saves project or user settings and holds pasted credentials only in memory. Only an empty draft can adopt the chosen first model after a fresh listing. Older agents use the confirmed single-model `_nanocoder/providers/add` path or terminal instructions.
 - **Model change mid-turn.** Disabled (`CHAT-10`).
 - **Mode change mid-turn.** Disabled until Nanocoder applies or rejects it ([nanocoder#1857][nc1857]).
@@ -193,4 +205,4 @@ Thread details searches loaded messages among the 100 most recent active threads
 
 The timeline appears after two prompts. Hover or focus a marker to preview the prompt and answer. The arrow keys move between markers, Enter jumps and Tab reaches the bookmark button. Bookmarks last until the window reloads or quits. Preview text excludes thought and tool events (CHAT-05).
 
-Activity inbox > Compare worktrees can run one explicit prompt in two trusted worktrees of the same repository (CHAT-22). The projects need separate active connections. Each normal-mode turn has independent approval requests. Each checkout may change files. Worktrees share Git history. The comparison shows the last 2,000 characters of each reply and the run time. Model choice requires pre-session model discovery. Older connections use the project default.
+Thread details > Compare worktrees can run one explicit prompt in two trusted worktrees of the same repository (CHAT-22). The projects need separate active connections. Each normal-mode turn has independent approval requests. Each checkout may change files. Worktrees share Git history. The comparison shows the last 2,000 characters of each reply and the run time. Model choice requires pre-session model discovery. Older connections use the project default.

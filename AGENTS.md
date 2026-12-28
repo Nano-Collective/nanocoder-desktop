@@ -52,7 +52,7 @@ Directories first, then the few files whose role is not clear from their name. E
 | `source/shared/` | IPC channels, error codes, result and data types, and the few strict schemas both sides share |
 | `source/renderer/` | The React UI: `app.tsx` and `app-shell.tsx` compose it; `*-controller.ts` and `use-*.ts` hold scoped state with stale-result guards; components take plain props |
 | `source/renderer/workbench.tsx`, `workbench-tabs.ts` | Project tools, editor and side chat tabs, with a shared new tab launcher and a bounded tab list |
-| `source/main/nanocoder/schedule-tool.ts`, `source/renderer/use-local-tasks.ts`, `scheduled-tasks.tsx`, `activity-inbox.tsx` | Session-only plans proposed by a tool in chat, managed in Settings and Thread details, project notes and the activity inbox (`DEC-58`) |
+| `source/main/nanocoder/schedule-tool.ts`, `source/renderer/use-local-tasks.ts`, `scheduled-tasks.tsx`, `thread-details.tsx` | Session-only plans proposed by a tool in chat, managed in Settings and Thread details, and project notes (`DEC-58`) |
 | `source/renderer/recent-projects.tsx`, `use-sidebar-threads.ts`, `sidebar-organisation.ts` | Projects and Threads views, metadata-only sidebar organisation and the opt-in Auto-settle rule in Settings → Sessions (`CHAT-03`, `CHAT-22`, `CHAT-23`) |
 | `source/renderer/sidebar-footer.tsx`, `profile-activity.tsx`, `use-usage-history.ts` | The profile popover and Usage dialog share the same opt-in local activity history (`CHAT-19`) |
 | `source/renderer/compact-projects.tsx`, `project-icons.tsx`, `archived-chats.tsx` | Compact project navigation, local per-project marks and cross-project archive search and restore (`CHAT-03`, `CHAT-13`) |

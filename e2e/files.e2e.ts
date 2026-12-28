@@ -493,6 +493,30 @@ test('SP-08 GIT-02 GIT-03 the review lists the real work tree, including changes
 	await expect(page.getByText(/Git 2\./)).toBeHidden();
 });
 
+test('Thread details toggles Changes separately from its file list and preserves the draft', async () => {
+	await start();
+	await send('please edit src/a.ts now');
+	await composer().fill('keep this draft');
+	await openFiles();
+	const details = page.getByRole('button', {
+		name: 'Thread details',
+		exact: true,
+	});
+	const changes = page.getByRole('tab', {name: 'Changes', exact: true});
+	await details.click();
+	const dialog = page.getByRole('dialog', {name: 'Thread details'});
+	await dialog.getByRole('button', {name: 'Changed files'}).click();
+	await expect(dialog.getByText('src/a.ts', {exact: true})).toBeVisible();
+	await dialog.getByRole('button', {name: 'Show changes'}).click();
+	await expect(dialog).toBeHidden();
+	await expect(changes).toHaveAttribute('aria-selected', 'true');
+	await expect(changes).toBeFocused();
+	await details.click();
+	await dialog.getByRole('button', {name: 'Hide changes'}).click();
+	await expect(page.locator('.shell-workbench')).toBeHidden();
+	await expect(composer()).toHaveValue('keep this draft');
+});
+
 test('SP-08 GIT-05 GIT-04 after a turn the files its tools edited are labelled, with the real diff', async () => {
 	await start();
 	writeFileSync(path.join(project, 'README.md'), '# demo\nuser edit\n');

@@ -63,11 +63,11 @@ flowchart TB
 | Nanocoder supervisor and ACP client | Main | Privileged | Resolves and launches the trusted Nanocoder runtime, owns the ACP connection, keeps the stderr ring, restarts on failure, routes session updates and permission requests to threads (`ACP-`). |
 | SQLite store | Main | Privileged | Desktop metadata only (`DATA-`). |
 
-### Why one ACP process per project
+### Why one ACP process per live thread
 
-The whitepaper sets one supervised ACP process per project (Decided, [Process policy][wp-process]). Nanocoder's own behaviour confirms the choice: project configuration, MCP servers, custom tools and skills are read once, from the directory the agent process starts in ([Nanocoder ACP docs][nc-acp-req]). A process started in one project cannot serve another project's configuration, so the supervisor always starts Nanocoder with its working directory set to the canonical project root.
+The original [process policy][wp-process] isolated projects. `CHAT-17` now isolates individual live threads as well: project configuration, MCP servers, custom tools and skills are read once, from the directory the agent process starts in ([Nanocoder ACP docs][nc-acp-req]). A process started in one project cannot serve another project's configuration, so the supervisor always starts Nanocoder with its working directory set to the canonical project root.
 
-Each session still runs its tools in its own `cwd` ([nanocoder#1731][nc1731]), so threads started in a subdirectory of the project work inside one process.
+Each session still runs its tools in its own `cwd` ([nanocoder#1731][nc1731]). A live thread owns its runtime and turn; its controls, pending questions and cancellation never target a sibling. File contents and Git history are not isolated by processes. Project-wide operations take an exclusive lease.
 
 ## IPC contract principles
 
@@ -148,8 +148,8 @@ Decided ([whitepaper, Architecture][wp-arch]): standard output is protocol only,
 
 | Rule | Detail | Status |
 |---|---|---|
-| One ACP process per project | Started on first use of a project, working directory at the canonical root. | Decided ([Process policy][wp-process]) |
-| One root turn at a time | The desktop refuses a new prompt in any thread of a project while another thread in the same process is mid-turn (`CHAT-17`). Nanocoder will not do this for you: it queues prompts within a session ([source][nc-queue]) but runs different sessions concurrently, while model state ([source][nc-model]) and the subagent approval handler ([docs][nc-acp-limits]) are shared by the whole process. | Decided |
+| One ACP process per live thread | Started on demand at the canonical root. An unassigned project process can be claimed by the first thread. | December 2026 update to `DEC-07` |
+| One root turn per thread | The desktop refuses a second simultaneous prompt on the same thread (`CHAT-17`). Nanocoder will not do this for you: it queues prompts within a session ([source][nc-queue]) but runs different sessions concurrently, while model state ([source][nc-model]) and the subagent approval handler ([docs][nc-acp-limits]) are shared by the whole process. | Decided |
 | Bounded subagents | Nanocoder enforces a delegation depth of 2 and at most 5 concurrent subagents ([source][nc-subagent-limits]). The desktop shows their parent-child status and cancellation where Nanocoder exposes it (`SUB-`). | Decided (bounds are Nanocoder's) |
 | Idle shutdown | After a period with no running turn and no open thread for the project, close open sessions (`session/close`) and stop the process. Resume on next use (`ACP-23`). | Decided in principle ("resumes persisted sessions after idle shutdown"); the period is a Suggestion (not discussed) |
 | One active project | v1 shows one active project at a time ([Main window][wp-window]). A background project's running turn keeps running in its own process (`DEC-46`). | Decided |
@@ -212,7 +212,7 @@ stateDiagram-v2
 | State | Entered when | The user can | Leaves when |
 |---|---|---|---|
 | New | The user starts a thread. No Nanocoder session exists yet. | Type a first prompt. | `session/new` returns a session ID, which is stored before anything else (`CHAT-04`). |
-| Ready | A session exists and no turn is running. Also the state after replay on resume. | Send a prompt (unless another thread in the project is running, `CHAT-17`), change mode or model, rename, archive. | A prompt is submitted, or a resume finds the session missing. |
+| Ready | A session exists and no turn is running. Also the state after replay on resume. | Send a prompt, change mode or model, rename, archive. | A prompt is submitted, or a resume finds the session missing. |
 | Running | `session/prompt` is in flight. | Watch the stream, cancel. | The prompt resolves (`end_turn` and similar: Ready; `cancelled`: Interrupted), rejects (Failed), or a permission request arrives (WaitingApproval). |
 | WaitingApproval | Nanocoder sent `session/request_permission`, or the browser broker needs a sensitive-action decision. | Choose one of the offered options, or cancel the turn. | The user answers. A cancel while waiting answers the request as cancelled and moves to Interrupted. |
 | Interrupted | The user cancelled and Nanocoder returned `stopReason: cancelled`. | Send the next prompt. | The next prompt is submitted (the whitepaper's "resume"). |

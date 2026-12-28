@@ -23,43 +23,25 @@ export interface TrackerOptions {
 	changed(projectId: string): void;
 }
 
-// Honest last-turn labelling (GIT-05, GIT-12): which files tool calls edited and
-// which commits appeared while the turn ran. It does not claim to know more:
-// files changed by a shell command are shown by Git but not labelled.
+interface TrackedTurn {
+	review: TurnReview;
+	headBefore: Promise<string | null>;
+	events: number;
+	editing: Set<string>;
+	snapshots?: Promise<ReadonlyMap<string, TurnFileSnapshot>>;
+}
+
+// Insertion order follows starts and finishes. Each thread owns its live record;
+// the null key holds just the most recent completion and its snapshots (GIT-05).
 export class TurnTracker {
-	private readonly turns = new Map<string, TurnReview>();
-	// Memory-only end-of-turn copies for the latest turn of each project (GIT-09).
-	private readonly snapshots = new Map<
-		string,
-		ReadonlyMap<string, TurnFileSnapshot>
-	>();
-	private readonly pendingSnapshots = new Map<
-		string,
-		{
-			turn: TurnReview;
-			promise: Promise<ReadonlyMap<string, TurnFileSnapshot>>;
-		}
-	>();
-	// What a turn replaces, and whether it ever produced an event, so a prompt
-	// refused before it started leaves the earlier labels in place.
-	private readonly started = new Map<
-		string,
-		{
-			previous: TurnReview | undefined;
-			previousSnapshots: ReadonlyMap<string, TurnFileSnapshot> | undefined;
-			events: number;
-			editing: Set<string>;
-		}
-	>();
+	private readonly turns = new Map<string, Map<string | null, TrackedTurn>>();
 
 	constructor(private readonly options: TrackerOptions) {}
 
-	// The turn is registered at once, so edits reported while HEAD is still being
-	// read are not missed; the HEAD lookup then runs beside the prompt, never
-	// ahead of it. False when a turn is already running here: that turn keeps
-	// its record.
-	async begin(projectId: string, threadId: string): Promise<boolean> {
-		if (this.turns.get(projectId)?.running) return false;
+	begin(projectId: string, threadId: string): boolean {
+		const turns =
+			this.turns.get(projectId) ?? new Map<string | null, TrackedTurn>();
+		if (turns.has(threadId)) return false;
 		const review: TurnReview = {
 			threadId,
 			running: true,
@@ -68,38 +50,34 @@ export class TurnTracker {
 			headAfter: null,
 			commits: [],
 		};
-		this.started.set(projectId, {
-			previous: this.turns.get(projectId),
-			previousSnapshots: this.snapshots.get(projectId),
+		turns.set(threadId, {
+			review,
+			headBefore: this.options.head(projectId).catch(() => null),
 			events: 0,
 			editing: new Set(),
 		});
-		this.turns.set(projectId, review);
-		this.snapshots.delete(projectId);
-		this.pendingSnapshots.delete(projectId);
+		this.turns.set(projectId, turns);
 		this.options.changed(projectId);
-		const head = await this.options.head(projectId).catch(() => null);
-		if (this.turns.get(projectId) === review) review.headBefore = head;
 		return true;
 	}
 
 	observe(event: ProjectEvent): void {
 		if (event.type !== 'turn' || event.replay) return;
-		const turn = this.turns.get(event.projectId);
-		if (!turn?.running || turn.threadId !== event.threadId) return;
-		const begun = this.started.get(event.projectId);
-		if (begun) begun.events++;
+		const begun = this.turns.get(event.projectId)?.get(event.threadId);
+		if (!begun) return;
+		const turn = begun.review;
+		begun.events++;
 		let added = false;
 		for (const update of event.events) {
 			if (update.type !== 'tool') continue;
 			const editing = update.toolKind
 				? EDITING.has(update.toolKind)
-				: begun?.editing.has(update.id);
+				: begun.editing.has(update.id);
 			if (!editing) {
-				begun?.editing.delete(update.id);
+				begun.editing.delete(update.id);
 				continue;
 			}
-			if (begun && begun.editing.size < MAX_TOUCHED && update.id.length <= 512)
+			if (begun.editing.size < MAX_TOUCHED && update.id.length <= 512)
 				begun.editing.add(update.id);
 			for (const location of update.details?.locations ?? []) {
 				const path = this.options.relative(event.projectId, location.path);
@@ -122,79 +100,59 @@ export class TurnTracker {
 		succeeded: boolean,
 		preDispatch = false,
 	): Promise<void> {
-		const turn = this.turns.get(projectId);
-		if (!turn?.running || turn.threadId !== threadId) return;
-		const begun = this.started.get(projectId);
-		this.started.delete(projectId);
-		if (
-			!succeeded &&
-			(preDispatch || (!begun?.events && !turn.touched.length))
-		) {
-			if (begun?.previous) {
-				this.turns.set(projectId, begun.previous);
-				if (begun.previousSnapshots)
-					this.snapshots.set(projectId, begun.previousSnapshots);
-			} else {
-				this.turns.delete(projectId);
-			}
+		const turns = this.turns.get(projectId);
+		const begun = turns?.get(threadId);
+		if (!turns || !begun) return;
+		turns.delete(threadId);
+		if (!succeeded && (preDispatch || !begun.events)) {
+			if (!turns.size) this.turns.delete(projectId);
 			this.options.changed(projectId);
 			return;
 		}
+		const turn = begun.review;
 		turn.running = false;
-		const capturePromise =
-			turn.touched.length > 0 && this.options.capture
-				? this.options
-						.capture(projectId, [...turn.touched])
-						.catch(() => new Map<string, TurnFileSnapshot>())
-				: undefined;
-		if (capturePromise) {
-			this.pendingSnapshots.set(projectId, {turn, promise: capturePromise});
-		}
-		const [captured, headAfter] = await Promise.all([
-			capturePromise,
+		turns.delete(null);
+		turns.set(null, begun);
+		if (turn.touched.length && this.options.capture)
+			begun.snapshots = this.options
+				.capture(projectId, [...turn.touched])
+				.catch(() => new Map<string, TurnFileSnapshot>());
+		const [before, after] = await Promise.all([
+			begun.headBefore,
 			this.options.head(projectId).catch(() => null),
+			begun.snapshots,
 		]);
-		if (this.pendingSnapshots.get(projectId)?.turn === turn) {
-			this.pendingSnapshots.delete(projectId);
-		}
-		if (this.turns.get(projectId) !== turn) return;
-		if (captured) this.snapshots.set(projectId, captured);
-		turn.headAfter = headAfter;
+		if (this.turns.get(projectId)?.get(null) !== begun) return;
+		turn.headBefore = before;
+		turn.headAfter = after;
 		turn.commits = await this.options
-			.commits(projectId, turn.headBefore, turn.headAfter)
+			.commits(projectId, before, after)
 			.catch(() => []);
-		if (this.turns.get(projectId) !== turn) return;
-		this.options.changed(projectId);
+		if (this.turns.get(projectId)?.get(null) === begun)
+			this.options.changed(projectId);
+	}
+
+	private current(projectId: string) {
+		return [...(this.turns.get(projectId)?.values() ?? [])].at(-1);
 	}
 
 	async snapshot(
 		projectId: string,
 		path: string,
 	): Promise<TurnFileSnapshot | undefined> {
-		const pending = this.pendingSnapshots.get(projectId);
-		if (pending) {
-			const captured = await pending.promise;
-			if (this.turns.get(projectId) === pending.turn) return captured.get(path);
-		}
-		return this.snapshots.get(projectId)?.get(path);
+		const turn = this.current(projectId);
+		return (await turn?.snapshots)?.get(path);
 	}
 
 	latest(projectId: string): TurnReview | null {
-		const turn = this.turns.get(projectId);
-		return turn ? structuredClone(turn) : null;
+		return structuredClone(this.current(projectId)?.review ?? null);
 	}
 
 	forget(projectId: string): void {
 		this.turns.delete(projectId);
-		this.snapshots.delete(projectId);
-		this.pendingSnapshots.delete(projectId);
-		this.started.delete(projectId);
 	}
 
 	clear(): void {
 		this.turns.clear();
-		this.snapshots.clear();
-		this.pendingSnapshots.clear();
-		this.started.clear();
 	}
 }

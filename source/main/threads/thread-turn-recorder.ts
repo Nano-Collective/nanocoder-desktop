@@ -107,7 +107,9 @@ export function createTurnRecorder({
 			events.length === 0;
 		if (cancelledOwner && !cancelling)
 			throw new IpcFailure('DENIED', 'The cancelled turn changed');
-		if (live && !cancelling) operations.assertCurrent(live.lease);
+		const failedPrompt = result?.ok === false && events.length === 0;
+		if (live && !cancelling)
+			operations.assertCurrent(live.lease, {failedPrompt});
 		const state: TurnLog = logs.get(thread.id) ?? {sequence: 0, events: []};
 		const allocator = createThreadSequence({
 			sequence: state.sequence,
@@ -162,7 +164,7 @@ export function createTurnRecorder({
 							: 'failed'
 						: undefined,
 				});
-				if (!cancelling) operations.assertCurrent(live.lease);
+				if (!cancelling) operations.assertCurrent(live.lease, {failedPrompt});
 				const revision = live.observer.commitLive(
 					mapped.patch,
 					mapped.observations,

@@ -27,7 +27,6 @@ type ProjectOperations = ReturnType<typeof createProjectOperations>;
 type Replay = ThreadReplay & {
 	threadId: string;
 	sessionId: string;
-	lease: ProjectOperationLease;
 };
 type SessionSource = 'new' | 'resume';
 type ThreadChanges = Partial<
@@ -44,6 +43,25 @@ type ThreadChanges = Partial<
 
 export const startingMode = (thread: ThreadInfo, project: ProjectInfo) =>
 	thread.mode === 'yolo' ? project.defaultMode : thread.mode;
+
+const recoverable = (thread: ThreadInfo) =>
+	thread.archiveState === 'active' && thread.runState !== 'view-only';
+
+export function selectedRestartThread(
+	store: Pick<DesktopStore, 'getUiState' | 'threads'>,
+	project: ProjectInfo,
+) {
+	const {activeProjectId, activeThreadId} = store.getUiState();
+	if (!project.trusted || activeProjectId !== project.id || !activeThreadId)
+		return;
+	const thread = store.threads.get(project.id, activeThreadId);
+	if (
+		thread?.nanocoderSessionId &&
+		thread.sessionCwd === project.sessionCwd &&
+		recoverable(thread)
+	)
+		return thread.id;
+}
 
 function assertResumedIdentity(expected: string, session: SessionInfo): void {
 	const id = validate(nanocoderSessionIdSchema, session.id);
@@ -78,6 +96,7 @@ interface ResumeOptions {
 	isDisposed(): boolean;
 	activeLease(
 		projectId: string,
+		threadId: string,
 	): {lease: ProjectOperationLease; threadId?: string} | undefined;
 	runProjectOperation: ProjectOperations['runProjectOperation'];
 	validateBeforePrepare?(
@@ -99,10 +118,7 @@ export function createResumeCoordinator(options: ResumeOptions) {
 		{session: SessionInfo; source: SessionSource}
 	>();
 	const prompted = new Map<string, NanocoderConnection>();
-	const currentSessions = new Map<
-		string,
-		{thread: ThreadInfo; connection: NanocoderConnection}
-	>();
+	const currentSessions = new Map<string, {thread: ThreadInfo; root: string}>();
 	const restoring = new Map<string, AbortSignal>();
 	const recovering = new Map<
 		string,
@@ -115,12 +131,12 @@ export function createResumeCoordinator(options: ResumeOptions) {
 		prompted.delete(threadId);
 	};
 	const remember = (thread: ThreadInfo, connection: NanocoderConnection) => {
-		if (replays.get(thread.projectId)?.threadId !== thread.id)
-			replays.delete(thread.projectId);
+		if (replays.get(thread.id)?.sessionId !== thread.nanocoderSessionId)
+			replays.delete(thread.id);
 		prepared.set(thread.id, connection);
-		currentSessions.set(thread.projectId, {
+		currentSessions.set(thread.id, {
 			thread: structuredClone(thread),
-			connection,
+			root: connection.agent.root,
 		});
 		options.attachProject(thread.projectId);
 	};
@@ -134,9 +150,8 @@ export function createResumeCoordinator(options: ResumeOptions) {
 			phase: 'begin',
 			threadId: thread.id,
 			sessionId: thread.nanocoderSessionId,
-			lease,
 		};
-		replays.set(thread.projectId, replay);
+		replays.set(thread.id, replay);
 		recorder.append(thread, [], undefined, false, undefined, {
 			epoch: replay.epoch,
 			phase: 'begin',
@@ -146,13 +161,14 @@ export function createResumeCoordinator(options: ResumeOptions) {
 	const finishReplay = (
 		thread: ThreadInfo,
 		replay: Replay,
+		lease: ProjectOperationLease,
 		phase: 'complete' | 'failed',
 	) => {
-		if (replays.get(thread.projectId) !== replay) return;
+		if (replays.get(thread.id) !== replay) return;
 		replay.phase = phase;
 		if (phase === 'failed') forgetPrepared(thread.id);
 		try {
-			operations.assertCurrent(replay.lease);
+			operations.assertCurrent(lease);
 		} catch (error) {
 			if (phase === 'complete') throw error;
 			return;
@@ -212,14 +228,14 @@ export function createResumeCoordinator(options: ResumeOptions) {
 				replay.epoch,
 				() => forgetPrepared(current.id),
 			);
-			finishReplay(current, replay, 'complete');
+			finishReplay(current, replay, lease, 'complete');
 			const ready = options.updateThread(current, () => ({
 				runState: 'ready',
 				viewOnlyReason: null,
 			}));
 			remember(ready, connection);
 		} catch (error) {
-			finishReplay(input.failedThread, replay, 'failed');
+			finishReplay(input.failedThread, replay, lease, 'failed');
 			throw error;
 		}
 	};
@@ -253,7 +269,9 @@ export function createResumeCoordinator(options: ResumeOptions) {
 					throw new IpcFailure('DENIED', 'The thread session changed');
 				await options.validateProject(current);
 				signal.throwIfAborted();
-				if (options.supervisor.getConnection(project.id) !== connection)
+				if (
+					options.supervisor.getConnection(project.id, thread.id) !== connection
+				)
 					throw new IpcFailure(
 						'AGENT_UNAVAILABLE',
 						'The project process changed',
@@ -304,14 +322,21 @@ export function createResumeCoordinator(options: ResumeOptions) {
 		project: ProjectInfo,
 		connection: NanocoderConnection,
 		signal: AbortSignal,
+		threadId?: string,
 	) => {
 		signal.throwIfAborted();
-		const cached = currentSessions.get(project.id);
-		if (!cached || !options.isAttached(project.id)) return;
+		if (!threadId) return;
+		const cached = currentSessions.get(threadId);
+		if (
+			cached?.thread.projectId !== project.id ||
+			!options.isAttached(project.id)
+		)
+			return;
 		const request = {projectId: project.id, threadId: cached.thread.id};
-		const active = options.activeLease(project.id);
+		if (!recoverable(options.getThread(request))) return;
+		const active = options.activeLease(project.id, threadId);
 		if (active && active.threadId !== cached.thread.id) return;
-		if (restoring.has(project.id))
+		if (restoring.has(threadId))
 			throw new IpcFailure('BUSY', 'The project is already resuming', true);
 		const check = async () => {
 			signal.throwIfAborted();
@@ -330,7 +355,7 @@ export function createResumeCoordinator(options: ResumeOptions) {
 				owner.sessionCwd !== owner.canonicalRoot ||
 				owner.canonicalRoot !== project.canonicalRoot ||
 				owner.sessionCwd !== project.sessionCwd ||
-				cached.connection.agent.root !== project.canonicalRoot ||
+				cached.root !== project.canonicalRoot ||
 				connection.agent.root !== project.canonicalRoot ||
 				(await canonicalPath(owner.canonicalRoot)) !== owner.canonicalRoot
 			)
@@ -350,11 +375,11 @@ export function createResumeCoordinator(options: ResumeOptions) {
 			return {...fresh, nanocoderSessionId: thread.nanocoderSessionId};
 		};
 		const binding = {connection, signal};
-		recovering.set(project.id, binding);
+		recovering.set(threadId, binding);
 		const restoreOwned = async (lease: ProjectOperationLease) => {
 			const started: {replay?: Replay} = {};
 			binding.signal = AbortSignal.any([signal, lease.signal]);
-			restoring.set(project.id, signal);
+			restoring.set(threadId, signal);
 			try {
 				options.validateBeforePrepare?.(
 					lease,
@@ -385,13 +410,13 @@ export function createResumeCoordinator(options: ResumeOptions) {
 					operations.assertCurrent(lease);
 					markResumeFailure(request, error);
 					// One thread's failed resume must not take the project process down or be retried.
-					if (currentSessions.get(project.id) === cached)
-						currentSessions.delete(project.id);
+					if (currentSessions.get(threadId) === cached)
+						currentSessions.delete(threadId);
 					return;
 				}
 				throw error;
 			} finally {
-				if (restoring.get(project.id) === signal) restoring.delete(project.id);
+				if (restoring.get(threadId) === signal) restoring.delete(threadId);
 			}
 		};
 		try {
@@ -408,36 +433,31 @@ export function createResumeCoordinator(options: ResumeOptions) {
 			if (signal.aborted) throw signal.reason;
 			throw error;
 		} finally {
-			if (recovering.get(project.id) === binding) recovering.delete(project.id);
+			if (recovering.get(threadId) === binding) recovering.delete(threadId);
 		}
 	};
 
 	return {
 		resume,
 		restore,
+		forgetPrepared,
 		markResumeFailure,
 		remember,
-		replay: (projectId: string) => replays.get(projectId),
+		replay: (threadId: string) => replays.get(threadId),
 		// The replay that is showing this thread's current session, if any.
 		replayOf(thread: ThreadInfo) {
-			const candidate = replays.get(thread.projectId);
+			const candidate = replays.get(thread.id);
 			return candidate?.threadId === thread.id &&
 				candidate.sessionId === thread.nanocoderSessionId
 				? candidate
 				: undefined;
 		},
 		replaying(thread: ThreadInfo) {
-			const replay = replays.get(thread.projectId);
+			const replay = replays.get(thread.id);
 			return replay?.threadId === thread.id && replay.phase !== 'complete';
 		},
-		// The connection a project recovery is binding, while its process comes back.
-		recovery: (projectId: string) => recovering.get(projectId),
-		isRestoring: (projectId: string) => restoring.has(projectId),
-		restoringProjects: () => [...restoring.keys()],
-		// The thread whose resume is running right now.
-		isResuming: (thread: ThreadInfo) =>
-			restoring.has(thread.projectId) &&
-			currentSessions.get(thread.projectId)?.thread.id === thread.id,
+		recovery: (threadId: string) => recovering.get(threadId),
+		isResuming: (thread: ThreadInfo) => restoring.has(thread.id),
 		isPrepared: (thread: ThreadInfo, connection: NanocoderConnection) =>
 			prepared.get(thread.id) === connection,
 		acknowledgedSession: (
@@ -462,19 +482,12 @@ export function createResumeCoordinator(options: ResumeOptions) {
 		forgetPrompted: (threadId: string) => prompted.delete(threadId),
 		// An unused session was deleted, so the thread keeps nothing of it.
 		discardSession(thread: ThreadInfo) {
-			prepared.delete(thread.id);
-			preparedSessions.delete(thread.id);
-			if (currentSessions.get(thread.projectId)?.thread.id === thread.id)
-				currentSessions.delete(thread.projectId);
+			forgetPrepared(thread.id);
+			currentSessions.delete(thread.id);
 		},
-		// A removed thread keeps nothing here.
 		forget(request: ThreadRequest) {
-			if (
-				currentSessions.get(request.projectId)?.thread.id === request.threadId
-			)
-				currentSessions.delete(request.projectId);
-			if (replays.get(request.projectId)?.threadId === request.threadId)
-				replays.delete(request.projectId);
+			currentSessions.delete(request.threadId);
+			replays.delete(request.threadId);
 			forgetPrepared(request.threadId);
 		},
 		// The renderer detached: no resume is running for it any more. Prepared sessions stay,
