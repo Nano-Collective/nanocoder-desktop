@@ -1,4 +1,7 @@
-import type {RequestPermissionRequest} from '@agentclientprotocol/sdk';
+import type {
+	CreateElicitationRequest,
+	RequestPermissionRequest,
+} from '@agentclientprotocol/sdk';
 import test from 'ava';
 import {PermissionBroker} from '@/main/nanocoder/permissions';
 import type {TurnEvent} from '@/shared/ipc';
@@ -16,6 +19,124 @@ function broker() {
 	const events: TurnEvent[] = [];
 	return {events, broker: new PermissionBroker(event => events.push(event))};
 }
+
+const properties = {
+	q1: {
+		type: 'string',
+		title: 'Arrivals',
+		description: 'Which rows?',
+		enum: ['Current', 'All'],
+	},
+	q1_other: {type: 'string', title: 'Other: Arrivals', maxLength: 2000},
+	q2: {
+		type: 'string',
+		title: 'Format',
+		description: 'Which format?',
+		enum: ['CSV', 'JSON'],
+	},
+};
+const form: CreateElicitationRequest = {
+	sessionId: 's1',
+	toolCallId: 'call_2',
+	mode: 'form',
+	message: 'Choose export settings',
+	requestedSchema: {type: 'object', properties, required: ['q2']},
+};
+
+test('CHAT-21 withdrawing one request leaves its sibling active and emits no receipt', async t => {
+	const {events, broker: b} = broker();
+	const formAbort = new AbortController();
+	const toolAbort = new AbortController();
+	const response = b.elicit(form, formAbort.signal);
+	const ordinary = b.request(request, false, toolAbort.signal);
+	formAbort.abort();
+	t.false(b.answer('permission-1', [{choice: 0}, {choice: 1}]));
+	t.deepEqual(await response, {action: 'cancel'});
+	t.true(b.answer('permission-2', 'deny'));
+	t.deepEqual(await ordinary, {
+		outcome: {outcome: 'selected', optionId: 'deny'},
+	});
+	toolAbort.abort();
+	t.deepEqual(await b.elicit(form, formAbort.signal), {action: 'cancel'});
+	t.deepEqual(events.slice(2), [
+		{type: 'permission-closed', id: 'permission-1'},
+		{type: 'permission-closed', id: 'permission-2'},
+	]);
+});
+
+test('CHAT-21 a complete reviewed form is answered once, separately from permission choices', async t => {
+	const {events, broker: b} = broker();
+	const result = b.elicit(form);
+	const first = events[0];
+	if (first?.type !== 'permission') return t.fail();
+	const {id, questions} = first.request;
+	t.deepEqual(questions, [
+		{
+			title: 'Arrivals',
+			prompt: 'Which rows?',
+			options: ['Current', 'All'],
+			freeform: true,
+		},
+		{
+			title: 'Format',
+			prompt: 'Which format?',
+			options: ['CSV', 'JSON'],
+			freeform: false,
+		},
+	]);
+	t.false(b.answer(id, 'allow'));
+	t.false(b.answer(id, [{choice: 0}]));
+	t.false(b.answer(id, [{text: '   '}, {choice: 0}]));
+	t.false(b.answer(id, [{text: 'x'.repeat(2001)}, {choice: 1}]));
+	t.false(b.answer(id, [{choice: 2}, {choice: 0}]));
+	t.false(b.answer(id, [{choice: 0}, {text: 'CSV'}]));
+	t.is(events.length, 1);
+	t.true(b.answer(id, [{text: '  Only last Friday.  '}, {choice: 0}]));
+	t.deepEqual(await result, {
+		action: 'accept',
+		content: {q1_other: 'Only last Friday.', q2: 'CSV'},
+	});
+	t.false(b.answer(id, [{choice: 0}, {choice: 0}]));
+	t.deepEqual(events[1], {type: 'permission-closed', id});
+	t.deepEqual(events[2], {
+		type: 'question-receipt',
+		id,
+		answers: [
+			{title: 'Arrivals', text: 'Only last Friday.'},
+			{title: 'Format', text: 'CSV'},
+		],
+	});
+	const ordinary = b.request(request);
+	t.false(b.answer('permission-2', [{choice: 0}]));
+	b.cancelAll();
+	t.deepEqual(await ordinary, {outcome: {outcome: 'cancelled'}});
+});
+
+test('CHAT-21 unsupported forms never reach the renderer and cancellation sends no choices', async t => {
+	const {events, broker: b} = broker();
+	for (const fields of [
+		{},
+		{q2: properties.q2},
+		{...properties, password: {type: 'string'}},
+		{...properties, q1: {...properties.q1, enum: ['A', 'A']}},
+		{...properties, q1: {...properties.q1, enum: ['A']}},
+		{...properties, q1_other: {type: 'boolean'}},
+	]) {
+		t.deepEqual(
+			await b.elicit({
+				...form,
+				requestedSchema: {type: 'object', properties: fields, required: ['q2']},
+			}),
+			{action: 'cancel'},
+		);
+	}
+	t.is(events.length, 0);
+	const response = b.elicit(form);
+	b.cancelAll();
+	t.deepEqual(await response, {action: 'cancel'});
+	t.false(b.answer('permission-1', [{choice: 1}, {choice: 0}]));
+	t.deepEqual(events.at(-1), {type: 'permission-closed', id: 'permission-1'});
+});
 
 test('ACP-10 long option identifiers round trip through a bounded request-local choice', async t => {
 	const {events, broker: b} = broker();

@@ -1,6 +1,6 @@
 import {expect, type Page} from '@playwright/test';
 import {createDraftThread} from '../new-thread';
-import {turnCancelled, turnEnded} from '../turn-state';
+import {turnEnded} from '../turn-state';
 import {type Capture, type CaptureState, openSavedSessions} from './harness';
 
 const PALETTE_KEY = process.platform === 'darwin' ? 'Meta+k' : 'Control+k';
@@ -208,32 +208,20 @@ export const states: CaptureState[] = [
 		stem: 'other-thread',
 		manifestId: 'other-thread',
 		fixture: 'wait-for-cancel, no edits',
-		how: `send "${MAIN}" and cancel it, new thread, send "keyboard navigation" (keeps running), click "${MAIN}" in the rail; the other-thread dialog "another thread is running" opens over the selected thread`,
+		how: `send "${MAIN}", then send "keyboard navigation" in a new thread. Switch back while both run, without a blocking dialog.`,
 		async reach(capture) {
-			const page = await openProject(capture, 'wait-for-cancel');
-			await runningTurn(page, MAIN);
-			await page
-				.getByRole('button', {name: 'cancel turn', exact: true})
-				.click();
-			await expect(page.getByText('turn interrupted')).toBeVisible(SLOW);
-			await expect(turnCancelled(page)).toHaveCount(1);
+			const page = await runningThread(capture);
 			await newThread(page);
 			await runningTurn(page, 'keyboard navigation');
 			await row(page, MAIN).locator('.thread-open').click();
 			await expect(
 				page.locator('.thread-row[data-selected="true"] .thread-title'),
 			).toHaveText(MAIN);
+			await expect(page.getByRole('dialog')).toHaveCount(0);
 			await expect(
-				page.getByRole('dialog', {
-					name: 'another thread is running',
-					exact: true,
-				}),
-			).toBeVisible(SLOW);
-			await expect(
-				page
-					.locator('.composer-hint-row')
-					.getByText('another thread is running'),
-			).toBeVisible();
+				page.getByRole('button', {name: 'cancel turn', exact: true}),
+			).toBeEnabled();
+			await expect(page.getByText('Working on it.')).toBeVisible(SLOW);
 		},
 	},
 	{

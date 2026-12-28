@@ -1,6 +1,6 @@
 # Streaming conversation
 
-- Last updated: 2026-12-22
+- Last updated: 2026-12-26
 
 Phase 1.6 and U.4 implement `CHAT-05`, `ACP-12`, `CHAT-19`, `CHAT-20` and `PERF-04`. `DEC-39` remains proposed.
 
@@ -18,7 +18,11 @@ Plans replace by ID and can be removed. Compaction summary chunks append in rece
 
 `turn-metadata.ts` projects only `nanocoder/usage`, `nanocoder/response-usage`, `nanocoder/durationMs`, `nanocoder/outcome` and `nanocoder/artifacts`. Unknown keys are ignored. Malformed known namespaces are dropped atomically and warnings contain fixed field names only, never values or parser errors. Counts and amounts must be finite and non-negative; artefacts are bounded descriptors, not file access.
 
-At `fc01e239`, live token counts are on the prompt response's `usage`, with cost under `nanocoder/usage`. The main-only `NanocoderTurnResult` retains validated metadata. Replay may put usage, duration and outcome on an empty assistant chunk, which becomes a metadata-only turn event. Token chips never invent totals; reported cost is shown without assuming an unreported currency. The context gauge appears only for actual `usage_update` context figures, never per-turn token totals.
+Nanocoder 1.32.0 sends live token counts on the prompt response's `usage`, with an optional model-rate USD estimate under `nanocoder/usage`. The main-only `NanocoderTurnResult` retains validated metadata. Replay may put usage, duration and outcome on an empty assistant chunk, which becomes a metadata-only turn event. Token chips never invent totals. The context gauge appears only for actual `usage_update` context figures, never per-turn token totals. A reported session amount stays in its own currency.
+
+Local activity is opt-in. Main captures the confirmed session selection when sending, not the current picker or latest session header. After a live terminal history commit, a best-effort write links the existing turn summary to bounded selection labels, completion time, positive reported total and positive USD estimate where available. A unique turn key prevents duplicates. No replay, child call, stream chunk or external statistics file contributes a separate charge. Missing and ambiguous zeroes stay unknown. A reporting turn can itself be incomplete.
+
+The SQLite history expires on open, read and write at the start of the oldest of 30 local calendar days. Read requests return at most the latest 10,000 visible turns with a truncation notice and current thread titles joined at read time. Removing a thread hides its activity during undo and cascades on deletion. Pausing and clearing invalidate pending writes. No usage record is needed for conversation delivery, and clearing history leaves the loaded transcript intact.
 
 Usage stays within its turn's user-message boundary. It attaches to the latest answer in that turn, or to a separate turn-details row when no answer exists. Further metadata updates that turn-details row even if an answer arrives later. A later turn never changes an earlier turn's reported usage or outcome.
 
@@ -58,9 +62,13 @@ One persistent node moves between the normal stream host and the open native dia
 
 ## Markdown and commands
 
-Only `AgentMarkdown` imports exactly pinned `react-markdown` 10.1.0 and `remark-gfm` 4.0.1, the only plugin; there are no rehype plugins. CommonMark headings, lists, blockquotes and code render, with GFM tables, strikethrough and task checkboxes. Task checkboxes are disabled, unsupported footnote text is kept as plain text, raw HTML is skipped, all images are text placeholders and all links, including autolinks, are inert spans with their targets removed. There is no external-link IPC or automatic navigation. This small module can be replaced without changing the stream contract.
+`AgentMarkdown` isolates `react-markdown` 10.1.0 and `remark-gfm` 4.0.1. It renders headings, lists, blockquotes, code, tables, strikethrough and disabled task checkboxes. Markdown images stay text placeholders. Only a complete, validated localhost Markdown link can open Browser, on user action and subject to the main process origin policy. Other links are inert.
 
-The resolved dependency graph contains 83 package versions, 78 newly locked. All have lockfile integrity; licences are MIT except `@ungap/structured-clone` (ISC). None has an install lifecycle script. Full upstream copyright/licence texts are in `THIRD-PARTY-NOTICES.txt`. This does not complete the later whole-application release-notices work.
+For HTML in replies (`CHAT-05`, `CHAT-18`), a local syntax tree transform recognises inline formatting and blocks before `skipHtml` discards any remaining raw markup. Fragments appear in the reply. HTML documents start in Preview; `html` and `htm` fences start in Code. Both views can copy the source and expand a preview in a native dialogue. Escape closes it and restores focus.
+
+Find searches the current view. Switching between Code and Preview refreshes the count and highlights for the existing query. An unmatched inline `<script>` or `<style>` in prose stays literal rather than hiding the rest of the explanation.
+
+`html-preview.tsx` uses the bundled Lezer HTML parser, not a browser document. The app creates only selected text and structural elements such as headings, tables and disclosures. It never applies supplied attributes, styles, links, scripts, forms or resource URLs (`SEC-15`). A block with no visible content gets a notice. The parser accepts at most 131,072 characters and 1,024 opening angle brackets. Preview traversal stops at 32 levels or 4,096 visited nodes. Over-limit blocks show escaped source instead of a partial preview (`SEC-04`). The four direct dependencies added for parsing, types and entity decoding were already locked. Upstream licence texts are in `THIRD-PARTY-NOTICES.txt`.
 
 Slash suggestions come only from `available_commands_update`. Selecting one inserts a draft and focuses the message input; it never submits. There is no fabricated desktop `/help`. Running disables sending, not drafting, as specified in [chats and sessions](features/chats-and-sessions.md#composer-by-thread-state). Drafts stay in renderer memory only (`DATA-10`).
 

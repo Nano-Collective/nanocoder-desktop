@@ -123,6 +123,10 @@ const api: DesktopApi = {
 		},
 	},
 	getSettings: request => ipcRenderer.invoke(CHANNELS.getSettings, request),
+	getUsageHistory: request =>
+		ipcRenderer.invoke(CHANNELS.getUsageHistory, request),
+	changeUsageHistory: request =>
+		ipcRenderer.invoke(CHANNELS.changeUsageHistory, request),
 	updateSettings: request =>
 		ipcRenderer.invoke(CHANNELS.updateSettings, request),
 	getUiState: request => ipcRenderer.invoke(CHANNELS.getUiState, request),

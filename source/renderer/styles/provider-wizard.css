@@ -184,6 +184,13 @@
 	flex: none;
 	object-fit: contain;
 }
+.provider-opencode {
+	color: light-dark(#211e1e, #f1ecec);
+	--opencode-inset: light-dark(#cfcecd, #4b4646);
+}
+.provider-custom {
+	color: light-dark(#4666a4, #b8c8ef);
+}
 :root:not([data-theme="light"]) .provider-logo[data-monochrome="true"] {
 	filter: invert(1);
 }

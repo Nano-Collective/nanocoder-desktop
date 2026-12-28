@@ -21,6 +21,7 @@ import {
 import {profileRepository} from '@/main/store/profile';
 import {repositories} from '@/main/store/repositories';
 import {threadHistoryRepository} from '@/main/store/thread-execution-identities';
+import {usageHistory} from '@/main/store/usage-history';
 import {
 	retentionLimitsSchema,
 	settingsSchema,
@@ -93,6 +94,7 @@ function createStore(
 		...repositories(database),
 		recoveredFrom,
 		threadHistory: threadHistoryRepository(database),
+		usageHistory: usageHistory(database),
 		agentRuns: agentRunRepository(database),
 		profile: profileRepository(database),
 		retention: {

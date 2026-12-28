@@ -53,3 +53,18 @@ test('many bracket-prefixed lines without closing brackets stay fast to search',
 	const items: TranscriptItem[] = [{kind: 'agent', text: lines.join('\n')}];
 	t.is(findTranscriptMatches(items, 'line 1999').length, 1);
 });
+
+test('CHAT-05 Find uses the displayed HTML view, not a cached source match', t => {
+	const text = '<p class="marker">North <b>pier</b></p>';
+	const agent: TranscriptItem = {kind: 'agent', text};
+	const rows: TranscriptItem[] = [{kind: 'user', text}, agent];
+	const find = (query: string, displayed: string) =>
+		findTranscriptMatches(rows, query, new Map([[agent, displayed]])).map(
+			match => match.target.field,
+		);
+	t.deepEqual(find('marker', text), ['user', 'agent']);
+	t.deepEqual(find('marker', 'North pier'), ['user']);
+	t.deepEqual(find('North pier', 'North pier'), ['agent']);
+	t.deepEqual(find('North pier', text), []);
+	t.deepEqual(find('North', ''), ['user']);
+});

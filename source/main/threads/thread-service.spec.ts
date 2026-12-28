@@ -13,6 +13,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {setTimeout} from 'node:timers/promises';
 import test, {type ExecutionContext} from 'ava';
+import {projectUnavailable} from '@/main/controls/workspace-controls';
 import {IpcFailure} from '@/main/ipc/handle-request';
 import {
 	type ConnectOptions,
@@ -290,11 +291,10 @@ async function fixture(
 	> = async () => false;
 	const supervisor = new ProjectSupervisor({
 		clock: withLifecycle ? clock : undefined,
-		activity: withLifecycle ? id => service.activity(id) : undefined,
-		recover: withLifecycle
-			? (chosen, connection, signal) =>
-					service.restore(chosen, connection, signal)
+		activity: withLifecycle
+			? (...args) => service.activity(...args)
 			: undefined,
+		recover: withLifecycle ? (...args) => service.restore(...args) : undefined,
 		resolveRuntime: async () => {
 			calls.push('launch');
 			if (enableRuntime)
@@ -477,9 +477,11 @@ function seed(
 async function waitingThread(t: ExecutionContext, two = false) {
 	const waiting = deferred<PermissionRequestInfo[]>();
 	const requests: PermissionRequestInfo[] = [];
+	const withdrawn: string[] = [];
 	const context = await fixture(t, true, event => {
 		if (event.type !== 'turn') return;
 		for (const item of event.events) {
+			if (item.type === 'permission-closed') withdrawn.push(item.id);
 			if (item.type !== 'permission') continue;
 			requests.push(item.request);
 			if (requests.length === (two ? 2 : 1)) waiting.resolve(requests);
@@ -515,10 +517,271 @@ async function waitingThread(t: ExecutionContext, two = false) {
 		target,
 		turn,
 		requests: await waiting.promise,
+		withdrawn,
 		connection: context.supervisor.getConnection(context.project.id),
 		metadata,
 	};
 }
+
+test('CHAT-17 independent ACP children stream, approve and finish out of order without crossing histories', async t => {
+	const first = deferred<PermissionRequestInfo>();
+	const second = deferred<PermissionRequestInfo>();
+	const f = await fixture(
+		t,
+		true,
+		event => {
+			if (event.type !== 'turn') return;
+			for (const item of event.events) {
+				if (item.type === 'permission')
+					(event.threadId === a.threadId ? first : second).resolve(
+						item.request,
+					);
+			}
+		},
+		true,
+		{
+			connect: options =>
+				connectProject({
+					...options,
+					env: {...process.env, NANOCODER_TEST_SCOPED_SESSIONS: '1'},
+				}),
+		},
+	);
+	const {project, supervisor, service} = f;
+	const projectId = project.id;
+	const scope = async () => ({
+		projectId,
+		threadId: (await service.createThread({projectId})).id,
+	});
+	await supervisor.ensureProcess(project);
+	const original = supervisor.getConnection(projectId);
+	const a = await scope();
+	const turnA = service.promptThread({...a, text: 'first chat'});
+	const approvalA = await first.promise;
+	const before = await service.getThreadSnapshot(a);
+	t.true(before.events.some(event => event.type === 'text'));
+	await t.throwsAsync(service.promptThread({...a, text: 'duplicate'}), {
+		code: 'BUSY',
+	});
+	const b = await scope();
+	const turnB = service.promptThread({...b, text: 'second chat'});
+	const approvalB = await Promise.race([
+		second.promise,
+		turnB.then(() => {
+			throw new Error('Second turn finished without its own approval');
+		}),
+	]);
+	t.is(f.connections.length, 2);
+	t.is(supervisor.getConnection(projectId, a.threadId), original);
+	t.not(supervisor.getConnection(projectId, b.threadId), original);
+	await t.throwsAsync(
+		service.answerThreadPermission({
+			...a,
+			requestId: approvalB.id,
+			optionId: 'allow',
+		}),
+		{code: 'DENIED'},
+	);
+	const sessionA = before.thread.nanocoderSessionId;
+	if (!sessionA) return t.fail('Expected a session in the first chat');
+	f.notify(sessionA, 'wrong process');
+	f.notifyTitle(sessionA, 'wrong title');
+	await service.answerThreadPermission({
+		...b,
+		requestId: approvalB.id,
+		optionId: 'allow',
+	});
+	t.deepEqual(await turnB, {stopReason: 'end_turn'});
+	t.deepEqual(await service.openThread(a), before);
+	t.true(service.activity(projectId).runningTurn);
+	t.is((await service.getThreadSnapshot(b)).thread.runState, 'ready');
+	await supervisor.stop(projectId, b.threadId);
+	const replayed = await service.openThread(b);
+	t.false(replayed.replaying);
+	t.deepEqual(
+		replayed.events.map(event => event.type),
+		['user', 'text', 'tool'],
+	);
+	t.deepEqual(await service.getThreadSnapshot(a), before);
+	t.is(supervisor.getConnection(projectId, a.threadId), original);
+	t.is(f.connections.length, 3);
+	t.true(service.isProjectBusy(projectId, ''));
+	await t.throwsAsync(service.archiveThread({...b, archived: true}), {
+		code: 'BUSY',
+	});
+	await service.cancelThread(a);
+	t.deepEqual(await turnA, {stopReason: 'cancelled'});
+	await t.throwsAsync(
+		service.answerThreadPermission({
+			...a,
+			requestId: approvalA.id,
+			optionId: 'allow',
+		}),
+		{code: 'DENIED'},
+	);
+	t.is((await service.getThreadSnapshot(b)).thread.runState, 'ready');
+	t.false(service.activity(projectId).runningTurn);
+});
+
+test('CHAT-17 a late rejection after a child exits records only its own failure and detach cancels its pending retry', async t => {
+	const {service, project, supervisor, clock, connections} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+	);
+	const projectId = project.id;
+	const scope = {
+		projectId,
+		threadId: (await service.createThread({projectId})).id,
+	};
+	await supervisor.ensureProcess(project, scope.threadId);
+	const idle = supervisor.getConnection(projectId, scope.threadId);
+	const peer = await service.createThread({projectId, sideChat: true});
+	const second = {projectId, threadId: peer.id};
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'die-in-turn',
+	);
+	await supervisor.ensureProcess(project, peer.id);
+	const dying = supervisor.getConnection(projectId, peer.id);
+	const failedPid = fakeEvents(dying.stderr.lines()).find(
+		event => event.started,
+	)?.pid;
+	const prompt = dying.prompt.bind(dying);
+	dying.prompt = async (...args) => {
+		try {
+			return await prompt(...args);
+		} finally {
+			await dying.exited;
+		}
+	};
+	await t.throwsAsync(service.promptThread({...second, text: 'fail'}));
+	t.is((await service.getThreadSnapshot(second)).thread.runState, 'failed');
+	t.is(supervisor.getConnection(projectId, scope.threadId), idle);
+	t.truthy(failedPid);
+	t.true(
+		fakeEvents(supervisor.getDiagnostics(projectId).lines).some(
+			event => event.pid === failedPid,
+		),
+	);
+	t.not(supervisor.getState(projectId, peer.id).restart.nextAttemptAt, null);
+	await service.detach([project]);
+	t.is(supervisor.getState(projectId, peer.id).restart.nextAttemptAt, null);
+	clock.advance(1000);
+	t.is(connections.length, 2);
+});
+
+test('CHAT-17 a child exit does not cancel a sibling still reading its attachments', async t => {
+	const entered = deferred<void>();
+	const finish = deferred<void>();
+	t.teardown(() => finish.resolve());
+	const {project, service, supervisor} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+		{
+			resolveAttachments: async () => {
+				entered.resolve();
+				await finish.promise;
+				return {blocks: [], summary: []};
+			},
+		},
+	);
+	const projectId = project.id;
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'echo-text',
+	);
+	const main = await service.createThread({projectId});
+	await supervisor.ensureProcess(project, main.id);
+	const first = supervisor.getConnection(projectId, main.id);
+	const side = await service.createThread({projectId, sideChat: true});
+	const unsubscribe = supervisor.subscribe(event => {
+		if (projectUnavailable(event))
+			service.projectOperations.invalidate(event.projectId);
+	});
+	t.teardown(unsubscribe);
+	const turn = service.promptThread({
+		projectId,
+		threadId: side.id,
+		text: 'still preparing',
+		attachments: [{kind: 'file', path: 'a.txt'}],
+	});
+	await entered.promise;
+	const failed = nextFailure(supervisor);
+	await first.close();
+	await failed;
+	finish.resolve();
+	t.is((await turn).stopReason, 'end_turn');
+});
+
+test('CHAT-17 cancellation waits for the same child to finish launching without sending', async t => {
+	const entered = deferred<void>();
+	const release = deferred<void>();
+	t.teardown(() => release.resolve());
+	let launches = 0;
+	const {project, supervisor, service} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+		{
+			connect: async options => {
+				if (++launches === 2) {
+					entered.resolve();
+					await release.promise;
+				}
+				return connectProject(options);
+			},
+		},
+	);
+	const projectId = project.id;
+	const main = await service.createThread({projectId});
+	await supervisor.ensureProcess(project, main.id);
+	const first = supervisor.getConnection(projectId, main.id);
+	const side = await service.createThread({projectId, sideChat: true});
+	const target = {projectId, threadId: side.id};
+	const turn = service.promptThread({...target, text: 'never sent'});
+	await entered.promise;
+	const cancellation = service.cancelThread(target);
+	release.resolve();
+	t.is(await cancellation, null);
+	t.deepEqual(await turn, {stopReason: 'cancelled', preDispatch: true});
+	t.deepEqual((await service.getThreadSnapshot(target)).events, []);
+	t.is(supervisor.getConnection(projectId, main.id), first);
+});
+
+test('CHAT-17 cancelling during attachment resolution cannot launch a delayed turn', async t => {
+	const entered = deferred<void>();
+	const finish = deferred<void>();
+	const {project, service, calls} = await fixture(t, true, undefined, true, {
+		resolveAttachments: async () => {
+			entered.resolve();
+			await finish.promise;
+			return {blocks: [], summary: []};
+		},
+	});
+	const projectId = project.id;
+	const thread = await service.createThread({projectId});
+	const target = {projectId, threadId: thread.id};
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'echo-text',
+	);
+	const turn = service.promptThread({
+		...target,
+		text: 'cancel',
+		attachments: [{kind: 'file', path: 'a.txt'}],
+	});
+	await entered.promise;
+	const cancellation = service.cancelThread(target);
+	finish.resolve();
+	await cancellation;
+	t.deepEqual(await turn, {stopReason: 'cancelled', preDispatch: true});
+	t.deepEqual(calls, []);
+});
 
 test('Nanocoder dying during a recovery resume is retried as a process without resuming that thread again (ACP-13, CHAT-09)', async t => {
 	const {project, service, store, supervisor, clock, connections} =
@@ -583,6 +846,31 @@ test('thread cancellation waits for the exact owning supervisor settlement befor
 	release.resolve();
 	t.is(await cancellation, null);
 	t.deepEqual(await turn, {stopReason: 'cancelled'});
+});
+
+test('CHAT-17 a sibling trust refusal withdraws a pending approval from the retained transcript', async t => {
+	const {project, service, supervisor, target, requests, withdrawn, turn} =
+		await waitingThread(t);
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'untrusted',
+	);
+	const sibling = await service.createThread({projectId: project.id});
+	t.is(
+		(await supervisor.ensureProcess(project, sibling.id)).status,
+		'untrusted',
+	);
+	await turn.catch(() => undefined);
+	const {events} = await service.getThreadSnapshot(target);
+	t.deepEqual(withdrawn, [requests[0].id]);
+	t.false(events.some(event => event.type === 'permission'));
+	await t.throwsAsync(
+		service.answerThreadPermission({
+			...target,
+			requestId: requests[0].id,
+			optionId: 'allow',
+		}),
+	);
 });
 
 test('signal exit settles the thread activity and revokes its pending approval (ACP-13, ACP-10)', async t => {
@@ -824,7 +1112,8 @@ for (const action of ['cancel', 'detach'] as const) {
 			release.resolve();
 			await stopped;
 			if (rejected) await rejected;
-			else t.deepEqual(await turn, {stopReason: 'cancelled'});
+			else
+				t.deepEqual(await turn, {stopReason: 'cancelled', preDispatch: true});
 			const snapshot = await service.getThreadSnapshot(request);
 			t.is(snapshot.thread.nanocoderSessionId, resume ? 'fake-session' : null);
 			// A cancel lets the resume in flight finish, so its saved history is shown.
@@ -1494,64 +1783,80 @@ test('thread modes are unavailable from the bare service until the controls are 
 	);
 });
 
-async function pinFixture(
-	t: ExecutionContext,
-	mode: string | null,
-	stubSessions = true,
-) {
-	const f = await fixture(t, true);
-	if (mode)
-		writeFileSync(path.join(f.project.canonicalRoot, '.fake-nanocoder'), mode);
+test('CHAT-23 opening a saved thread pins its session and remembers that it did (DEC-45)', async t => {
+	const f = await fixture(t, true, undefined, false, {
+		connect: async options => {
+			const connection = await connectProject(options);
+			if (!('status' in connection)) {
+				connection.probeExtensions = async () => ({
+					rename: false,
+					timeline: false,
+					pin: true,
+					read: false,
+				});
+			}
+			return connection;
+		},
+	});
 	await f.supervisor.ensureProcess(f.project);
 	const connection = f.supervisor.getConnection(f.project.id);
 	const pins: Array<[string, boolean]> = [];
-	let outcome: 'ok' | 'missing' | 'down' = 'ok';
 	connection.pinSession = async (id, pinned) => {
 		pins.push([id, pinned]);
-		if (outcome === 'missing')
-			throw new NanocoderFailure('NOT_FOUND', 'not saved yet');
-		if (outcome === 'down') throw new Error('Nanocoder is down');
 	};
-	if (stubSessions) {
-		connection.getSessionOffers = () => ({
-			offeredModes: ['normal'],
-			configOptions: [],
-		});
-		connection.resumeSession = async id => ({
-			session: {id, mode: 'normal'},
-			history: [],
-		});
-	}
+	connection.getSessionOffers = () => ({
+		offeredModes: ['normal'],
+		configOptions: [],
+	});
+	connection.resumeSession = async id => ({
+		session: {id, mode: 'normal'},
+		history: [],
+	});
 	const thread = seed(f.project, {nanocoderSessionId: 'saved-session'});
 	f.store.threads.save(thread);
-	return {
-		f,
-		thread,
-		pins,
-		outcome: (next: typeof outcome) => {
-			outcome = next;
-		},
-		open: async () => {
-			const opened = await f.service.openThread({
-				projectId: f.project.id,
-				threadId: thread.id,
-			});
-			await f.service.settlePins();
-			return opened;
-		},
-		unpinned: () => f.store.threads.listUnpinnedSessions().length,
+	const open = async () => {
+		const opened = await f.service.openThread({
+			projectId: f.project.id,
+			threadId: thread.id,
+		});
+		await f.service.settlePins();
+		return opened;
 	};
-}
-
-test('CHAT-23 opening a saved thread pins its session and remembers that it did (DEC-45)', async t => {
-	const p = await pinFixture(t, 'extensions');
-	t.is(p.unpinned(), 1);
-	const opened = await p.open();
+	const unpinned = () => f.store.threads.listUnpinnedSessions().length;
+	t.is(unpinned(), 1);
+	const opened = await open();
 	t.is(opened.thread.runState, 'ready');
-	t.deepEqual(p.pins, [['saved-session', true]]);
-	t.is(p.unpinned(), 0);
-	await p.open();
-	t.is(p.pins.length, 1, 'a pinned session is not pinned again');
+	t.deepEqual(pins, [['saved-session', true]]);
+	t.is(unpinned(), 0);
+	await open();
+	t.is(pins.length, 1, 'a pinned session is not pinned again');
+});
+
+test('CHAT-17 idle shutdown keeps the selected model of an unsent side chat', async t => {
+	const {service, project, supervisor, clock, calls} = await fixture(
+		t,
+		true,
+		undefined,
+		true,
+	);
+	const projectId = project.id;
+	writeFileSync(
+		path.join(project.canonicalRoot, '.fake-nanocoder'),
+		'echo-text',
+	);
+	const main = await service.createThread({projectId});
+	await supervisor.ensureProcess(project, main.id);
+	const side = await service.createThread({projectId, sideChat: true});
+	const target = {projectId, threadId: side.id};
+	await service.openThread({...target, prepareModels: true});
+	const prepared = supervisor.getConnection(projectId, side.id);
+	clock.advance(300_000);
+	t.is(supervisor.getConnection(projectId, side.id), prepared);
+	t.is(
+		(await service.promptThread({...target, text: 'first send'})).stopReason,
+		'end_turn',
+	);
+	t.is(calls.filter(call => call === 'launch').length, 2);
 });
 
 test('CHAT-02 closing the app drops an abandoned model selection', async t => {

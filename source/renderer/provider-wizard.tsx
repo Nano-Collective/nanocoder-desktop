@@ -2,6 +2,7 @@ import {Check, ChevronRight, Plus, Search, X} from 'lucide-react';
 import * as React from 'react';
 import {Dropdown} from '@/renderer/dropdown';
 import {ProviderLogo} from '@/renderer/provider-logo';
+import type {ProviderTarget} from '@/renderer/start-models';
 import {Button, Loading} from '@/renderer/ui';
 import type {ProjectControls} from '@/shared/ipc';
 import {
@@ -114,7 +115,7 @@ export function ProviderWizard({
 	onAdded?(
 		name: string,
 		model?: string,
-		target?: {projectId?: string; adopt?: boolean},
+		target?: ProviderTarget,
 	): Promise<string | null>;
 }) {
 	const dialog = React.useRef<HTMLDialogElement>(null);
@@ -135,7 +136,7 @@ export function ProviderWizard({
 	const keyError = typeof error === 'object' ? error.key : '';
 	const keyErrorId = React.useId();
 	const [saved, setSaved] = React.useState('');
-	const {projectId} = controls;
+	const {projectId, threadId} = controls;
 	const sessionKey = !!answers.apiKey && !env;
 	const effectiveScope = standalone && scope === 'project' ? 'user' : scope;
 	const actualScope = sessionKey ? 'session' : effectiveScope;
@@ -161,7 +162,11 @@ export function ProviderWizard({
 		};
 		setError('');
 		void window.desktop
-			.providerSetup({projectId, request: {action: 'templates'}})
+			.providerSetup({
+				projectId,
+				...(threadId ? {threadId} : {}),
+				request: {action: 'templates'},
+			})
 			.then(result => {
 				if (
 					!result.ok ||
@@ -182,7 +187,7 @@ export function ProviderWizard({
 				}
 			})
 			.catch(failed);
-	}, [projectId]);
+	}, [projectId, threadId]);
 	React.useEffect(loadTemplates, [loadTemplates]);
 	React.useEffect(() => {
 		if (step === 0 && !templates.length) return;
@@ -256,6 +261,7 @@ export function ProviderWizard({
 		try {
 			const result = await window.desktop.providerSetup({
 				projectId,
+				...(threadId ? {threadId} : {}),
 				request: {
 					action,
 					scope: actualScope,
@@ -298,6 +304,7 @@ export function ProviderWizard({
 			if (!reply.added) return;
 			const selected = await onAdded?.(reply.added, reply.models[0], {
 				projectId: controls.projectId,
+				...(actualScope === 'session' && threadId ? {threadId} : {}),
 				adopt: !controls.revision,
 			});
 			setAnswers({});
@@ -306,11 +313,13 @@ export function ProviderWizard({
 					? reply.added + ' is ready with ' + selected + '.'
 					: reply.added +
 							' added. ' +
-							(controls.revision
-								? 'Choose it on a new thread.'
-								: actualScope === 'project'
-									? 'Reopen this project and review folder trust before sending.'
-									: 'Check your provider settings before sending.'),
+							(actualScope === 'session'
+								? 'This temporary provider is available only in this chat until Nanocoder stops.'
+								: controls.revision
+									? 'Choose it on a new thread.'
+									: actualScope === 'project'
+										? 'Reopen this project and review folder trust before sending.'
+										: 'Check your provider settings before sending.'),
 			);
 		} catch {
 			setError(

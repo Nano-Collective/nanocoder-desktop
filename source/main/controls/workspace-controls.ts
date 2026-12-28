@@ -8,15 +8,33 @@ import type {
 	OwnedSessionContext,
 	ThreadPrepareReason,
 } from '@/main/threads/thread-service';
-import type {ProjectControls, ProjectInfo, ThreadInfo} from '@/shared/ipc';
+import type {
+	ProjectControls,
+	ProjectEvent,
+	ProjectInfo,
+	ThreadInfo,
+} from '@/shared/ipc';
+
+export function projectUnavailable(event: ProjectEvent) {
+	if (event.type === 'project') return !event.project.trusted;
+	if (event.type !== 'supervisor') return false;
+	const {status} = event.state;
+	return (
+		status === 'untrusted' ||
+		(!event.threadId && status !== 'ready' && status !== 'starting')
+	);
+}
 
 export function createWorkspaceControls(options: {
 	store: DesktopStore;
 	threads: Pick<
 		ReturnType<typeof createThreadService>,
-		'projectOperations' | 'runProjectOperation'
+		'projectOperations' | 'runProjectOperation' | 'ensureModelProcess'
 	>;
-	getConnection(projectId: string): NanocoderConnection | undefined;
+	getConnection(
+		projectId: string,
+		threadId?: string,
+	): NanocoderConnection | undefined;
 	publishControls(controls: ProjectControls): void;
 	publishThread(thread: ThreadInfo): void;
 	publishProject(project: ProjectInfo): void;
@@ -35,6 +53,7 @@ export function createWorkspaceControls(options: {
 	};
 	const controls = createProjectControls({
 		...shared,
+		ensureModelProcess: options.threads.ensureModelProcess,
 		confirmProvider: options.confirmProvider,
 		publishControls: options.publishControls,
 	});
@@ -71,7 +90,7 @@ export function createWorkspaceControls(options: {
 				thread: ThreadInfo,
 				reason: ThreadPrepareReason,
 			) {
-				const connection = options.getConnection(thread.projectId);
+				const connection = options.getConnection(thread.projectId, thread.id);
 				if (connection) controls.assertPromptAllowed({lease, connection});
 				modes.validateBeforePrepare(lease, thread, reason);
 			},
@@ -83,7 +102,6 @@ export function createWorkspaceControls(options: {
 			controls.invalidate(projectId);
 		},
 		invalidateThread(projectId: string, threadId: string) {
-			options.threads.projectOperations.invalidateThread(projectId, threadId);
 			modes.invalidateThread(projectId, threadId);
 			controls.invalidateThread(projectId, threadId);
 		},

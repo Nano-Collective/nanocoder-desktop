@@ -110,9 +110,9 @@ The shortest path that proves the app is alive. Run on every build.
 
 ### 3.1 Layout (both themes)
 
-- [ ] At 1240 px the sidebar is about 222 px and the chat column is centred and constrained.
-- [ ] At 1020 px the sidebar is about 204 px.
-- [ ] At 840 px the sidebar is about 188 px.
+- [ ] In Automatic with no saved resize, the sidebar panel is 306 px at 1280 px and 248 px at 1240 px.
+- [ ] At 1020 px and 840 px, the 62 px compact rail shows projects, Search and Settings, with no filter or archive shortcut.
+- [ ] Below 768 px, Escape closes the temporary drawer and returns focus to Show sidebar.
 - [ ] Above 840 px an open workbench (files, review, browser) sits beside the chat.
 - [ ] At 840 px and below the workbench takes the chat canvas and a back-to-chat action appears.
 - [ ] At exactly 839 px and 841 px the switch happens at the right point.
@@ -123,13 +123,13 @@ The shortest path that proves the app is alive. Run on every build.
 
 ### 3.2 Project switcher and rail
 
-- [ ] The compact switcher lists recent projects, add and locate actions.
+- [ ] Project options → Manage projects lists recent projects, add and locate actions. Each compact icon opens its project's chats.
 - [ ] Two projects with the same folder name are distinguishable (canonical root shown or searchable).
-- [ ] Threads are grouped by Today and Earlier, by last activity.
-- [ ] The selected thread shows its state in words as well as a glyph.
-- [ ] Archived threads are separate from the main list.
-- [ ] The "in the background" section appears only when another project is running, needs approval, has finished or failed, and disappears otherwise (`CHAT-22`).
-- [ ] Clicking a background row opens that project.
+- [ ] Switch between Projects and Threads, including Working. Neither switching views nor filtering changes the open chat.
+- [ ] Check blue running, green completed, yellow approval and red failure dots on chats only. Verify the accessible state and the separate selection highlight.
+- [ ] Settings → Sessions searches archived chats and restores one to its original project.
+- [ ] Check project settings from the context menu, choose a sprite, letters or a symbol, then save, undo and reload. Other folders keep their icons.
+- [ ] Clicking a background chat opens its project without answering its approval (`CHAT-22`). Folding the group hides its chat rows and dots.
 
 ### 3.3 Themes
 
@@ -247,6 +247,7 @@ The shortest path that proves the app is alive. Run on every build.
 - [ ] Code blocks have a copy control that works.
 - [ ] Tool calls show their name, status and result in the stream.
 - [ ] Usage (tokens or cost) shows when Nanocoder reports it.
+- [ ] Opening the sidebar profile leaves history off until enabled in Usage. With history enabled, check today's chat and turn counts, reported tokens by hour, partial reporting, the previous six days and the edit pencil in both themes.
 - [ ] Slash commands advertised by Nanocoder appear as suggestions when typing `/`; selecting one fills the draft.
 - [ ] `ask_user` questions show selectable options and the chosen answer is sent back.
 
@@ -254,7 +255,7 @@ The shortest path that proves the app is alive. Run on every build.
 
 - [ ] Stop cancels a streaming turn and returns the thread to Interrupted or Ready.
 - [ ] Stop during a pending approval cancels the turn and withdraws the card.
-- [ ] A second prompt while one runs in the same project is refused with BUSY (one root turn per project).
+- [ ] While A runs, start B and a side chat in the same project. Both can finish while A continues. Cancel one without stopping a sibling. Only a simultaneous prompt on that same thread is refused with BUSY.
 - [ ] Two different projects can run turns at the same time.
 - [ ] Stop reasons (cancelled, max tokens, refusal) show distinct wording.
 

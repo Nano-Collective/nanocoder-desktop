@@ -1,6 +1,7 @@
 export interface SentFileAttachment {
 	name: string;
 	mimeType?: string;
+	imageDigest?: string;
 }
 
 export interface UserMessagePresentation {

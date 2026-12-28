@@ -5,6 +5,7 @@ import {
 	ArrowLeft,
 	ArrowRight,
 	ArrowUp,
+	CalendarClock,
 	Check,
 	ChevronDown,
 	ChevronRight,
@@ -98,6 +99,7 @@ const model = createLucideIcon('ModelStack', [
 
 export const icons = {
 	archive: Archive,
+	schedule: CalendarClock,
 	usage,
 	commands: Command,
 	profileMenu: ChevronsUpDown,

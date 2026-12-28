@@ -120,6 +120,7 @@ export async function visibleTextContrast(page: Page, theme: string) {
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
 			const element = node.parentElement;
 			if (!element || !node.textContent?.trim()) continue;
+			if (element.closest('.overlay-sr-only')) continue;
 			if (
 				!element.checkVisibility({
 					checkVisibilityCSS: true,
@@ -137,7 +138,18 @@ export async function visibleTextContrast(page: Page, theme: string) {
 				const parentStyle = getComputedStyle(ancestor);
 				opacity *= Number(parentStyle.opacity);
 				if (remaining > 0) {
-					const color = parseColor(parentStyle.backgroundColor);
+					let color = parseColor(parentStyle.backgroundColor);
+					if (
+						ancestor.classList.contains('shell-project-rail') &&
+						color[3] === 0
+					) {
+						// The dark rail's lightest stop is in its base gradient, not backgroundColor.
+						const base = parentStyle.backgroundImage
+							.split('linear-gradient(')
+							.at(1);
+						const stop = base?.match(/(?:rgba?|color)\([^)]+\)/)?.[0];
+						if (stop) color = parseColor(stop);
+					}
 					const alpha = color[3] ?? 1;
 					for (let i = 0; i < 3; i++)
 						background[i] += remaining * alpha * color[i];

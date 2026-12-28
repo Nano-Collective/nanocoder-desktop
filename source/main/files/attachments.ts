@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import type {ContentBlock} from '@agentclientprotocol/sdk';
 import {PAGE_DATA_LABEL} from '@/main/browser/page-data';
@@ -67,7 +68,11 @@ export async function resolveAttachments(
 				text: 'User annotation for the next image: ' + note,
 			});
 		blocks.push({type: 'image', data, mimeType});
-		summary.push({name, mimeType});
+		summary.push({
+			name,
+			mimeType,
+			imageDigest: createHash('sha256').update(data).digest('hex'),
+		});
 	};
 	for (const item of attachments) {
 		if (item.kind === 'image') {
@@ -101,6 +106,16 @@ export async function resolveAttachments(
 				projectId: project.id,
 				path: item.path,
 			});
+			if (
+				item.expectedImageDigest &&
+				(preview.kind !== 'image' ||
+					createHash('sha256').update(preview.data).digest('hex') !==
+						item.expectedImageDigest)
+			)
+				throw refuse(
+					item.path,
+					'the image changed. Remove and reattach it to review the new version',
+				);
 			if (preview.kind === 'image') {
 				addImage(preview.data, preview.mime, {
 					label: preview.path,

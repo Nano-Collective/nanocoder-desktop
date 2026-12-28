@@ -22,7 +22,10 @@ interface ThreadModeOptions {
 	>['runProjectOperation'];
 	getProject(projectId: string): ProjectInfo | undefined;
 	getThread(projectId: string, threadId: string): ThreadInfo | undefined;
-	getConnection(projectId: string): NanocoderConnection | undefined;
+	getConnection(
+		projectId: string,
+		threadId?: string,
+	): NanocoderConnection | undefined;
 	saveThread(thread: ThreadInfo): void;
 	saveProject(project: ProjectInfo): void;
 	publishThread(thread: ThreadInfo): void;
@@ -125,7 +128,7 @@ export function createThreadModes(options: ThreadModeOptions) {
 				currentAttempt(choice) &&
 				(choice.connection === connection ||
 					(choice.connection === undefined && !!choice.attempt)) &&
-				options.getConnection(projectId) === connection
+				options.getConnection(projectId, threadId) === connection
 			)
 				return choice.mode;
 			return undefined;
@@ -138,7 +141,7 @@ export function createThreadModes(options: ThreadModeOptions) {
 			row.nanocoderSessionId === sessionId &&
 			acknowledged.sessionId === sessionId &&
 			acknowledged.connection === connection &&
-			options.getConnection(projectId) === connection &&
+			options.getConnection(projectId, threadId) === connection &&
 			connection?.getSessionOffers(sessionId ?? '')
 		)
 			return acknowledged.mode;
@@ -151,7 +154,7 @@ export function createThreadModes(options: ThreadModeOptions) {
 				row.projectId,
 				row.id,
 				row.nanocoderSessionId,
-				options.getConnection(row.projectId),
+				options.getConnection(row.projectId, row.id),
 			) ??
 			(row.mode === 'yolo' ? project(row.projectId).defaultMode : row.mode),
 	});
@@ -249,7 +252,8 @@ export function createThreadModes(options: ThreadModeOptions) {
 				!scoped(project(input.projectId), choice.root) ||
 				row.nanocoderSessionId !== null ||
 				!currentAttempt(choice) ||
-				(choice.connection !== options.getConnection(input.projectId) &&
+				(choice.connection !==
+					options.getConnection(input.projectId, input.id) &&
 					!choice.attempt))
 		)
 			forgetPending(key);
@@ -383,7 +387,7 @@ export function createThreadModes(options: ThreadModeOptions) {
 					if (!knownMode(request.mode))
 						throw new IpcFailure('DENIED', 'Choose a known mode');
 					const key = keyFor(row.projectId, row.id);
-					const connection = options.getConnection(row.projectId);
+					const connection = options.getConnection(row.projectId, row.id);
 					if (connection) operations.bindConnection(lease, connection);
 					await validateRoot(lease);
 					row = thread(row.projectId, row.id);
@@ -437,7 +441,7 @@ export function createThreadModes(options: ThreadModeOptions) {
 								'The mode confirmation could not finish',
 							);
 						}
-						if (options.getConnection(row.projectId) !== connection)
+						if (options.getConnection(row.projectId, row.id) !== connection)
 							throw new IpcFailure('DENIED', staleChoice);
 						row = thread(row.projectId, row.id);
 						mutable(row);
@@ -445,7 +449,7 @@ export function createThreadModes(options: ThreadModeOptions) {
 						await validateRoot(lease);
 						row = thread(row.projectId, row.id);
 						mutable(row);
-						if (options.getConnection(row.projectId) !== connection)
+						if (options.getConnection(row.projectId, row.id) !== connection)
 							throw new IpcFailure('DENIED', staleChoice);
 						if (row.nanocoderSessionId !== null) {
 							currentMode = resolveLiveMode(

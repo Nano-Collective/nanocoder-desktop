@@ -1,6 +1,8 @@
 import {
 	type ClientCapabilities,
 	type ContentBlock,
+	type CreateElicitationRequest,
+	type CreateElicitationResponse,
 	client,
 	type Implementation,
 	type McpServerHttp,
@@ -211,9 +213,14 @@ export interface ConnectOptions {
 	onUpdate?: (update: SessionNotification['update']) => void;
 	onSessionUpdate?: (notification: SessionNotification) => void;
 	onTitleChanged?: (change: SessionTitleChange) => void;
+	onQuestion?: (
+		request: CreateElicitationRequest,
+		signal?: AbortSignal,
+	) => Promise<CreateElicitationResponse>;
 	// Without it, every permission request is answered as cancelled: nothing is allowed by default.
 	onPermission?: (
 		request: RequestPermissionRequest,
+		signal?: AbortSignal,
 	) => Promise<RequestPermissionResponse>;
 }
 
@@ -340,9 +347,14 @@ export async function connectNanocoder(
 	);
 
 	const connection = client({name: options.clientInfo.name})
-		.onRequest(methods.client.session.requestPermission, ({params}) =>
+		.onRequest(methods.client.elicitation.create, ({params, signal}) =>
+			options.onQuestion
+				? options.onQuestion(params, signal)
+				: {action: 'cancel'},
+		)
+		.onRequest(methods.client.session.requestPermission, ({params, signal}) =>
 			options.onPermission
-				? options.onPermission(params)
+				? options.onPermission(params, signal)
 				: {outcome: {outcome: 'cancelled'}},
 		)
 		.onRequest(methods.client.fs.readTextFile, ({params}) =>
@@ -470,7 +482,9 @@ export async function connectNanocoder(
 	const response = await connection.agent
 		.request(methods.agent.initialize, {
 			protocolVersion: PROTOCOL_VERSION,
-			clientCapabilities: CLIENT_CAPABILITIES,
+			clientCapabilities: options.onQuestion
+				? {...CLIENT_CAPABILITIES, elicitation: {form: {}}}
+				: CLIENT_CAPABILITIES,
 			clientInfo: options.clientInfo,
 		})
 		.catch(() => undefined);

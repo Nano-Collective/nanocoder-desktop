@@ -121,6 +121,104 @@ async function add(root: string) {
 	return result.value.project;
 }
 
+test('CHAT-02 SEC-17 only a deliberate answer in the isolated folder review can trust the current settings', async () => {
+	const root = path.join(work, 'project & tools');
+	mkdirSync(root);
+	writeFileSync(path.join(root, '.fake-nanocoder'), 'changed');
+	const {id: projectId} = await add(root);
+	await app.evaluate(({app, BrowserWindow}) => {
+		const [parent] = BrowserWindow.getAllWindows();
+		if (parent.isVisible()) return;
+		parent.isVisible = () => true;
+		app.on('browser-window-created', (_event, child) => {
+			child.show = () => {};
+			child.isFocused = () => true;
+			child.isVisible = () => true;
+		});
+	});
+	const review = async () => {
+		const next = app.waitForEvent('window', {timeout: 5000});
+		const opened = call('openProject', {projectId});
+		const prompt = await next;
+		const cancel = prompt.getByRole('button', {name: 'Cancel', exact: true});
+		await expect(cancel).toBeFocused();
+		return {
+			async answer(activate: () => Promise<void>) {
+				expect(prompt.isClosed()).toBe(false);
+				const closed = prompt.waitForEvent('close', {timeout: 5000});
+				await activate().catch(error => {
+					if (
+						!/Target page, context or browser has been closed/.test(
+							error.message,
+						)
+					)
+						throw error;
+				});
+				await closed;
+				return opened;
+			},
+			prompt,
+			accept: prompt.getByRole('button', {name: 'Trust and open'}),
+		};
+	};
+	const first = await review();
+	await expect(first.prompt.getByRole('heading')).toHaveText(
+		'Project settings changed',
+	);
+	await expect(first.prompt.getByText(root, {exact: true})).toBeVisible();
+	await expect(
+		first.prompt.getByText('It will run 1 MCP server (fake-server).'),
+	).toBeVisible();
+	expect(
+		await first.prompt.evaluate(
+			() => 'desktop' in window || 'require' in window,
+		),
+	).toBe(false);
+	await first.accept.evaluate(button => (button as HTMLButtonElement).click());
+	expect(
+		await first.answer(() => first.prompt.keyboard.press('Enter')),
+	).toMatchObject({value: {status: 'untrusted'}});
+	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+
+	const dismissed = await review();
+	const disclosure = dismissed.prompt.locator('summary');
+	await expect(disclosure).toHaveAccessibleName(/View details/);
+	await disclosure.click();
+	await expect(disclosure).toHaveAccessibleName(/Hide details/);
+	expect(
+		await dismissed.answer(() => dismissed.prompt.keyboard.press('Escape')),
+	).toMatchObject({value: {status: 'untrusted'}});
+
+	const replaced = await review();
+	const reload = () =>
+		app.evaluate(({BrowserWindow}) => {
+			BrowserWindow.getAllWindows()
+				.find(window => window.getParentWindow())
+				?.reload();
+		});
+	expect(await replaced.answer(reload)).toMatchObject({
+		value: {status: 'untrusted'},
+	});
+	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+
+	const stale = await review();
+	writeFileSync(path.join(root, '.fake-fingerprint'), 'fingerprint-2');
+	expect(await stale.answer(() => stale.accept.click())).toMatchObject({
+		value: {status: 'untrusted'},
+	});
+	expect(existsSync(path.join(root, '.fake-trusted'))).toBe(false);
+
+	const current = await review();
+	await current.accept.focus();
+	expect(
+		await current.answer(() => current.prompt.keyboard.press('Space')),
+	).toMatchObject({value: {status: 'opened'}});
+	expect(readFileSync(path.join(root, '.fake-trust-calls'), 'utf8')).toBe(
+		'--status --json\n'.repeat(4) +
+			'--grant fingerprint-1\n--status --json\n--grant fingerprint-2\n',
+	);
+});
+
 test('a canonical non-Git project selected in main remains in recents after restart (CHAT-01)', async () => {
 	const root = path.join(work, 'project');
 	mkdirSync(root);
@@ -235,10 +333,12 @@ function projectsRecent() {
 
 async function showProjects() {
 	const dialog = projectsDialog();
-	if (!(await dialog.isVisible()))
+	if (!(await dialog.isVisible())) {
+		await page.getByRole('button', {name: 'Project options'}).click();
 		await page
 			.getByRole('button', {name: 'Manage projects', exact: true})
 			.click();
+	}
 	await expect(dialog).toBeVisible();
 	await expect(
 		dialog.getByText('waiting for the project request or native dialog'),
@@ -249,6 +349,87 @@ async function closeDialog(dialog: Locator) {
 	await page.keyboard.press('Escape');
 	await expect(dialog).toBeHidden();
 }
+
+test('a project icon saves by folder, survives reload and is shared by the compact picker', async () => {
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const tide = path.join(work, 'Tide');
+	const mesa = path.join(work, 'Mesa');
+	for (const folder of [tide, mesa]) {
+		mkdirSync(folder);
+		await add(folder);
+	}
+	await picker(tide);
+	await button('Add a project folder').click();
+	const opener = button('Collapse project threads for Tide');
+	await expect(opener).toBeVisible();
+	const other = button('Collapse Mesa chats').locator('.project-icon');
+	const original = await other.getAttribute('data-glyph');
+	if (!original) throw new Error('Expected a default project icon for Mesa');
+	const settings = page.getByRole('dialog', {name: 'settings', exact: true});
+	await opener.click({button: 'right'});
+	await page.getByRole('menuitem', {name: 'Project settings'}).click();
+	await expect(settings.getByRole('tab', {name: 'projects'})).toHaveAttribute(
+		'aria-selected',
+		'true',
+	);
+	await expect(settings.getByRole('heading', {name: 'Tide'})).toBeVisible();
+	await settings.getByRole('textbox', {name: 'Search icons'}).fill('wav');
+	await button('Waves').click();
+	await button('Purple').click();
+	await button('Save icon').click();
+	await expect(
+		button('Choose icon for Tide').locator('.project-icon'),
+	).toHaveAttribute('data-glyph', 'Waves');
+	await button('Choose icon for Tide').click();
+	await button('Pixel sprite').click();
+	await expect(settings.locator('.project-icon-heading img')).toHaveAttribute(
+		'src',
+		/^data:image\/svg\+xml,/,
+	);
+	await button('Cancel').click();
+	await button('Choose icon for Tide').click();
+	await button('First two letters').click();
+	await button('Save icon').click();
+	await expect(
+		button('Choose icon for Tide').locator('.project-icon'),
+	).toHaveText('TI');
+	await button('Undo').click();
+	await closeDialog(settings);
+	await expect(opener.locator('.project-icon')).toHaveAttribute(
+		'data-glyph',
+		'Waves',
+	);
+	await expect(opener.locator('.project-icon')).toHaveAttribute(
+		'data-icon-colour',
+		'Purple',
+	);
+	await expect(other).toHaveAttribute('data-glyph', original);
+	await page.reload();
+	await expect(opener.locator('.project-icon')).toHaveAttribute(
+		'data-glyph',
+		'Waves',
+	);
+	await button('collapse sidebar').click();
+	await expect(button('Tide threads').locator('.project-icon')).toHaveAttribute(
+		'data-glyph',
+		'Waves',
+	);
+	await button('Tide threads').click();
+	await button('Project settings for Tide').click();
+	await expect(settings.getByRole('heading', {name: 'Tide'})).toBeVisible();
+	await button('Reset to default').click();
+	await button('Save icon').click();
+	await settings.getByRole('tab', {name: 'appearance'}).click();
+	await settings.getByRole('radio', {name: 'One picker'}).click();
+	await closeDialog(settings);
+	await button('Projects').click();
+	await button('Mesa').click();
+	await expect(button('New thread in Mesa')).toBeVisible();
+	await button('Show full sidebar').click();
+	await expect(opener).toBeVisible();
+	await expect(other).toHaveAttribute('data-glyph', original);
+});
 
 test('a direct supervisor trust refusal revokes the previously recorded desktop trust (SEC-17)', async () => {
 	const root = path.join(work, 'project');
@@ -312,6 +493,9 @@ test('opening a recent project exposes only its own thread and restores each pro
 	await closeDialog(secondRuntime);
 	await input.fill('second project private draft');
 	await expect(folders).toHaveText(originalOrder, {timeout: 1500});
+	await page
+		.getByRole('button', {name: 'Collapse first-project chats'})
+		.click();
 	await page.getByRole('button', {name: 'Expand first-project chats'}).click();
 	await expect(page.locator('.project-preview button')).toHaveCount(0);
 	await page.getByRole('button', {name: 'Actions for first-project'}).click();

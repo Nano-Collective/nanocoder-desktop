@@ -1,3 +1,6 @@
+import {isPicture} from '@/renderer/attachment-previews';
+import {imageName} from '@/renderer/image-canvas';
+import {displayName} from '@/shared/files';
 import {
 	MAX_PROMPT_IMAGES,
 	type PromptAttachment,
@@ -10,7 +13,6 @@ export type EditableImage = Extract<PromptAttachment, {kind: 'image' | 'file'}>;
 export interface AttachmentChip {
 	image?: EditableImage;
 	id: string;
-	thumbnail?: string;
 	label: string;
 	page?: {title: string; origin: string; url: string};
 }
@@ -27,6 +29,10 @@ export type PendingAttachment =
 
 export type AttachmentStore = Record<string, PendingAttachment[]>;
 
+export function imageLimitReached(items: readonly PendingAttachment[]) {
+	return items.filter(isPicture).length >= MAX_PROMPT_IMAGES;
+}
+
 // Rebuild the strict page request. Main resolves the title from the live page.
 export function promptAttachments(
 	items: readonly PendingAttachment[],
@@ -42,8 +48,9 @@ export const attachmentKey = (projectId: string, threadId: string): string =>
 	`${projectId}\u0000${threadId}`;
 
 export function labelFor(item: PendingAttachment): string {
-	if (item.kind === 'image') return item.note ?? 'Image';
-	if (item.kind === 'file') return item.path;
+	if (item.kind === 'image')
+		return displayName(imageName(item) || item.note || 'Image');
+	if (item.kind === 'file') return displayName(item.path);
 	if (item.kind === 'browser-page') {
 		try {
 			const url = new URL(item.url);
@@ -63,14 +70,7 @@ export function chips(list: readonly PendingAttachment[]): AttachmentChip[] {
 	return list.map((item, index) => {
 		const label = labelFor(item);
 		const chip: AttachmentChip = {id: `${index}:${label}`, label};
-		if (
-			item.kind === 'image' ||
-			(item.kind === 'file' &&
-				/\.(png|jpe?g|webp|gif|bmp|avif|ico)$/i.test(item.path))
-		)
-			chip.image = item;
-		if (item.kind === 'image')
-			chip.thumbnail = 'data:' + item.mimeType + ';base64,' + item.data;
+		if (isPicture(item)) chip.image = item;
 		if (item.kind === 'browser-page') {
 			try {
 				const origin = new URL(item.url).origin;
@@ -100,11 +100,7 @@ export function addAttachment(
 			: {...store, [key]: [...others, item]};
 	}
 	if (current.length >= MAX_ATTACHMENTS) return store;
-	if (
-		item.kind === 'image' &&
-		current.filter(a => a.kind === 'image').length >= MAX_PROMPT_IMAGES
-	)
-		return store;
+	if (isPicture(item) && imageLimitReached(current)) return store;
 	if (
 		item.kind === 'file' &&
 		current.some(other => other.kind === 'file' && other.path === item.path)

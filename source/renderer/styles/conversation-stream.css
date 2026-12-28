@@ -1,4 +1,5 @@
 @import "./subagents.css";
+@import "./html-preview.css";
 
 .conversation-stream {
 	display: grid;
@@ -378,6 +379,89 @@
 	overflow-wrap: anywhere;
 }
 
+.gate-transcript > .gate-message-user:has(> .stream-attachments .stream-photo) {
+	padding: 0;
+	background: transparent;
+}
+
+.gate-message-user:has(.stream-photo) > .stream-plain {
+	justify-self: end;
+	max-width: 100%;
+	padding: 10px 18px;
+	border-radius: 22px;
+	background: var(--chat-fill, var(--colors-surface-panel));
+}
+
+.gate-message-user .stream-attachments:has(.stream-photo) {
+	grid-row: 1;
+	justify-content: flex-end;
+	margin: 0;
+}
+
+.stream-photo {
+	max-width: min(412px, 100%);
+	min-width: 0;
+}
+
+.stream-photo > button {
+	display: block;
+	max-width: 100%;
+	border: 1px solid var(--colors-stroke);
+	border-radius: var(--rounded-lg);
+	background: var(--colors-surface-panel);
+	padding: 0;
+	cursor: zoom-in;
+	overflow: hidden;
+}
+
+.stream-photo > button:hover {
+	border-color: var(--colors-primary);
+}
+
+.stream-photo > button img {
+	display: block;
+	max-width: 100%;
+	max-height: 230px;
+}
+
+.stream-attachments:has(.stream-photo ~ .stream-photo) .stream-photo {
+	max-width: min(200px, 100%);
+}
+
+.stream-photo-preview {
+	border: 0;
+	background: transparent;
+	padding: 0;
+	overflow: visible;
+}
+
+.stream-photo-preview::backdrop {
+	background: color-mix(in srgb, var(--colors-surface) 85%, transparent);
+}
+
+.stream-photo-preview img {
+	display: block;
+	max-width: 90vw;
+	max-height: 82vh;
+	border-radius: var(--rounded-md);
+}
+
+.stream-photo-preview button {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	right: 0;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border: 1px solid var(--colors-stroke);
+	border-radius: 50%;
+	color: var(--colors-on-surface);
+	background: var(--colors-surface-elevated);
+	cursor: pointer;
+}
+
 .stream-file {
 	display: flex;
 	align-items: center;
@@ -433,26 +517,6 @@
 	line-height: 1.35;
 }
 
-@keyframes stream-pulse {
-	50% {
-		opacity: 0.5;
-	}
-}
-.stream-cursor
-	.stream-markdown
-	> :is(p, h1, h2, h3, h4, h5, h6):last-child::after,
-.stream-cursor .stream-markdown > :is(ol, ul):last-child > li:last-child::after,
-.stream-cursor .stream-markdown > blockquote:last-child > p:last-child::after {
-	content: "";
-	display: inline-block;
-	width: 0.42em;
-	height: 0.55em;
-	margin-inline-start: 0.34em;
-	vertical-align: 0.07em;
-	border-radius: 1px;
-	background: var(--colors-primary);
-	animation: stream-pulse 1.25s ease-in-out infinite;
-}
 .gate-message-agent .stream-markdown :is(p, li) > code {
 	background: var(--colors-surface-elevated);
 	padding: 1px 4px;
@@ -808,8 +872,19 @@ details[open] > summary .stream-disclosure::before {
 		-webkit-text-fill-color: transparent;
 		animation: activity-sweep 2.2s ease-in-out infinite;
 	}
-	.stream-cursor .stream-markdown > :is(p, ul, ol, blockquote) {
-		animation: response-in 150ms ease-out;
+	.turn-activity:not([data-paused]) strong:not(.sr-only) .stream-action-text {
+		background-image: linear-gradient(
+			102deg,
+			var(--colors-on-surface) 35%,
+			var(--colors-on-surface-muted) 48%,
+			var(--colors-on-surface-muted) 52%,
+			var(--colors-on-surface) 65%
+		);
+		animation: activity-sweep 1.8s linear infinite;
+	}
+	.stream-fresh,
+	.stream-cursor .stream-markdown :is(h1, h2, h3, h4, h5, h6, tr) {
+		animation: response-in 300ms ease-out;
 	}
 }
 @keyframes activity-sweep {
@@ -823,7 +898,7 @@ details[open] > summary .stream-disclosure::before {
 }
 @keyframes response-in {
 	from {
-		opacity: 0.65;
+		opacity: 0.1;
 	}
 }
 @keyframes turn-phase {

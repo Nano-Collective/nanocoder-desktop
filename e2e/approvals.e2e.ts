@@ -208,26 +208,93 @@ test('ask_user presents only Nanocoder question options and sends the selected a
 	await page.keyboard.press('9');
 	await expect(question).toBeVisible();
 	await page.keyboard.press('Escape');
-	await expect(question).toHaveCount(0);
-	await expect(cards()).toHaveCount(1);
-	await expect(dialogs()).toBeFocused();
+	await expect(question).toHaveAttribute('data-expanded', 'false');
+	await expect(cards()).toHaveCount(0);
+	const expand = question.getByRole('button', {name: 'Show question'});
+	await expect(expand).toBeFocused();
 	await expect(page.getByText('turn ended: end_turn')).toHaveCount(0);
 	await expect(page.getByText('selected answer-')).toHaveCount(0);
-	await expect(cards()).toContainText('Which fixture option?');
-	await expect(cards().getByRole('textbox')).toHaveCount(0);
-	await expect(cards().getByRole('radio').nth(0)).toHaveAccessibleName(
-		'First choice',
-	);
-	await expect(cards().getByRole('radio').nth(1)).toHaveAccessibleName(
+	await expect(question).toContainText('Which fixture option?');
+	await expect(question.getByRole('textbox')).toHaveCount(0);
+	await expand.click();
+	await expect(
+		question.locator('.question-choice').nth(0),
+	).toHaveAccessibleName('First choice');
+	await expect(
+		question.locator('.question-choice').nth(1),
+	).toHaveAccessibleName('Second choice');
+	await page.keyboard.press('2');
+	await expect(question.locator('.question-answers')).toContainText(
 		'Second choice',
 	);
-	await page.keyboard.press('2');
+	await expect(page.getByText('selected answer-1')).toHaveCount(0);
+	await question.getByRole('button', {name: 'Submit answer'}).click();
+	await expect(question).toHaveCount(0);
 	await expect(cards()).toHaveCount(0);
 	await expect(turnEnded(page)).toBeVisible();
 	await expect(page.locator('.gate-message-tool code')).toHaveText(
 		'selected answer-1',
 	);
 	await expect(input()).toBeFocused();
+});
+
+test('CHAT-21 a form keeps custom answers through collapse, navigation and review until explicit submission', async () => {
+	await open('questions');
+	await prompt();
+	const panel = page.getByRole('alertdialog', {name: 'Nanocoder questions'});
+	const text = panel.getByRole('textbox');
+	const button = (name: string) =>
+		panel.getByRole('button', {name, exact: true});
+	await expect(text).toHaveCount(1);
+	await expect(input()).toHaveCount(0);
+	await button('Next').click();
+	await expect(text).toHaveAttribute('aria-invalid', 'true');
+	await text.fill('Last Friday');
+	await text.press('Escape');
+	await expect(text).toHaveValue('Last Friday');
+	await expect(panel.locator('.question-choice')).toHaveCount(0);
+	await expect(cards()).toHaveCount(0);
+	await button('Show question').click();
+	await text.press('Enter');
+	await button('CSV').click();
+	await button('Back').click();
+	await expect(button('CSV')).toHaveAttribute('aria-pressed', 'true');
+	await button('Back').click();
+	await expect(text).toHaveValue('Last Friday');
+	await button('Next').click();
+	await button('Next').click();
+	await button('Newest first').click();
+	const rows = panel.locator('.question-answers li p');
+	await expect(rows).toHaveText(['Last Friday', 'CSV', 'Newest first']);
+	await button('Edit File format').click();
+	await button('JSON').click();
+	await button('Cancel').click();
+	await expect(rows).toHaveText(['Last Friday', 'CSV', 'Newest first']);
+	await button('Edit Arrivals').click();
+	await text.fill('A'.repeat(2000));
+	await button('Save answer').click();
+	await expect(button('Submit answers')).toBeInViewport();
+	await expect(rows.first()).toHaveText('A'.repeat(2000));
+	await button('Edit Arrivals').click();
+	await text.fill('Only last Friday.');
+	await button('Save answer').click();
+	await expect(rows).toHaveText(['Only last Friday.', 'CSV', 'Newest first']);
+	const receipt = page.locator('.question-receipt');
+	await expect(receipt).toHaveCount(0);
+	await expect(turnEnded(page)).toHaveCount(0);
+	await button('Submit answers').click();
+	await expect(panel).toHaveCount(0);
+	await expect(
+		page.getByText('Received all three answers.', {exact: true}),
+	).toBeVisible();
+	await expect(turnEnded(page)).toBeVisible();
+	await expect(receipt.locator('li p')).toHaveText([
+		'Only last Friday.',
+		'CSV',
+		'Newest first',
+	]);
+	await receipt.getByText('3 answers submitted').click();
+	await expect(receipt.locator('li').first()).not.toBeVisible();
 });
 
 test.describe('approval and overlay focus', () => {
