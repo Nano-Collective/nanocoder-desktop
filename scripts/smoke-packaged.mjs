@@ -143,6 +143,30 @@ async function startProvider() {
 	};
 }
 
+function checkHtmlConversion(resources, env) {
+	const runtime = path.join(resources, 'runtime');
+	const node = path.join(runtime, ...bundledLayout(process.platform).node);
+	execFileSync(
+		node,
+		[
+			'--input-type=module',
+			'--eval',
+			`
+		import assert from 'node:assert/strict';
+		import {convertToMarkdown} from '@nanocollective/get-md';
+		const result = await convertToMarkdown('<main><p>One <strong>two</strong> three.</p></main>');
+		assert.ok(result.markdown.includes('One **two** three.'));
+	`,
+		],
+		{
+			cwd: path.join(runtime, 'nanocoder'),
+			env,
+			timeout: 30000,
+			windowsHide: true,
+		},
+	);
+}
+
 // Speaks ACP to the bundled Nanocoder over stdio, which is all the desktop does too.
 async function runTurn(resources, env, project) {
 	const layout = bundledLayout(process.platform);
@@ -351,6 +375,7 @@ try {
 			`Bundled Node is ${check.nodeVersion}, not ${nodePin.version}`,
 		);
 
+	checkHtmlConversion(resources, {...env, HOME: home, USERPROFILE: home});
 	const provider = await startProvider();
 	try {
 		const config = path.join(work, 'config');

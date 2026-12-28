@@ -7,6 +7,7 @@
 		"@nanocollective/nanocoder": "1.32.0"
 	},
 	"overrides": {
+		"domutils": "4.1.2",
 		"cheerio": {
 			"parse5": "8.1.1"
 		},

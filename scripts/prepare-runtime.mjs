@@ -12,6 +12,7 @@ import {
 import path from 'node:path';
 import {
 	bundledLayout,
+	restoreDomutilsIsTag,
 	verifyBundleLock,
 	verifyInstalledNanocoder,
 	verifyNanocoderLicence,
@@ -39,6 +40,8 @@ const cliTarget = path.join(stage, ...layout.cli);
 const stamp = createHash('sha256')
 	.update(read(path.join(root, 'scripts', 'node-sidecar.json')))
 	.update(JSON.stringify(pin))
+	.update(read(path.join(root, 'scripts', 'lib', 'bundle.mjs')))
+	.update(read(import.meta.filename))
 	.update(lockText)
 	.update(packageText)
 	.update(read(path.join(root, 'scripts', 'generate-notices.mjs')))
@@ -97,6 +100,7 @@ execFileSync(
 );
 verifyInstalledNanocoder(nanocoderDir, pin);
 verifyNanocoderLicence(nanocoderDir, pin);
+restoreDomutilsIsTag(nanocoderDir);
 // The notices for exactly what was just staged (REL-06); the build fails on a licence outside the policy.
 execFileSync(
 	process.execPath,

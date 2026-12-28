@@ -1,9 +1,16 @@
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'ava';
 import {
 	bundledLayout,
+	restoreDomutilsIsTag,
 	verifyBundleLock,
 	verifyInstalledNanocoder,
 	verifyNanocoderLicence,
@@ -164,4 +171,27 @@ test('REL-06 the bundled Nanocoder keeps its licence file beside its code', t =>
 	t.is(verifyNanocoderLicence(root, pin), path.join(dir, 'LICENSE.md'));
 	writeFileSync(path.join(dir, 'LICENSE.md'), '');
 	t.throws(() => verifyNanocoderLicence(root, pin), {message: /empty/});
+});
+
+test('REL-11 only the reviewed domutils version gets the selector compatibility export', t => {
+	const root = mkdtempSync(path.join(tmpdir(), 'nd-domutils-'));
+	t.teardown(() => rmSync(root, {recursive: true, force: true}));
+	const dir = path.join(root, 'node_modules', 'domutils');
+	mkdirSync(path.join(dir, 'dist'), {recursive: true});
+	const entry = path.join(dir, 'dist', 'index.js');
+	const version = value =>
+		writeFileSync(
+			path.join(dir, 'package.json'),
+			JSON.stringify({name: 'domutils', version: value}),
+		);
+	writeFileSync(entry, 'export const original = true;');
+	version('4.2.0');
+	t.throws(() => restoreDomutilsIsTag(root), {message: /domutils/});
+	t.is(readFileSync(entry, 'utf8'), 'export const original = true;');
+	version('4.1.2');
+	restoreDomutilsIsTag(root);
+	t.is(
+		readFileSync(entry, 'utf8'),
+		'export const original = true;\nexport {isTag} from "domhandler";\n',
+	);
 });
