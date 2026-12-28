@@ -1783,64 +1783,53 @@ test('thread modes are unavailable from the bare service until the controls are 
 	);
 });
 
-async function pinFixture(
-	t: ExecutionContext,
-	mode: string | null,
-	stubSessions = true,
-) {
-	const f = await fixture(t, true);
-	if (mode)
-		writeFileSync(path.join(f.project.canonicalRoot, '.fake-nanocoder'), mode);
+test('CHAT-23 opening a saved thread pins its session and remembers that it did (DEC-45)', async t => {
+	const f = await fixture(t, true, undefined, false, {
+		connect: async options => {
+			const connection = await connectProject(options);
+			if (!('status' in connection)) {
+				connection.probeExtensions = async () => ({
+					rename: false,
+					timeline: false,
+					pin: true,
+					read: false,
+				});
+			}
+			return connection;
+		},
+	});
 	await f.supervisor.ensureProcess(f.project);
 	const connection = f.supervisor.getConnection(f.project.id);
 	const pins: Array<[string, boolean]> = [];
-	let outcome: 'ok' | 'missing' | 'down' = 'ok';
 	connection.pinSession = async (id, pinned) => {
 		pins.push([id, pinned]);
-		if (outcome === 'missing')
-			throw new NanocoderFailure('NOT_FOUND', 'not saved yet');
-		if (outcome === 'down') throw new Error('Nanocoder is down');
 	};
-	if (stubSessions) {
-		connection.getSessionOffers = () => ({
-			offeredModes: ['normal'],
-			configOptions: [],
-		});
-		connection.resumeSession = async id => ({
-			session: {id, mode: 'normal'},
-			history: [],
-		});
-	}
+	connection.getSessionOffers = () => ({
+		offeredModes: ['normal'],
+		configOptions: [],
+	});
+	connection.resumeSession = async id => ({
+		session: {id, mode: 'normal'},
+		history: [],
+	});
 	const thread = seed(f.project, {nanocoderSessionId: 'saved-session'});
 	f.store.threads.save(thread);
-	return {
-		f,
-		thread,
-		pins,
-		outcome: (next: typeof outcome) => {
-			outcome = next;
-		},
-		open: async () => {
-			const opened = await f.service.openThread({
-				projectId: f.project.id,
-				threadId: thread.id,
-			});
-			await f.service.settlePins();
-			return opened;
-		},
-		unpinned: () => f.store.threads.listUnpinnedSessions().length,
+	const open = async () => {
+		const opened = await f.service.openThread({
+			projectId: f.project.id,
+			threadId: thread.id,
+		});
+		await f.service.settlePins();
+		return opened;
 	};
-}
-
-test('CHAT-23 opening a saved thread pins its session and remembers that it did (DEC-45)', async t => {
-	const p = await pinFixture(t, 'extensions');
-	t.is(p.unpinned(), 1);
-	const opened = await p.open();
+	const unpinned = () => f.store.threads.listUnpinnedSessions().length;
+	t.is(unpinned(), 1);
+	const opened = await open();
 	t.is(opened.thread.runState, 'ready');
-	t.deepEqual(p.pins, [['saved-session', true]]);
-	t.is(p.unpinned(), 0);
-	await p.open();
-	t.is(p.pins.length, 1, 'a pinned session is not pinned again');
+	t.deepEqual(pins, [['saved-session', true]]);
+	t.is(unpinned(), 0);
+	await open();
+	t.is(pins.length, 1, 'a pinned session is not pinned again');
 });
 
 test('CHAT-17 idle shutdown keeps the selected model of an unsent side chat', async t => {

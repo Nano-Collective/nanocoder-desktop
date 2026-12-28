@@ -221,7 +221,7 @@ function refreshWindowControls() {
 	const {titleBarOverlay} = controls();
 	if (typeof titleBarOverlay === 'object') {
 		for (const window of BrowserWindow.getAllWindows()) {
-			window.setTitleBarOverlay(titleBarOverlay);
+			if (!window.getParentWindow()) window.setTitleBarOverlay(titleBarOverlay);
 		}
 	}
 }

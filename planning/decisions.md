@@ -86,6 +86,16 @@ The date is when the decision or proposal was made, not when it was recorded her
 | DEC-61 | Save observed prompt and completion times for Desktop turns in `turn_summary`. Restore them only on matching replay rows. Use a labelled last activity time when the first prompt time is unavailable. | Decided | User request, `CHAT-05`, `CHAT-08`, [message times](streaming-conversation.md#message-times) | 2026-12-21 | Revises the live-only timing rule in `DEC-41`. Nanocoder owns message history. No message content is stored. |
 | DEC-62 | Standalone threads run in one app-managed empty folder, `standalone` in the app data folder, behind a hidden project with scope `standalone`. The desktop trusts that folder without the native question only when it is the stored standalone folder, still empty, and Nanocoder 1.32.0 or later reports it as never trusted; trust is then recorded with `nanocoder trust --grant` as for any folder. A changed or non-empty folder, a re-approval, an unreadable report or an older Nanocoder shows the usual question, and folders the user picks are unchanged. Standalone threads get no files, Git, checkpoints, terminal, desktop browser view or browser tool server, session discovery, import or background tasks, and start in the default mode from Preferences. | Proposed (awaiting @will-lamerton) | @puri-adityakumar for [#208](https://github.com/Nano-Collective/nanocoder-desktop/issues/208) | 2026-12-20 | A narrow exception to `DEC-30`: the desktop still never writes Nanocoder's files or sets `NANOCODER_TRUST_DIRECTORY` outside the trust launch. Tool approvals still follow the default mode, which is never `yolo` (`DEC-31`). Every launch checks the folder against the stored project first, and a folder trusted without asking is checked again, the same folder and still empty, just before trust is saved. The folder is owner-only and refused if it is a link, a file or another user's; on Windows it keeps the access list of the app data folder. The path is kept even before its project exists: no project or worktree can be made at or inside it, and a project already there stops the standalone workspace. Nanocoder's own read requests are answered inside the folder as for any trusted folder, and its own browser tool follows its setting (`DEC-48`). A moved app data folder moves the project and drops its trust; threads started in the earlier folder cannot continue. |
 
+### Folder review (DEC-30, CHAT-02, SEC-17)
+
+The native picker selects a root, not a trust decision. Main presents a separate
+modal window for a reviewed Nanocoder status. Its isolated preload exposes no
+bridge. Only that window's main frame can answer its own request. The workspace
+and browser cannot submit a decision. Main keeps the fingerprint and Nanocoder
+rechecks it on `trust --grant`. A native message box remains the fallback before
+presentation, not a retry after dismissal. The older trust launch remains for
+agents without a usable status. See [projects and trust](projects-and-trust.md).
+
 ### Five-second desktop Undo
 
 Issue [#66](https://github.com/Nano-Collective/nanocoder-desktop/issues/66) extends
