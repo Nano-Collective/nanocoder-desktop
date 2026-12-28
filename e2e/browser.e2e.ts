@@ -268,6 +268,27 @@ test('BRW-03 a redirect from localhost to a public site stops and is reported wh
 	expect(await pageHosts()).not.toContain(PUBLIC_HOST);
 });
 
+test('a failed load leaves no warning with the address in stderr', async () => {
+	const closed = createServer();
+	await new Promise<void>(resolve => closed.listen(0, '127.0.0.1', resolve));
+	const unused = (closed.address() as AddressInfo).port;
+	await new Promise(resolve => closed.close(resolve));
+	let stderr = '';
+	app.process().stderr?.on('data', chunk => {
+		stderr += String(chunk);
+	});
+	const failed = await call('open', {
+		projectId,
+		url: `http://127.0.0.1:${unused}/?token=secret`,
+	});
+	expect(failed).toMatchObject({ok: false});
+	// Any other warning still reaches stderr, and it comes after the load's own.
+	await app.evaluate(() => process.emitWarning('still reported', 'electron'));
+	await expect.poll(() => stderr).toContain('still reported');
+	expect(stderr).not.toContain('Failed to load URL');
+	expect(stderr).not.toContain('token=secret');
+});
+
 test('BRW-02 back, forward and reload move through the pages that were opened', async () => {
 	await call('open', {projectId, url: `${origin}/a`});
 	await call('open', {projectId, url: `${origin}/b`});
