@@ -378,7 +378,7 @@
 }
 .rail-links kbd {
 	font: inherit;
-	color: var(--rail-muted);
+	color: var(--rail-ink);
 	margin-left: auto;
 	font-size: 11px;
 	letter-spacing: 0.1px;
