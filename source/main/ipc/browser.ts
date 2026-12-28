@@ -7,6 +7,7 @@ import {
 	BROWSER_BOUNDS_LIMIT,
 	BROWSER_CHANNELS,
 	BROWSER_FIND_QUERY_LIMIT,
+	BROWSER_URL_LIMIT,
 	type BrowserRequests,
 	type BrowserResults,
 } from '@/shared/browser';
@@ -51,7 +52,12 @@ export function registerBrowserHandlers(
 			id: z.string().regex(/^browser(?::[2-8])?$/),
 			action: z.enum(['select', 'close']),
 		}),
-		open: z.strictObject({...project, url: z.string().min(1).max(2_048)}),
+		open: z.strictObject({
+			...project,
+			// The address bar names this limit in its own error; the schema
+			// keeps the hard bound for every other sender.
+			url: z.string().min(1).max(BROWSER_URL_LIMIT),
+		}),
 		navigate: z.strictObject({
 			...project,
 			action: z.enum(['back', 'forward', 'reload', 'stop']),

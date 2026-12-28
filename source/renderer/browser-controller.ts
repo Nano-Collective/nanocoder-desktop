@@ -1,5 +1,6 @@
 import {
 	BROWSER_FIND_QUERY_LIMIT,
+	BROWSER_URL_LIMIT,
 	type BrowserApi,
 	type BrowserBounds,
 	type BrowserEvent,
@@ -320,6 +321,15 @@ export class BrowserController {
 	async open(input: string): Promise<boolean> {
 		const url = addressToUrl(input);
 		if (url === '') return false;
+		if (url.length > BROWSER_URL_LIMIT) {
+			// Named here, not as an "Invalid request" from the IPC schema:
+			// the address bar is the only place an over-long address is typed.
+			if (this.disposed) return false;
+			this.update({
+				error: `The address is too long. Use up to ${BROWSER_URL_LIMIT} characters.`,
+			});
+			return false;
+		}
 		return this.request(projectId =>
 			this.bridge.browser.open({projectId, url}),
 		);
