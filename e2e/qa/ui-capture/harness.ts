@@ -11,7 +11,7 @@ import path from 'node:path';
 import type {ElectronApplication, Page} from '@playwright/test';
 import {electron} from '../electron';
 import {qaEnvironment} from '../environment';
-import {startFolderFromPalette} from '../open-folder';
+import {startFolderFromPalette, waitForProjectFolder} from '../open-folder';
 
 export const root = path.resolve(import.meta.dirname, '../../..');
 const fixtureSource = path.join(
@@ -41,6 +41,7 @@ export interface Capture {
 	project(name: string, mode?: string): string;
 	// Stubs the folder picker to return `folder` (null cancels), then clicks the open action.
 	openProject(folder: string | null): Promise<void>;
+	openChatProject(folder: string): Promise<void>;
 	// Sets the button index the next native message box returns (0 = first button).
 	nativeAnswer(response: number): Promise<void>;
 	// Closes the app and starts it again on the same profile. Updates `app` and `page`.
@@ -186,6 +187,10 @@ export async function launchCapture(
 				picker.filePaths = picked === null ? [] : [picked];
 			}, folder);
 			await startFolderFromPalette(capture.page);
+		},
+		async openChatProject(folder) {
+			await capture.openProject(folder);
+			await waitForProjectFolder(capture.page, folder);
 		},
 		async nativeAnswer(response) {
 			await capture.app.evaluate(({}, value) => {

@@ -12,14 +12,17 @@ export async function openWorkbenchTab(
 	const tab =
 		name === 'browser'
 			? page.locator('.workbench-tab[id^="workbench-tab-browser"]').first()
-			: page.getByRole('tab', {name, exact: true});
+			: page.getByRole('tab', {
+					name: name === 'review' ? 'Changes' : name,
+					exact: true,
+				});
 	if (await tab.isVisible()) await tab.click();
 	else {
 		const add = page.getByRole('button', {name: 'New tab', exact: true});
 		if (await add.isVisible()) await add.click();
 		const label = {
 			browser: 'Browser',
-			review: 'Diff',
+			review: 'Changes',
 			files: 'Files',
 			terminal: 'Terminal',
 		}[name];

@@ -161,6 +161,26 @@ export interface PermissionOptionInfo {
 	kind: PermissionOptionKind;
 }
 
+export interface ScheduleProposal {
+	name?: string;
+	instructions: string;
+	start?: string;
+	repeat?: 'once' | 'hourly' | 'daily' | 'weekly';
+}
+
+export const MAX_QUESTIONS = 6;
+export const MAX_ANSWER_LENGTH = 2000;
+
+export interface UserQuestion {
+	title: string;
+	prompt: string;
+	options: string[];
+	freeform: boolean;
+}
+
+export type QuestionAnswer = {choice: number} | {text: string};
+export type RequestAnswer = string | QuestionAnswer[];
+
 export interface PermissionRequestInfo {
 	id: string;
 	title: string;
@@ -168,6 +188,8 @@ export interface PermissionRequestInfo {
 	source?: import('@/shared/subagents').SubagentPermissionSource;
 	// Display only: set by main when the request has Nanocoder's ask_user shape.
 	question?: true;
+	questions?: UserQuestion[];
+	schedule?: ScheduleProposal & {projectId: string; root: string};
 }
 
 export interface StreamCommand {
@@ -298,6 +320,11 @@ export type TurnEvent = (
 	  }
 	| {type: 'permission'; request: PermissionRequestInfo}
 	| {type: 'permission-closed'; id: string}
+	| {
+			type: 'question-receipt';
+			id: string;
+			answers: {title: string; text: string}[];
+	  }
 ) & {metadata?: StreamMetadata};
 
 export type StopReason =
@@ -315,6 +342,7 @@ export interface TurnTiming {
 export interface TurnResult {
 	timing?: TurnTiming;
 	stopReason: StopReason;
+	preDispatch?: true;
 }
 
 export type DefaultMode = Exclude<NanocoderMode, 'yolo'>;
@@ -511,6 +539,7 @@ export type ThreadRunState =
 	| 'view-only';
 
 export interface ThreadInfo {
+	hasUnsentWork?: boolean;
 	id: string;
 	projectId: string;
 	nanocoderSessionId: string | null;
@@ -558,7 +587,7 @@ export interface PromptImage {
 }
 export type PromptAttachment =
 	| PromptImage
-	| {kind: 'file'; path: string}
+	| {kind: 'file'; path: string; expectedImageDigest?: string}
 	// Main reads the real address and title; this only names the page that was shown.
 	| {kind: 'browser-page'; url: string; expectedTitle?: string}
 	| {
@@ -577,6 +606,10 @@ export interface ProjectRequest {
 
 export interface ThreadRequest extends ProjectRequest {
 	threadId: string;
+}
+
+export interface ModelRequest extends ProjectRequest {
+	threadId?: string;
 }
 
 export type ThreadUndoOffer = ThreadRequest & {
@@ -599,15 +632,14 @@ export interface WorkspaceRequests {
 	locateProject: ProjectRequest;
 	removeProject: ProjectRequest;
 	setProjectDefaultMode: ProjectRequest & {mode: DefaultMode};
-	getProjectControls: ProjectRequest & {threadId?: string};
-	setProjectConfigOption: ProjectRequest & {
-		threadId?: string;
+	getProjectControls: ModelRequest;
+	setProjectConfigOption: ModelRequest & {
 		revision: string;
 		configId: ProjectConfigSelect['id'];
 		value: string;
 	};
-	providerSetup: ProjectRequest & {request: ProviderSetupRequest};
-	addProvider: ProjectRequest & {
+	providerSetup: ModelRequest & {request: ProviderSetupRequest};
+	addProvider: ModelRequest & {
 		preset:
 			| 'Google'
 			| 'Anthropic'
@@ -617,7 +649,7 @@ export interface WorkspaceRequests {
 			| 'OpenRouter';
 		model: string;
 	};
-	listStartModels: ProjectRequest & {provider?: string};
+	listStartModels: ModelRequest & {provider?: string};
 	getSupervisorState: ProjectRequest;
 	startProject: ProjectRequest;
 	stopProject: ProjectRequest;
@@ -628,6 +660,7 @@ export interface WorkspaceRequests {
 	listThreads: ProjectRequest & {archiveState: 'active' | 'archived'};
 	getRetentionWarnings: Record<string, never>;
 	createThread: ProjectRequest & {
+		sideChat?: true;
 		reuseDraftId?: string;
 		backgroundRoot?: string;
 	};
@@ -646,7 +679,10 @@ export interface WorkspaceRequests {
 	};
 	cancelThread: ThreadRequest;
 	setThreadMode: ThreadRequest & {mode: NanocoderMode};
-	answerThreadPermission: ThreadRequest & {requestId: string; optionId: string};
+	answerThreadPermission: ThreadRequest & {requestId: string} & (
+			| {optionId: string}
+			| {answers: QuestionAnswer[]}
+		);
 	discoverSessions: ProjectRequest;
 	importSession: ProjectRequest & {sessionId: string};
 }
@@ -722,6 +758,7 @@ export type ProjectEvent =
 	| {
 			type: 'supervisor';
 			projectId: string;
+			threadId?: string;
 			sequence: number;
 			state: SupervisorState;
 	  }

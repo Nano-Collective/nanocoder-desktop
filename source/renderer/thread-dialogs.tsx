@@ -1,13 +1,15 @@
+import {AlarmClock, CircleCheck} from 'lucide-react';
 import * as React from 'react';
 import {DialogShell} from '@/renderer/dialog-shell';
 import {Icon} from '@/renderer/icons';
 import type {DialogApi, ThreadDialog} from '@/renderer/overlay-model';
+import type {SidebarRow} from '@/renderer/sidebar-organisation';
 import {threadMenuReasons} from '@/renderer/thread-actions';
 import {Button} from '@/renderer/ui';
+import type {SidebarThreads} from '@/renderer/use-sidebar-threads';
 import type {ThreadInfo} from '@/shared/ipc';
 
 export interface ThreadDialogActions {
-	open(threadId: string): Promise<boolean>;
 	rename(threadId: string, title: string): Promise<boolean>;
 	archive(threadId: string, archived: boolean): Promise<boolean>;
 	remove(threadId: string): Promise<boolean>;
@@ -16,6 +18,7 @@ export interface ThreadDialogActions {
 
 export interface ThreadDialogData {
 	threads: readonly ThreadInfo[];
+	sidebar?: Pick<SidebarThreads, 'byId' | 'reopen' | 'move' | 'update'>;
 	projectName: string;
 	pending: boolean;
 	projectBusy: boolean;
@@ -30,12 +33,6 @@ interface BodyProps {
 	api: DialogApi;
 }
 
-function isRunning(thread: ThreadInfo) {
-	return (
-		thread.runState === 'running' || thread.runState === 'waiting-approval'
-	);
-}
-
 function reasonsFor(thread: ThreadInfo, data: ThreadDialogData) {
 	return threadMenuReasons(thread, {
 		pending: data.pending,
@@ -45,7 +42,84 @@ function reasonsFor(thread: ThreadInfo, data: ThreadDialogData) {
 	});
 }
 
-function ThreadMenuDialog({thread, data, api}: BodyProps) {
+function OrganiseThread({
+	item,
+	sidebar,
+	close,
+}: {
+	item: SidebarRow;
+	sidebar: NonNullable<ThreadDialogData['sidebar']>;
+	close(): void;
+}) {
+	const {thread, mark, quiet, canSettle} = item;
+	const tomorrow = () => {
+		const date = new Date();
+		date.setDate(date.getDate() + 1);
+		return date.setHours(9, 0, 0, 0);
+	};
+	const action = (run: () => void) => () => {
+		close();
+		run();
+	};
+	return (
+		<div className="thread-menu-organisation">
+			{quiet ? (
+				<Button
+					className="thread-menu-item"
+					onClick={action(() => sidebar.reopen([item]))}
+				>
+					<Icon name="back" />
+					{quiet.until ? 'Wake now' : 'Reopen'}
+				</Button>
+			) : (
+				<>
+					<Button
+						className="thread-menu-item"
+						onClick={action(() =>
+							sidebar.update(thread.id, {pinned: !mark.pinned}),
+						)}
+					>
+						<Icon name={mark.pinned ? 'unpin' : 'pin'} />
+						{mark.pinned ? 'Unpin thread' : 'Pin thread'}
+					</Button>
+					<Button
+						className="thread-menu-item"
+						disabled={!canSettle}
+						onClick={action(() => sidebar.move([item], tomorrow()))}
+					>
+						<AlarmClock size={16} aria-hidden />
+						Snooze until tomorrow
+					</Button>
+					<Button
+						className="thread-menu-item"
+						disabled={!canSettle}
+						onClick={action(() => sidebar.move([item]))}
+					>
+						<CircleCheck size={16} aria-hidden />
+						Settle
+					</Button>
+					<Button
+						className="thread-menu-item"
+						onClick={action(() =>
+							sidebar.update(thread.id, {never: !mark.never}),
+						)}
+					>
+						<Icon name="mode" />
+						{mark.never ? 'Use Auto-settle rule' : 'Never auto-settle'}
+					</Button>
+				</>
+			)}
+		</div>
+	);
+}
+
+function ThreadMenuDialog({
+	thread,
+	data,
+	api,
+	managed,
+	item,
+}: BodyProps & {managed: boolean; item?: SidebarRow}) {
 	const reasons = reasonsFor(thread, data);
 	const reasonId = React.useId();
 	const menu = React.useRef<HTMLDivElement>(null);
@@ -63,35 +137,37 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 				?.querySelector<HTMLButtonElement>('button:not(:disabled)')
 				?.focus();
 	});
-	const commands = [
-		{
-			label: 'rename…',
-			icon: 'rename',
-			reason: reasons.rename,
-			run: () => api.open({kind: 'rename', threadId: thread.id}),
-		},
-		{
-			label: 'archive thread…',
-			icon: 'archive',
-			reason: reasons.archive,
-			run: () => api.open({kind: 'archive', threadId: thread.id}),
-		},
-		{
-			label: 'remove from desktop…',
-			icon: 'remove',
-			reason: reasons.remove,
-			run: () => api.open({kind: 'remove', threadId: thread.id}),
-		},
-		{
-			label: 'delete Nanocoder history…',
-			icon: 'delete',
-			reason: reasons.deleteHistory,
-			run: () => {
-				api.close();
-				void data.actions.deleteHistory(thread.id);
-			},
-		},
-	] as const;
+	const commands = managed
+		? ([
+				{
+					label: 'rename…',
+					icon: 'rename',
+					reason: reasons.rename,
+					run: () => api.open({kind: 'rename', threadId: thread.id}),
+				},
+				{
+					label: 'archive thread…',
+					icon: 'archive',
+					reason: reasons.archive,
+					run: () => api.open({kind: 'archive', threadId: thread.id}),
+				},
+				{
+					label: 'remove from desktop…',
+					icon: 'remove',
+					reason: reasons.remove,
+					run: () => api.open({kind: 'remove', threadId: thread.id}),
+				},
+				{
+					label: 'delete Nanocoder history…',
+					icon: 'delete',
+					reason: reasons.deleteHistory,
+					run: () => {
+						api.close();
+						void data.actions.deleteHistory(thread.id);
+					},
+				},
+			] as const)
+		: [];
 	const first = commands.find(command => !command.reason);
 	return (
 		<div
@@ -124,6 +200,9 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 				items[next]?.focus();
 			}}
 		>
+			{item && data.sidebar && (
+				<OrganiseThread item={item} sidebar={data.sidebar} close={api.close} />
+			)}
 			{commands.map(command => {
 				const note = !reasons.shared && command.reason;
 				const description = reasons.shared
@@ -137,12 +216,12 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 									? 'thread-menu-item thread-menu-item--danger'
 									: 'thread-menu-item'
 							}
-							data-autofocus={command === first ? true : undefined}
+							data-autofocus={!item && command === first ? true : undefined}
 							aria-describedby={command.reason ? description : undefined}
 							disabled={!!command.reason}
 							onClick={command.run}
 						>
-							<Icon name={command.icon} /> {command.label}
+							<Icon name={command.icon} /> <span>{command.label}</span>
 						</Button>
 						{note && (
 							<p className="thread-menu-reason" id={description}>
@@ -152,7 +231,7 @@ function ThreadMenuDialog({thread, data, api}: BodyProps) {
 					</div>
 				);
 			})}
-			{reasons.shared && (
+			{managed && reasons.shared && (
 				<div className="thread-menu-status">
 					<p id={reasonId} role="status">
 						{reasons.shared}
@@ -300,38 +379,6 @@ function RemoveDialog({thread, data, api}: BodyProps) {
 	);
 }
 
-function OtherThreadDialog({thread, data, api}: BodyProps) {
-	return (
-		<DialogShell
-			className="dialog-shell--other-thread"
-			title={thread.title}
-			closeLabel="close notice"
-			onClose={api.close}
-			footer={
-				<>
-					<Button className="dialog-quiet" onClick={api.close}>
-						keep reading
-					</Button>
-					<Button
-						onClick={() => {
-							api.close();
-							void data.actions.open(thread.id);
-						}}
-					>
-						return to active turn
-					</Button>
-				</>
-			}
-		>
-			<p className="dialog-note">
-				This thread is running in {data.projectName}. You can keep reading here.
-				Return to the active turn to cancel it or answer an approval. You can
-				send here once that turn ends.
-			</p>
-		</DialogShell>
-	);
-}
-
 export function ThreadDialogs({
 	request,
 	data,
@@ -342,18 +389,28 @@ export function ThreadDialogs({
 	api: DialogApi;
 }): React.ReactElement | null {
 	const {close} = api;
-	const thread = data.threads.find(row => row.id === request.threadId);
-	const stale =
-		!thread || (request.kind === 'other-thread' && !isRunning(thread));
+	const managed = data.threads.find(row => row.id === request.threadId);
+	const row =
+		request.kind === 'thread-menu'
+			? data.sidebar?.byId.get(request.threadId)
+			: undefined;
+	const item =
+		managed?.runState === 'waiting-approval' ||
+		row?.thread.runState === 'waiting-approval'
+			? undefined
+			: row;
+	const thread = managed ?? item?.thread;
 	React.useEffect(() => {
-		if (stale) close();
-	}, [stale, close]);
-	if (!thread || stale) return null;
+		if (!thread) close();
+	}, [thread, close]);
+	if (!thread) return null;
 	switch (request.kind) {
 		case 'thread-menu':
 			return (
 				<ThreadMenuDialog
 					key={thread.id}
+					managed={!!managed}
+					item={item}
 					thread={thread}
 					data={data}
 					api={api}
@@ -370,15 +427,6 @@ export function ThreadDialogs({
 		case 'remove':
 			return (
 				<RemoveDialog key={thread.id} thread={thread} data={data} api={api} />
-			);
-		case 'other-thread':
-			return (
-				<OtherThreadDialog
-					key={thread.id}
-					thread={thread}
-					data={data}
-					api={api}
-				/>
 			);
 	}
 }

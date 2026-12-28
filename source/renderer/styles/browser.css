@@ -148,18 +148,26 @@
 }
 
 .stream-local-link {
+	max-width: 100%;
 	padding: 0;
 	border: 0;
 	background: none;
 	color: var(--colors-primary);
 	font: inherit;
-	text-decoration: underline;
+	text-align: start;
+	overflow-wrap: anywhere;
 	cursor: pointer;
 }
 
-.stream-link-target {
-	color: var(--colors-on-surface-muted);
-	font-size: var(--typography-caption-font-size);
+.stream-local-link svg {
+	display: inline;
+	margin-inline-end: 3px;
+	vertical-align: -0.11em;
+}
+
+.stream-local-link:is(:hover, :focus-visible) {
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
 }
 
 .browser-agent {

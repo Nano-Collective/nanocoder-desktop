@@ -2,6 +2,7 @@ import {useEffect, useRef, useState} from 'react';
 import {
 	createProviderPeers,
 	createStartModelsController,
+	type ProviderTarget,
 	type StartModelsState,
 } from '@/renderer/start-models';
 import type {ProjectConfigSelect} from '@/shared/ipc';
@@ -12,6 +13,7 @@ export function useStartModels(
 	projectId: string | null,
 	threadId: string | null,
 	active: boolean,
+	draftKey = threadId,
 ) {
 	const [state, setState] = useState<StartModelsState | null>(null);
 	const model = useRef<ReturnType<typeof createStartModelsController> | null>(
@@ -31,8 +33,8 @@ export function useStartModels(
 		};
 	}, []);
 	useEffect(() => {
-		void model.current?.select(active ? projectId : null, threadId);
-	}, [active, projectId, threadId]);
+		void model.current?.select(active ? projectId : null, threadId, draftKey);
+	}, [active, projectId, threadId, draftKey]);
 	return {
 		controls:
 			active && state?.projectId === projectId && state.threadId === threadId
@@ -41,7 +43,7 @@ export function useStartModels(
 		loading:
 			active &&
 			!!projectId &&
-			!!threadId &&
+			!!draftKey &&
 			(state?.projectId !== projectId ||
 				state.threadId !== threadId ||
 				state.loading),
@@ -51,7 +53,7 @@ export function useStartModels(
 		reload: (
 			preset: string,
 			requestedModel?: string,
-			target?: {projectId?: string; adopt?: boolean},
+			target?: ProviderTarget,
 		) =>
 			model.current?.reload(preset, requestedModel, target) ??
 			Promise.resolve(null),

@@ -122,6 +122,54 @@ function highlightNames(page: Page) {
 	}));
 }
 
+test('CHAT-05 transcript find follows HTML Code and Preview without retyping', async () => {
+	const session = await openSession('echo-text');
+	const {page} = session;
+	try {
+		await ask(
+			page,
+			'<html><body><p class="marker">North <b>pier</b></p></body></html>',
+		);
+		await expect(turnEnded(page)).toBeVisible();
+		const panel = page.locator('.html-panel');
+		const code = panel.getByRole('button', {name: 'Code', exact: true});
+		const preview = panel.getByRole('button', {name: 'Preview', exact: true});
+		await expect(panel.locator('p')).toHaveText('North pier');
+		await composer(page).focus();
+		await page.keyboard.press(findKey);
+		await transcriptInput(page).fill('North pier');
+		await expect(transcriptStatus(page)).toHaveText(
+			`1 of 1 · ${transcriptScope}`,
+		);
+		await expect
+			.poll(() => highlightState(page))
+			.toEqual({active: 1, match: 0});
+		await code.click();
+		await expect(transcriptStatus(page)).toHaveText(
+			`no matches in ${transcriptScope}`,
+		);
+		await expect
+			.poll(() => highlightState(page))
+			.toEqual({active: 0, match: 0});
+		await transcriptInput(page).fill('marker');
+		await expect(transcriptStatus(page)).toHaveText(
+			`1 of 2 · ${transcriptScope}`,
+		);
+		await expect
+			.poll(() => highlightState(page))
+			.toEqual({active: 1, match: 1});
+		await preview.click();
+		await expect(transcriptStatus(page)).toHaveText(
+			`1 of 1 · ${transcriptScope}`,
+		);
+		await expect
+			.poll(() => highlightState(page))
+			.toEqual({active: 1, match: 0});
+	} finally {
+		await closeSession(session);
+	}
+});
+
 test('#72 transcript find searches user, Markdown, tool and folded detail text', async () => {
 	test.setTimeout(120_000);
 	const session = await openSession('find-transcript');

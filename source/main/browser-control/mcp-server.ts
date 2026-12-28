@@ -41,6 +41,7 @@ export interface BrowserTool {
 	call(
 		context: ToolContext,
 		args: never,
+		signal?: AbortSignal,
 	): BrowserToolResult | Promise<BrowserToolResult>;
 }
 
@@ -59,9 +60,16 @@ interface Grant {
 	projectId: string;
 	sessionId: string | null;
 	live: boolean;
+	pending: Map<Id, AbortController>;
 }
 
 type Id = string | number;
+
+function revoke(grant: Grant) {
+	grant.live = false;
+	for (const call of grant.pending.values()) call.abort();
+	grant.pending.clear();
+}
 
 class HttpRefusal extends Error {
 	constructor(
@@ -155,7 +163,11 @@ export function createBrowserMcpServer(options: {
 		return grant;
 	};
 
-	const callTool = async (grant: Grant, params: unknown): Promise<object> => {
+	const callTool = async (
+		grant: Grant,
+		params: unknown,
+		signal: AbortSignal,
+	): Promise<object> => {
 		if (!isRecord(params) || typeof params.name !== 'string')
 			throw new RpcError(-32602, 'tools/call needs a tool name');
 		const tool = tools.get(params.name);
@@ -177,6 +189,7 @@ export function createBrowserMcpServer(options: {
 			const result = await tool.call(
 				{projectId: grant.projectId, sessionId: grant.sessionId},
 				parsed.data as never,
+				signal,
 			);
 			return {
 				content: [
@@ -197,6 +210,8 @@ export function createBrowserMcpServer(options: {
 		grant: Grant,
 		method: string,
 		params: unknown,
+		id: Id,
+		response: ServerResponse,
 	): Promise<object> => {
 		switch (method) {
 			case 'initialize': {
@@ -221,8 +236,20 @@ export function createBrowserMcpServer(options: {
 						annotations: {readOnlyHint: tool.readOnly},
 					})),
 				};
-			case 'tools/call':
-				return callTool(grant, params);
+			case 'tools/call': {
+				if (grant.pending.has(id))
+					throw new RpcError(-32600, 'Duplicate request ID');
+				const call = new AbortController();
+				const abort = () => call.abort();
+				grant.pending.set(id, call);
+				response.once('close', abort);
+				try {
+					return await callTool(grant, params, call.signal);
+				} finally {
+					grant.pending.delete(id);
+					response.off('close', abort);
+				}
+			}
 			default:
 				throw new RpcError(-32601, `Method not found: ${method}`);
 		}
@@ -236,6 +263,7 @@ export function createBrowserMcpServer(options: {
 	const handle = async (request: IncomingMessage, response: ServerResponse) => {
 		const grant = check(request);
 		const raw = await readBody(request);
+		if (!grant.live || response.destroyed) throw new HttpRefusal(401);
 		let message: unknown;
 		try {
 			message = JSON.parse(raw.toString('utf8'));
@@ -261,12 +289,24 @@ export function createBrowserMcpServer(options: {
 			return;
 		}
 		if (!('id' in message)) {
+			if (
+				message.method === 'notifications/cancelled' &&
+				isRecord(message.params) &&
+				isId(message.params.requestId)
+			)
+				grant.pending.get(message.params.requestId)?.abort();
 			response.writeHead(202).end();
 			return;
 		}
 		const id = message.id as Id;
 		try {
-			const result = await dispatch(grant, message.method, message.params);
+			const result = await dispatch(
+				grant,
+				message.method,
+				message.params,
+				id,
+				response,
+			);
 			// A secret released while the call ran has no answer to receive.
 			if (!grant.live) throw new HttpRefusal(401);
 			json(response, 200, {jsonrpc: '2.0', id, result});
@@ -300,7 +340,12 @@ export function createBrowserMcpServer(options: {
 		if (!server || closed || port === undefined) return undefined;
 		const secret = randomBytes(32).toString('base64url');
 		const key = digest(secret);
-		const grant: Grant = {projectId, sessionId: null, live: true};
+		const grant: Grant = {
+			projectId,
+			sessionId: null,
+			live: true,
+			pending: new Map(),
+		};
 		grants.set(key, grant);
 		return {
 			server: {
@@ -313,7 +358,7 @@ export function createBrowserMcpServer(options: {
 				grant.sessionId ??= sessionId;
 			},
 			release: () => {
-				grant.live = false;
+				revoke(grant);
 				grants.delete(key);
 			},
 		};
@@ -346,7 +391,7 @@ export function createBrowserMcpServer(options: {
 		async close() {
 			const running = server;
 			closed = true;
-			for (const grant of grants.values()) grant.live = false;
+			for (const grant of grants.values()) revoke(grant);
 			grants.clear();
 			server = undefined;
 			if (!running) return;

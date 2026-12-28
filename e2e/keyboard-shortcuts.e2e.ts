@@ -34,7 +34,7 @@ const labels = {
 	palette: 'command palette',
 	newThread: 'new thread',
 	files: 'toggle files',
-	review: 'toggle review',
+	review: 'toggle changes',
 	browser: 'toggle browser',
 	terminal: 'toggle terminal',
 };
@@ -172,15 +172,16 @@ async function exercisePaletteAndNewThread(page: Page) {
 async function exercisePanelToggles(page: Page) {
 	const toggle = workbenchToggle(page);
 	for (const name of ['files', 'review', 'browser'] as const) {
-		const panel = page.getByRole('tabpanel', {name, exact: true});
-		const tab = page.getByRole('tab', {name, exact: true});
+		const label = name === 'review' ? 'Changes' : name;
+		const panel = page.getByRole('tabpanel', {name: label, exact: true});
+		const tab = page.getByRole('tab', {name: label, exact: true});
 		await message(page).focus();
 		await pressMod(page, commands[name]);
 		await expect(panel).toBeVisible();
 		await expect(tab).toHaveAttribute('aria-selected', 'true');
 		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
 		const keys = commands[name];
-		const title = `Toggle ${name} (${shortcutLabel(keys)})`;
+		const title = `Toggle ${label} (${shortcutLabel(keys)})`;
 		await expect(toggle).toHaveAttribute('aria-keyshortcuts', `${mod}+${keys}`);
 		await expect(toggle).toHaveAttribute('title', title);
 		await expect(toggle.locator('kbd')).toHaveText(shortcutLabel(keys));

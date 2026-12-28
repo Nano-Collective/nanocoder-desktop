@@ -64,6 +64,20 @@ function fixture() {
 	};
 }
 
+test('GIT-05 overlapping turns keep independent edit labels and the latest completion wins', async t => {
+	const f = fixture();
+	t.true(await f.tracker.begin('p', 'a'));
+	f.tracker.observe(f.turn([f.tool('edit', 'a.ts')], 'a'));
+	t.true(await f.tracker.begin('p', 'b'));
+	t.false(await f.tracker.begin('p', 'a'));
+	f.tracker.observe(f.turn([f.tool('edit', 'b.ts')], 'b'));
+	f.tracker.observe(f.turn([f.tool(undefined, 'also-a.ts')], 'a'));
+	await f.tracker.end('p', 'b', true);
+	t.deepEqual(f.tracker.latest('p')?.touched, ['b.ts']);
+	await f.tracker.end('p', 'a', true);
+	t.deepEqual(f.tracker.latest('p')?.touched, ['a.ts', 'also-a.ts']);
+});
+
 test('GIT-05 only tool calls that change files label them as touched, once each', async t => {
 	const f = fixture();
 	f.heads.push('before');

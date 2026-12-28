@@ -6,12 +6,14 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from 'react';
 import {AppShell} from '@/renderer/app-shell';
 import {ApprovalRequests} from '@/renderer/approval-requests';
 import {ArchivedThreads} from '@/renderer/archives-dialog';
 import {ArrivalHeading, ArrivalStage} from '@/renderer/arrival-stage';
 import logoUrl from '@/renderer/assets/nano-collective-avatar.png';
+import {isPicture} from '@/renderer/attachment-previews';
 import {
 	type AttachmentStore,
 	addAttachment,
@@ -20,6 +22,7 @@ import {
 	clearAttachments,
 	clearSentAttachments,
 	forgetProjectAttachments,
+	imageLimitReached,
 	labelFor,
 	MAX_ATTACHMENTS,
 	type PendingAttachment,
@@ -27,8 +30,8 @@ import {
 	removeAttachment,
 	replaceImage,
 } from '@/renderer/attachments';
-import {BackgroundProjects} from '@/renderer/background-projects';
 import {ConnectedBrowserPanel} from '@/renderer/browser-panel';
+import type {Citation} from '@/renderer/citations';
 import {CompareRuns, useComparison} from '@/renderer/compare-runs';
 import {ConnectedComposer} from '@/renderer/composer';
 import {ConnectedConversationStream} from '@/renderer/conversation-stream';
@@ -60,7 +63,6 @@ import {
 	needsProviderSetup,
 	needsTerminalProviderGuidance,
 } from '@/renderer/model-controls';
-
 import {
 	focusReturn,
 	notifyImported,
@@ -85,6 +87,7 @@ import {
 } from '@/renderer/project-refresh';
 import {extractPromptHistory} from '@/renderer/prompt-history';
 import {ProviderDialog} from '@/renderer/provider-dialog';
+import {forgetQuestion} from '@/renderer/question-panel';
 import {shortRoot} from '@/renderer/recency';
 import {ProjectSwitch} from '@/renderer/recent-projects';
 import {
@@ -104,6 +107,7 @@ import {runtimeSetup} from '@/renderer/runtime-setup';
 import {SessionImportList} from '@/renderer/session-import-list';
 import {shouldOpenBrowserDefault} from '@/renderer/settings-controller';
 import {SidebarFooter} from '@/renderer/sidebar-footer';
+import {useSidebarPreferences} from '@/renderer/sidebar-preferences';
 import {SidebarRecents} from '@/renderer/sidebar-recents';
 import {SubagentPanel} from '@/renderer/subagent-run-card';
 import {
@@ -111,7 +115,6 @@ import {
 	observeSupervisor,
 	type SupervisorIndex,
 } from '@/renderer/supervisor-state';
-import {TaskCentre} from '@/renderer/task-centre';
 import {TaskContext} from '@/renderer/task-context';
 import {LiveTerminalPanel} from '@/renderer/terminal-panel';
 import {threadComposerState} from '@/renderer/thread-composer-state';
@@ -124,13 +127,14 @@ import {
 	threadSearchPalette,
 } from '@/renderer/thread-palette';
 import {ThreadRail} from '@/renderer/thread-rail';
-import {threadGroups, untouchedThread} from '@/renderer/thread-rail-model';
+import {untouchedThread} from '@/renderer/thread-rail-model';
 import {ThreadRecoveryNotice} from '@/renderer/thread-recovery-notice';
 import type {Transcript, TranscriptItem} from '@/renderer/transcript';
 import {
 	findTranscriptMatches,
 	type TranscriptFindTarget,
 } from '@/renderer/transcript-find';
+import {useHtmlFindText} from '@/renderer/transcript-highlights';
 import {TrustFeedback} from '@/renderer/trust-feedback';
 import {TurnRail} from '@/renderer/turn-rail';
 import {Button, Card, StatusBadge} from '@/renderer/ui';
@@ -152,13 +156,14 @@ import {useRetentionWarnings} from '@/renderer/use-retention-warnings';
 import {useReview, useReviewTextDiff} from '@/renderer/use-review';
 import {useSessionImports} from '@/renderer/use-session-imports';
 import {useOncePerOpen, useSettings} from '@/renderer/use-settings';
+import {useSidebarThreads} from '@/renderer/use-sidebar-threads';
 import {useStartModels} from '@/renderer/use-start-models';
 import {useTerminal} from '@/renderer/use-terminal';
 import {useEffectiveTheme} from '@/renderer/use-theme';
 import {useThreadBranches} from '@/renderer/use-thread-branches';
 import {useThreads, useTranscriptView} from '@/renderer/use-threads';
 import {WelcomePage} from '@/renderer/welcome-page';
-import {Workbench} from '@/renderer/workbench';
+import {describeTab, Workbench} from '@/renderer/workbench';
 import {
 	closeTab,
 	isBrowserTab,
@@ -187,7 +192,6 @@ import type {
 	ProjectFileLocation,
 	ThreadInfo,
 } from '@/shared/ipc';
-import {MAX_PROMPT_IMAGES} from '@/shared/ipc';
 import {
 	ariaKeyboardChord,
 	formatKeyboardChord,
@@ -288,9 +292,14 @@ export function App() {
 	const importOpen =
 		sessionImports.ready && importFor !== null && importFor === projectId;
 	const [archiveFor, setArchiveFor] = useState<string | null>(null);
+	const [destination, setDestination] = useState<{
+		projectId: string;
+		action: string;
+	} | null>(null);
 	const archivesOpen = projectId !== null && archiveFor === projectId;
 	const readingChat = !importOpen && !archivesOpen;
 	const archiveOpener = useRef<HTMLElement | null>(null);
+	const [settingsProjectId, setSettingsProjectId] = useState<string>();
 	const [collapsedProject, setCollapsedProject] = useState<string | null>(null);
 	const paletteTrigger = useRef<HTMLButtonElement>(null);
 	const importOpener = useRef<HTMLElement | null>(null);
@@ -320,21 +329,21 @@ export function App() {
 		!connecting &&
 		!projectControls.pending;
 	const rootBusy =
-		workspace.promptingThreadId !== null ||
+		workspace.promptingThreadIds.length > 0 ||
 		workspace.cancellingThreadIds.length > 0 ||
 		(processState?.activeThreadId ?? null) !== null;
 	const sending =
 		thread !== null &&
-		(workspace.promptingThreadId === thread.id ||
-			(thread.nanocoderSessionId !== null &&
-				thread.nanocoderSessionId === processState?.activeThreadId));
+		(workspace.promptingThreadIds.includes(thread.id) ||
+			thread.runState === 'running' ||
+			thread.runState === 'waiting-approval');
 	const stopping =
 		thread !== null && workspace.cancellingThreadIds.includes(thread.id);
 	const activeReplay = workspace.replay?.[thread?.id ?? ''];
 	const replayReason =
 		activeReplay === 'failed'
 			? (thread?.viewOnlyReason ?? REPLAY_FAILURE_REASON)
-			: Object.values(workspace.replay ?? {}).includes('replaying')
+			: activeReplay === 'replaying'
 				? processState?.status === 'failed'
 					? REPLAY_FAILURE_REASON
 					: REPLAY_REASON
@@ -357,7 +366,8 @@ export function App() {
 		setExpandedDraftThread(undefined);
 	const showSavedDraft =
 		!!approvalThread && expandedDraftThread === approvalThread;
-	const editable = composerState.editable;
+	const editable =
+		composerState.editable && !projectControls.pending && !destination;
 	const centredComposer =
 		!loadingConversation &&
 		composerState.visible &&
@@ -379,8 +389,8 @@ export function App() {
 	);
 	const rootControlReason =
 		replayReason ??
-		(rootBusy
-			? 'model + mode locked until the project turn stops'
+		(sending || stopping
+			? 'model + mode locked until this turn stops'
 			: !accepting
 				? 'Nanocoder is not ready'
 				: workspace.loading || workspace.pending
@@ -412,6 +422,15 @@ export function App() {
 	const configUncertain =
 		modelControls.controls?.modelGate.reason === CONFIG_UNCERTAINTY_REASON;
 	const [tabs, setTabs] = useState<TabState>({tabs: [], active: null});
+	const [citationBook] = useState(() => new Map<string, Citation[]>());
+	const [sideCitation, setSideCitation] = useState<{
+		tab: `chat:${number}`;
+		citation: Citation;
+	}>();
+	useEffect(() => {
+		if (sideCitation && !tabs.tabs.includes(sideCitation.tab))
+			setSideCitation(undefined);
+	}, [tabs, sideCitation]);
 	const inspector = tabs.active;
 	const currentTabs = useRef(tabs);
 	currentTabs.current = tabs;
@@ -525,6 +544,7 @@ export function App() {
 	const modalOpen = useModalOpen();
 	const onRegionFocus = useRegionFocus({projectId, modalOpen});
 	const [attachments, setAttachments] = useState<AttachmentStore>({});
+	const [submitted, setSubmitted] = useState<PendingAttachment[]>([]);
 	const attachKey =
 		projectId && thread ? attachmentKey(projectId, thread.id) : null;
 	const attached: PendingAttachment[] = attachKey
@@ -560,11 +580,9 @@ export function App() {
 	useEffect(() => {
 		if (picture && picture.key !== attachKey) setPicture(null);
 	}, [attachKey, picture]);
-	const reviewPicture = (source: File | string) => {
+	const reviewPicture = (source: string) => {
 		if (!attachKey || attachReason) return;
-		if (
-			attached.filter(item => item.kind === 'image').length >= MAX_PROMPT_IMAGES
-		) {
+		if (imageLimitReached(attached)) {
 			overlays.current?.notify(
 				'Attach up to four images per message.',
 				attachKey,
@@ -578,7 +596,9 @@ export function App() {
 		(turn !== null && !turn.ok && thread?.runState !== 'ready');
 	const processBadge = acpBadge(supervisors, selected?.root ?? '');
 	const turnStatus = transcript.permissions.length
-		? 'approval'
+		? transcript.permissions.every(request => request.question)
+			? 'question'
+			: 'approval'
 		: sending
 			? 'running'
 			: failed || (opened && !opened.ok)
@@ -645,10 +665,13 @@ export function App() {
 	}
 	const findShown = transcriptFind.open && thread !== null && readingChat;
 	const findItems = useTranscriptView(controls, findShown ? itemsOf : noItems);
+	const {displayed, observeHtml} = useHtmlFindText();
 	const transcriptMatches = useMemo(
 		() =>
-			findShown ? findTranscriptMatches(findItems, transcriptFind.query) : [],
-		[findShown, findItems, transcriptFind.query],
+			findShown
+				? findTranscriptMatches(findItems, transcriptFind.query, displayed)
+				: [],
+		[findShown, findItems, transcriptFind.query, displayed],
 	);
 	const liveFind = useMemo(
 		() => reconcileFindMatches(transcriptFind, transcriptMatches),
@@ -659,8 +682,8 @@ export function App() {
 			? liveFind.matches[liveFind.activeIndex]
 			: undefined;
 	const reviewTextDiff = useReviewTextDiff(reviewPanel.controller);
-	const reviewDiffOpen =
-		inspectorOpen && inspector === 'review' && reviewTextDiff;
+	const reviewOpen = inspectorOpen && inspector === 'review';
+	const reviewDiffOpen = reviewOpen && reviewTextDiff;
 	useLayoutEffect(() => {
 		if (!findFocus) return;
 		findInput.current?.focus();
@@ -773,6 +796,9 @@ export function App() {
 	const turnMarks = useRef(new Set<string>());
 	const comparison = useComparison();
 	const localTasks = useLocalTasks(projectControls.projects, activity);
+	const scheduleScope = folderProject
+		? {project: folderProject, state: localTasks}
+		: undefined;
 	const background = useMemo(
 		() => backgroundItems(activity, allSearchProjects, projectId),
 		[activity, allSearchProjects, projectId],
@@ -957,6 +983,9 @@ export function App() {
 
 	useEffect(() => {
 		return window.desktop.onProjectEvent(event => {
+			if (event.type === 'turn')
+				for (const item of event.events)
+					if (item.type === 'permission-closed') forgetQuestion(item.id);
 			if (
 				(event.type === 'thread' && event.thread.nanocoderSessionId) ||
 				event.type === 'thread-removed' ||
@@ -1114,7 +1143,8 @@ export function App() {
 			accepting &&
 			editable &&
 			!replayReason &&
-			!rootBusy &&
+			!sending &&
+			!stopping &&
 			!modelControls.pending &&
 			!configUncertain &&
 			controls.getDraft().trim()
@@ -1122,6 +1152,7 @@ export function App() {
 			if (startModels.loading) return;
 			const key = attachKey;
 			const sent = attached;
+			if (sent.length) setSubmitted(current => [...current, ...sent]);
 			void controls
 				.send(
 					sent.length ? promptAttachments(sent) : undefined,
@@ -1132,15 +1163,26 @@ export function App() {
 						: undefined,
 				)
 				.then(result => {
-					if (result?.ok && workspace.activeThreadId)
+					if (!result?.ok || result.value.preDispatch) return;
+					if (workspace.activeThreadId)
 						startModels.forget(workspace.activeThreadId);
-					if (result?.ok && key && sent.length)
+					if (key && sent.length)
 						setAttachments(current => clearSentAttachments(current, key, sent));
+				})
+				.finally(() => {
+					if (sent.length)
+						setSubmitted(current =>
+							current.filter(item => !sent.includes(item)),
+						);
 				});
 		}
 	};
 	const attach = (item: PendingAttachment) => {
 		if (!attachKey || attachReason) return;
+		if (isPicture(item) && imageLimitReached(attached)) {
+			overlays.current?.notify('Attach up to four images per message.');
+			return false;
+		}
 		setAttachments(current => addAttachment(current, attachKey, item));
 		if (item.kind === 'review-comment' && chatCovered) {
 			setReviewComment(item);
@@ -1209,6 +1251,18 @@ export function App() {
 		[folderProjectId, isStandalone, setInspector],
 	);
 	const {open: openBrowserAddress} = browser;
+	const askInSideChat = (citation: Citation) => {
+		const number =
+			1 +
+			Math.max(
+				0,
+				...tabs.tabs
+					.filter(tab => tab.startsWith('chat:'))
+					.map(tab => Number(tab.slice(5))),
+			);
+		const tab = `chat:${number}` as const;
+		if (showPanel(tab)) setSideCitation({tab, citation});
+	};
 	const {openInProject: openReviewFile} = reviewPanel;
 	const {openInProject: openFilePreview} = files;
 	const openInBrowser = useCallback(
@@ -1390,24 +1444,9 @@ export function App() {
 	const cancel = async () => {
 		if (thread) await controls.cancel(thread.id);
 	};
-	const runningThreadId =
-		workspace.promptingThreadId ??
-		workspace.cancellingThreadIds[0] ??
-		workspace.threads.find(
-			row =>
-				row.nanocoderSessionId !== null &&
-				row.nanocoderSessionId === processState?.activeThreadId,
-		)?.id ??
-		null;
 	const newShortcut = formatKeyboardChord(keyboardBindings.newThread, mac);
 	const openThread = (id: string) => {
 		revealChat();
-		if (
-			runningThreadId &&
-			id !== runningThreadId &&
-			id !== workspace.activeThreadId
-		)
-			openOverlay({kind: 'other-thread', threadId: runningThreadId});
 		setArchiveFor(null);
 		setImportFor(null);
 		return controls.open(id);
@@ -1430,6 +1469,7 @@ export function App() {
 		if (!projectId || workspace.pending || workspace.loading) return;
 		revealChat();
 		const reuse =
+			!sending &&
 			thread?.runState === 'new' &&
 			thread.archiveState === 'active' &&
 			!controls.getDraft() &&
@@ -1437,13 +1477,15 @@ export function App() {
 			followUp.loaded &&
 			followUp.stashes.length === 0 &&
 			transcript.empty;
+		const request = {};
+		paletteFocus.current = request;
 		if (
 			reuse &&
 			thread.nanocoderSessionId &&
 			thread.title === 'new thread' &&
 			thread.mode === activeDefaultMode
 		) {
-			composerInput.current?.focus();
+			setSettledPaletteFocus({request, projectId, threadId: thread.id});
 			return;
 		}
 		const reuseId = reuse
@@ -1459,30 +1501,42 @@ export function App() {
 						) &&
 						!controls.readDraft(projectId, row.id).text,
 				)?.id;
-		const request = {};
-		paletteFocus.current = request;
 		void controls.create(reuseId).then(id => {
 			if (paletteFocus.current !== request) return;
 			if (!id) paletteFocus.current = null;
 			else setSettledPaletteFocus({request, projectId, threadId: id});
 		});
 	};
-	const [destination, setDestination] = useState<{
-		projectId: string;
-		action: string;
-	} | null>(null);
 	const [allProjectThreads, setAllProjectThreads] = useState<ThreadInfo[]>([]);
+	const [scopeProjectId, setScopeProjectId] = useState('');
+	const {view: sidebarView} = useSidebarPreferences();
+	const searchProject = allSearchProjects.find(
+		p => p.id === scopeProjectId && !projectControls.hidden.includes(p.id),
+	);
 	const [loadingAllThreads, setLoadingAllThreads] = useState(false);
-	const allThreadsRequest = useRef(0);
-	const onThreadSearchScopeChange = (scope: 'project' | 'all') => {
-		const request = ++allThreadsRequest.current;
-		if (scope !== 'all') {
-			setAllProjectThreads([]);
-			setLoadingAllThreads(false);
+	const composeInScope = () => {
+		if (!searchProject || searchProject.id === projectId) {
+			onNew();
 			return;
 		}
+		if (searchProject.availability === 'missing') {
+			projectControls.onLocate(searchProject.id);
+			return;
+		}
+		const create = () =>
+			setDestination({projectId: searchProject.id, action: 'new'});
+		if (searchProject.scope === 'standalone')
+			projectControls.onStandalone(create);
+		else projectControls.onOpen(searchProject.id, create);
+	};
+	const allThreadsRequest = useRef(0);
+	const onThreadSearchScopeChange = (scope: 'project' | 'all' | 'closed') => {
+		const request = ++allThreadsRequest.current;
 		const others = allSearchProjects.filter(
-			project => project.id !== projectId,
+			project =>
+				project.id !== projectId &&
+				(scope === 'all' ||
+					(scope === 'project' && searchProject?.id === project.id)),
 		);
 		if (others.length === 0) {
 			setAllProjectThreads([]);
@@ -1532,7 +1586,7 @@ export function App() {
 		else if (action === 'archives') {
 			archiveOpener.current = document.querySelector<HTMLButtonElement>(
 				isStandalone
-					? '.rail-links [data-archives]'
+					? '.projects-heading .sidebar-link'
 					: '.project-switch ~ .project-actions',
 			);
 			setImportFor(null);
@@ -1609,14 +1663,42 @@ export function App() {
 			? notReadyReason
 			: thread?.archiveState === 'archived'
 				? 'this thread is archived; unarchive it before sending'
-				: !sending && rootBusy
-					? 'another thread is running'
+				: stopping
+					? 'stopping this turn'
 					: modelControls.pending
 						? 'a project control change is pending'
 						: configUncertain
 							? CONFIG_UNCERTAINTY_REASON
 							: null);
 	const followUp = useFollowUp(projectId, thread?.id ?? null);
+	const typing = useSyncExternalStore(
+		controls.subscribeDraft,
+		() => !!controls.getDraft(),
+	);
+	const sidebar = useSidebarThreads({
+		projects: allSearchProjects,
+		hidden: projectControls.hidden,
+		selected: workspace.activeThreadId,
+		ready: !workspace.loading && !workspace.pending && !projectControls.pending,
+		retention,
+		hasDraft: row =>
+			Boolean(
+				(row.id === workspace.activeThreadId
+					? typing
+					: controls.readDraft(row.projectId, row.id).text) ||
+					attachments[attachmentKey(row.projectId, row.id)]?.length ||
+					(row.id === workspace.activeThreadId &&
+						(followUp.followUp || followUp.stashes.length)),
+			),
+	});
+	const openSidebarThread = (id: string) => {
+		const row = sidebar.byId.get(id);
+		if (!row) return;
+		const target = allSearchProjects.find(p => p.id === row.thread.projectId);
+		if (target?.availability === 'missing') projectControls.onLocate(target.id);
+		else if (row.thread.projectId === projectId) void openThread(id);
+		else openAllProjectsThread(row.thread.projectId, id);
+	};
 	const {promptHistory, userMessages} = transcript;
 	const userMessageCount = userMessages.length;
 	const followUpScopeRef = useRef({
@@ -1778,7 +1860,7 @@ export function App() {
 		return true;
 	};
 	const sendFollowUp = () => {
-		if (sending || !editable || sendReason !== null || rootBusy) return;
+		if (sending || !editable || sendReason !== null) return;
 		const selected = followUpScopeRef.current;
 		void followUp.claimManual().then(claimed => {
 			if (claimed.status === 'claimed' && followUpScopeRef.current === selected)
@@ -1834,8 +1916,7 @@ export function App() {
 			turn.value.stopReason === 'end_turn' &&
 			followUp.followUp?.status === 'armed' &&
 			editable &&
-			sendReason === null &&
-			!rootBusy
+			sendReason === null
 		) {
 			releasingFollowUpRef.current = selected;
 			void followUp.claimAuto().then(claimed => {
@@ -1872,7 +1953,6 @@ export function App() {
 		followUp.pending,
 		followUp.refresh,
 		processState?.status,
-		rootBusy,
 		sendReason,
 		sending,
 		thread?.runState,
@@ -1947,13 +2027,13 @@ export function App() {
 	// Built only when a dialog is open, not on every render.
 	const threadDialogData = (): ThreadDialogData => ({
 		threads: workspace.threads,
+		sidebar,
 		projectName: currentProject?.displayName ?? 'selected project',
 		pending,
 		projectBusy: rootBusy,
 		renameDisabledReason,
 		deleteHistoryDisabledReason,
 		actions: {
-			open: controls.open,
 			rename: controls.rename,
 			archive: controls.archive,
 			remove: async id => {
@@ -2030,7 +2110,18 @@ export function App() {
 			: null,
 		settings: {
 			logoSrc: logoUrl,
+			projects: allSearchProjects,
+			activeProjectId: projectId,
+			initialProjectId: settingsProjectId,
 			settings: workspaceSettings.settings,
+			scheduledTasks: folderProject
+				? {
+						project: folderProject,
+						state: localTasks,
+						threadId: thread?.id,
+						onThread: id => void openThread(id),
+					}
+				: undefined,
 			saving: workspaceSettings.saving,
 			error: workspaceSettings.error,
 			effectiveTheme,
@@ -2051,6 +2142,7 @@ export function App() {
 			},
 			gates: gates[projectId ?? ''] ?? null,
 			retention,
+			sidebar,
 			mac,
 		},
 		browserController: browser.controller,
@@ -2115,16 +2207,25 @@ export function App() {
 					/>
 				)
 			}
-			threadScopeProjectName={currentProject?.displayName}
+			threadScopeProjectName={
+				searchProject?.displayName ?? currentProject?.displayName
+			}
 			canSearchAllProjects={Boolean(projectId) && allSearchProjects.length > 1}
+			defaultSearchAll={sidebarView === 'Threads' && !searchProject}
 			loadingAllThreads={loadingAllThreads}
 			onThreadSearchScopeChange={onThreadSearchScopeChange}
 			threads={threadSearchPalette({
-				projectId,
-				threads: workspace.threads,
+				projectId: searchProject?.id ?? projectId,
+				threads:
+					searchProject && searchProject.id !== projectId
+						? allProjectThreads
+						: workspace.threads,
 				activeThreadId: workspace.activeThreadId,
 				pending,
-				onOpen: openPaletteThread,
+				onOpen: id =>
+					searchProject
+						? openAllProjectsThread(searchProject.id, id)
+						: openPaletteThread(id),
 			})}
 			allThreads={allProjectsThreadSearchPalette({
 				projects: allSearchProjects,
@@ -2140,8 +2241,11 @@ export function App() {
 			actions={[
 				...threadPalette({
 					projectId,
-					projectName: currentProject?.displayName,
-					standalone: isStandalone,
+					projectName:
+						searchProject?.displayName ?? currentProject?.displayName,
+					standalone: searchProject
+						? searchProject.scope === 'standalone'
+						: isStandalone,
 					newShortcut,
 					thread,
 					pending,
@@ -2149,11 +2253,13 @@ export function App() {
 					renameDisabledReason: thread?.nanocoderSessionId
 						? renameDisabledReason
 						: undefined,
-					onNew,
+					onNew: composeInScope,
 					onRename,
 					onArchive,
 				}),
-				...(!isStandalone && projectControls.standalone
+				...(!isStandalone &&
+				searchProject?.scope !== 'standalone' &&
+				projectControls.standalone
 					? [
 							{
 								id: 'new-standalone-thread',
@@ -2198,14 +2304,14 @@ export function App() {
 					id: `panel-${tab}`,
 					label:
 						inspectorOpen && inspector === tab
-							? `hide ${tab === 'files' ? 'project files' : 'review of changes'}`
-							: `show ${tab === 'files' ? 'project files' : 'review of changes'}`,
+							? `hide ${tab === 'files' ? 'project files' : 'changes'}`
+							: `show ${tab === 'files' ? 'project files' : 'changes'}`,
 					icon: tab,
 					shortcut: formatKeyboardChord(keyboardBindings[tab], mac),
 					keywords:
 						tab === 'files'
 							? 'browse tree folder preview'
-							: 'git diff changes staged unstaged comment',
+							: 'git diff review changes staged unstaged comment',
 					disabledReason: isStandalone
 						? tab === 'files'
 							? 'open a project folder to browse files'
@@ -2249,7 +2355,7 @@ export function App() {
 					keywords: 'search review changes text git',
 					disabledReason: reviewDiffOpen
 						? undefined
-						: 'open a text diff in review first',
+						: 'open a text diff in Changes first',
 					run: () => {
 						paletteFind.current = 'diff';
 					},
@@ -2295,21 +2401,6 @@ export function App() {
 		>
 			<AppShell
 				sidebarShortcut={sidebarShortcutAvailable(keyboardBindings, mac)}
-				conversationMode={
-					readingChat && thread && !showArrival ? thread.mode : undefined
-				}
-				changes={
-					readingChat && thread && folderProjectId && !showArrival
-						? {
-								active: inspectorOpen && inspector === 'review',
-								open: () => showPanel('review'),
-								close: () => {
-									if (inspectorOpen && inspector === 'review') hidePanel();
-									else showChat();
-								},
-							}
-						: undefined
-				}
 				loadingConversation={loadingConversation}
 				onTakeoverChange={setTakeover}
 				logoSrc={logoUrl}
@@ -2332,12 +2423,6 @@ export function App() {
 				sidebarFooter={
 					<SidebarFooter
 						profile={profileState.profile}
-						onToggleTheme={() => {
-							void overlays.current?.selectTheme(
-								effectiveTheme === 'dark' ? 'light' : 'dark',
-							);
-						}}
-						light={effectiveTheme === 'light'}
 						onOpenProfile={opener => openDialog('profile', opener)}
 						runtimeSetup={setup}
 						onRuntimeSetup={() => openDialog('runtime')}
@@ -2355,6 +2440,42 @@ export function App() {
 									key={thread.id}
 									project={currentProject}
 									thread={thread}
+									tasks={localTasks}
+									comparison={
+										<CompareRuns
+											project={currentProject}
+											projects={projectControls.projects}
+											state={comparison}
+										/>
+									}
+									contextPanel={close => (
+										<TaskContext
+											projectId={currentProject.id}
+											context={transcript.context}
+											attachments={chips(attached)}
+											commands={transcript.commands ?? []}
+											editable={editable && renderComposer && !sending}
+											empty={!controls.getDraft()}
+											onFile={path => {
+												close();
+												openFromFilePicker(path);
+											}}
+											onInsert={command => {
+												if (!controls.getDraft()) {
+													controls.setDraft(command);
+													close();
+													composerInput.current?.focus();
+												}
+											}}
+											onRemove={id => {
+												if (attachKey)
+													setAttachments(current =>
+														removeAttachment(current, attachKey, id),
+													);
+											}}
+										/>
+									)}
+									onManageTasks={() => openDialog('scheduled tasks')}
 									onHistoryOpen={openPaletteThread}
 									onBranch={
 										pending || sending || activeReplay === 'replaying'
@@ -2385,8 +2506,10 @@ export function App() {
 												}
 									}
 									transcripts={controls}
-									onOpenReview={() => {
-										showPanel('review');
+									reviewOpen={reviewOpen}
+									onToggleReview={() => {
+										if (reviewOpen) return hidePanel();
+										if (!showPanel('review')) return;
 										requestAnimationFrame(() =>
 											document.getElementById('workbench-tab-review')?.focus(),
 										);
@@ -2403,7 +2526,7 @@ export function App() {
 											? 'Close workspace panel'
 											: 'Open workspace panel'
 										: workbenchShortcut
-											? `Toggle ${workbenchToggleTab} (${workbenchShortcut})`
+											? `Toggle ${describeTab(workbenchToggleTab).label} (${workbenchShortcut})`
 											: 'Toggle workbench'
 								}
 								keyHint={workbenchShortcut}
@@ -2440,7 +2563,7 @@ export function App() {
 										? 'terminal'
 										: isBrowserTab(inspector)
 											? 'browser'
-											: 'files and review',
+											: 'files and changes',
 								terminal: terminalOpen,
 								onClose: hidePanel,
 								expanded: reviewPanel.expanded || panelFull,
@@ -2466,6 +2589,9 @@ export function App() {
 											<SubagentPanel transcripts={controls} running={sending} />
 										}
 										chatSettings={{
+											sideCitation,
+											registerSideChat: sidebar.registerSideChat,
+											scheduleScope,
 											projectName:
 												currentProject?.displayName ?? 'selected project',
 											onDefault: mode => {
@@ -2474,8 +2600,7 @@ export function App() {
 												});
 											},
 											defaultMode: activeDefaultMode ?? 'normal',
-											locked: !!rootControlReason || projectControls.pending,
-											projectTurnRunning: rootBusy,
+											locked: !accepting,
 											start:
 												processState?.gates?.features.startModels.enabled ===
 												true,
@@ -2595,63 +2720,21 @@ export function App() {
 				threadRail={
 					<>
 						<ProjectSwitch
+							sidebar={sidebar}
+							onThread={openSidebarThread}
+							onProjectSettings={(id, opener) => {
+								setSettingsProjectId(id);
+								openDialog('project-settings', opener);
+							}}
+							searchShortcut={formatKeyboardChord(
+								keyboardBindings.palette,
+								mac,
+							)}
+							scope={searchProject}
+							onScope={setScopeProjectId}
+							onCompose={composeInScope}
 							onSearch={opener => openOverlay('palette', opener)}
-							tasks={
-								folderProject && (
-									<TaskCentre
-										key={folderProject.id + folderProject.canonicalRoot}
-										state={localTasks}
-										children={
-											<CompareRuns
-												project={folderProject}
-												projects={projectControls.projects}
-												state={comparison}
-											/>
-										}
-										contextPanel={close => (
-											<TaskContext
-												projectId={folderProject.id}
-												context={transcript.context}
-												attachments={chips(attached)}
-												commands={transcript.commands ?? []}
-												editable={editable && renderComposer && !sending}
-												empty={!controls.getDraft()}
-												onFile={path => {
-													close();
-													openFromFilePicker(path);
-												}}
-												onInsert={command => {
-													if (!controls.getDraft()) {
-														controls.setDraft(command);
-														close();
-														composerInput.current?.focus();
-													}
-												}}
-												onRemove={id => {
-													if (attachKey)
-														setAttachments(current =>
-															removeAttachment(current, attachKey, id),
-														);
-												}}
-											/>
-										)}
-										project={folderProject}
-										projects={projectControls.projects}
-										onProject={id => {
-											if (id !== folderProject.id) projectControls.onOpen(id);
-										}}
-										onThread={id => void openThread(id)}
-									/>
-								)
-							}
 							standalone={projectControls.standalone}
-							standaloneCount={
-								isStandalone
-									? threadGroups(projectId, workspace.threads, new Date())
-											.filter(group => group.id !== 'archived')
-											.reduce((count, group) => count + group.threads.length, 0)
-									: undefined
-							}
 							onOpenStandalone={threadId => {
 								projectControls.onStandalone(id => {
 									if (threadId)
@@ -2694,32 +2777,39 @@ export function App() {
 							onAddFolder={projectControls.onAdd}
 							addFolderReason={openFolderReason}
 						>
-							<ThreadRail
-								parents={branches.parents}
-								onActions={(threadId, opener) =>
-									openOverlay({kind: 'thread-menu', threadId}, opener)
-								}
-								key={`threads:${projectId}`}
-								projectId={projectId}
-								threads={workspace.threads}
-								activeThreadId={workspace.activeThreadId}
-								pending={pending}
-								now={new Date()}
-								retention={retentionView}
-								onOpen={id => {
-									void openThread(id);
-								}}
-							/>
+							{(items, flat) => {
+								if (!items.length) return null;
+								const owner = flat ? null : items[0].thread.projectId;
+								return (
+									<ThreadRail
+										sidebar={sidebar}
+										flat={flat}
+										activeProjectId={projectId}
+										label={
+											flat
+												? 'threads'
+												: owner === projectId
+													? 'project threads'
+													: sidebar.names.get(owner ?? '') + ' threads'
+										}
+										parents={flat ? undefined : branches.parents}
+										onActions={(threadId, opener, offset) => {
+											openOverlay(
+												{kind: 'thread-menu', threadId, offset},
+												opener,
+											);
+										}}
+										projectId={owner}
+										threads={items.map(row => row.thread)}
+										activeThreadId={workspace.activeThreadId}
+										pending={pending || projectControls.pending}
+										now={sidebar.now}
+										retention={retentionView}
+										onOpen={openSidebarThread}
+									/>
+								);
+							}}
 						</ProjectSwitch>
-						{projectId && (
-							<BackgroundProjects
-								items={background.filter(
-									item => !projectControls.hidden.includes(item.projectId),
-								)}
-								pending={connecting || projectControls.pending}
-								onOpen={projectControls.onOpen}
-							/>
-						)}
 						{!projectId && (
 							<SidebarRecents
 								projects={projectControls.projects}
@@ -2830,6 +2920,7 @@ export function App() {
 					thread && (
 						<ApprovalRequests
 							key={`${projectId}:${thread.id}`}
+							scheduleScope={scheduleScope}
 							requests={transcript.permissions}
 							mode={thread.mode}
 							busy={sending}
@@ -2867,6 +2958,14 @@ export function App() {
 									/>
 								)}
 							<ConnectedComposer
+								citations={{
+									book: citationBook,
+									onAskInSideChat:
+										currentProject?.trusted && composerShown
+											? askInSideChat
+											: undefined,
+								}}
+								projectId={projectId}
 								standalone={isStandalone}
 								startupStatus={startingAtInput ? recoveryTools : undefined}
 								loadingConversation={loadingConversation}
@@ -2875,9 +2974,12 @@ export function App() {
 										? source => setPicture({key: attachKey, source})
 										: undefined
 								}
-								onPicture={
-									!attachReason && !sending ? reviewPicture : undefined
+								onAttachFile={
+									folderProjectId && projectTrusted && !attachReason && !sending
+										? path => attach({kind: 'file', path})
+										: undefined
 								}
+								onPicture={!attachReason && !sending ? attach : undefined}
 								emptyThread={centredComposer}
 								scope={
 									centredComposer && currentProject
@@ -2970,6 +3072,7 @@ export function App() {
 									sendReason === notReadyReason ? reconnect : undefined
 								}
 								controlReason={composerControlReason}
+								project={currentProject}
 								projectName={currentProject?.displayName ?? 'selected project'}
 								projectControls={composerControls}
 								mode={thread.mode}
@@ -2989,7 +3092,9 @@ export function App() {
 								}
 								commands={transcript.commands ?? []}
 								context={transcript.context}
-								attachments={chips(attached)}
+								attachments={chips(attached).filter(
+									(_, index) => !submitted.includes(attached[index]),
+								)}
 								onRemoveAttachment={id => {
 									if (attachKey)
 										setAttachments(current =>
@@ -3112,6 +3217,7 @@ export function App() {
 										activeId: liveFind.activeId,
 										activeTarget: activeFindMatch?.target ?? null,
 										revision: findReveal,
+										observeHtml,
 									}
 								: undefined
 						}

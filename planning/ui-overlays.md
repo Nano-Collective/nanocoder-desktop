@@ -29,15 +29,18 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
 - The default palette binding is `⌘K` on macOS or `Ctrl+K` elsewhere. Query words filter
   labels and keywords, with exact labels before prefixes, label words and
   keywords. Equal matches keep their original order.
-- With an empty query, the palette lists only existing actions. Unavailable
+- With an empty query, the palette lists up to five recent non-archived
+  threads followed by existing actions. Unavailable
   actions remain visible with their reason and cannot run. Arrow keys include
   unavailable rows so their reasons can be read. Enter runs the selected
   available action.
-- With a non-empty query, the renderer also searches the current project's
-  thread titles by case-insensitive words in any order. When a project is open,
+- The sidebar Search button and keyboard shortcut open the same palette.
+  Search follows the sidebar project filter, otherwise it starts in the
+  current project in Projects view and across projects in Threads view.
+  The renderer matches words in any order without regard to case. When a project is open,
   the search input and empty state name that project, and when more than one
   project is saved the scope control and empty state offer an **All projects**
-  search. **All projects** searches local thread metadata (titles only, never
+  search. **All projects** searches local thread metadata (titles and project names, never
   conversation bodies) across saved projects and labels each matching thread
   with its project; opening a thread in another project switches to that
   project and opens the thread. Results are grouped as active threads, archived
@@ -77,9 +80,9 @@ queue. Main handles [focus leaving the native browser page](features/browser.md#
   follows live operating-system colour-scheme changes and stays synchronised
   across the command palette and settings dialog.
 - The workspace settings dialog opens from the sidebar footer beside
-  keyboard shortcuts, and from the command palette, inside the
+  Usage, and from the command palette, inside the
   same native modal shell with Escape dismissal and focus return. It exposes
-  seven sections (profile, appearance, browser, sessions, terminal, runtime and shortcuts),
+  eight sections (profile, appearance, projects, browser, sessions, terminal, runtime and shortcuts),
   reuses the existing settings store, browser service, terminal lifecycle and
   shared shortcuts list without adding a second source of authority, and
   states beside the browser controls that public browsing applies only to the
@@ -162,6 +165,10 @@ Find (`Mod+F`), Go to file (`Mod+P`), Undo (`Mod+Z`), draft stash/restore
 routing respect IME composition.
 
 One button cycles the workspace sidebar from full to compact to hidden, then through compact back to full. Control+Command+B on macOS and Ctrl+B on Windows and Linux follow the same cycle. A saved binding for the same chord takes priority. The shortcut leaves editor and terminal input alone.
+
+The Nano Collective logo stays above the controls in compact mode. When the sidebar is hidden, the logo moves into the title bar beside **Show sidebar**. Compact navigation has Search, projects and Settings. Choose individual icons or one project picker under Appearance. Each project opens a flyout with its threads, a new-thread action and a way back to the full sidebar.
+
+Settings → Projects lists folders. The menu or context menu on a project opens **Project settings** for just that project, as does the gear in its compact flyout. The locally generated default is a coloured symbol. Search symbols, choose a colour, use an offline PalletFace sprite or show the first two letters. Save applies the choice to that project ID only. Cancel drops edits, Reset previews the default, and Undo reverses a save. Standalone retains its conversation symbol.
 
 In Appearance, turning off Use compact sidebar switches directly between full and hidden at desktop widths. With it on, Appearance offers Automatic, Full and Compact layouts. Automatic switches to icons below 1024 CSS pixels. Below 768 CSS pixels, the button opens a temporary modal drawer. Escape dismisses the drawer and returns focus to the button. The drawer does not change the saved desktop preference.
 

@@ -19,6 +19,7 @@ import {qaEnvironment} from './qa/environment';
 import {openProjectFolder, openProjectFolderButton} from './qa/open-folder';
 import {openRuntimeSettings} from './qa/runtime-settings';
 import {visibleTextContrast} from './qa/ui-contrast';
+import {openWorkbenchTab, workbenchToggle} from './qa/workbench';
 
 let work: string;
 let app: ElectronApplication;
@@ -118,7 +119,7 @@ test('standalone workbench reuses the launcher, keeps side chats and gates folde
 		'Browser',
 		'Terminal',
 		'Files',
-		'Diff',
+		'Changes',
 		'Pull requests',
 		'Subagents',
 		'Side chat',
@@ -127,7 +128,7 @@ test('standalone workbench reuses the launcher, keeps side chats and gates folde
 		'Browser',
 		'Terminal',
 		'Files',
-		'Diff',
+		'Changes',
 		'Pull requests',
 	]) {
 		await expect(
@@ -195,7 +196,7 @@ test('a clean launch lands on a standalone empty thread with an empty Workspaces
 	).toBeVisible();
 
 	await expect(
-		page.getByRole('heading', {name: 'Workspaces', exact: true}),
+		page.getByRole('button', {name: 'Sidebar view: Projects', exact: true}),
 	).toBeVisible();
 	await expect(page.locator('.standalone-section')).toBeHidden();
 	await expect(page.locator('.standalone-section .threads-count')).toHaveCount(
@@ -206,7 +207,13 @@ test('a clean launch lands on a standalone empty thread with an empty Workspaces
 			name: 'Archived standalone threads',
 			exact: true,
 		}),
-	).toBeVisible();
+	).toHaveCount(0);
+	await page.getByRole('button', {name: 'settings', exact: true}).click();
+	await page.getByRole('tab', {name: 'sessions'}).click();
+	await expect(
+		page.getByRole('region', {name: 'Archived chats'}),
+	).toContainText('No archived chats');
+	await page.keyboard.press('Escape');
 	await expect(openProjectFolderButton(page)).toHaveAttribute(
 		'data-empty',
 		'true',
@@ -261,6 +268,27 @@ test('a clean launch lands on a standalone empty thread with an empty Workspaces
 	}
 });
 
+test('CHAT-03 opening a folder pauses the standalone draft until the picker is cancelled', async () => {
+	await message().fill('draft kept in standalone');
+	await app.evaluate(({dialog}) => {
+		const state = globalThis as {cancelPicker?: () => void};
+		dialog.showOpenDialog = () =>
+			new Promise(resolve => {
+				state.cancelPicker = () => resolve({canceled: true, filePaths: []});
+			});
+	});
+	await openProjectFolderButton(page).click();
+	await expect
+		.poll(() => app.evaluate(() => 'cancelPicker' in globalThis))
+		.toBe(true);
+	await expect(message()).toBeDisabled();
+	await app.evaluate(() => {
+		(globalThis as {cancelPicker?: () => void}).cancelPicker?.();
+	});
+	await expect(message()).toBeEditable();
+	await expect(message()).toHaveValue('draft kept in standalone');
+});
+
 test('switching between standalone and a folder preserves unsent drafts in each workspace', async () => {
 	await message().fill('draft kept in standalone');
 	await openProjectFolder(page, path.join(work, 'project'));
@@ -283,6 +311,49 @@ test('switching between standalone and a folder preserves unsent drafts in each 
 	await expect(message()).toHaveValue('draft kept in folder');
 });
 
+test('the Nano Collective mark stays visible once across the sidebar cycle and narrow drawer', async () => {
+	const shell = page.locator('.app-shell[data-sidebar]');
+	const button = (name: string) =>
+		page.getByRole('button', {name, exact: true});
+	const logo = shell.locator('.official-logo:visible');
+	const src = await logo.getAttribute('src');
+	if (!src) throw new Error('Missing workspace logo');
+	const checkLogo = async (state: string) => {
+		await expect(shell).toHaveAttribute('data-sidebar', state);
+		await expect(logo).toHaveCount(1);
+		await expect(logo).toHaveAttribute('src', src);
+		const mark = await logo.boundingBox();
+		const toggle = await shell
+			.locator('.shell-rail-toggle:visible')
+			.boundingBox();
+		if (!mark || !toggle) throw new Error('Expected visible header controls');
+		if (state === 'compact') {
+			expect(mark.y + mark.height).toBeLessThanOrEqual(toggle.y);
+		} else {
+			expect(mark.x + mark.width).toBeLessThanOrEqual(toggle.x);
+		}
+		if (state === 'hidden') {
+			const title = await shell.locator('.shell-title-bar').boundingBox();
+			if (!title) throw new Error('Expected workspace title');
+			expect(toggle.x + toggle.width).toBeLessThanOrEqual(title.x);
+		}
+	};
+	await button('collapse sidebar').click();
+	await checkLogo('compact');
+	await button('hide sidebar').click();
+	await checkLogo('hidden');
+	await button('show sidebar').click();
+	await checkLogo('compact');
+	await button('expand sidebar').click();
+	await checkLogo('expanded');
+	await resize(680, 600);
+	await checkLogo('hidden');
+	await button('show sidebar').click();
+	await checkLogo('drawer');
+	await page.keyboard.press('Escape');
+	await checkLogo('hidden');
+});
+
 test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss the narrow drawer', async () => {
 	const button = (name: string) =>
 		page.getByRole('button', {name, exact: true});
@@ -303,6 +374,7 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 	await expect(message()).toHaveValue('pending changes');
 	await page.reload();
 	await expect(shell).toHaveAttribute('data-sidebar', 'hidden');
+	await message().fill('draft after reload');
 	await button('show sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
 	await button('expand sidebar').click();
@@ -310,8 +382,12 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 	await resize(930, 730);
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
 	await expect(button('Search')).toBeVisible();
-	await expect(button('Archived threads')).toBeVisible();
-	await expect(button('Manage projects')).toBeVisible();
+	await expect(button('Archived threads')).toHaveCount(0);
+	await expect(button('Manage projects')).toHaveCount(0);
+	await expect(button('Filter by project or status')).toHaveCount(0);
+	await expect(button('Standalone threads')).toBeVisible();
+	await expect(button('settings')).toBeVisible();
+	await expect(button('usage and stats')).toBeHidden();
 	await button('hide sidebar').click();
 	await button('show sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
@@ -333,22 +409,38 @@ test('sidebar shortcuts preserve a draft, restore the saved layout and dismiss t
 	await button('hide sidebar').click();
 	await button('show sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'compact');
-	await button('Show threads').click();
+	await button('Standalone threads').click();
+	await expect(button('New thread in Standalone')).toBeVisible();
+	await button('Show full sidebar').click();
 	await expect(shell).toHaveAttribute('data-sidebar', 'expanded');
+	await expect(message()).toHaveValue('draft after reload');
 });
 
 test('Chat and Changes open and close the project review without losing a follow-up', async () => {
 	await message().fill('review this project');
 	await message().press('Enter');
-	const views = page.getByRole('navigation', {name: 'Conversation views'});
-	await expect(views).toBeVisible();
+	await expect(page.locator('.shell-identity')).toHaveText(
+		'review this project',
+	);
+	await expect(
+		page.getByRole('combobox', {name: 'mode for this thread'}),
+	).toBeVisible();
+	await expect(
+		page.getByRole('button', {name: 'Thread details'}),
+	).toBeVisible();
+	await expect(
+		page.getByRole('navigation', {
+			name: 'Conversation views',
+			includeHidden: true,
+		}),
+	).toHaveCount(0);
 	await message().fill('keep this draft');
-	await views.getByRole('button', {name: 'Changes'}).click();
+	await openWorkbenchTab(page, 'review');
 	await expect(page.locator('#workbench-tab-review')).toHaveAttribute(
 		'aria-selected',
 		'true',
 	);
-	await views.getByRole('button', {name: 'Chat'}).click();
+	await workbenchToggle(page).click();
 	await expect(page.locator('#workbench-tab-review')).toBeHidden();
 	await expect(message()).toHaveValue('keep this draft');
 });

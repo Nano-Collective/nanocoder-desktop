@@ -3,7 +3,7 @@
 Implementation notes for U.0 and U.1 from [work list #17](https://github.com/Nano-Collective/nanocoder-desktop/issues/17).
 
 - Status: Draft
-- Last updated: 2026-11-29
+- Last updated: 2026-12-26
 
 Visual decisions remain in [`DESIGN.md`](../DESIGN.md). The user approved revision 4 as designer on 31 October 2026 (`DEC-40`), including its token and local-logo update. The foundations style the technical-gate renderer, now composed inside the [U.2 app shell](app-shell.md).
 
@@ -46,7 +46,7 @@ Fira Code 400 comes from the lockfile-pinned `@fontsource/fira-code` package. Vi
 
 ## Proposed Markdown renderer
 
-Proposed, not yet approved (`DEC-39`): use `react-markdown` in U.4 with raw HTML disabled and no remote resources. Do not enable `rehype-raw`, `dangerouslySetInnerHTML`, remote images, or automatic navigation from agent-supplied URLs. Link actions must follow the main-owned external-link policy. U.0/U.1 added no Markdown dependency or rendering code. The later phase 1.6 prototype now isolates version 10.1.0 in swappable `AgentMarkdown`, adds `remark-gfm` 4.0.1 as its only plugin for GFM tables, strikethrough, disabled task checkboxes and autolinks, and renders every link as inert text. See [streaming conversation](streaming-conversation.md) for its refusal tests, licence notices and boundaries. `DEC-39` remains proposed.
+Proposed, not yet approved (`DEC-39`): isolate `react-markdown` and `remark-gfm` in `AgentMarkdown`. Keep `skipHtml` on. A local transform and a bounded HTML parser turn recognised content into app-owned text and structure, with no supplied attributes, script execution or resource loads. Do not enable `rehype-raw`, `dangerouslySetInnerHTML`, remote images or automatic navigation. Links inside previews are inert. Only validated localhost Markdown links can open Browser, on user action under the main process origin policy. See [streaming conversation](streaming-conversation.md#markdown-and-commands) for the preview controls and limits.
 
 ## Scope of accessibility checks
 

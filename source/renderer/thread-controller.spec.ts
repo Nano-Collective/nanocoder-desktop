@@ -222,7 +222,7 @@ test('thread commands capture desktop ownership without inventing content or blo
 		return cancellation.promise;
 	};
 	const sending = controller.prompt('created', 'captured text');
-	t.is(controller.getState().promptingThreadId, 'created');
+	t.deepEqual(controller.getState().promptingThreadIds, ['created']);
 	t.false(controller.getState().pending);
 	emit({
 		type: 'thread',
@@ -258,10 +258,10 @@ test('thread commands capture desktop ownership without inventing content or blo
 	cancellation.resolve(ok(null));
 	t.deepEqual(await cancelling, ok(null));
 	t.deepEqual(controller.getState().cancellingThreadIds, []);
-	t.is(controller.getState().promptingThreadId, 'created');
+	t.deepEqual(controller.getState().promptingThreadIds, ['created']);
 	result.resolve(ok({stopReason: 'end_turn'}));
 	t.deepEqual(await sending, ok({stopReason: 'end_turn'}));
-	t.is(controller.getState().promptingThreadId, null);
+	t.deepEqual(controller.getState().promptingThreadIds, []);
 	t.is(controller.getState().activeThreadId, 'peer');
 	t.is(
 		controller.getState().threads.find(thread => thread.id === 'created')
@@ -336,7 +336,7 @@ test('unknown disposed archived view-only empty and metadata-pending prompts ref
 	t.is(calls.length, 2);
 });
 
-test('a project permits one local prompt and deduplicates each pending cancel and exact approval answer (CHAT-06, ACP-10)', async t => {
+test('a project permits one local prompt per thread and deduplicates each pending cancel and exact approval answer (CHAT-06, ACP-10)', async t => {
 	const {bridge, controller, calls, emit} = fixture();
 	await controller.selectProject('project-a');
 	await controller.create();
@@ -365,7 +365,9 @@ test('a project permits one local prompt and deduplicates each pending cancel an
 	calls.length = 0;
 	const sending = controller.prompt('created', 'first');
 	t.is(await controller.prompt('created', 'duplicate'), null);
-	t.is(await controller.prompt('peer', 'not queued'), null);
+	const peer = controller.prompt('peer', 'independent');
+	t.deepEqual(controller.getState().promptingThreadIds, ['created', 'peer']);
+	t.is(await controller.prompt('peer', 'duplicate'), null);
 	const cancelling = controller.cancel('created');
 	t.is(await controller.cancel('created'), null);
 	const answering = controller.answer('created', 'request-a', 'offered');
@@ -374,11 +376,12 @@ test('a project permits one local prompt and deduplicates each pending cancel an
 		await controller.answer('created', 'request-b', 'offered'),
 		ok(null),
 	);
-	t.is(calls.length, 4);
+	t.is(calls.length, 5);
 	action.resolve(ok(null));
 	result.resolve(ok({stopReason: 'cancelled'}));
 	await Promise.all([sending, cancelling, answering]);
-	t.is(controller.getState().promptingThreadId, null);
+	t.deepEqual(await peer, ok({stopReason: 'cancelled'}));
+	t.deepEqual(controller.getState().promptingThreadIds, []);
 	t.deepEqual(controller.getState().cancellingThreadIds, []);
 });
 

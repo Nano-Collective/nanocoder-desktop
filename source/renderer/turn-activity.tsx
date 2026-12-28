@@ -125,6 +125,32 @@ function Elapsed({start, now}: {start: number; now: () => number}) {
 	);
 }
 
+export function ContextUse({
+	context,
+	label,
+}: {
+	context: Transcript['context'];
+	label: string;
+}) {
+	if (!context || !(context.size > 0) || !(context.used >= 0)) return null;
+	const percent = Math.round((context.used / context.size) * 100);
+	return (
+		<span className="turn-context">
+			<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+				<circle cx="8" cy="8" r="6" />
+				<circle
+					cx="8"
+					cy="8"
+					r="6"
+					pathLength="100"
+					strokeDasharray={`${Math.min(100, percent)} 100`}
+				/>
+			</svg>
+			{percent}% {label}
+		</span>
+	);
+}
+
 export function TurnActivity({
 	inline,
 	transcript,
@@ -145,11 +171,6 @@ export function TurnActivity({
 		stopping,
 	);
 	const prompt = transcript.items[start];
-	const {context} = transcript;
-	const percent =
-		context && context.size > 0
-			? Math.round((context.used / context.size) * 100)
-			: undefined;
 	const activity = (
 		<section
 			className="turn-activity"
@@ -177,21 +198,7 @@ export function TurnActivity({
 					</span>
 				) : null}
 
-				{percent !== undefined && (
-					<span className="turn-context">
-						<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-							<circle cx="8" cy="8" r="6" />
-							<circle
-								cx="8"
-								cy="8"
-								r="6"
-								pathLength="100"
-								strokeDasharray={`${Math.min(100, Math.max(0, percent))} 100`}
-							/>
-						</svg>
-						{percent}% context
-					</span>
-				)}
+				<ContextUse context={transcript.context} label="context" />
 			</div>
 			{detail && detail !== plan?.title && (
 				<bdi dir="auto" className={inline && !target ? 'sr-only' : undefined}>

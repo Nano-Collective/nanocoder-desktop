@@ -41,6 +41,11 @@ export type TranscriptItem = (
 	| {kind: 'thought'; text: string; messageId?: string; rowId?: string}
 	| {kind: 'turn-metadata'}
 	| {
+			kind: 'question-receipt';
+			id: string;
+			answers: Extract<TurnEvent, {type: 'question-receipt'}>['answers'];
+	  }
+	| {
 			kind: 'failure';
 			text: string;
 			rowId?: string;
@@ -657,6 +662,13 @@ function applyContent(
 					};
 				},
 			);
+			return;
+		case 'question-receipt':
+			mutableItems().push({
+				kind: 'question-receipt',
+				id: event.id,
+				answers: event.answers,
+			});
 			return;
 		case 'permission':
 			draft.permissions = [

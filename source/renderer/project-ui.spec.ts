@@ -58,6 +58,7 @@ test('the active folder and name share one session toggle with escaped text', t 
 			onFiles() {},
 			onImport() {},
 			onArchives() {},
+			onProjectSettings() {},
 			onOpen() {},
 		}),
 	);
@@ -69,7 +70,8 @@ test('the active folder and name share one session toggle with escaped text', t 
 	);
 	t.false(html.includes('aria-label="switch project"'));
 	t.true(html.includes('aria-label="Project actions"'));
-	t.is(html.match(/role="menuitem"/g)?.length, 6);
+	t.is(html.match(/role="menuitem"/g)?.length, 7);
+	t.regex(html, /role="menuitem"[^>]*>[\s\S]*?Project settings/);
 	t.true(html.includes('Archived threads'));
 	t.regex(
 		html,
@@ -104,10 +106,8 @@ test('standalone active lists Threads within Workspaces, keeps folder rows visib
 	);
 	t.true(emptyFolders.includes('standalone rail fixture'));
 	t.true(emptyFolders.includes('<span class="threads-count">2</span>'));
-	t.regex(
-		emptyFolders,
-		/class="sidebar-link"[^>]*aria-label="Archived standalone threads"/,
-	);
+	t.false(emptyFolders.includes('Archived standalone threads'));
+	t.true(emptyFolders.includes('aria-label="Sidebar view: Projects"'));
 	t.false(emptyFolders.includes('Choose a project'));
 	t.false(emptyFolders.includes('project-switch-name">Standalone<'));
 	t.regex(
@@ -119,7 +119,8 @@ test('standalone active lists Threads within Workspaces, keeps folder rows visib
 		createElement(ProjectSwitch, {...base, standaloneCount: 0, projects: []}),
 	);
 	t.false(zeroCount.includes('threads-count'));
-	t.true(zeroCount.includes('Archived standalone threads'));
+	t.false(zeroCount.includes('Archived standalone threads'));
+	t.true(zeroCount.includes('aria-label="Project options"'));
 
 	const withFolders = renderToStaticMarkup(
 		createElement(ProjectSwitch, {...base, projects: [available]}),

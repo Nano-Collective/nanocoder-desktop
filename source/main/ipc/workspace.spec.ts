@@ -118,6 +118,42 @@ function registered(services?: WorkspaceServices) {
 	};
 }
 
+test('CHAT-21 an answer is either a bounded form or one permission option, never both', async t => {
+	let calls = 0;
+	const request = registered({
+		threads: {
+			answerThreadPermission: async () => {
+				calls++;
+				return null;
+			},
+		},
+	} as unknown as WorkspaceServices);
+	const base = {...thread, requestId: 'permission-3'};
+	for (const answers of [
+		[],
+		[{text: ''}],
+		[{text: 'a'.repeat(2001)}],
+		[{choice: 1, text: 'x'}],
+		[{choice: -1}],
+		[{choice: 0.5}],
+		Array(7).fill({choice: 0}),
+	]) {
+		t.false((await request('answerThreadPermission', {...base, answers})).ok);
+	}
+	const payload = {...base, answers: [{choice: 0}, {text: 'Last Friday'}]};
+	t.false(
+		(await request('answerThreadPermission', {...payload, optionId: 'allow'}))
+			.ok,
+	);
+	t.false(
+		(await request('answerThreadPermission', {...payload, sessionId: 'other'}))
+			.ok,
+	);
+	t.is(calls, 0);
+	t.true((await request('answerThreadPermission', payload)).ok);
+	t.is(calls, 1);
+});
+
 test('cancelThread refuses renderer session identities and malformed scopes before invoking the thread service (ACP-10)', async t => {
 	let calls = 0;
 	const request = registered({

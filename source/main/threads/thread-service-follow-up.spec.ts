@@ -49,6 +49,7 @@ async function setup(
 	};
 	store.projects.save(project);
 	const supervisor = new ProjectSupervisor({
+		env: {...process.env, NANOCODER_TEST_SCOPED_SESSIONS: '1'},
 		connect: launch && (options => connectProject({...options, launch})),
 		resolveRuntime: async () => ({
 			ok: true,
@@ -142,6 +143,65 @@ async function setup(
 		nextPermission,
 	};
 }
+
+test('CHAT-17 a side chat can run and consume its own queue without changing the main selection or queue', async t => {
+	const {scope, service, composer, store, nextPermission} = await setup(t);
+	const turn = service.promptThread({...scope, text: 'main turn'});
+	await nextPermission();
+	composer.queueFollowUp({...scope, text: 'main follow-up'});
+	const {projectId} = scope;
+	const child = await service.createThread({projectId, sideChat: true});
+	const side = {projectId, threadId: child.id};
+	t.is(store.getUiState().activeThreadId, scope.threadId);
+	const concurrent = service.promptThread({...side, text: 'side turn'});
+	const request = await nextPermission();
+	composer.queueFollowUp({...side, text: 'side follow-up'});
+	await service.answerThreadPermission({
+		...side,
+		requestId: request.id,
+		optionId: 'allow',
+	});
+	t.is((await concurrent).stopReason, 'end_turn');
+	const claim = composer.claimFollowUp({...side, mode: 'auto'});
+	if (!claim.claimed) return t.fail('Expected the side follow-up to be ready');
+	const followUp = service.promptThread({
+		...side,
+		text: claim.text,
+		followUpClaim: {token: claim.claimToken, mode: 'auto'},
+	});
+	const next = await nextPermission();
+	await service.answerThreadPermission({
+		...side,
+		requestId: next.id,
+		optionId: 'allow',
+	});
+	t.is((await followUp).stopReason, 'end_turn');
+	t.is(composer.get(side).followUp, null);
+	t.deepEqual(composer.get(scope).followUp, {
+		text: 'main follow-up',
+		status: 'armed',
+	});
+	await service.cancelThread(scope);
+	t.is((await turn).stopReason, 'cancelled');
+	t.is(composer.get(scope).followUp?.status, 'held');
+});
+
+test('thread lists flag held work without exposing queue or stash contents (CHAT-03)', async t => {
+	const {scope, service, composer} = await setup(t);
+	const list = () =>
+		service.listThreads({projectId: scope.projectId, archiveState: 'active'});
+	const [initial] = await list();
+	t.falsy(initial?.hasUnsentWork);
+	const withHeldWork = [{...initial, hasUnsentWork: true}];
+
+	composer.queueFollowUp({...scope, text: 'private follow-up'});
+	t.deepEqual(await list(), withHeldWork);
+	composer.clearFollowUp(scope);
+	t.deepEqual(await list(), [initial]);
+
+	composer.stashDraft({...scope, text: 'private stash'});
+	t.deepEqual(await list(), withHeldWork);
+});
 
 test('a queued follow-up rejected before dispatch remains held and leaves no user echo (#70)', async t => {
 	const {scope, service, store, supervisor, composer} = await setup(t);

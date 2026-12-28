@@ -175,6 +175,62 @@ function fixture() {
 	};
 }
 
+test('CHAT-17 a side workspace creates its own thread without selecting it in the main editor', async t => {
+	const {model, calls} = fixture();
+	await model.selectProject('project-a', true);
+	t.true(await model.create());
+	t.deepEqual(
+		calls.filter(call => Array.isArray(call) && call[0] === 'create'),
+		[['create', {projectId: 'project-a', sideChat: true}]],
+	);
+	t.is(model.getState().workspace.activeThreadId, 'new-1');
+});
+
+test('CHAT-03 a late history check cannot replace a new chat chosen while opening a project', async t => {
+	const {model, bridge} = fixture();
+	const started = deferred<void>();
+	const release = deferred<void>();
+	const read = bridge.getThreadSnapshot;
+	bridge.getThreadSnapshot = async request => {
+		if (request.threadId === 'a') {
+			started.resolve();
+			await release.promise;
+		}
+		return read(request);
+	};
+	const opening = model.selectProject('project-a');
+	await started.promise;
+	t.true(await model.create());
+	model.setDraft('keep this draft');
+	release.resolve();
+	await opening;
+	t.is(model.getState().workspace.activeThreadId, 'new-1');
+	t.is(model.getDraft(), 'keep this draft');
+});
+
+test('CHAT-17 switching chats permits an independent send and keeps both drafts and results scoped', async t => {
+	const {model, bridge} = fixture();
+	const first = deferred<IpcResult<TurnResult>>();
+	await model.selectProject('project-a');
+	bridge.promptThread = request =>
+		request.threadId === 'a'
+			? first.promise
+			: Promise.resolve(ok({stopReason: 'end_turn'}));
+	model.setDraft('first');
+	const sending = model.send();
+	model.setDraft('next for first');
+	t.true(await model.create());
+	model.setDraft('second');
+	t.deepEqual(await model.send(), ok({stopReason: 'end_turn'}));
+	model.setDraft('next for second');
+	first.resolve(ok({stopReason: 'cancelled'}));
+	t.deepEqual(await sending, ok({stopReason: 'cancelled'}));
+	t.is(model.getDraft(), 'next for second');
+	t.deepEqual(model.getState().conversation.turn, ok({stopReason: 'end_turn'}));
+	t.true(await model.open('a'));
+	t.is(model.getDraft(), 'next for first');
+});
+
 test('mode action uses main metadata and preserves a new thread draft without starting a session (CHAT-04 DEC-31)', async t => {
 	const {model, calls} = fixture();
 	await model.selectProject('empty');
@@ -282,7 +338,7 @@ test('project switches and disposal prevent in-flight command results or callbac
 	bridge.promptThread = () => result.promise;
 	model.setDraft('old');
 	const sending = model.send();
-	t.is(model.getState().workspace.promptingThreadId, 'a');
+	t.deepEqual(model.getState().workspace.promptingThreadIds, ['a']);
 	emit({
 		type: 'turn',
 		projectId: 'project-a',

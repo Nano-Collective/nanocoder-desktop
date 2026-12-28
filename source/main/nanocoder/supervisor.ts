@@ -38,6 +38,8 @@ import type {
 	ProjectControls,
 	ProjectEvent,
 	ProjectInfo,
+	RequestAnswer,
+	ScheduleProposal,
 	SupervisorState,
 	ThreadInfo,
 	ThreadUndoOffer,
@@ -52,6 +54,7 @@ export interface ProjectProbeOwner {
 interface Entry {
 	recovering: boolean;
 	project: ProjectInfo;
+	threadId?: string;
 	state: SupervisorState;
 	abort: AbortController;
 	connection?: NanocoderConnection;
@@ -109,11 +112,13 @@ interface SupervisorOptions {
 	clock?: SupervisorClock;
 	idleTimeoutMs?: number;
 	cancelGraceMs?: number;
-	activity?: (projectId: string) => ProjectActivity;
+	activity?: (projectId: string, threadId?: string) => ProjectActivity;
+	threadOffline?(projectId: string, threadId: string): void;
 	recover?: (
 		project: ProjectInfo,
 		connection: NanocoderConnection,
 		signal: AbortSignal,
+		threadId?: string,
 	) => Promise<ResumedSession | void>;
 }
 
@@ -133,10 +138,13 @@ const stopped = (projectId: string): SupervisorState => ({
 });
 
 export class ProjectSupervisor implements NanocoderSupervisor {
-	private readonly entries = new Map<string, Entry>();
+	private readonly entries = new Set<Entry>();
+	private readonly stoppingProjects = new Set<string>();
 	private readonly listeners = new Set<(event: ProjectEvent) => void>();
 	private readonly titleListeners = new Set<
-		(change: SessionTitleChange & {projectId: string}) => void
+		(
+			change: SessionTitleChange & {projectId: string; threadId?: string},
+		) => void
 	>();
 	private readonly sequences = new Map<string, number>();
 	private readonly turnSequences = new Map<string, Map<string, number>>();
@@ -161,6 +169,29 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		return this.options.cancelGraceMs ?? 10_000;
 	}
 
+	private projectEntries(projectId: string) {
+		return [...this.entries].filter(entry => entry.project.id === projectId);
+	}
+
+	private entryFor(projectId: string, threadId?: string) {
+		const entries = this.projectEntries(projectId);
+		if (threadId !== undefined)
+			return entries.find(entry => entry.threadId === threadId);
+		return (
+			entries.find(entry => entry.state.status === 'untrusted') ??
+			entries.find(entry => entry.state.status === 'ready') ??
+			entries.find(entry => entry.starting) ??
+			entries.find(entry => entry.state.status !== 'stopped') ??
+			entries[0]
+		);
+	}
+
+	private turnOwner(projectId: string, sessionId: string) {
+		return this.projectEntries(projectId).find(
+			entry => entry.activeTurn?.sessionId === sessionId,
+		);
+	}
+
 	private scheduleIdle(entry: Entry, delay = this.idleTimeoutMs): void {
 		if (
 			!this.options.activity ||
@@ -172,19 +203,27 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		entry.cancelIdle = this.clock.setTimeout(() => {
 			entry.cancelIdle = undefined;
 			if (
-				this.entries.get(entry.project.id) !== entry ||
+				!this.entries.has(entry) ||
 				entry.abort.signal.aborted ||
 				entry.state.status !== 'ready'
 			)
 				return;
-			const activity = this.options.activity?.(entry.project.id);
+			const activity = this.options.activity?.(
+				entry.project.id,
+				entry.threadId,
+			);
 			const timeout = this.idleTimeoutMs;
 			if (
 				!activity ||
 				activity.runningTurn ||
 				activity.openSessions > 0 ||
 				activity.preparing ||
-				entry.activeTurn
+				entry.activeTurn ||
+				(entry.threadId &&
+					!this.projectEntries(entry.project.id).some(
+						other => other !== entry && other.state.status === 'ready',
+					) &&
+					this.options.activity?.(entry.project.id).openSessions)
 			) {
 				this.scheduleIdle(entry);
 				return;
@@ -196,7 +235,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			if (remaining > 0) this.scheduleIdle(entry, remaining);
 			else {
 				entry.idleStopping = true;
-				void this.stop(entry.project.id).catch(() => {});
+				void this.stopEntry(entry).catch(() => {});
 			}
 		}, delay);
 	}
@@ -217,25 +256,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		};
 		entry.cancelRetry = this.clock.setTimeout(() => {
 			entry.cancelRetry = undefined;
-			if (
-				this.entries.get(entry.project.id) !== entry ||
-				entry.abort.signal.aborted ||
-				this.closed
-			)
+			if (!this.entries.has(entry) || entry.abort.signal.aborted || this.closed)
 				return;
 			entry.state.restart.nextAttemptAt = null;
 			const refused = () => {
-				if (
-					this.entries.get(entry.project.id) !== entry ||
-					entry.abort.signal.aborted
-				)
-					return;
+				if (!this.entries.has(entry) || entry.abort.signal.aborted) return;
 				entry.state.reason =
 					'Automatic recovery could not start. Retry when ready.';
 				this.publish(entry);
 			};
 			try {
-				void this.start(entry.project, true).catch(refused);
+				void this.start(entry.project, true, undefined, entry.threadId).catch(
+					refused,
+				);
 			} catch {
 				refused();
 			}
@@ -250,7 +283,9 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 	}
 
 	subscribeTitles(
-		listener: (change: SessionTitleChange & {projectId: string}) => void,
+		listener: (
+			change: SessionTitleChange & {projectId: string; threadId?: string},
+		) => void,
 	): () => void {
 		this.titleListeners.add(listener);
 		return () => {
@@ -341,11 +376,18 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 	}
 
 	private publish(entry: Entry): void {
+		if (!this.entries.has(entry)) return;
 		this.emit({
 			type: 'supervisor',
 			projectId: entry.project.id,
+			...(entry.threadId && !this.stoppingProjects.has(entry.project.id)
+				? {threadId: entry.threadId}
+				: {}),
 			sequence: this.sequence(entry.project.id),
-			state: entry.state,
+			state:
+				entry.state.status === 'untrusted'
+					? entry.state
+					: this.getState(entry.project.id),
 		});
 	}
 
@@ -385,19 +427,34 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		});
 	}
 
-	getState(projectId: string): SupervisorState {
-		return structuredClone(
-			this.entries.get(projectId)?.state ?? stopped(projectId),
+	getState(projectId: string, threadId?: string): SupervisorState {
+		const state = structuredClone(
+			this.entryFor(projectId, threadId)?.state ?? stopped(projectId),
+		);
+		if (threadId === undefined && !state.activeThreadId)
+			state.activeThreadId =
+				this.projectEntries(projectId).find(entry => entry.state.activeThreadId)
+					?.state.activeThreadId ?? null;
+		return state;
+	}
+
+	hasPendingWork(projectId: string) {
+		return this.projectEntries(projectId).some(
+			entry =>
+				entry.activeTurn ||
+				entry.starting ||
+				entry.stopping ||
+				entry.cancelRetry,
 		);
 	}
 
 	replayState(projectId: string): void {
-		const entry = this.entries.get(projectId);
+		const entry = this.entryFor(projectId);
 		if (entry) this.publish(entry);
 	}
 
-	getConnection(projectId: string): NanocoderConnection {
-		const entry = this.entries.get(projectId);
+	getConnection(projectId: string, threadId?: string): NanocoderConnection {
+		const entry = this.entryFor(projectId, threadId);
 		if (!entry?.connection || entry.state.status !== 'ready') {
 			throw new IpcFailure(
 				'AGENT_UNAVAILABLE',
@@ -407,8 +464,8 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		return entry.connection;
 	}
 
-	getCapabilityGates(projectId: string): CapabilityGates {
-		const gates = this.entries.get(projectId)?.state.gates;
+	getCapabilityGates(projectId: string, threadId?: string): CapabilityGates {
+		const gates = this.entryFor(projectId, threadId)?.state.gates;
 		if (!gates)
 			throw new IpcFailure(
 				'AGENT_UNAVAILABLE',
@@ -417,10 +474,13 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		return structuredClone(gates);
 	}
 
-	ensureProcess(project: ProjectInfo): Promise<SupervisorState> {
+	ensureProcess(
+		project: ProjectInfo,
+		threadId?: string,
+	): Promise<SupervisorState> {
 		if (!project.trusted)
 			throw new IpcFailure('DENIED', 'Trust this project before starting it');
-		return this.start(project);
+		return this.start(project, false, undefined, threadId);
 	}
 
 	// Only main's native folder-picker flow can request DEC-30's pre-trust probe.
@@ -431,16 +491,14 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		let owner: Entry | undefined;
 		let readyConnection: NanocoderConnection | undefined;
 		const ownsEntry = () =>
-			!!owner &&
-			this.entries.get(project.id) === owner &&
-			!owner.abort.signal.aborted;
+			!!owner && this.entries.has(owner) && !owner.abort.signal.aborted;
 		const isReady = () =>
 			ownsEntry() &&
 			!!readyConnection &&
 			owner?.state.status === 'ready' &&
 			owner.connection === readyConnection;
 		const claim = {ownsEntry, isReady};
-		const entry = this.entries.get(project.id);
+		const entry = this.entryFor(project.id);
 		let state: SupervisorState;
 		if (
 			entry?.recovering &&
@@ -484,10 +542,13 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		project: ProjectInfo,
 		recovering = false,
 		probe?: {signal?: AbortSignal; bindEntry(entry: Entry): void},
+		threadId?: string,
 	): Promise<SupervisorState> {
 		probe?.signal?.throwIfAborted();
 		if (this.closed)
 			throw new IpcFailure('AGENT_UNAVAILABLE', 'The desktop is shutting down');
+		if (this.stoppingProjects.has(project.id))
+			throw new IpcFailure('BUSY', 'The project is stopping');
 		if (
 			project.availability !== 'available' ||
 			!path.isAbsolute(project.canonicalRoot)
@@ -497,19 +558,36 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				'The project root is unavailable or is not absolute',
 			);
 		}
-		const existing = this.entries.get(project.id);
+		const existing =
+			this.entryFor(project.id, threadId) ??
+			this.projectEntries(project.id).find(
+				entry => !entry.threadId && !entry.activeTurn,
+			);
+		for (const entry of this.entries) {
+			if (!(entry.starting || entry.connection || entry.stopping)) continue;
+			if (entry.project.id === project.id) {
+				if (
+					entry.project.canonicalRoot !== project.canonicalRoot ||
+					entry.project.sessionCwd !== project.sessionCwd
+				)
+					throw new IpcFailure(
+						'BUSY',
+						'Stop this project before changing its root',
+					);
+				if (entry === existing && entry.stopping && !entry.idleStopping)
+					throw new IpcFailure('BUSY', 'The project is stopping');
+			} else if (entry.project.canonicalRoot === project.canonicalRoot)
+				throw new IpcFailure(
+					'BUSY',
+					'This canonical project root already has a process',
+				);
+		}
 		if (
 			existing &&
 			(existing.starting ||
 				existing.state.status === 'ready' ||
 				existing.stopping)
 		) {
-			if (existing.project.canonicalRoot !== project.canonicalRoot) {
-				throw new IpcFailure(
-					'BUSY',
-					'Stop this project before changing its root',
-				);
-			}
 			if (existing.stopping && existing.idleStopping) {
 				const version = existing.stopVersion;
 				return existing.stopping.then(() => {
@@ -518,27 +596,17 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 							'AGENT_UNAVAILABLE',
 							'The project reopen was cancelled',
 						);
-					return this.start(project, recovering, probe);
+					return this.start(project, recovering, probe, threadId);
 				});
 			}
-			if (existing.stopping)
-				throw new IpcFailure('BUSY', 'The project is stopping');
+			if (threadId) existing.threadId = threadId;
 			probe?.bindEntry(existing);
 			// A restored renderer missed the original ready event for this live process.
 			if (probe && !existing.starting) this.publish(existing);
-			return existing.starting ?? Promise.resolve(this.getState(project.id));
-		}
-		for (const entry of this.entries.values()) {
-			if (
-				entry.project.id !== project.id &&
-				entry.project.canonicalRoot === project.canonicalRoot &&
-				(entry.starting || entry.connection || entry.stopping)
-			) {
-				throw new IpcFailure(
-					'BUSY',
-					'This canonical project root already has a process',
-				);
-			}
+			return (
+				existing.starting ??
+				Promise.resolve(this.getState(project.id, threadId))
+			);
 		}
 		existing?.cancelRetry?.();
 		existing?.cancelIdle?.();
@@ -547,6 +615,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		);
 		const entry: Entry = {
 			recovering,
+			threadId,
 			project: structuredClone(project),
 			state: {
 				...stopped(project.id),
@@ -567,7 +636,8 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			diagnosticsRetained: false,
 			stopVersion: 0,
 		};
-		this.entries.set(project.id, entry);
+		if (existing) this.entries.delete(existing);
+		this.entries.add(entry);
 		probe?.bindEntry(entry);
 		entry.starting = Promise.resolve()
 			.then(() => this.launch(entry, recovering))
@@ -664,21 +734,45 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					}
 				},
 				onSessionUpdate: notification => {
-					if (signal.aborted) return;
+					if (
+						signal.aborted ||
+						!entry.connection ||
+						entry.activeTurn?.sessionId !== notification.sessionId
+					)
+						return;
 					entry.lastActivityAt = this.clock.now();
-					if (entry.activeTurn?.sessionId === notification.sessionId)
-						entry.activeTurn.questions.observe(notification);
+					entry.activeTurn.questions.observe(notification);
 					const event = toTurnEvent(notification.update, {
 						projectRoot: entry.project.canonicalRoot,
 					});
 					if (event) this.turn(entry, notification.sessionId, event);
 				},
 				onTitleChanged: change => {
-					if (signal.aborted) return;
+					if (signal.aborted || !entry.connection) return;
 					for (const listener of this.titleListeners)
-						listener(structuredClone({...change, projectId: project.id}));
+						listener(
+							structuredClone({
+								...change,
+								projectId: project.id,
+								threadId: entry.threadId,
+							}),
+						);
 				},
-				onPermission: request => {
+				onQuestion: (request, requestSignal) => {
+					if (
+						signal.aborted ||
+						!entry.activeTurn ||
+						entry.activeTurn.cancelled ||
+						!('sessionId' in request) ||
+						entry.activeTurn.sessionId !== request.sessionId
+					)
+						return Promise.resolve({action: 'cancel'});
+					return this.brokerFor(entry, entry.activeTurn.sessionId).elicit(
+						request,
+						requestSignal,
+					);
+				},
+				onPermission: (request, requestSignal) => {
 					if (
 						signal.aborted ||
 						!entry.activeTurn ||
@@ -689,6 +783,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					return this.brokerFor(entry, request.sessionId).request(
 						request,
 						entry.activeTurn.questions.matches(request),
+						requestSignal,
 					);
 				},
 			});
@@ -724,7 +819,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				}
 				if (recovering && this.options.recover) {
 					const restored = await untilAborted(
-						this.options.recover(project, result, signal),
+						this.options.recover(project, result, signal, entry.threadId),
 						signal,
 					);
 					if (restored)
@@ -750,9 +845,9 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					this.retainDiagnostics(entry);
 					entry.cancelIdle?.();
 					entry.cancelIdle = undefined;
-					entry.connection = undefined;
 					if (entry.activeTurn) entry.activeTurn.cancelled = true;
 					for (const broker of entry.permissions.values()) broker.cancelAll();
+					entry.connection = undefined;
 					entry.state = {
 						...entry.state,
 						status: 'failed',
@@ -762,6 +857,8 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 					};
 					if (this.clock.now() - readyAt >= STABLE_RUN_MS)
 						entry.state.restart = {...entry.state.restart, attempt: 0};
+					if (entry.threadId)
+						this.options.threadOffline?.(project.id, entry.threadId);
 					this.scheduleRetry(entry);
 					this.publish(entry);
 				});
@@ -787,8 +884,14 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				};
 			}
 		}
+		if (!signal.aborted && entry.state.status === 'untrusted') {
+			const siblings = this.projectEntries(project.id).filter(
+				other => other !== entry,
+			);
+			await Promise.allSettled(siblings.map(other => this.stopEntry(other)));
+		}
 		if (!signal.aborted) this.publish(entry);
-		return this.getState(project.id);
+		return structuredClone(entry.state);
 	}
 
 	async prompt(
@@ -796,21 +899,22 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		sessionId: string,
 		text: string,
 		attachments?: ContentBlock[],
+		threadId?: string,
 	): Promise<NanocoderTurnResult> {
 		let connection: NanocoderConnection;
 		try {
-			connection = this.getConnection(projectId);
+			connection = this.getConnection(projectId, threadId);
 		} catch (error) {
 			if (error && typeof error === 'object') markPreDispatchFailure(error);
 			throw error;
 		}
-		const entry = this.entries.get(projectId);
+		const entry = this.entryFor(projectId, threadId);
 		if (!entry)
 			throw markPreDispatchFailure(
 				new IpcFailure('AGENT_UNAVAILABLE', 'No project is open'),
 			);
 		entry.lastActivityAt = this.clock.now();
-		if (entry.activeTurn)
+		if (entry.activeTurn || this.turnOwner(projectId, sessionId))
 			throw markPreDispatchFailure(
 				new IpcFailure('BUSY', 'Nanocoder is already working on a turn', true),
 			);
@@ -867,6 +971,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		sessionId: string,
 		question: {
 			title: string;
+			schedule?: ScheduleProposal;
 			options: ReadonlyArray<{
 				id: string;
 				name: string;
@@ -875,7 +980,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		},
 		signal?: AbortSignal,
 	): Promise<string | null> {
-		const entry = this.entries.get(projectId);
+		const entry = this.turnOwner(projectId, sessionId);
 		const turn = entry?.activeTurn;
 		if (
 			!entry ||
@@ -885,11 +990,18 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			entry.abort.signal.aborted
 		)
 			return null;
+		const {project} = entry;
+		if (
+			question.schedule &&
+			(project.scope !== 'project' ||
+				this.sessionMode(projectId, sessionId) === 'plan')
+		)
+			return null;
 		const response = await this.brokerFor(entry, sessionId).request(
 			{
 				sessionId,
 				toolCall: {
-					toolCallId: `desktop-browser-${++this.permissionCounter}`,
+					toolCallId: `desktop-${++this.permissionCounter}`,
 					title: question.title,
 				},
 				options: question.options.map(option => ({
@@ -900,6 +1012,11 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			},
 			false,
 			signal,
+			question.schedule && {
+				...question.schedule,
+				projectId,
+				root: project.canonicalRoot,
+			},
 		);
 		return response.outcome.outcome === 'selected'
 			? response.outcome.optionId
@@ -907,28 +1024,33 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 	}
 
 	sessionMode(projectId: string, sessionId: string): NanocoderMode | undefined {
-		return this.entries.get(projectId)?.connection?.sessionMode?.(sessionId);
+		const owner = this.turnOwner(projectId, sessionId);
+		if (owner) return owner.connection?.sessionMode?.(sessionId);
+		for (const entry of this.projectEntries(projectId)) {
+			const mode = entry.connection?.sessionMode?.(sessionId);
+			if (mode) return mode;
+		}
+		return undefined;
 	}
 
 	answerPermission(
 		projectId: string,
 		sessionId: string,
 		id: string,
-		optionId: string,
+		answer: RequestAnswer,
 	): boolean {
 		return (
-			this.entries
-				.get(projectId)
+			this.turnOwner(projectId, sessionId)
 				?.permissions.get(sessionId)
-				?.answer(id, optionId) ?? false
+				?.answer(id, answer) ?? false
 		);
 	}
 
 	async cancel(projectId: string, sessionId: string): Promise<void> {
-		const connection = this.getConnection(projectId);
-		const entry = this.entries.get(projectId);
+		const entry = this.turnOwner(projectId, sessionId);
+		const connection = entry?.connection;
 		const turn = entry?.activeTurn;
-		if (!entry || !turn || turn.sessionId !== sessionId) return;
+		if (!entry || !connection || !turn) return;
 		turn.cancelled = true;
 		entry.permissions.get(sessionId)?.cancelAll();
 		const grace = this.cancelGraceMs;
@@ -939,13 +1061,9 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		if (!overdue) return;
 		turn.abandon();
 		await turn.settled;
-		if (
-			this.entries.get(projectId) !== entry ||
-			entry.connection !== connection
-		)
-			return;
+		if (!this.entries.has(entry) || entry.connection !== connection) return;
 		// Nanocoder ignored the cancel, so its process may still be acting on the turn (CHAT-07, ACP-09).
-		await this.stop(projectId).catch(() => {});
+		await this.stopEntry(entry).catch(() => {});
 		if (entry.state.status !== 'stopped') return;
 		entry.state = {
 			...entry.state,
@@ -973,15 +1091,32 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		projectId: string,
 		settled: Promise<void>,
 		abandon: () => void,
+		threadId?: string,
 	): Promise<void> {
 		if (!(await this.pastCancelGrace(settled))) return;
 		abandon();
-		await this.stop(projectId);
+		await this.stop(projectId, threadId);
 	}
 
-	stop(projectId: string): Promise<SupervisorState> {
-		const entry = this.entries.get(projectId);
-		if (!entry) return Promise.resolve(stopped(projectId));
+	async stop(projectId: string, threadId?: string): Promise<SupervisorState> {
+		if (threadId === undefined) this.stoppingProjects.add(projectId);
+		const results = await Promise.allSettled(
+			this.projectEntries(projectId)
+				.filter(entry => threadId === undefined || entry.threadId === threadId)
+				.map(entry => this.stopEntry(entry)),
+		);
+		if (threadId === undefined) this.stoppingProjects.delete(projectId);
+		const errors = results.filter(result => result.status === 'rejected');
+		if (errors.length)
+			throw new AggregateError(
+				errors.map(result => result.reason),
+				'Nanocoder did not stop cleanly',
+			);
+		return this.getState(projectId, threadId);
+	}
+
+	private stopEntry(entry: Entry): Promise<SupervisorState> {
+		const projectId = entry.project.id;
 		entry.stopVersion++;
 		if (entry.stopping) return entry.stopping;
 		entry.cancelRetry?.();
@@ -989,6 +1124,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		entry.cancelIdle?.();
 		entry.cancelIdle = undefined;
 		entry.state.restart.nextAttemptAt = null;
+		for (const broker of entry.permissions.values()) broker.cancelAll();
 		entry.state = {...entry.state, status: 'stopping', reason: null};
 		entry.stopping = Promise.resolve()
 			.then(async () => {
@@ -1001,6 +1137,8 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 				entry.permissions.clear();
 				entry.activeTurn = undefined;
 				entry.state = {...entry.state, status: 'stopped', activeThreadId: null};
+				if (entry.threadId)
+					this.options.threadOffline?.(projectId, entry.threadId);
 				this.publish(entry);
 				const errors = results.filter(result => result.status === 'rejected');
 				if (errors.length)
@@ -1008,13 +1146,14 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 						errors.map(result => result.reason),
 						'Nanocoder did not stop cleanly',
 					);
-				return this.getState(projectId);
+				return structuredClone(entry.state);
 			})
 			.finally(() => {
 				entry.stopping = undefined;
 				entry.idleStopping = false;
+				if (this.projectEntries(projectId).length > 1)
+					this.entries.delete(entry);
 			});
-		for (const broker of entry.permissions.values()) broker.cancelAll();
 		entry.abort.abort(
 			new NanocoderFailure('AGENT_UNAVAILABLE', 'The project is stopping'),
 		);
@@ -1022,8 +1161,11 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 		return entry.stopping;
 	}
 
-	async restart(project: ProjectInfo): Promise<SupervisorState> {
-		const entry = this.entries.get(project.id);
+	async restart(
+		project: ProjectInfo,
+		threadId?: string,
+	): Promise<SupervisorState> {
+		const entry = this.entryFor(project.id);
 		if (
 			!entry ||
 			entry.project.canonicalRoot !== project.canonicalRoot ||
@@ -1032,12 +1174,19 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 			throw new IpcFailure('NOT_FOUND', 'The project process is not available');
 		}
 		await this.stop(project.id);
-		entry.state.restart = {attempt: 0, limit: 0, nextAttemptAt: null};
-		return this.start(entry.project, true);
+		const retained = this.entryFor(project.id);
+		if (retained?.state.status === 'stopped') {
+			retained.threadId = undefined;
+			retained.state.restart = {attempt: 0, limit: 0, nextAttemptAt: null};
+		}
+		return this.start(project, threadId !== undefined, undefined, threadId);
 	}
 
 	getDiagnostics(projectId: string): DiagnosticsSnapshot {
-		const entry = this.entries.get(projectId);
+		const entry =
+			this.projectEntries(projectId).find(
+				child => child.state.status === 'failed',
+			) ?? this.entryFor(projectId);
 		if (!entry) throw new IpcFailure('NOT_FOUND', 'Project not found');
 		const ring = new StderrRing({homeDir: this.options.homeDir});
 		for (const line of [
@@ -1070,7 +1219,7 @@ export class ProjectSupervisor implements NanocoderSupervisor {
 	close(): Promise<void> {
 		this.closed = true;
 		this.closing ??= Promise.allSettled(
-			[...this.entries.keys()].map(id => this.stop(id)),
+			[...this.entries].map(entry => this.stopEntry(entry)),
 		).then(results => {
 			const errors = results.filter(result => result.status === 'rejected');
 			if (errors.length)

@@ -1,5 +1,6 @@
-import {File, FileCode, FileImage, FileText} from 'lucide-react';
+import {File, FileCode, FileImage, FileText, X} from 'lucide-react';
 import * as React from 'react';
+import {useSentPicture} from '@/renderer/attachment-previews';
 import {languageKey} from '@/renderer/code-languages';
 import {displayName} from '@/shared/files';
 import type {
@@ -43,6 +44,41 @@ function fileType({name, mimeType}: SentFileAttachment): keyof typeof TYPES {
 
 function SentFile({file}: {file: SentFileAttachment}) {
 	const name = displayName(file.name);
+	const picture = useSentPicture(file.imageDigest);
+	const dialog = React.useRef<HTMLDialogElement>(null);
+	const [failed, setFailed] = React.useState<string>();
+	if (picture && failed !== file.imageDigest) {
+		return (
+			<li className="stream-photo">
+				<button
+					type="button"
+					aria-label={`Preview ${name}`}
+					onClick={() => dialog.current?.showModal()}
+				>
+					<img
+						src={picture}
+						alt={name}
+						decoding="async"
+						onError={() => setFailed(file.imageDigest)}
+					/>
+				</button>
+				<dialog
+					ref={dialog}
+					className="stream-photo-preview"
+					aria-label={`Image preview: ${name}`}
+				>
+					<button
+						type="button"
+						aria-label="Close preview"
+						onClick={() => dialog.current?.close()}
+					>
+						<X size={18} aria-hidden="true" />
+					</button>
+					<img alt={name} src={picture} />
+				</dialog>
+			</li>
+		);
+	}
 	const kind = fileType(file);
 	const {Icon, label} = TYPES[kind];
 	return (

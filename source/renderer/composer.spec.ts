@@ -26,6 +26,40 @@ const props: ComposerProps = {
 const render = (patch: Partial<ComposerProps> = {}) =>
 	renderToStaticMarkup(createElement(Composer, {...props, ...patch}));
 
+test('CHAT-10 uses the configured provider mark, never the model family', t => {
+	const withProvider = (name: string) =>
+		render({
+			projectControls: {
+				projectId: 'project',
+				threadId: 'thread',
+				revision: '1',
+				modelScope: 'thread',
+				modelGate: {enabled: true, reason: null},
+				configOptions: [
+					{
+						id: 'provider',
+						name: 'Provider',
+						currentValue: 'source',
+						options: [{name, value: 'source'}],
+					},
+					{
+						id: 'model',
+						name: 'Model',
+						currentValue: 'gpt',
+						options: [{name: 'GPT-5.4', value: 'gpt'}],
+					},
+				],
+			},
+		});
+	t.regex(withProvider('OpenAI'), /openai\.svg.*GPT-5\.4/);
+	t.regex(withProvider('OpenCode'), /provider-opencode.*GPT-5\.4/);
+	t.regex(withProvider('OpenCode Zen'), /provider-opencode.*GPT-5\.4/);
+	t.regex(withProvider('LM Studio'), /lmstudio\.svg.*GPT-5\.4/);
+	t.regex(withProvider('Google'), /gemini-color\.svg.*GPT-5\.4/);
+	t.regex(withProvider('Local proxy'), /provider-custom.*GPT-5\.4/);
+	t.notRegex(withProvider('Local proxy'), /openai\.svg/);
+});
+
 test('CHAT-06 a pending Side chat draft offers no queue shortcut or second stop', t => {
 	const html = render({
 		sideChat: true,
@@ -76,6 +110,9 @@ test('composer shows reported context as one labelled percentage with exact toke
 	t.true(actual.includes('aria-valuenow="32"'));
 	t.true(actual.includes('aria-valuetext="32 of 100 reported context tokens"'));
 	t.true(actual.includes('title="32 of 100 reported context tokens"'));
+	t.regex(actual, /<\/form>.*composer-thread-meta.*fixture.*composer-context/);
+	const side = render({sideChat: true, context: {used: 32, size: 100}});
+	t.regex(side, /<\/form>.*composer-thread-meta.*Context 32%/);
 });
 
 test('one stashed draft is named in the singular (#73)', t => {

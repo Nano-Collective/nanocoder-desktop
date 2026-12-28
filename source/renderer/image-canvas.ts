@@ -1,6 +1,7 @@
 import type {EditableImage} from '@/renderer/attachments';
 import {
 	annotation,
+	fitSize,
 	type Pin,
 	type Point,
 	removeBackground,
@@ -20,10 +21,30 @@ export type Edits = Size & {
 	pins: Pin[];
 	background?: {sample?: Point; tolerance: number};
 };
-type Draft = {file: Blob; edits?: Edits; note: string};
+type Draft = {file: Blob; edits?: Edits; note: string; name?: string};
 
 // Only the flattened image and annotation cross IPC. Keep layers while the chip is live.
 const drafts = new WeakMap<PromptImage, Draft>();
+export function imageName(image: EditableImage) {
+	return image.kind === 'file' ? image.path : drafts.get(image)?.name;
+}
+
+export async function pictureAttachment(source: File) {
+	const {file} = await loadImage(source);
+	const bitmap = await createImageBitmap(file);
+	try {
+		const size = fitSize(bitmap.width, bitmap.height);
+		return exportImage(
+			baseCanvas(bitmap, size.width, size.height, undefined),
+			file,
+			{...size, pins: [], strokes: []},
+			'',
+			source.name,
+		);
+	} finally {
+		bitmap.close();
+	}
+}
 function blob(data: string, type: string) {
 	return new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], {type});
 }
@@ -69,6 +90,7 @@ export function exportImage(
 	file: Blob,
 	edits: Edits,
 	note: string,
+	name?: string,
 ) {
 	const text = annotation(note, edits.pins);
 	let mimeType: PromptImage['mimeType'] = 'image/png';
@@ -84,7 +106,7 @@ export function exportImage(
 		data,
 		...(text && {note: text}),
 	};
-	drafts.set(image, {file, edits, note});
+	drafts.set(image, {file, edits, note, name});
 	return image;
 }
 export function baseCanvas(

@@ -7,20 +7,24 @@ import type {
 	SupervisorState,
 } from '@/shared/ipc';
 
-// One connection per main-owned project, always launched at its canonical root.
+// Thread processes always launch at their main-owned project's canonical root.
 export interface NanocoderSupervisor {
-	ensureProcess(project: ProjectInfo): Promise<SupervisorState>;
-	getState(projectId: string): SupervisorState;
-	getConnection(projectId: string): NanocoderConnection;
-	stop(projectId: string): Promise<SupervisorState>;
+	ensureProcess(
+		project: ProjectInfo,
+		threadId?: string,
+	): Promise<SupervisorState>;
+	getState(projectId: string, threadId?: string): SupervisorState;
+	getConnection(projectId: string, threadId?: string): NanocoderConnection;
+	stop(projectId: string, threadId?: string): Promise<SupervisorState>;
 	// Cancels a turn that has not started: `abandon` and a stop follow only if it does not settle in time.
 	cancelPreparation(
 		projectId: string,
 		settled: Promise<void>,
 		abandon: () => void,
+		threadId?: string,
 	): Promise<void>;
 	restart(project: ProjectInfo): Promise<SupervisorState>;
-	getCapabilityGates(projectId: string): CapabilityGates;
+	getCapabilityGates(projectId: string, threadId?: string): CapabilityGates;
 	getDiagnostics(projectId: string): DiagnosticsSnapshot;
 	subscribe(listener: (event: ProjectEvent) => void): () => void;
 	close(): Promise<void>;

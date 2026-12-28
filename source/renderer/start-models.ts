@@ -16,11 +16,17 @@ export interface StartModelsState {
 
 type Bridge = Pick<DesktopApi, 'listStartModels'>;
 
+export interface ProviderTarget {
+	projectId?: string;
+	threadId?: string;
+	adopt?: boolean;
+}
+
 const names = (values: string[]) => values.map(value => ({name: value, value}));
 
 function toControls(
 	projectId: string,
-	threadId: string,
+	threadId: string | null,
 	list: StartModels,
 	chosen: StartSelection | undefined,
 ): ProjectControls {
@@ -98,24 +104,28 @@ export function createStartModelsController(options: {
 	};
 	let disposed = false;
 	let generation = 0;
+	let activeKey: string | null = null;
 	const held = new Map<string, StartSelection>();
 	const update = (patch: Partial<StartModelsState>) => {
 		state = {...state, ...patch};
 		options.onChange(structuredClone(state));
 	};
-	const key = (projectId: string, threadId: string) =>
-		`${projectId}\n${threadId}`;
+	const key = (projectId: string, draftKey: string) =>
+		`${projectId}\n${draftKey}`;
 	const load = async (
 		projectId: string,
-		threadId: string,
+		threadId: string | null,
 		provider?: string,
 		requestedModel?: string,
 	): Promise<StartModels | null> => {
+		const at = activeKey;
+		if (!at) return null;
 		const scope = ++generation;
 		update({loading: true, error: null});
 		try {
 			const result = await options.bridge.listStartModels({
 				projectId,
+				...(threadId ? {threadId} : {}),
 				...(provider ? {provider} : {}),
 			});
 			if (disposed || scope !== generation) return null;
@@ -131,7 +141,6 @@ export function createStartModelsController(options: {
 				});
 				return null;
 			}
-			const at = key(projectId, threadId);
 			const previous = held.get(at);
 			const list = result.value;
 			if (provider !== undefined)
@@ -157,19 +166,20 @@ export function createStartModelsController(options: {
 	};
 	const hear: PeerListener = async projectId => {
 		const {threadId} = state;
-		if (disposed || state.projectId !== projectId || !threadId) return;
-		await load(
-			projectId,
-			threadId,
-			held.get(key(projectId, threadId))?.provider,
-		);
+		if (disposed || state.projectId !== projectId || !activeKey) return;
+		await load(projectId, threadId, held.get(activeKey)?.provider);
 	};
 	const leave = options.peers?.join(hear);
 	return {
 		getState: () => structuredClone(state),
-		select: async (projectId: string | null, threadId: string | null) => {
+		select: async (
+			projectId: string | null,
+			threadId: string | null,
+			draftKey = threadId,
+		) => {
 			if (disposed) return;
-			if (!projectId || !threadId) {
+			if (!projectId || !draftKey) {
+				activeKey = null;
 				generation++;
 				update({
 					projectId: null,
@@ -180,8 +190,10 @@ export function createStartModelsController(options: {
 				});
 				return;
 			}
-			if (projectId === state.projectId && threadId === state.threadId) return;
-			const choice = held.get(key(projectId, threadId));
+			const at = key(projectId, draftKey);
+			if (at === activeKey && threadId === state.threadId) return;
+			activeKey = at;
+			const choice = held.get(at);
 			const controls =
 				choice?.provider && choice.model
 					? toControls(
@@ -200,21 +212,17 @@ export function createStartModelsController(options: {
 			update({projectId, threadId, controls});
 			await load(projectId, threadId, choice?.provider);
 		},
-		reload: async (
-			added?: string,
-			model?: string,
-			target?: {projectId?: string; adopt?: boolean},
-		) => {
+		reload: async (added?: string, model?: string, target?: ProviderTarget) => {
 			const {projectId, threadId} = state;
 			const announceProjectId = target?.projectId ?? projectId;
 			const adopt = target?.adopt !== false;
 			let result: StartModels | null = null;
-			const at = projectId && threadId ? key(projectId, threadId) : null;
+			const at = activeKey;
 			if (
 				adopt &&
 				projectId &&
-				threadId &&
 				at &&
+				(!target?.threadId || target.threadId === threadId) &&
 				(!target?.projectId || target.projectId === projectId)
 			) {
 				result = await load(
@@ -224,7 +232,7 @@ export function createStartModelsController(options: {
 					model,
 				);
 			}
-			if (added !== undefined && announceProjectId)
+			if (added !== undefined && announceProjectId && !target?.threadId)
 				await options.peers?.announce(announceProjectId, hear);
 			return result && at ? (held.get(at)?.model ?? result.model) : null;
 		},
@@ -233,12 +241,12 @@ export function createStartModelsController(options: {
 			value: string,
 		): Promise<boolean> => {
 			const {projectId, threadId, controls} = state;
-			if (disposed || !projectId || !threadId || !controls || state.loading)
+			if (disposed || !projectId || !activeKey || !controls || state.loading)
 				return false;
 			const offered = controls.configOptions.find(option => option.id === id);
 			if (!offered?.options.some(option => option.value === value))
 				return false;
-			const at = key(projectId, threadId);
+			const at = activeKey;
 			if (id === 'provider') {
 				if (offered.currentValue === value) return false;
 
@@ -259,10 +267,10 @@ export function createStartModelsController(options: {
 			});
 			return true;
 		},
-		startFor: (threadId: string): StartSelection | undefined =>
-			state.projectId ? held.get(key(state.projectId, threadId)) : undefined,
-		forget: (threadId: string) => {
-			if (state.projectId) held.delete(key(state.projectId, threadId));
+		startFor: (draftKey: string): StartSelection | undefined =>
+			state.projectId ? held.get(key(state.projectId, draftKey)) : undefined,
+		forget: (draftKey: string) => {
+			if (state.projectId) held.delete(key(state.projectId, draftKey));
 		},
 		dispose() {
 			disposed = true;

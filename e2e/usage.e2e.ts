@@ -3,6 +3,75 @@ import {expect, test} from '@playwright/test';
 import {launchCapture, setTheme, shot} from './qa/ui-capture/harness';
 import {seedUsageDesign} from './qa/usage-history';
 
+test('the profile shows opt-in activity and keeps day navigation inside the narrow drawer', async () => {
+	const capture = await launchCapture();
+	try {
+		const {page} = capture;
+		const button = (name: string) =>
+			page.getByRole('button', {name, exact: true});
+		const trigger = page.getByRole('button', {name: /, profile activity$/});
+		const profile = page.getByRole('dialog', {name: 'Profile activity'});
+		await page.setViewportSize({width: 1240, height: 790});
+		await capture.openProject(capture.project('tide', 'reported-usage'));
+		await trigger.click();
+		await expect(profile).toContainText('Local activity is off');
+		await page.keyboard.press('Escape');
+		await expect(trigger).toBeFocused();
+		await button('usage and stats').click();
+		await button('Enable history').click();
+		await expect(button('Pause history')).toBeVisible();
+		await page.keyboard.press('Escape');
+		const message = page.getByRole('textbox', {name: 'message', exact: true});
+		await message.fill('Review the export');
+		await message.press('Enter');
+		await expect(
+			page.getByText('Reported usage fixture.', {exact: true}),
+		).toBeVisible();
+		await expect(message).toBeEnabled();
+		await trigger.click();
+		await expect(profile).toContainText('1 turn in 1 chat');
+		await expect(profile).toContainText('20 tokens');
+		await expect(button('Next day')).toBeDisabled();
+		const hours = profile.getByRole('group').getByRole('button');
+		await expect(hours).toHaveCount(24);
+		await page.keyboard.press('Tab');
+		await page.keyboard.press('Home');
+		await expect(hours.first()).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect(profile).toContainText('01:00');
+		await page.keyboard.press('End');
+		await expect(hours.last()).toBeFocused();
+		await hours.last().click();
+		await expect(hours.last()).toHaveAttribute('aria-pressed', 'true');
+		await hours.last().click();
+		await expect(profile).toContainText('Today');
+		for (let i = 0; i < 6; i++) await button('Previous day').click();
+		await expect(button('Previous day')).toBeDisabled();
+		await expect(profile).toContainText('No activity on this day.');
+		await page.keyboard.press(
+			process.platform === 'darwin' ? 'Control+Meta+b' : 'Control+b',
+		);
+		await expect(button('hide sidebar')).toBeFocused();
+		await expect(profile).toBeHidden();
+		await page.setViewportSize({width: 640, height: 740});
+		await button('show sidebar').click();
+		await trigger.click();
+		await expect(profile).toContainText('Today');
+		await button('Previous day').click();
+		await expect(profile).toContainText('Yesterday');
+		await button('Next day').click();
+		await expect(profile).toContainText('20 tokens');
+		await button('Edit profile').click();
+		await expect(page.locator('.profile-editor')).toBeVisible();
+		await expect(
+			page.getByRole('dialog', {name: 'Workspace sidebar'}),
+		).toBeHidden();
+	} finally {
+		await capture.app.close();
+		rmSync(capture.work, {recursive: true, force: true});
+	}
+});
+
 test('CHAT-19 local activity keeps send-time selections separate from the loaded thread', async ({}, info) => {
 	const recording = process.env.NANOCODER_USAGE_CAPTURE === '1';
 	const size = {width: 1440, height: 1000};

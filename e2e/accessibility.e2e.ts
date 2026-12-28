@@ -170,7 +170,7 @@ const areas: Array<{
 		name: 'review',
 		open: async () => {
 			await openWorkbenchTab(page, 'review');
-			await expect(page.getByRole('tab', {name: 'review'})).toHaveAttribute(
+			await expect(page.getByRole('tab', {name: 'Changes'})).toHaveAttribute(
 				'aria-selected',
 				'true',
 			);
@@ -284,9 +284,16 @@ for (const opener of [
 	'Thread details',
 ]) {
 	test(`A11Y-02 A11Y-03 the ${opener} dialog names every control, closes on Escape and returns focus to what opened it`, async () => {
-		const trigger = page.getByRole('button', {name: opener, exact: true});
+		const trigger = page.getByRole('button', {
+			name: opener === 'Manage projects' ? 'Project options' : opener,
+			exact: true,
+		});
 		await trigger.focus();
 		await trigger.press('Enter');
+		if (opener === 'Manage projects')
+			await page
+				.getByRole('button', {name: opener, exact: true})
+				.press('Enter');
 		const dialog = page.getByRole('dialog');
 		await expect(dialog).toBeVisible();
 		const nodes = await axNodes();

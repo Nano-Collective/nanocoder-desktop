@@ -210,7 +210,7 @@ export function createComposerStateService(
 		if (!options.isThreadMutable(projectId, threadId))
 			throw new IpcFailure('DENIED', 'This thread is view-only');
 	};
-	// A claim waits for this thread's turn and any other turn in the project.
+	// A claim waits for this thread's turn and project-wide operations.
 	const isBusy = (
 		projectId: string,
 		threadId: string,
@@ -283,10 +283,7 @@ export function createComposerStateService(
 			if (text.length > MAX_FOLLOW_UP_LENGTH)
 				throw new IpcFailure('LIMIT', 'The follow-up is too long');
 			if (options.isProjectBusy(projectId, threadId))
-				throw new IpcFailure(
-					'BUSY',
-					'Another thread in this project is running',
-				);
+				throw new IpcFailure('BUSY', 'Another operation is using this project');
 			const key = keyOf(projectId, threadId);
 			const existing = entries.get(key);
 			const previous = existing?.followUp ?? null;
