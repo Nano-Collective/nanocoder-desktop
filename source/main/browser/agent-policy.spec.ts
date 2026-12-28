@@ -65,6 +65,7 @@ test('BRW-16 a private address is refused without asking, even when public sites
 	for (const url of [
 		'http://192.168.1.1/',
 		'http://metadata.google.internal/',
+		'http://app.localhost/',
 	]) {
 		t.regex(await refusal(p.policy.admit(context, url)), /private network/);
 		t.false(p.policy.admitted(context, url));

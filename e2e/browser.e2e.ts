@@ -44,6 +44,7 @@ let origin: string;
 let port: number;
 let served: string[];
 
+const PRIVATE_HOST = 'fixture.internal';
 const PUBLIC_HOST = 'public-site.test';
 const publicUrl = (suffix = '/') => `http://${PUBLIC_HOST}:${port}${suffix}`;
 
@@ -165,7 +166,7 @@ test.beforeEach(async () => {
 		args: [
 			'.',
 			`--user-data-dir=${path.join(work, 'profile')}`,
-			`--host-resolver-rules=MAP ${PUBLIC_HOST} 127.0.0.1`,
+			`--host-resolver-rules=MAP ${PUBLIC_HOST} 127.0.0.1, MAP ${PRIVATE_HOST} 127.0.0.1`,
 		],
 		env: qaEnvironment(process.env, {
 			cliPath: path.join(work, 'nanocoder/dist/cli.js'),
@@ -342,23 +343,16 @@ test('BRW-03 a private network address is refused with public sites on and offer
 	);
 	expect(saved).toMatchObject({ok: true});
 	await openBrowserTab();
-	await page.getByRole('textbox', {name: 'address'}).fill('192.168.1.1');
+	await page
+		.getByRole('textbox', {name: 'address'})
+		.fill(`http://${PRIVATE_HOST}:${port}/a`);
 	await page.getByRole('button', {name: 'go', exact: true}).click();
 	const notice = page.getByRole('alert');
-	await expect(notice).toContainText('192.168.1.1 is on a private network');
+	await expect(notice).toContainText(
+		`${PRIVATE_HOST}:${port} is on a private network`,
+	);
 	await expect(notice.getByRole('button')).toHaveText(['dismiss']);
 	expect(await viewBounds()).toBeNull();
-});
-
-test('BRW-03 a name under .localhost opens with public sites off', async () => {
-	const opened = await call('open', {
-		projectId,
-		url: `http://app.localhost:${port}/a`,
-	});
-	expect(opened).toMatchObject({
-		ok: true,
-		value: {status: 'ready', security: 'local'},
-	});
 });
 
 const loadingStatus = async () => {

@@ -20,18 +20,16 @@ function isPrivateHost(host: string): boolean {
 		return privateIpv4(host.split('.').map(Number));
 	if (host.startsWith('[')) {
 		const address = host.slice(1, -1);
-		const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(address);
+		const mapped = /^::ffff:([0-9a-f]{1,4}):[0-9a-f]{1,4}$/.exec(address);
 		if (mapped) {
-			const [high, low] = [mapped[1], mapped[2]].map(part =>
-				Number.parseInt(part, 16),
-			);
-			return privateIpv4([high >> 8, high & 255, low >> 8, low & 255]);
+			const high = Number.parseInt(mapped[1], 16);
+			return privateIpv4([high >> 8, high & 255]);
 		}
 		return (
 			address === '::' || /^(f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/.test(address)
 		);
 	}
-	return /(^|\.)(local|internal)\.?$/.test(host);
+	return /(^|\.)(localhost|local|internal)\.?$/.test(host);
 }
 
 export function isLoopbackPage(value: string): boolean {
@@ -54,9 +52,8 @@ export function checkPage(
 	if (url.username !== '' || url.password !== '')
 		return {allowed: false, reason: 'invalid'};
 	const host = url.hostname;
-	// localhost, localhost. and names under .localhost all resolve to loopback.
 	if (
-		/(^|\.)localhost\.?$/.test(host) ||
+		host === 'localhost' ||
 		host === '[::1]' ||
 		/^127(\.\d{1,3}){3}$/.test(host)
 	)

@@ -2,4 +2,4 @@
 "@nanocollective/nanocoder-desktop": patch
 ---
 
-"Allow public sites" no longer opens addresses on a private network. Private, link-local and metadata addresses and `.local` and `.internal` names are refused with the setting on or off, with a notice that says so, and the agent is told the same instead of being asked. `localhost.` and names under `.localhost` are loopback, so they open as local pages even with public sites off.
+The in-app browser now blocks navigation to private and link-local IP addresses and local network names even when “Allow public sites” is on. Local development servers still work on `localhost`, `127.0.0.1` and `[::1]`.
