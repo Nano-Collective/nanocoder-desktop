@@ -79,6 +79,13 @@ test.beforeEach(async () => {
 			return;
 		}
 		if (request.url === '/slow') return;
+		if (request.url === '/ticker') {
+			response.writeHead(200, {'Content-Type': 'text/html'});
+			response.end(
+				'<!doctype html><title>ticker</title><script>setInterval(() => fetch("/tick"), 50)</script>',
+			);
+			return;
+		}
 		if (request.url === '/find' || request.url === '/find-slow') {
 			response.writeHead(200, {'Content-Type': 'text/html'});
 			response.end(`<!doctype html><title>Find fixture</title>
@@ -332,6 +339,36 @@ test('BRW-03 a public address in the bar stops, asks, and opens after the user t
 	await expect(
 		page.getByRole('status').filter({hasText: 'not secure'}),
 	).toContainText(`${PUBLIC_HOST}:${port}`);
+});
+
+test('BRW-02 closing the browser tab destroys its page, so nothing keeps running', async () => {
+	await call('open', {projectId, url: `${origin}/ticker`});
+	await expect
+		.poll(() => served.filter(line => line.endsWith('/tick')).length)
+		.toBeGreaterThan(2);
+	const pages = () =>
+		app.evaluate(
+			({webContents}) =>
+				webContents
+					.getAllWebContents()
+					.filter(contents => contents.getURL().includes('/ticker')).length,
+		);
+	expect(await pages()).toBe(1);
+	await call('tab', {projectId, id: 'browser', action: 'close'});
+	await expect.poll(pages).toBe(0);
+	const ticks = () => served.filter(line => line.endsWith('/tick')).length;
+	const after = ticks();
+	await new Promise(resolve => setTimeout(resolve, 600));
+	expect(ticks()).toBe(after);
+});
+
+test('BRW-02 plain words in the address bar say it is not a web address', async () => {
+	await openBrowserTab();
+	await page.getByRole('textbox', {name: 'address'}).fill('hello world');
+	await page.getByRole('button', {name: 'go', exact: true}).click();
+	await expect(page.getByRole('alert')).toContainText(
+		'not a web address, and searching is not supported',
+	);
 });
 
 const loadingStatus = async () => {
