@@ -110,7 +110,7 @@ test("with Nanocoder's own report the prompt shows its summary and the grant re-
 	t.true(result);
 });
 
-test('CHAT-02 the review gets display text only, never the grant, and cancellation is final', async t => {
+test('CHAT-02 the review uses the latest status without exposing the grant and cancellation is final', async t => {
 	const options = fixture(t);
 	const reviewed = {
 		status: 'changed' as const,
@@ -121,7 +121,7 @@ test('CHAT-02 the review gets display text only, never the grant, and cancellati
 	const accepted = await confirmProjectTrust({
 		...options,
 		root: '/projects/one\u202etwo\nthree',
-		refusal: {...options.refusal, reason: 'changed', reviewed},
+		refusal: {...options.refusal, reviewed},
 		review: async details => {
 			shown = true;
 			t.deepEqual(details, {
@@ -141,7 +141,7 @@ test('SEC-17 only an unavailable review falls back to native consent, and never 
 	for (const detached of [false, true]) {
 		const options = fixture(t);
 		const reviewed = {
-			status: 'not-trusted' as const,
+			status: 'changed' as const,
 			summary: null,
 			fingerprint: 'current',
 		};
@@ -154,7 +154,9 @@ test('SEC-17 only an unavailable review falls back to native consent, and never 
 				if (detached) options.abort.abort();
 				return undefined;
 			},
-			ask: async () => {
+			ask: async dialog => {
+				t.is(dialog.title, 'trust this changed folder?');
+				t.false(dialog.message.includes('is not trusted'));
 				asked = true;
 				return 1;
 			},

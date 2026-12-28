@@ -27,13 +27,15 @@ export async function confirmProjectTrust(
 	signal.throwIfAborted();
 	// With Nanocoder's own report, saving the trust re-checks the folder, so only the legacy path needs its own summary.
 	const {reviewed} = refusal;
+	if (reviewed?.status === 'trusted') return false;
+	const reason = reviewed?.status ?? refusal.reason;
 	const folder = visibleText(root);
 	const declarations = reviewed?.summary ? visibleText(reviewed.summary) : null;
 	if (reviewed && options.review) {
 		const decision = await untilAborted(
 			options.review({
 				root: folder,
-				reason: refusal.reason,
+				reason,
 				summary: declarations,
 			}),
 			signal,
@@ -45,15 +47,16 @@ export async function confirmProjectTrust(
 		? undefined
 		: await untilAborted(readTrustSummary(root), signal);
 	signal.throwIfAborted();
+	const title = {
+		'not-trusted': 'trust this project folder?',
+		changed: 'trust this changed folder?',
+		'needs-re-approval': 'approve this folder again?',
+	}[reason];
 	const response = await untilAborted(
 		options.ask({
 			type: 'question',
-			title: {
-				'not-trusted': 'trust this project folder?',
-				changed: 'trust this changed folder?',
-				'needs-re-approval': 'approve this folder again?',
-			}[refusal.reason],
-			message: visibleText(refusal.summary),
+			title,
+			message: reason === refusal.reason ? visibleText(refusal.summary) : title,
 			detail: [
 				`canonical root · resolved folder\n${folder}`,
 				'trusting this folder allows project-defined code to run on this computer. Provider endpoints may receive prompts and code.',
