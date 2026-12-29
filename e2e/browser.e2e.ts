@@ -451,11 +451,7 @@ const downloadList = async () => {
 	return result.ok ? (result.value?.downloads ?? []) : [];
 };
 
-test('BRW-06 a download asks where to save, is listed, and finishes where the user chose', async () => {
-	test.skip(
-		process.platform === 'win32',
-		'the native save dialog blocks the Windows CI run even with a save path set; cause not yet understood',
-	);
+test('BRW-06 a download asks where to save, is listed, and finishes where the user chose; one from a public site is cancelled', async () => {
 	const target = path.join(work, 'chosen', 'report.txt');
 	await call('open', {projectId, url: `${origin}/downloads`});
 	await expect.poll(loadingStatus).toBe('ready');
@@ -486,6 +482,20 @@ test('BRW-06 a download asks where to save, is listed, and finishes where the us
 	);
 	const downloads = await app.evaluate(({app}) => app.getPath('downloads'));
 	expect(asked).toBe(path.join(downloads, listed.name));
+
+	await openBrowserTab();
+	await expect(
+		page.getByRole('list', {name: 'downloads'}).getByRole('listitem'),
+	).toHaveText([/report\.txt\s+saved/]);
+
+	await runInView(origin, "document.getElementById('pub').click()");
+	await expect
+		.poll(async () => {
+			const result = await call('get', {projectId});
+			return result.ok ? result.value?.blocked?.reason : null;
+		})
+		.toBe('public-off');
+	expect(await downloadList()).toHaveLength(1);
 });
 
 const cookiesIn = (partition: string) =>
