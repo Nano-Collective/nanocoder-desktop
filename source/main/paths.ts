@@ -32,3 +32,28 @@ export function isInside(
 		);
 	});
 }
+
+// Known Nix profile directories in fixed precedence order, never PATH.
+export function nixLinuxCandidates(
+	names: readonly string[],
+	env: NodeJS.ProcessEnv,
+	home: string,
+): string[] {
+	const results: string[] = [];
+	const dirs = [
+		'/run/current-system/sw/bin',
+		'/nix/var/nix/profiles/default/bin',
+	];
+	if (
+		env.USER &&
+		env.USER !== '.' &&
+		env.USER !== '..' &&
+		/^[A-Za-z0-9._-]+$/u.test(env.USER)
+	)
+		dirs.push(`/etc/profiles/per-user/${env.USER}/bin`);
+	if (path.posix.isAbsolute(home))
+		dirs.push(path.posix.join(home, '.nix-profile', 'bin'));
+	for (const name of names)
+		for (const dir of dirs) results.push(path.posix.join(dir, name));
+	return results;
+}

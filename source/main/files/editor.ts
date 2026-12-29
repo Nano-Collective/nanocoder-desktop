@@ -3,7 +3,7 @@ import {constants} from 'node:fs';
 import {access, stat} from 'node:fs/promises';
 import path from 'node:path';
 import {IpcFailure} from '@/main/ipc/handle-request';
-import {canonicalPath, isInside} from '@/main/paths';
+import {canonicalPath, isInside, nixLinuxCandidates} from '@/main/paths';
 import type {DesktopSettings} from '@/shared/ipc';
 
 type EditorId = DesktopSettings['editor'];
@@ -52,12 +52,24 @@ export function editorCandidates(
 		}[editor];
 	}
 	return {
-		code: ['/usr/bin/code', '/usr/local/bin/code', '/snap/bin/code'],
-		cursor: ['/usr/bin/cursor', '/usr/local/bin/cursor'],
+		code: [
+			'/usr/bin/code',
+			'/usr/local/bin/code',
+			'/snap/bin/code',
+			...nixLinuxCandidates(['code'], env, home),
+		],
+		cursor: [
+			'/usr/bin/cursor',
+			'/usr/local/bin/cursor',
+			...nixLinuxCandidates(['cursor'], env, home),
+		],
 		zed: [
 			'/usr/bin/zed',
 			'/usr/local/bin/zed',
-			path.posix.join(home, '.local/bin/zed'),
+			...(path.posix.isAbsolute(home)
+				? [path.posix.join(home, '.local/bin/zed')]
+				: []),
+			...nixLinuxCandidates(['zed', 'zeditor'], env, home),
 		],
 	}[editor];
 }

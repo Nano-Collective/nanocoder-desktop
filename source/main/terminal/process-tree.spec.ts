@@ -1,8 +1,20 @@
+import {
+	chmodSync,
+	mkdirSync,
+	mkdtempSync,
+	rmSync,
+	writeFileSync,
+} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import test from 'ava';
+import {canonicalPath} from '@/main/paths';
 import {
 	type ProcessIdentity,
 	type ProcessOperations,
+	psCandidates,
 	stopPosixTree,
+	systemPs,
 	type TerminalProcesses,
 	waitForProcessExit,
 } from '@/main/terminal/process-tree';
@@ -173,5 +185,77 @@ test('TERM-07 shell reaping checks start time and waits for actual disappearance
 	value.hooks.probe = () => {};
 	await t.throwsAsync(waitForProcessExit(key(root), value.operations), {
 		message: 'Terminal cleanup deadline exceeded',
+	});
+});
+
+test('SEC-05 psCandidates builds fixed FHS and Nix paths without PATH lookup', t => {
+	const list = psCandidates(
+		{USER: 'alice', PATH: '/tmp/custom/bin'},
+		'/home/alice',
+	);
+	t.deepEqual(list, [
+		'/bin/ps',
+		'/usr/bin/ps',
+		'/run/current-system/sw/bin/ps',
+		'/nix/var/nix/profiles/default/bin/ps',
+		'/etc/profiles/per-user/alice/bin/ps',
+		'/home/alice/.nix-profile/bin/ps',
+	]);
+	t.false(list.includes('/tmp/custom/bin/ps'));
+	for (const badUser of ['.', '..', '../bad']) {
+		const filtered = psCandidates({USER: badUser}, 'relative/home');
+		t.deepEqual(filtered, [
+			'/bin/ps',
+			'/usr/bin/ps',
+			'/run/current-system/sw/bin/ps',
+			'/nix/var/nix/profiles/default/bin/ps',
+		]);
+	}
+});
+
+test('SEC-05 systemPs resolves fallback order, refuses unsafe candidates, and reports missing executables', async t => {
+	const root = await canonicalPath(
+		mkdtempSync(path.join(tmpdir(), 'nanocoder-ps-')),
+	);
+	t.teardown(() => rmSync(root, {recursive: true, force: true}));
+	const subDir = path.join(root, 'dir');
+	const nonExec = path.join(root, 'non-exec');
+	const firstExec = path.join(root, 'first-ps');
+	const secondExec = path.join(root, 'second-ps');
+	const projectRoot = path.join(root, 'project');
+	const unsafeExec = path.join(projectRoot, 'ps');
+	mkdirSync(subDir);
+	mkdirSync(projectRoot);
+	writeFileSync(nonExec, '#!/bin/sh\n');
+	chmodSync(nonExec, 0o644);
+	writeFileSync(firstExec, '#!/bin/sh\n');
+	chmodSync(firstExec, 0o755);
+	writeFileSync(secondExec, '#!/bin/sh\n');
+	chmodSync(secondExec, 0o755);
+	writeFileSync(unsafeExec, '#!/bin/sh\n');
+	chmodSync(unsafeExec, 0o755);
+
+	const missing = path.join(root, 'missing-ps');
+	const resolved = await systemPs(
+		[projectRoot],
+		[
+			missing,
+			subDir,
+			...(process.platform === 'win32' ? [] : [nonExec]),
+			firstExec,
+			secondExec,
+		],
+	);
+	t.is(resolved, await canonicalPath(firstExec));
+
+	await t.throwsAsync(
+		systemPs([projectRoot], [missing, unsafeExec, secondExec]),
+		{
+			message: 'Unsafe system executable',
+		},
+	);
+
+	await t.throwsAsync(systemPs([projectRoot], [missing, subDir]), {
+		message: 'System ps executable not found',
 	});
 });
